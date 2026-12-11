@@ -394,7 +394,7 @@ or the code reads it a particular way, the choice is listed here.
 - **Generated API clients were refreshed offline.** No database or Docker was
   available while this was written, so the new and changed schemas were
   dumped from the plugins' OpenAPI documents, merged into the committed
-  `apps/temps-cli/openapi.json` (canonical form checked with
+  `apps/webcasa-cli/openapi.json` (canonical form checked with
   `bun run spec:check`), and both clients were generated from that file. A
   maintainer should run `bun run spec:update` against a live server before
   release, which should produce no further diff.

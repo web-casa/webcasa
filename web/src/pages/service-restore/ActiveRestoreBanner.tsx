@@ -3,7 +3,7 @@
 
 import { Button } from '@/components/ui/button'
 import { useI18n } from '@/i18n'
-import { Callout } from '@temps-sdk/ds'
+import { Callout } from '@webcasa/ds'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router'
 import { serviceRestoreRunsQuery } from './restore-queries'

@@ -362,7 +362,7 @@ export function NodeSandboxesPanel({
             <p className="mt-1 text-xs text-muted-foreground">
               {t('nodesWorkloads.sandboxes.emptyControlPlaneHintBefore')}{' '}
               <code className="font-mono">
-                bunx @temps-sdk/cli sandbox create
+                bunx @webcasa/cli sandbox create
               </code>
               {t('nodesWorkloads.sandboxes.emptyControlPlaneHintAfter')}
             </p>
@@ -377,7 +377,7 @@ export function NodeSandboxesPanel({
               <p className="mt-1 text-xs text-muted-foreground">
                 {t('nodesWorkloads.sandboxes.emptyNodeHint')}{' '}
                 <code className="font-mono">
-                  bunx @temps-sdk/cli sandbox create --node {nodeName}
+                  bunx @webcasa/cli sandbox create --node {nodeName}
                 </code>
               </p>
             )}

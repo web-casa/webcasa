@@ -327,7 +327,7 @@ export function ProjectCard({
     return (
       <Link
         to={`/projects/${project.slug}/project`}
-        className="wc-card-interactive group flex min-w-0 flex-col gap-4 rounded-xl border border-border/90 bg-card p-4 shadow-xs sm:min-h-44 hover:border-primary/40 hover:bg-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="wc-card-interactive group flex min-w-0 flex-col gap-4 rounded-[14px] border border-border bg-card p-4 shadow-2xs sm:min-h-44 hover:border-ring/35 hover:shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
           <span className="truncate font-semibold">{project.name}</span>
@@ -375,7 +375,7 @@ export function ProjectCard({
     return (
       <Link
         to={`/projects/${project.slug}`}
-        className="group flex flex-col rounded-xl border bg-card p-4 transition-colors sm:min-h-44 hover:border-foreground/20 hover:bg-accent/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="wc-card-interactive group flex flex-col rounded-[14px] border border-border bg-card p-4 shadow-2xs sm:min-h-44 hover:border-ring/35 hover:shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         <div className="flex min-w-0 items-start justify-between gap-3">
           <div className="flex min-w-0 flex-1 items-center gap-3">
@@ -430,7 +430,7 @@ export function ProjectCard({
             ~190px tall and a screen shows two. Name, health and the latest
             deployment are what identify a service; the full numbers are on
             its overview. */}
-        <div className="mt-4 rounded-lg bg-muted/35 px-3 py-2.5 max-sm:hidden">
+        <div className="mt-4 rounded-[10px] border border-border/60 bg-muted/45 px-3 py-2.5 max-sm:hidden">
           {activityContent}
         </div>
 

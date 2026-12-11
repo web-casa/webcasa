@@ -58,19 +58,19 @@ In your project directory, install the Temps analytics SDK:
 <CodeGroup>
 
 ```bash {{ title: 'npm' }}
-npm install @temps-sdk/react-analytics
+npm install @webcasa/react-analytics
 ```
 
 ```bash {{ title: 'yarn' }}
-yarn add @temps-sdk/react-analytics
+yarn add @webcasa/react-analytics
 ```
 
 ```bash {{ title: 'pnpm' }}
-pnpm add @temps-sdk/react-analytics
+pnpm add @webcasa/react-analytics
 ```
 
 ```bash {{ title: 'bun' }}
-bun add @temps-sdk/react-analytics
+bun add @webcasa/react-analytics
 ```
 
 </CodeGroup>
@@ -86,7 +86,7 @@ Wrap your application with `TempsAnalyticsProvider`. This is the only setup requ
 <CodeGroup title="Add the provider">
 
 ```typescript {{ title: 'Next.js App Router (app/layout.tsx)' }}
-import { TempsAnalyticsProvider } from '@temps-sdk/react-analytics';
+import { TempsAnalyticsProvider } from '@webcasa/react-analytics';
 
 export default function RootLayout({
   children,
@@ -106,7 +106,7 @@ export default function RootLayout({
 ```
 
 ```typescript {{ title: 'Next.js Pages Router (pages/_app.tsx)' }}
-import { TempsAnalyticsProvider } from '@temps-sdk/react-analytics';
+import { TempsAnalyticsProvider } from '@webcasa/react-analytics';
 import type { AppProps } from 'next/app';
 
 export default function App({ Component, pageProps }: AppProps) {
@@ -119,7 +119,7 @@ export default function App({ Component, pageProps }: AppProps) {
 ```
 
 ```typescript {{ title: 'Vite / Create React App (src/main.tsx)' }}
-import { TempsAnalyticsProvider } from '@temps-sdk/react-analytics';
+import { TempsAnalyticsProvider } from '@webcasa/react-analytics';
 import { createRoot } from 'react-dom/client';
 import App from './App';
 
@@ -171,7 +171,7 @@ Page views are tracked automatically. To track specific user actions like button
 Add event tracking to any component:
 
 ```typescript {{ title: 'components/SignupButton.tsx' }}
-import { useAnalytics } from '@temps-sdk/react-analytics';
+import { useAnalytics } from '@webcasa/react-analytics';
 
 export function SignupButton() {
   const { track } = useAnalytics();
@@ -233,11 +233,11 @@ The error tracking client is included in the Node SDK:
 <CodeGroup>
 
 ```bash {{ title: 'npm' }}
-npm install @temps-sdk/node-sdk
+npm install @webcasa/node-sdk
 ```
 
 ```bash {{ title: 'bun' }}
-bun add @temps-sdk/node-sdk
+bun add @webcasa/node-sdk
 ```
 
 </CodeGroup>
@@ -250,7 +250,7 @@ Create an instrumentation file that runs before your application starts:
 
 ```typescript {{ title: 'Next.js (instrumentation.ts)' }}
 // instrumentation.ts (in your project root)
-import * as Sentry from '@temps-sdk/node-sdk';
+import * as Sentry from '@webcasa/node-sdk';
 
 export function register() {
   Sentry.init({
@@ -262,7 +262,7 @@ export function register() {
 
 ```typescript {{ title: 'Node.js / Express' }}
 // At the very top of your entry file (index.ts / server.ts)
-import * as Sentry from '@temps-sdk/node-sdk';
+import * as Sentry from '@webcasa/node-sdk';
 
 Sentry.init({
   dsn: process.env.TEMPS_ERROR_DSN,
@@ -290,7 +290,7 @@ In the Temps dashboard:
 Alternatively, use the CLI:
 
 ```bash
-bunx @temps-sdk/cli environments vars set TEMPS_ERROR_DSN "your-dsn-here" \
+bunx @webcasa/cli environments vars set TEMPS_ERROR_DSN "your-dsn-here" \
   --project my-app \
   --environments production
 ```
@@ -331,7 +331,7 @@ Session replay records user interactions as DOM snapshots, so you can watch exac
 Add `enableSessionRecording` to your analytics provider:
 
 ```typescript {{ title: 'app/layout.tsx (updated)' }}
-import { TempsAnalyticsProvider } from '@temps-sdk/react-analytics';
+import { TempsAnalyticsProvider } from '@webcasa/react-analytics';
 
 export default function RootLayout({
   children,
@@ -410,7 +410,7 @@ Core Web Vitals measure your application's real-world performance as experienced
 Enable Web Vitals collection by adding `autoTrackSpeedAnalytics` to your provider:
 
 ```typescript {{ title: 'app/layout.tsx (final version)' }}
-import { TempsAnalyticsProvider } from '@temps-sdk/react-analytics';
+import { TempsAnalyticsProvider } from '@webcasa/react-analytics';
 
 export default function RootLayout({
   children,

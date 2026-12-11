@@ -280,7 +280,7 @@ describe('helper modules & protocol boundaries in zh-CN', () => {
       </I18nProvider>
     )
     expect(view.container.textContent).toContain(
-      '创建仅包含 Temps 所需权限的令牌'
+      '创建仅包含 Web.Casa 所需权限的令牌'
     )
     expect(view.container.textContent).toContain('Zone · Zone · Read')
     expect(view.container.textContent).toContain('Zone · DNS · Edit')

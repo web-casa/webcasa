@@ -126,7 +126,7 @@ export const zhCNImportWizard = {
 
   // ImportPlanScope
   'importPlan.startChoice.fallbackNotice':
-    '执行此导入后，应用将使用复制的环境变量在 Temps 中启动。其中的机器人、队列消费者或定时任务将在新旧两处同时运行，直到你停止旧副本。',
+    '执行此导入后，应用将使用复制的环境变量在 Web.Casa 中启动。其中的机器人、队列消费者或定时任务将在新旧两处同时运行，直到你停止旧副本。',
   'importPlan.startChoice.willStartTitle': '应用将会启动',
   'importPlan.startChoice.willNotStartTitle': '应用不会启动',
   'importPlan.startChoice.notStartDescription':

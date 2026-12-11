@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 import * as React from 'react'
-import { saveRowClassName, useOnSettingsSurface } from '@temps-sdk/ds'
+import { saveRowClassName, useOnSettingsSurface } from '@webcasa/ds'
 
 import { cn } from '@/lib/utils'
 

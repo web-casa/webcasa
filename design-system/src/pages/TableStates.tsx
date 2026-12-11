@@ -23,7 +23,7 @@ import {
   resolveTimeRange,
   useUrlState,
   type DataTableColumn,
-} from '@temps-sdk/ds'
+} from '@webcasa/ds'
 import {
   Input,
   Select,
@@ -32,7 +32,7 @@ import {
   SelectTrigger,
   SelectValue,
   Skeleton,
-} from '@temps-sdk/ui'
+} from '@webcasa/ui'
 import { createExecutionFixtures, type CronExecutionFixture } from '../fixtures'
 import { executionOverview } from './execution-overview'
 

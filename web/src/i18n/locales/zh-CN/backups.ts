@@ -14,24 +14,24 @@ export const zhCNBackups = {
     '选择此计划要备份的数据库。除非手动关联，否则不会包含新建的数据库。',
   'backupCoverage.mode.controlPlane.label': '仅控制平面',
   'backupCoverage.mode.controlPlane.description':
-    '仅备份 Temps 自身数据库：包含项目、环境变量、域名与用户等恢复此实例所需的数据。适用于数据库已在别处备份或需要更高频率备份的场景。',
+    '仅备份 Web.Casa 自身数据库：包含项目、环境变量、域名与用户等恢复此实例所需的数据。适用于数据库已在别处备份或需要更高频率备份的场景。',
   'backupCoverage.databasesGroupAria': '要备份的数据库',
-  'backupCoverage.includeControlPlane.label': '同时备份 Temps 控制平面',
+  'backupCoverage.includeControlPlane.label': '同时备份 Web.Casa 控制平面',
   'backupCoverage.includeControlPlane.description':
-    '包含 Temps 自身数据库（用户、项目、服务配置、审计日志、错误分组）。除非仅将 Temps 用作外部数据库的备份编排器，否则建议开启。',
+    '包含 Web.Casa 自身数据库（用户、项目、服务配置、审计日志、错误分组）。除非仅将 Web.Casa 用作外部数据库的备份编排器，否则建议开启。',
   'backupCoverage.error.nothingToBackUp':
-    '此计划不会备份任何内容。请至少选择一个数据库，或开启“同时备份 Temps 控制平面”。',
+    '此计划不会备份任何内容。请至少选择一个数据库，或开启“同时备份 Web.Casa 控制平面”。',
   'backupCoverage.summary.all': '所有数据库',
-  'backupCoverage.summary.allWithControlPlane': '所有数据库与 Temps 控制平面',
-  'backupCoverage.summary.controlPlaneOnly': '仅 Temps 控制平面',
+  'backupCoverage.summary.allWithControlPlane': '所有数据库与 Web.Casa 控制平面',
+  'backupCoverage.summary.controlPlaneOnly': '仅 Web.Casa 控制平面',
   'backupCoverage.summary.nothing':
     '无内容：未关联任何数据库且控制平面备份已关闭',
   'backupCoverage.summary.databases.one': '{{count}} 个数据库',
   'backupCoverage.summary.databases.other': '{{count}} 个数据库',
   'backupCoverage.summary.databasesWithControlPlane.one':
-    '{{count}} 个数据库与 Temps 控制平面',
+    '{{count}} 个数据库与 Web.Casa 控制平面',
   'backupCoverage.summary.databasesWithControlPlane.other':
-    '{{count}} 个数据库与 Temps 控制平面',
+    '{{count}} 个数据库与 Web.Casa 控制平面',
 
   // 备份计划周期预设 (lib/schedule-options.ts)
   'scheduleOptions.every12Hours.label': '每 12 小时',
@@ -48,7 +48,7 @@ export const zhCNBackups = {
   // 在 S3 中发现标记 (pages/service-restore/FoundInS3Badge.tsx)
   'foundInS3.badge': '在 S3 中发现',
   'foundInS3.tooltip':
-    '该备份在 S3 中发现，但此 Temps 服务器上没有对应的备份记录，可能由其他服务器创建。如需恢复，请打开目标数据库的“恢复”页面并搜索此 S3 存储源。',
+    '该备份在 S3 中发现，但此 Web.Casa 服务器上没有对应的备份记录，可能由其他服务器创建。如需恢复，请打开目标数据库的“恢复”页面并搜索此 S3 存储源。',
 
   // 备份详情 (pages/BackupDetail.tsx)
   'backupDetail.state.completed': '已完成',
@@ -151,7 +151,7 @@ export const zhCNBackups = {
   's3SourceDetail.fact.bucket': '存储桶',
   's3SourceDetail.fact.region': '区域',
   's3SourceDetail.fact.source': '来源',
-  's3SourceDetail.fact.sourceCloud': 'Temps Cloud',
+  's3SourceDetail.fact.sourceCloud': 'Web.Casa Cloud',
   's3SourceDetail.fact.sourceDefault': '默认',
   's3SourceDetail.fact.sourceManual': '手动配置',
   's3SourceDetail.fact.created': '创建时间',
@@ -203,7 +203,7 @@ export const zhCNBackups = {
   's3SourceDetail.backups.title': '近期备份',
   's3SourceDetail.backups.description': '已写入此 S3 存储源的备份',
   's3SourceDetail.backups.searchS3Title':
-    '搜索此存储桶中本 Temps 服务器尚无记录的备份（例如由其他服务器创建的备份）',
+    '搜索此存储桶中本 Web.Casa 服务器尚无记录的备份（例如由其他服务器创建的备份）',
   's3SourceDetail.backups.searchS3Full': '在 S3 中搜索备份',
   's3SourceDetail.backups.searchS3Short': '搜索 S3',
   's3SourceDetail.backups.searchPlaceholder':
@@ -229,9 +229,9 @@ export const zhCNBackups = {
   's3SourceDetail.connection.workerCredentials': '工作节点凭据',
   's3SourceDetail.connection.accessKeyId': 'Access Key ID',
   's3SourceDetail.connection.secretKey': 'Secret Key',
-  's3SourceDetail.workerCreds.cloud.label': '由 Temps Cloud 签发受限凭据',
+  's3SourceDetail.workerCreds.cloud.label': '由 Web.Casa Cloud 签发受限凭据',
   's3SourceDetail.workerCreds.cloud.description':
-    '每个工作节点任务仅获取由 Temps Cloud 签发的、限定到对应服务前缀的短期凭据。',
+    '每个工作节点任务仅获取由 Web.Casa Cloud 签发的、限定到对应服务前缀的短期凭据。',
   's3SourceDetail.workerCreds.allowFull.label': '允许使用完整凭据',
   's3SourceDetail.workerCreds.allowFull.description':
     '如果该存储无法签发受限凭据，工作节点将收到此存储源自身的密钥，并可读取或删除存储桶中的所有备份。',
@@ -241,7 +241,7 @@ export const zhCNBackups = {
   's3SourceDetail.pathStyleReason.ipAddressEndpoint':
     '已强制启用：端点为 IP 地址，无法解析 bucket.host 虚拟主机样式地址。',
   's3SourceDetail.pathStyleReason.managedObjectStore':
-    '已强制启用：端点为 Temps 托管的对象存储，仅支持路径样式请求。',
+    '已强制启用：端点为 Web.Casa 托管的对象存储，仅支持路径样式请求。',
   's3SourceDetail.pathStyleReason.configured': '按此存储源的配置。',
   's3SourceDetail.deleteSchedule.consequences':
     '此计划已创建的现有备份不会被删除，但之后不会再按此计划运行新备份。',
@@ -372,7 +372,7 @@ export const zhCNBackups = {
   'backupSchedule.detail.config.controlPlane': '控制平面备份',
   'backupSchedule.detail.config.included': '已包含',
   'backupSchedule.detail.config.includedNote':
-    '（每次运行都会备份 Temps 自身数据库）',
+    '（每次运行都会备份 Web.Casa 自身数据库）',
   'backupSchedule.detail.config.skipped': '已跳过',
   'backupSchedule.detail.config.skippedNote': '（仅备份外部服务）',
   'backupSchedule.detail.runs.title': '运行历史',
@@ -403,7 +403,7 @@ export const zhCNBackups = {
   'backupSchedule.detail.targets.readFailureResource': '已关联数据库',
   'backupSchedule.detail.targets.controlPlaneOnlyTitle': '仅控制平面',
   'backupSchedule.detail.targets.controlPlaneOnlyDescBefore':
-    '每次运行仅备份 Temps 自身数据库，不包含其他数据库。点击',
+    '每次运行仅备份 Web.Casa 自身数据库，不包含其他数据库。点击',
   'backupSchedule.detail.targets.controlPlaneOnlyDescAfter': '即可添加数据库。',
   'backupSchedule.detail.targets.nothingTitle': '无备份目标',
   'backupSchedule.detail.targets.nothingDescBefore':

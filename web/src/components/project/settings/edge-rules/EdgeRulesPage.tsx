@@ -32,7 +32,7 @@ import {
   RecordLink,
   RecordRow,
   Status,
-} from '@temps-sdk/ds'
+} from '@webcasa/ds'
 import { useQuery, type UseQueryResult } from '@tanstack/react-query'
 import { formatDistanceToNow } from 'date-fns'
 import {

@@ -47,7 +47,7 @@ export const zhCNSettingsInfra = {
     '域名解析可能仍可工作，但该 Agent 无法上报查询日志和流量数据。',
   'settingsDns.health.notReporting': '未上报状态',
   'settingsDns.health.notReportingWhy':
-    '在 {{node}} 的 Agent 恢复上报之前，Temps 无法判断该节点上的域名解析是否正常。',
+    '在 {{node}} 的 Agent 恢复上报之前，Web.Casa 无法判断该节点上的域名解析是否正常。',
   'settingsDns.health.off': '已关闭',
   'settingsDns.health.nodeUnavailable': '节点不可用',
   'settingsDns.health.notNeeded': '无需启用',
@@ -99,7 +99,7 @@ export const zhCNSettingsInfra = {
     '{{names}} 上的应用无法通过域名访问其他服务。',
   'settingsDns.summary.notAvailableOn': '{{nodes}}不可用',
   'settingsDns.summary.notAvailableDetail':
-    '{{names}} 上的 Docker 运行在 Temps 无法响应 DNS 的环境中，因此该处应用无法通过 *.temps.local 域名访问其他服务。',
+    '{{names}} 上的 Docker 运行在 Web.Casa 无法响应 DNS 的环境中，因此该处应用无法通过 *.temps.local 域名访问其他服务。',
   'settingsDns.summary.redirectMissingOn': '{{nodes}}缺少 80 端口重定向',
   'settingsDns.summary.redirectMissingDetail':
     '解析与请求均可正常工作，但 {{names}} 上的 Agent 占用了网桥地址的 80 端口。',
@@ -360,7 +360,7 @@ export const zhCNSettingsInfra = {
     '外部 Docker 镜像仓库当前已禁用。启用后即可在部署中使用自定义镜像仓库。',
   'settingsRegistry.mirror.title': '镜像加速 / 前缀代理',
   'settingsRegistry.mirror.descPrefix':
-    '将 Temps 构建所依赖的基础镜像（例如 autopack 生成的 ',
+    '将 Web.Casa 构建所依赖的基础镜像（例如 autopack 生成的 ',
   'settingsRegistry.mirror.descSuffix':
     ' 等）路由至改写 Docker Hub 引用的内部镜像仓库，而不是直接匿名从 docker.io 拉取。',
   'settingsRegistry.mirror.prefixLabel': '前缀',
@@ -374,7 +374,7 @@ export const zhCNSettingsInfra = {
     '（mirror 协议），请直接在 Docker 守护进程中配置（在 ',
   'settingsRegistry.mirror.infoIn': ' 中设置 ',
   'settingsRegistry.mirror.infoBeforeLink':
-    '）——无需修改 Temps 配置，且同时覆盖非 Temps 生成的镜像。仅当你的镜像仓库是无法支持 mirror 协议的路径前缀反向代理时，才填写上方前缀。两种方案详见 ',
+    '）——无需修改 Web.Casa 配置，且同时覆盖非 Web.Casa 生成的镜像。仅当你的镜像仓库是无法支持 mirror 协议的路径前缀反向代理时，才填写上方前缀。两种方案详见 ',
   'settingsRegistry.mirror.infoLink': '配置 Docker 镜像加速',
   'settingsRegistry.mirror.infoAfterLink': '。',
 
@@ -486,7 +486,7 @@ export const zhCNSettingsInfra = {
   'settingsMonitoring.scrape.opt30': '30 秒（默认）',
   'settingsMonitoring.scrape.opt60': '60 秒',
   'settingsMonitoring.scrape.help':
-    '控制 Temps 采样 CPU、内存、数据库、容器和节点指标的频率。较短间隔可展示更精细的变化，但会产生更多原始指标记录。',
+    '控制 Web.Casa 采样 CPU、内存、数据库、容器和节点指标的频率。较短间隔可展示更精细的变化，但会产生更多原始指标记录。',
 
   // Data retention section
   'settingsMonitoring.retention.title': '数据保留',
@@ -594,7 +594,7 @@ export const zhCNSettingsInfra = {
   'settingsMonitoring.logsTraces.ingestErrMaxKib': '最大 1 GiB/s',
   'settingsMonitoring.logsTraces.otelMetricsLabel': 'OTel 指标点',
   'settingsMonitoring.logsTraces.otelMetricsDesc':
-    '保存由 OpenTelemetry SDK 和 Collector 发送的应用指标点，与上方 Temps 采集的资源指标相互独立。',
+    '保存由 OpenTelemetry SDK 和 Collector 发送的应用指标点，与上方 Web.Casa 采集的资源指标相互独立。',
   'settingsMonitoring.logsTraces.otelMetricsHelp':
     '超过此时长的 OTel 指标点将被永久删除。范围 1–3650 天，默认 90 天。',
 
@@ -628,7 +628,7 @@ export const zhCNSettingsInfra = {
   // Geolocation database section
   'settingsMonitoring.geo.sectionTitle': '地理位置数据库',
   'settingsMonitoring.geo.sectionDesc':
-    '保持 MaxMind GeoLite2 城市数据库为最新版本。配置免费的 MaxMind 许可证密钥后，Temps 会自动下载最新版本；未配置时将回退使用随仓库发布的内置副本，其时效仅与发行版同步。',
+    '保持 MaxMind GeoLite2 城市数据库为最新版本。配置免费的 MaxMind 许可证密钥后，Web.Casa 会自动下载最新版本；未配置时将回退使用随仓库发布的内置副本，其时效仅与发行版同步。',
   'settingsMonitoring.geo.lastRefreshFailedTitle': '上次刷新失败',
   'settingsMonitoring.geo.noReasonRecorded':
     '未记录具体原因，请查看服务端日志。',
@@ -677,7 +677,11 @@ export const zhCNSettingsInfra = {
     '）。远程 SSH 操作仍绝不会自动执行，必须在“SSH 服务器”页面中由人工审批。',
   'settingsMcp.endpointLabel': 'MCP 端点',
   'settingsMcp.copyEndpoint': '复制 MCP 端点',
-  'settingsMcp.runYourselfLabel': '或手动运行安装命令',
+  'settingsMcp.directHttpLabel': '直连 Streamable HTTP 配置（零 CLI 依赖）',
+  'settingsMcp.copyDirectHttp': '复制 MCP JSON 配置',
+  'settingsMcp.directHttpHint':
+    '在“设置 → API 密钥”创建密钥替换 <YOUR_API_KEY>，即可直接写入 Claude Code / Cursor / Windsurf / Zed 的 mcpServers 配置。',
+  'settingsMcp.runYourselfLabel': '或使用 CLI 安装向导',
   'settingsMcp.installerHintPrefix':
     '运行安装向导，为 {{client}} 签发受限作用域的 API 密钥并写入对应配置。',
   'settingsMcp.installerHintSuffix':
@@ -752,8 +756,8 @@ export const zhCNSettingsInfra = {
   // ── Settings → Traefik discovery ──────────────────────────────────────────
   'settingsTraefik.title': 'Traefik 服务发现',
   'settingsTraefik.description':
-    '通过读取现有容器上的 Traefik 标签来路由非 Temps 部署的容器，无需改动原有的 docker-compose、Coolify 或 Dokploy 编排即可通过本实例对外访问。',
-  'settingsTraefik.conflict.ownedByTemps': '主机名已被 Temps 路由占用',
+    '通过读取现有容器上的 Traefik 标签来路由非 Web.Casa 部署的容器，无需改动原有的 docker-compose、Coolify 或 Dokploy 编排即可通过本实例对外访问。',
+  'settingsTraefik.conflict.ownedByTemps': '主机名已被 Web.Casa 路由占用',
   'settingsTraefik.conflict.claimedByAnother': '已被其他容器声明占用',
   'settingsTraefik.tls.badge': 'TLS',
   'settingsTraefik.tls.noCertWarning': 'HTTPS 将失败 — 尚未授权证书',
@@ -773,7 +777,7 @@ export const zhCNSettingsInfra = {
   'settingsTraefik.setup.whatPrefix':
     '已在运行的容器（来自 docker-compose、Coolify、Dokploy 或其他方式）只要带有 ',
   'settingsTraefik.setup.whatSuffix':
-    ' Traefik 标签，就会在此 Temps 实例上自动生效，无需修改容器本身。Temps 仅读取标签，从不改写，也不会覆盖已有部署、自定义域名或控制台主机名。',
+    ' Traefik 标签，就会在此 Web.Casa 实例上自动生效，无需修改容器本身。Web.Casa 仅读取标签，从不改写，也不会覆盖已有部署、自定义域名或控制台主机名。',
   'settingsTraefik.setup.copyExampleLabels': '复制示例标签',
   'settingsTraefik.setup.notRunningTitle': '此服务器尚未运行服务发现',
   'settingsTraefik.setup.notRunningFallback':
@@ -806,7 +810,7 @@ export const zhCNSettingsInfra = {
   'settingsTraefik.running.statEnabledDesc': '位于实时路由表中',
   'settingsTraefik.running.statScanned': '已扫描容器',
   'settingsTraefik.running.statScannedDesc': '最近一次对账',
-  'settingsTraefik.running.statTempsManaged': 'Temps 托管',
+  'settingsTraefik.running.statTempsManaged': 'Web.Casa 托管',
   'settingsTraefik.running.statTempsManagedDesc': '已路由，自动跳过',
   'settingsTraefik.running.lastReconciliation': '最近一次对账',
   'settingsTraefik.running.completedOn': '{{when}} · 网络 ',
@@ -828,7 +832,7 @@ export const zhCNSettingsInfra = {
   'settingsTraefik.toast.disabled': '已为 {{host}} 禁用路由',
   'settingsTraefik.toast.enabledDesc': '反向代理会自动重新加载路由表。',
   'settingsTraefik.toast.disabledDesc':
-    '容器上的标签保持不变，Temps 仅停止为该主机名提供服务。',
+    '容器上的标签保持不变，Web.Casa 仅停止为该主机名提供服务。',
   'settingsTraefik.toast.updateFailed': '无法更新 {{host}}',
   'settingsTraefik.toast.updateFailedDesc':
     '服务器拒绝了此次修改。请重试或查看服务端日志。',
@@ -842,7 +846,7 @@ export const zhCNSettingsInfra = {
     '无法获取 Traefik 服务发现状态。服务器可能不可用，或您没有查看权限。',
   'settingsTraefik.routesCard.title': '已发现路由',
   'settingsTraefik.routesCard.desc':
-    '通过 Traefik 标签纳管的容器。禁用路由仅会让 Temps 停止为该主机名提供服务，不会改动容器标签，记录仍会保留在列表中。',
+    '通过 Traefik 标签纳管的容器。禁用路由仅会让 Web.Casa 停止为该主机名提供服务，不会改动容器标签，记录仍会保留在列表中。',
   'settingsTraefik.routesCard.loadErrorTitle': '加载已发现路由失败',
   'settingsTraefik.routesCard.loadErrorFallback':
     '无法获取路由列表，上方的状态不受影响。',
@@ -850,7 +854,7 @@ export const zhCNSettingsInfra = {
   'settingsTraefik.routesCard.emptyPrefix': '网络 ',
   'settingsTraefik.routesCard.emptyMiddle': ' 上暂无带有 ',
   'settingsTraefik.routesCard.emptySuffix':
-    ' 标签且可供 Temps 纳管的容器。为运行中的容器添加下方标签后，它将在下一次对账时出现在此处。',
+    ' 标签且可供 Web.Casa 纳管的容器。为运行中的容器添加下方标签后，它将在下一次对账时出现在此处。',
   'settingsTraefik.drift.title': '检测到证书容器漂移',
   'settingsTraefik.drift.desc.one':
     '以下主机名当前由与原 TLS 授权容器不同的容器提供服务。在重新授权证书之前，HTTPS 访问将失败。',

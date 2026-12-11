@@ -43,12 +43,12 @@ jobs:
           bun test src/lib/compose-placement.test.ts src/lib/environment-placement.test.ts src/lib/support.test.ts src/i18n/i18n.test.tsx src/components/deployments/DeploymentStages.test.tsx
           bunx eslint . --quiet
           bunx tsc --noEmit
-          RSBUILD_OUTPUT_PATH=../crates/temps-cli/dist bun run build
+          RSBUILD_OUTPUT_PATH=../crates/webcasa-cli/dist bun run build
       - name: Upload web-dist artifact
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: web-dist
-          path: crates/temps-cli/dist
+          path: crates/webcasa-cli/dist
           retention-days: 1
 
   build-linux:
@@ -98,10 +98,10 @@ jobs:
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: web-dist
-          path: crates/temps-cli/dist
+          path: crates/webcasa-cli/dist
 
       - name: Build stripped webcasa release binary
-        run: cargo build --release --bin webcasa --package temps-cli
+        run: cargo build --release --bin webcasa --package webcasa-cli
         env:
           SKIP_WEB_BUILD: 1
           CARGO_INCREMENTAL: 0
@@ -225,20 +225,28 @@ jobs:
     runs-on: ubuntu-24.04
     permissions:
       contents: write
+      id-token: write
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: sigstore/cosign-installer@3454372f43399081ed03b604cbefbe0b7e932365 # v3.8.2
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           pattern: release-*
           path: release-assets
           merge-multiple: true
-      - name: Verify checksums and attach assets to GitHub Release
+      - name: Sign release tarballs with keyless Sigstore OIDC and publish GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           cd release-assets
           sha256sum -c webcasa-linux-x86_64.tar.gz.sha256
           sha256sum -c webcasa-linux-aarch64.tar.gz.sha256
+          cosign sign-blob --yes \
+            --bundle webcasa-linux-x86_64.tar.gz.sigstore.json \
+            webcasa-linux-x86_64.tar.gz
+          cosign sign-blob --yes \
+            --bundle webcasa-linux-aarch64.tar.gz.sigstore.json \
+            webcasa-linux-aarch64.tar.gz
           PRERELEASE_ARGS=()
           if [[ "${GITHUB_REF_NAME}" == *-* ]]; then
             PRERELEASE_ARGS=(--prerelease)
@@ -247,15 +255,19 @@ jobs:
             gh release upload "${GITHUB_REF_NAME}" \
               webcasa-linux-x86_64.tar.gz \
               webcasa-linux-x86_64.tar.gz.sha256 \
+              webcasa-linux-x86_64.tar.gz.sigstore.json \
               webcasa-linux-aarch64.tar.gz \
               webcasa-linux-aarch64.tar.gz.sha256 \
+              webcasa-linux-aarch64.tar.gz.sigstore.json \
               --clobber
           else
             gh release create "${GITHUB_REF_NAME}" \
               webcasa-linux-x86_64.tar.gz \
               webcasa-linux-x86_64.tar.gz.sha256 \
+              webcasa-linux-x86_64.tar.gz.sigstore.json \
               webcasa-linux-aarch64.tar.gz \
               webcasa-linux-aarch64.tar.gz.sha256 \
+              webcasa-linux-aarch64.tar.gz.sigstore.json \
               --title "Web.Casa ${GITHUB_REF_NAME}" \
               "${PRERELEASE_ARGS[@]}" \
               --generate-notes

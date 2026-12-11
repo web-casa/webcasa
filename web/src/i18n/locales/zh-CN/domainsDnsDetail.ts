@@ -22,7 +22,7 @@ export const zhCNDomainsDnsDetail = {
   'hostnameConflicts.title.one': '有 1 条 DNS 记录需要决定',
   'hostnameConflicts.title.other': '有 {{count}} 条 DNS 记录需要决定',
   'hostnameConflicts.description':
-    'Temps 绝不会覆盖并非由其托管的 DNS 记录。你可以选择接管记录并让 Temps 将其指向新值，或跳过该主机名以原样保留现有记录。无论如何，其他所有变更都会照常应用。',
+    'Web.Casa 绝不会覆盖并非由其托管的 DNS 记录。你可以选择接管记录并让 Web.Casa 将其指向新值，或跳过该主机名以原样保留现有记录。无论如何，其他所有变更都会照常应用。',
   'hostnameConflicts.decisionAria': '为 {{recordType}} {{name}} 选择处理方式',
   'hostnameConflicts.adoptLabel': '接管此记录并将其指向',
   'hostnameConflicts.skipLabel': '跳过此主机名并原样保留现有记录',
@@ -31,7 +31,7 @@ export const zhCNDomainsDnsDetail = {
 
   // Cloudflare token guide
   'cloudflareTokenGuide.tunnelScopeNote':
-    '该权限覆盖此 Cloudflare 账号下的所有隧道，而不仅限于 Temps 创建的隧道：若此令牌泄露，所有隧道都会面临风险。如果此账号中已有其他隧道，请为 Temps 使用单独的 Cloudflare 账号。当控制平面具有固定出站 IP 地址时，也可在 Cloudflare 中启用可选的 Client IP Address Filtering 以限制该令牌的访问来源。',
+    '该权限覆盖此 Cloudflare 账号下的所有隧道，而不仅限于 Web.Casa 创建的隧道：若此令牌泄露，所有隧道都会面临风险。如果此账号中已有其他隧道，请为 Web.Casa 使用单独的 Cloudflare 账号。当控制平面具有固定出站 IP 地址时，也可在 Cloudflare 中启用可选的 Client IP Address Filtering 以限制该令牌的访问来源。',
   'cloudflareTokenGuide.checklist.heading': 'Cloudflare API 令牌需要以下配置',
   'cloudflareTokenGuide.checklist.permissionsHeading': '权限',
   'cloudflareTokenGuide.permission.zoneRead': '用于查找你的域名',
@@ -44,7 +44,7 @@ export const zhCNDomainsDnsDetail = {
   'cloudflareTokenGuide.checklist.accountResourcesDesc':
     '：仅包含持有你域名的那一个账号',
   'cloudflareTokenGuide.checklist.zoneResourcesDesc':
-    '：仅包含 Temps 托管的域名，不要选择“All zones”',
+    '：仅包含 Web.Casa 托管的域名，不要选择“All zones”',
   'cloudflareTokenGuide.checklist.createLink': '在 Cloudflare 中创建',
   'cloudflareTokenGuide.checklist.linkNoteRequired':
     '该链接已预填以上全部三项权限。',
@@ -57,7 +57,7 @@ export const zhCNDomainsDnsDetail = {
   'cloudflareTokenGuide.tokenCheck.state.unverified': '未验证',
   'cloudflareTokenGuide.tokenCheck.reachesMoreThan':
     '访问范围超出了 {{zone}}。',
-  'cloudflareTokenGuide.guide.title': '创建仅包含 Temps 所需权限的令牌',
+  'cloudflareTokenGuide.guide.title': '创建仅包含 Web.Casa 所需权限的令牌',
   'cloudflareTokenGuide.guide.step1Prefix': '打开',
   'cloudflareTokenGuide.guide.step1Link': 'Cloudflare 令牌创建表单',
   'cloudflareTokenGuide.guide.step1AfterRequired':
@@ -74,15 +74,15 @@ export const zhCNDomainsDnsDetail = {
   'cloudflareTokenGuide.guide.step3Desc':
     '：Include → 选择持有你域名的那一个账号。表单默认为“All accounts”，请务必修改。',
   'cloudflareTokenGuide.guide.step4Desc':
-    '：Include → Specific zone → 选择 Temps 托管的各个域名。表单默认为“All zones”，请务必修改。',
+    '：Include → Specific zone → 选择 Web.Casa 托管的各个域名。表单默认为“All zones”，请务必修改。',
   'cloudflareTokenGuide.guide.step5Required':
-    '可将过期时间留空，或记录到期日：令牌过期后，Temps 将无法继续更新 DNS 记录或隧道。',
+    '可将过期时间留空，或记录到期日：令牌过期后，Web.Casa 将无法继续更新 DNS 记录或隧道。',
   'cloudflareTokenGuide.guide.step5Optional':
-    '可将过期时间留空，或记录到期日：令牌过期后，Temps 将无法继续更新 DNS 记录。',
+    '可将过期时间留空，或记录到期日：令牌过期后，Web.Casa 将无法继续更新 DNS 记录。',
   'cloudflareTokenGuide.guide.footerPrefix': '已有令牌可在',
   'cloudflareTokenGuide.guide.footerLink': 'API 令牌',
   'cloudflareTokenGuide.guide.footerSuffix':
-    '中直接编辑以添加权限或区域；令牌值不会改变，因此 Temps 端无需修改。',
+    '中直接编辑以添加权限或区域；令牌值不会改变，因此 Web.Casa 端无需修改。',
 
   // Domain certificate settings panel
   'domainCertSettings.resource': '证书设置',
@@ -112,7 +112,7 @@ export const zhCNDomainsDnsDetail = {
   'domainCertSettings.field.validationMethodDescWildcard':
     '泛域名证书必须使用 DNS-01 验证。',
   'domainCertSettings.field.validationMethodDesc':
-    'HTTP-01 需要此主机名通过 80 端口访问 Temps。DNS-01 通过 DNS TXT 记录验证域名所有权。',
+    'HTTP-01 需要此主机名通过 80 端口访问 Web.Casa。DNS-01 通过 DNS TXT 记录验证域名所有权。',
   'domainCertSettings.field.renewalDaysLabel': '到期前提前续期（天）',
   'domainCertSettings.field.renewalDaysDesc':
     '1–90 天，上限为证书有效期的三分之一，以避免过早续期新证书；每日自动检查。DNS-01 自动续期需要配置 DNS 服务商。',
@@ -218,7 +218,7 @@ export const zhCNDomainsDnsDetail = {
     '请使用具备 DNS 访问权限的账号 API 密钥。',
   'addDnsProvider.field.bunnyAccountLink': '打开 Bunny 账号设置',
   'addDnsProvider.field.bunnyApiKeyDescSuffix':
-    '查找你的密钥。Temps 会在保存前验证访问权限并加密密钥。下一步请选择已有的 DNS 区域。CDN Pull Zones 需另行配置。',
+    '查找你的密钥。Web.Casa 会在保存前验证访问权限并加密密钥。下一步请选择已有的 DNS 区域。CDN Pull Zones 需另行配置。',
   'addDnsProvider.field.digitaloceanTokenPlaceholder':
     '输入你的 DigitalOcean API 令牌',
   'addDnsProvider.field.digitaloceanTokenDesc':
@@ -236,7 +236,7 @@ export const zhCNDomainsDnsDetail = {
   'addDnsProvider.field.powerdnsApiKeyPlaceholder': 'api-key 配置项的值',
   'addDnsProvider.field.powerdnsApiKeyDescPrefix': 'PowerDNS 配置中的',
   'addDnsProvider.field.powerdnsApiKeyDescSuffix':
-    '值。Temps 会在保存前验证访问权限并加密密钥。',
+    '值。Web.Casa 会在保存前验证访问权限并加密密钥。',
   'addDnsProvider.field.serverId': '服务器 ID（可选）',
   'addDnsProvider.field.serverIdDescPrefix': '默认为',
   'addDnsProvider.field.serverIdDescSuffix':
@@ -277,7 +277,7 @@ export const zhCNDomainsDnsDetail = {
   'dnsProviderDetail.lastErrorTitle': '最近错误',
   'dnsProviderDetail.managedZones.title': '托管区域',
   'dnsProviderDetail.managedZones.description':
-    'Temps 可用于为项目自动管理记录的 DNS 区域',
+    'Web.Casa 可用于为项目自动管理记录的 DNS 区域',
   'dnsProviderDetail.managedZones.addZone': '添加区域',
   'dnsProviderDetail.managedZones.emptyTitle': '暂无托管区域',
   'dnsProviderDetail.managedZones.emptyDescription':
@@ -293,14 +293,14 @@ export const zhCNDomainsDnsDetail = {
     '将自动生成的地址保持在此区域的一级子域下，以便 Cloudflare Universal SSL 覆盖。更改前会先预览受影响的路由。',
   'dnsProviderDetail.managedZones.syncDnsRecords': '同步 DNS 记录',
   'dnsProviderDetail.managedZones.syncDnsRecordsDesc':
-    '允许 Temps 为此区域下自动生成的项目地址创建和更新 DNS 记录。现有自定义域名仍单独管理。',
+    '允许 Web.Casa 为此区域下自动生成的项目地址创建和更新 DNS 记录。现有自定义域名仍单独管理。',
   'dnsProviderDetail.managedZones.proxyThroughCloudflare':
     '通过 Cloudflare 代理',
   'dnsProviderDetail.managedZones.flatRequiredTitle': '需要先启用扁平主机名',
   'dnsProviderDetail.managedZones.flatRequiredDesc':
     '请先启用「扁平主机名」，以便 Cloudflare Universal SSL 覆盖自动生成的记录。',
   'dnsProviderDetail.managedZones.proxiedTlsNote':
-    '公网 TLS 在 Cloudflare 终止；Temps 提供自签名源站证书。Cloudflare Full 模式不校验证书来源；Full (strict) 模式需要另外为精确主机名或匹配泛域名安装有效证书。',
+    '公网 TLS 在 Cloudflare 终止；Web.Casa 提供自签名源站证书。Cloudflare Full 模式不校验证书来源；Full (strict) 模式需要另外为精确主机名或匹配泛域名安装有效证书。',
   'dnsProviderDetail.managedZones.verify': '验证',
   'dnsProviderDetail.managedZones.verifying': '验证中…',
   'dnsProviderDetail.managedZones.removeDomainAria': '移除域名',
@@ -567,7 +567,7 @@ export const zhCNDomainsDnsDetail = {
     '无法加载环境列表，请重新选择服务以重试。',
   'domainDetail.reassign.preservedTitle': '证书与域名历史记录将被保留',
   'domainDetail.reassign.preservedDescription':
-    'Temps 会以原子方式切换路由，不会删除域名或其 TLS 证书。现有连接或冷启动的目标环境仍可能导致短暂中断，请确认目标环境已准备好承接此主机名。',
+    'Web.Casa 会以原子方式切换路由，不会删除域名或其 TLS 证书。现有连接或冷启动的目标环境仍可能导致短暂中断，请确认目标环境已准备好承接此主机名。',
   'domainDetail.reassign.confirmPrefix': '确认将',
   'domainDetail.reassign.confirmTo': '迁移至',
   'domainDetail.reassign.confirmEnd': '。',

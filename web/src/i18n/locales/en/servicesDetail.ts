@@ -378,7 +378,7 @@ export const enServicesDetail = {
     'Linked apps keep their current connection string.',
   'serviceTls.certificate.validUntil': 'Certificate valid until',
   'serviceTls.certificate.names': 'Names',
-  'serviceTls.ca.title': 'Temps managed services CA',
+  'serviceTls.ca.title': 'Web.Casa managed services CA',
   'serviceTls.ca.validUntilAndFingerprint':
     'Valid until {{date}}. SHA-256 fingerprint:',
   'serviceTls.ca.copyFingerprint': 'Copy fingerprint',
@@ -405,7 +405,7 @@ export const enServicesDetail = {
   'serviceHealthcheck.unavailableNoReason':
     '{{serviceName}} has no configurable health check.',
   'serviceHealthcheck.applyBlocked.cannotRecreate':
-    'Temps cannot recreate it from here',
+    'Web.Casa cannot recreate it from here',
   'serviceHealthcheck.applyBlocked.saveFirst': 'Save your changes first',
   'serviceHealthcheck.status.pendingRecreate': 'Pending recreate',
   'serviceHealthcheck.status.applied': 'Applied',

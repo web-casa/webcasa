@@ -74,8 +74,8 @@ Database migrations are **not** run automatically — see [Run migrations](#migr
 Temps does not have a remote "run one command" CLI action yet, so migrations are run directly against the container over SSH. Find the container name, then run the migration:
 
 ```bash
-bunx @temps-sdk/cli projects show -p my-rails-app --json     # note the numeric "id"
-bunx @temps-sdk/cli containers list -p <project-id>          # note the container_name
+bunx @webcasa/cli projects show -p my-rails-app --json     # note the numeric "id"
+bunx @webcasa/cli containers list -p <project-id>          # note the container_name
 ssh your-server 'docker exec <container_name> bundle exec rails db:migrate'
 ```
 

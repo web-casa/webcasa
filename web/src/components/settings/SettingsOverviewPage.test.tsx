@@ -10,7 +10,7 @@ import {
   AuthContext,
   type AuthContextType,
 } from '@/contexts/AuthContext-shared'
-import { PageNamedByChromeContext } from '@temps-sdk/ds'
+import { PageNamedByChromeContext } from '@webcasa/ds'
 import { PageHeader } from '@/components/layout/PageContainer'
 import { installBrowserWindow } from '@/test/dom'
 import { mockApi } from '@/test/fetch-mock'

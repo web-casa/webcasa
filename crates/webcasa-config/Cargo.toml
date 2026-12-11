@@ -1,0 +1,47 @@
+# SPDX-FileCopyrightText: 2024-2026 Temps Contributors
+# SPDX-License-Identifier: MIT OR Apache-2.0
+
+[package]
+name = "webcasa-config"
+version.workspace = true
+edition.workspace = true
+description = "Platform settings service, plus cluster CA, node enrollment tokens, installation secrets, disk status, retention settings and deployment config inheritance and validation"
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+homepage.workspace = true
+
+[dependencies]
+webcasa-entities = { path = "../webcasa-entities" }
+webcasa-database = { path = "../webcasa-database" }
+webcasa-core = { path = "../webcasa-core" }
+serde = { workspace = true }
+serde_json = { workspace = true }
+yaml_serde = { workspace = true }
+tokio = { workspace = true }
+dirs = { workspace = true }
+thiserror = { workspace = true }
+url = { workspace = true }
+sea-orm = { workspace = true }
+chrono = { workspace = true }
+anyhow = { workspace = true }
+rand = { workspace = true }
+serde_derive = { workspace = true }
+uuid = { workspace = true }
+utoipa = { workspace = true }
+sysinfo = { workspace = true }
+hex = { workspace = true }
+sha2 = { workspace = true }
+tracing = { workspace = true }
+# The control plane's mutual-TLS clients for node agents (`node_client`).
+reqwest = { workspace = true }
+rustls = { workspace = true }
+rustls-pemfile = { workspace = true }
+
+[dev-dependencies]
+webcasa-test-utils = { path = "../webcasa-test-utils" }
+tempfile = { workspace = true }
+x509-parser = { workspace = true }
+
+[lints]
+workspace = true

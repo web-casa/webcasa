@@ -70,7 +70,7 @@ export const enSharedShellWidgets = {
   'layoutShell.protected.errorMessageHeading': 'Error message',
   'layoutShell.protected.troubleshootingSteps': 'Troubleshooting steps',
   'layoutShell.protected.reloadPage': 'Reload page',
-  'layoutShell.protected.needHelp': 'Need help with Temps?',
+  'layoutShell.protected.needHelp': 'Need help with Web.Casa?',
   'layoutShell.protected.stillNotWorkingPrefix': 'Still not working? Check the',
   'layoutShell.protected.documentation': 'documentation',
   'layoutShell.protected.stillNotWorkingSuffix': '.',
@@ -131,9 +131,9 @@ export const enSharedShellWidgets = {
     'To deploy from this computer, add your projects’ folder under “Folders Claude may deploy”. It never uploads .env files, keys or what .gitignore lists.',
   'welcomeSetup.claude.step4Heading': '4. Try it',
   'welcomeSetup.claude.tryItBody':
-    'In a new chat, ask “What’s running on my Temps server?” or “Deploy ~/code/my-app to Temps”. Changes wait for your approval.',
+    'In a new chat, ask “What’s running on my Web.Casa server?” or “Deploy ~/code/my-app to Web.Casa”. Changes wait for your approval.',
   'welcomeSetup.claude.coworkNote':
-    'Cowork and Code sessions don’t run extensions. There, the coding-agent prompt signs in with the Temps CLI and deploys with temps drop, if the session can reach Temps over public HTTPS.',
+    'Cowork and Code sessions don’t run extensions. There, the coding-agent prompt signs in with the Web.Casa CLI and deploys with temps drop, if the session can reach Web.Casa over public HTTPS.',
   'welcomeSetup.claude.showCodingAgentPrompt': 'Show the coding-agent prompt',
   'welcomeSetup.other.nextCopySettings': 'copy the settings',
   'welcomeSetup.other.whichApp': 'Which app?',
@@ -141,7 +141,7 @@ export const enSharedShellWidgets = {
   'welcomeSetup.other.unencryptedBody':
     '{{appName}} connects to this address over plain HTTP. Open this console over HTTPS, or by its Tailscale name (ending in .ts.net), before you add it.',
   'welcomeSetup.other.pasteHint': 'It is in the settings below.',
-  'welcomeSetup.other.step3Heading': '3. Add Temps to {{appName}}',
+  'welcomeSetup.other.step3Heading': '3. Add Web.Casa to {{appName}}',
   'welcomeSetup.other.mergeIntoBefore': 'Merge this into',
   'welcomeSetup.other.mergeIntoAfter': '.',
   'welcomeSetup.other.copySettings': 'Copy settings',
@@ -149,14 +149,14 @@ export const enSharedShellWidgets = {
   'welcomeSetup.other.plainTextKeyWarning':
     'The file holds the key in plain text. Keep it to yourself.',
   'welcomeSetup.other.cliReadOnlyHint':
-    'Or let the Temps CLI write it, with a new read-only key it creates:',
+    'Or let the Web.Casa CLI write it, with a new read-only key it creates:',
   'welcomeSetup.other.cliWriteHint':
-    'Or let the Temps CLI write it, with a new key it creates:',
+    'Or let the Web.Casa CLI write it, with a new key it creates:',
   'welcomeSetup.other.deployFolderHint':
     'To deploy project folders from this computer too, use this instead, with your projects’ folder in place of ~/code.',
   'welcomeSetup.other.step4Heading': '4. Try it',
   'welcomeSetup.other.tryItBody':
-    'Reload {{appName}}’s MCP servers, then ask “What’s running on my Temps server?”. Changes wait for your approval.',
+    'Reload {{appName}}’s MCP servers, then ask “What’s running on my Web.Casa server?”. Changes wait for your approval.',
 
   // Dashboard widgets: project-card-health, BackupAlertsButton, VisitorSparkline, ProjectCardMedia
   'dashboardWidgets.health.window24h': 'the last 24 hours',
@@ -197,7 +197,7 @@ export const enSharedShellWidgets = {
     'Production runs a background worker with no port, so there is no uptime check to run.',
   'dashboardWidgets.health.labelUnavailable': 'Unavailable',
   'dashboardWidgets.health.detailUnavailable':
-    'Temps could not load request health for this service. Reload the page to try again; if it persists, check that the proxy is running.',
+    'Web.Casa could not load request health for this service. Reload the page to try again; if it persists, check that the proxy is running.',
   'dashboardWidgets.health.labelChecking': 'Checking…',
   'dashboardWidgets.health.detailChecking':
     'Loading request health for {{window}}.',
@@ -230,10 +230,10 @@ export const enSharedShellWidgets = {
   'dashboardWidgets.projectMedia.serviceImageAria': '{{name}} service image',
   'dashboardWidgets.projectCard.externalBadge': 'External',
   'dashboardWidgets.projectCard.externalBadgeTitle':
-    'Runs outside Temps. Temps receives its analytics, errors and traces but never deploys it.',
+    'Runs outside Web.Casa. Web.Casa receives its analytics, errors and traces but never deploys it.',
   'dashboardWidgets.projectCard.pluginBadge': 'Plugin',
   'dashboardWidgets.projectCard.pluginBadgeTitle':
-    'Runs a plugin. Temps reaches it inside its container; add, update and remove it under Settings, Plugins.',
+    'Runs a plugin. Web.Casa reaches it inside its container; add, update and remove it under Settings, Plugins.',
   'dashboardWidgets.projectCard.serviceTemplateBadge': 'Service template',
   'dashboardWidgets.projectCard.serviceTemplateTitleVersioned':
     'Service template {{name}} {{version}}',
@@ -315,7 +315,7 @@ export const enSharedShellWidgets = {
   // Shared widgets: ConnectAgentPanel, UpdateTokenDialog, FeatureMaturityBadge, SandboxSelect, TableColumnPicker, GitConnectionExpiredAlert, SignOutOfAppsCard
   'sharedWidgets.connectAgent.access.readOnly': 'Read only',
   'sharedWidgets.connectAgent.access.readWrite': 'Read and write',
-  'sharedWidgets.connectAgent.route.temps': 'Through Temps',
+  'sharedWidgets.connectAgent.route.temps': 'Through Web.Casa',
   'sharedWidgets.connectAgent.route.plugin': 'Plugin endpoint',
   'sharedWidgets.connectAgent.routeLine.pluginWrite':
     "The plugin's tools appear by name and change things at once. Only plugins that serve MCP themselves have this, and Codex cannot use it.",
@@ -328,7 +328,7 @@ export const enSharedShellWidgets = {
   'sharedWidgets.connectAgent.connectionLabel': 'Connection',
   'sharedWidgets.connectAgent.accessLabel': 'Access',
   'sharedWidgets.connectAgent.noDirectPluginNote':
-    'A plugin named {{plugin}} has no connection of its own: apps use that name for Temps.',
+    'A plugin named {{plugin}} has no connection of its own: apps use that name for Web.Casa.',
   'sharedWidgets.connectAgent.cannotWriteTitle':
     'Your role cannot change projects',
   'sharedWidgets.connectAgent.cannotWriteDescription':
@@ -348,7 +348,7 @@ export const enSharedShellWidgets = {
     'Paste this prompt into your agent',
   'sharedWidgets.connectAgent.copyPrompt': 'Copy prompt',
   'sharedWidgets.connectAgent.cliLoginFootnoteBefore':
-    'The agent signs in with the Temps CLI after you approve it in the browser. That login has your whole role for 90 days; revoke it, or the key it creates, under',
+    'The agent signs in with the Web.Casa CLI after you approve it in the browser. That login has your whole role for 90 days; revoke it, or the key it creates, under',
   'sharedWidgets.connectAgent.apiKeysLink': 'API keys',
   'sharedWidgets.connectAgent.cliLoginFootnoteAfter': '.',
   'sharedWidgets.updateToken.errorTitle': 'Failed to update connection token',
@@ -401,7 +401,7 @@ export const enSharedShellWidgets = {
   'sharedWidgets.tableColumnPicker.resetToDefaults': 'Reset to defaults',
   'sharedWidgets.gitExpired.defaultOperation': 'read this repository',
   'sharedWidgets.gitExpired.message':
-    'Your git provider connection is no longer authorized, so Temps could not {{operation}}. Reconnect the provider to restore access.',
+    'Your git provider connection is no longer authorized, so Web.Casa could not {{operation}}. Reconnect the provider to restore access.',
   'sharedWidgets.gitExpired.reconnectButton': 'Reconnect provider',
   'sharedWidgets.signOutApps.none': 'You were not signed in to any app.',
   'sharedWidgets.signOutApps.one': 'Signed out of {{count}} app session.',

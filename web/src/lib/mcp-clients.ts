@@ -5,7 +5,7 @@
  * Apps that connect to the Temps MCP endpoint themselves: they run on the
  * user's computer and speak MCP over HTTP, so they need only the endpoint
  * address and a key, no extension. The settings shapes mirror what
- * `temps mcp add <app>` writes (`apps/temps-cli/src/commands/mcp/clients`).
+ * `temps mcp add <app>` writes (`apps/webcasa-cli/src/commands/mcp/clients`).
  */
 
 import { isLoopbackHost, parseIpv4 } from '@/lib/network-address'
@@ -149,5 +149,5 @@ export function mcpAddCommand(
 ): string {
   const write = access === 'changes' || deployFolder ? ' --write' : ''
   const deploy = deployFolder ? ` --deploy-folder ${deployFolder}` : ''
-  return `bunx @temps-sdk/cli mcp add ${id} --url ${new URL(origin).origin}${write}${deploy} -y`
+  return `bunx @webcasa/cli mcp add ${id} --url ${new URL(origin).origin}${write}${deploy} -y`
 }

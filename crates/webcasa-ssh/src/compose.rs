@@ -27,7 +27,7 @@ use std::time::{Duration, Instant};
 use flate2::write::GzEncoder;
 use flate2::Compression;
 use serde::Deserialize;
-use temps_deployer::compose::{
+use webcasa_deployer::compose::{
     ComposeDeployFailure, ComposeDeployRequest, ComposeError, ComposeExecutor,
     ComposePortBinding, ComposeServiceResult, RemoteComposeLayout, RenderedRemoteBundle,
     MAX_REMOTE_BUNDLE_BYTES, MAX_REMOTE_BUNDLE_FILES,
@@ -1305,7 +1305,7 @@ fn parse_remote_compose_ports(raw: &str) -> Vec<(Option<String>, ComposePortBind
                         .map(str::trim)
                         .filter(|s| !s.is_empty())
                         .map(str::to_string);
-                    let specific_ip = temps_entities::deployment_containers::normalize_specific_bind_ip(
+                    let specific_ip = webcasa_entities::deployment_containers::normalize_specific_bind_ip(
                         host_ip.as_deref(),
                     );
                     ports.push((
@@ -1604,7 +1604,7 @@ fn map_ssh_compose_err(project: &str, op: &str, err: SshServerError) -> ComposeE
 mod tests {
     use super::*;
     use flate2::read::GzDecoder;
-    use temps_deployer::compose::RemoteBundleFile;
+    use webcasa_deployer::compose::RemoteBundleFile;
 
     #[test]
     fn packs_remote_bundle_preserving_safe_read_modes_and_positional_compose_args() {

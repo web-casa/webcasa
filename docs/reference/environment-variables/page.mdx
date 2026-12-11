@@ -293,7 +293,7 @@ Environment variables can be set per project and environment:
 **Via CLI:**
 
 ```bash
-bunx @temps-sdk/cli environments vars set \
+bunx @webcasa/cli environments vars set \
   -p my-app \
   DATABASE_URL "postgresql://user:pass@host/db"
 ```
@@ -390,7 +390,7 @@ CLI configuration is stored in:
 - **Config file**: `~/.temps/config.json`
 - **Credentials**: `~/.temps/.secrets`
 
-Use `bunx @temps-sdk/cli configure show` to view current configuration.
+Use `bunx @webcasa/cli configure show` to view current configuration.
 
 ---
 
@@ -457,12 +457,12 @@ You can override any variable at a more specific level:
 
 ```bash
 # Project-level (applies to all environments)
-bunx @temps-sdk/cli environments vars set \
+bunx @webcasa/cli environments vars set \
   -p my-app \
   API_URL "https://api.example.com"
 
 # Environment-level (overrides project-level)
-bunx @temps-sdk/cli environments vars set \
+bunx @webcasa/cli environments vars set \
   -p my-app \
   -e production \
   API_URL "https://api-prod.example.com"
@@ -486,14 +486,14 @@ Rules that apply to project variables:
 
 ```bash
 # Every service in the "shop" project gets LOG_LEVEL=info
-bunx @temps-sdk/cli project-groups vars set shop LOG_LEVEL info
+bunx @webcasa/cli project-groups vars set shop LOG_LEVEL info
 
 # Only production, and include an all-environments value in previews
-bunx @temps-sdk/cli project-groups vars set shop API_BASE_URL https://api.example.com -e production
-bunx @temps-sdk/cli project-groups vars set shop FEATURE_FLAGS on --preview
+bunx @webcasa/cli project-groups vars set shop API_BASE_URL https://api.example.com -e production
+bunx @webcasa/cli project-groups vars set shop FEATURE_FLAGS on --preview
 
 # What does the "web" service inherit, and which values does it override?
-bunx @temps-sdk/cli project-groups vars inherited web
+bunx @webcasa/cli project-groups vars inherited web
 ```
 
 See [Share variables across services](/docs/share-variables-across-services) for the console steps.

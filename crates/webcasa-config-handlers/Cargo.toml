@@ -1,0 +1,38 @@
+# SPDX-FileCopyrightText: 2024-2026 Temps Contributors
+# SPDX-License-Identifier: MIT OR Apache-2.0
+
+[package]
+name = "webcasa-config-handlers"
+version.workspace = true
+edition.workspace = true
+description = "Platform settings HTTP handlers, OpenAPI document and ConfigPlugin wiring on top of temps-config"
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+homepage.workspace = true
+
+[dependencies]
+webcasa-config = { path = "../webcasa-config" }
+webcasa-auth = { path = "../webcasa-auth" }
+webcasa-core = { path = "../webcasa-core" }
+serde = { workspace = true }
+serde_json = { workspace = true }
+serde_path_to_error = { workspace = true }
+tokio = { workspace = true }
+url = { workspace = true }
+sea-orm = { workspace = true }
+chrono = { workspace = true }
+rand = { workspace = true }
+utoipa = { workspace = true }
+axum = { workspace = true }
+hex = { workspace = true }
+tracing = { workspace = true }
+
+[dev-dependencies]
+webcasa-test-utils = { path = "../webcasa-test-utils" }
+webcasa-entities = { path = "../webcasa-entities" }
+tower = { workspace = true }
+async-trait = { workspace = true }
+
+[lints]
+workspace = true

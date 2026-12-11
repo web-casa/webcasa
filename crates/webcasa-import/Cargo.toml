@@ -1,0 +1,61 @@
+# SPDX-FileCopyrightText: 2024-2026 Temps Contributors
+# SPDX-License-Identifier: MIT OR Apache-2.0
+
+[package]
+name = "webcasa-import"
+version.workspace = true
+edition.workspace = true
+description = "Import orchestrator: HTTP API and services that plan and run migrations of workloads into Temps from other platforms"
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+homepage.workspace = true
+
+[dependencies]
+# Workspace dependencies
+webcasa-docker-util = { path = "../webcasa-docker-util" }
+webcasa-import-types = { path = "../webcasa-import-types" }
+webcasa-import-docker = { path = "../webcasa-import-docker" }
+webcasa-import-kubernetes = { path = "../webcasa-import-kubernetes" }
+webcasa-import-coolify = { path = "../webcasa-import-coolify" }
+webcasa-import-dokploy = { path = "../webcasa-import-dokploy" }
+webcasa-import-caprover = { path = "../webcasa-import-caprover" }
+webcasa-import-portainer = { path = "../webcasa-import-portainer" }
+webcasa-import-kamal = { path = "../webcasa-import-kamal" }
+webcasa-core = { path = "../webcasa-core" }
+webcasa-entities = { path = "../webcasa-entities" }
+webcasa-deployments = { path = "../webcasa-deployments" }
+webcasa-projects = { path = "../webcasa-projects" }
+webcasa-authz = { path = "../webcasa-authz" }
+webcasa-git = { path = "../webcasa-git" }
+webcasa-providers = { path = "../webcasa-providers" }
+webcasa-config = { path = "../webcasa-config" }
+
+# From workspace
+sea-orm = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+chrono = { workspace = true }
+tokio = { workspace = true }
+axum = { workspace = true }
+utoipa = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+reqwest = { workspace = true }
+uuid = { workspace = true }
+bollard = { workspace = true }
+url = { workspace = true }
+percent-encoding = { workspace = true }
+futures-util = { workspace = true }
+
+[dev-dependencies]
+webcasa-test-utils = { path = "../webcasa-test-utils" }
+webcasa-database = { path = "../webcasa-database" }
+webcasa-deployer = { path = "../webcasa-deployer" }
+webcasa-deployment-logs = { path = "../webcasa-deployment-logs" }
+webcasa-environments = { path = "../webcasa-environments" }
+tempfile = { workspace = true }
+sea-orm = { workspace = true, features = ["mock"] }
+
+[lints]
+workspace = true

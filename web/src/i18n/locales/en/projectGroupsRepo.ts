@@ -75,7 +75,7 @@ export const enProjectGroupsRepo = {
     'A public repository on GitHub or GitLab; no git connection needed.',
   'groupRepo.connect.lookingUpRepo': 'Looking up the repository…',
   'groupRepo.connect.publicWebhookNoteBefore':
-    'Temps can read a public repository but cannot receive its pushes, so its services deploy when you deploy them, not on every push. To deploy on push, connect it through a',
+    'Web.Casa can read a public repository but cannot receive its pushes, so its services deploy when you deploy them, not on every push. To deploy on push, connect it through a',
   'groupRepo.connect.publicWebhookNoteLink': 'git provider',
   'groupRepo.connect.publicWebhookNoteAfter': 'instead.',
   'groupRepo.connect.summaryRepository': 'Repository',

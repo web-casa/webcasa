@@ -38,7 +38,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
-import { Callout, DataTable, PageState } from '@temps-sdk/ds'
+import { Callout, DataTable, PageState } from '@webcasa/ds'
 import { Label } from '@/components/ui/label'
 import {
   Select,
@@ -60,7 +60,7 @@ import { Globe, Lock, Plus, Trash2, Users } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router'
 import { toast } from 'sonner'
-import { PageHeader, SettingsSurface } from '@temps-sdk/ds'
+import { PageHeader, SettingsSurface } from '@webcasa/ds'
 
 interface ProjectAccessSettingsProps {
   project: ProjectResponse

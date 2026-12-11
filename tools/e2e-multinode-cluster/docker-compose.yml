@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT OR Apache-2.0
 
 # Isolated, throwaway 2-node Temps cluster for the `multinode-join-scenario`
-# e2e test (apps/temps-e2e/src/commands/multinode-join-scenario.ts).
+# e2e test (apps/webcasa-e2e/src/commands/multinode-join-scenario.ts).
 #
 # This is a TRIMMED, RE-SUBNETTED clone of ../dev-cluster/docker-compose.yml
 # (postgres + 1 control-plane + 1 worker, not 3 workers) with every name,

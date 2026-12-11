@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 // Invented fixture data — plausible numbers, no real names/customers/hostnames.
-import type { StatusTone } from '@temps-sdk/ds'
+import type { StatusTone } from '@webcasa/ds'
 
 export interface DeploymentFixture {
   id: string

@@ -272,7 +272,7 @@ export const zhCNGitDeliveryDetail = {
   'gitConnectionsList.action.deleteConnection': '删除连接',
   'gitConnectionsList.delete.resourceType': 'Git 连接',
   'gitConnectionsList.delete.consequences':
-    '与此连接关联的所有仓库都将从 Temps 中移除。若仍有项目正从此连接部署，删除将被阻止。',
+    '与此连接关联的所有仓库都将从 Web.Casa 中移除。若仍有项目正从此连接部署，删除将被阻止。',
 
   // DeliveryProfiles, DeliveryProfileDetail & DeliveryProviderChoice
   'deliveryProfiles.title': '交付配置',
@@ -332,7 +332,7 @@ export const zhCNGitDeliveryDetail = {
   'deliveryProfiles.dialog.deliveryLabel': '交付方式',
   'deliveryProfiles.dialog.requirementsTitle': '{{name}} 前置要求',
   'deliveryProfiles.dialog.bunnyDescription':
-    '通过 Bunny CDN 交付域名（例如 app.example.com）。请使用指向 Temps 边缘目标且启用了 Add Host Header 的可用 Pull Zone。API 密钥会加密存储且不再显示。DNS 需单独配置，Bunny DNS 连接为可选项。',
+    '通过 Bunny CDN 交付域名（例如 app.example.com）。请使用指向 Web.Casa 边缘目标且启用了 Add Host Header 的可用 Pull Zone。API 密钥会加密存储且不再显示。DNS 需单独配置，Bunny DNS 连接为可选项。',
   'deliveryProfiles.dialog.pullZoneIdLabel': 'Pull Zone ID',
   'deliveryProfiles.dialog.bunnyApiKeyLabel': 'Bunny API 密钥',
   'deliveryProfiles.dialog.bunnyApiKeyPlaceholder': '输入你的账号 API 密钥',
@@ -360,7 +360,7 @@ export const zhCNGitDeliveryDetail = {
   'deliveryProfiles.detail.notFoundById':
     '不存在 ID 为 {{id}} 的交付配置，它可能已被删除。',
   'deliveryProfiles.detail.invalidId': '“{{id}}”不是有效的交付配置 ID。',
-  'deliveryProfiles.detail.directToTempsOrigin': '直连 Temps 源站',
+  'deliveryProfiles.detail.directToTempsOrigin': '直连 Web.Casa 源站',
   'deliveryProfiles.detail.factCreated': '创建时间',
   'deliveryProfiles.detail.factProfileId': '配置 ID',
   'deliveryProfiles.detail.description':

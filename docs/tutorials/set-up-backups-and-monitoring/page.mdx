@@ -149,7 +149,7 @@ There is also an index file at `{bucket_path}/backups/index.json` that lists all
 
 ### Verify from the command line
 
-The `temps backup` commands belong to the **Temps server binary** installed on your host, not to `bunx @temps-sdk/cli`. They read the bucket directly, so they work even when Temps is down. Pass credentials through environment variables so they stay out of your shell history and the process list:
+The `temps backup` commands belong to the **Temps server binary** installed on your host, not to `bunx @webcasa/cli`. They read the bucket directly, so they work even when Temps is down. Pass credentials through environment variables so they stay out of your shell history and the process list:
 
 ```bash
 export S3_BUCKET_NAME='your-backup-bucket'
@@ -165,7 +165,7 @@ export S3_SECRET_ACCESS_KEY
 temps backup list
 ```
 
-While Temps is running, `bunx @temps-sdk/cli backups sources backups --id <source-id>` lists the backups Temps recorded for that source, from your workstation.
+While Temps is running, `bunx @webcasa/cli backups sources backups --id <source-id>` lists the backups Temps recorded for that source, from your workstation.
 
 ---
 
@@ -442,7 +442,7 @@ The point of backups is restoring from them. Test this now while everything is w
 
 ### Restore via the CLI
 
-A full restore uses the **Temps server binary** on the host (`temps backup …`), not `bunx @temps-sdk/cli`. It downloads the recovery set from S3, restores the Temps database and the managed services, and installs the instance's encryption secrets. The complete procedure, including what to check before and after, is in [Restore a Temps instance from S3](/docs/restore-instance-from-s3); the short version is:
+A full restore uses the **Temps server binary** on the host (`temps backup …`), not `bunx @webcasa/cli`. It downloads the recovery set from S3, restores the Temps database and the managed services, and installs the instance's encryption secrets. The complete procedure, including what to check before and after, is in [Restore a Temps instance from S3](/docs/restore-instance-from-s3); the short version is:
 
 **Step 1: Set the S3 and database variables**
 
@@ -507,7 +507,7 @@ See [Start and verify Temps](/docs/restore-instance-from-s3#start-and-verify-tem
 If you only need to restore one specific service (e.g. a PostgreSQL database that was corrupted) and Temps is running, restore it through the API from your workstation; see [Backups](/docs/backups):
 
 ```bash
-bunx @temps-sdk/cli services restore --id <service-id> --backup-id <backup-id>
+bunx @webcasa/cli services restore --id <service-id> --backup-id <backup-id>
 ```
 
 If Temps itself is down, the server binary can restore a single service straight from S3. With the `S3_*` and `TEMPS_DATABASE_URL` variables from above exported:

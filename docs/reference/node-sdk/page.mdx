@@ -1,7 +1,7 @@
 export const metadata = {
   title: 'Node SDK',
   description:
-    'API reference for @temps-sdk/node-sdk. Typed API client with 24 namespaces and Sentry-compatible error tracking for Node.js.',
+    'API reference for @webcasa/node-sdk. Typed API client with 24 namespaces and Sentry-compatible error tracking for Node.js.',
   alternates: {
     canonical: '/docs/node-sdk',
   },
@@ -23,7 +23,7 @@ export const sections = [
 
 # Node SDK
 
-API reference for `@temps-sdk/node-sdk`. This package provides a typed API client for the entire Temps platform and a Sentry-compatible error tracking client for server-side Node.js applications. {{ className: 'lead' }}
+API reference for `@webcasa/node-sdk`. This package provides a typed API client for the entire Temps platform and a Sentry-compatible error tracking client for server-side Node.js applications. {{ className: 'lead' }}
 
 ---
 
@@ -32,15 +32,15 @@ API reference for `@temps-sdk/node-sdk`. This package provides a typed API clien
 <CodeGroup>
 
 ```bash {{ title: 'npm' }}
-npm install @temps-sdk/node-sdk
+npm install @webcasa/node-sdk
 ```
 
 ```bash {{ title: 'bun' }}
-bun add @temps-sdk/node-sdk
+bun add @webcasa/node-sdk
 ```
 
 ```bash {{ title: 'pnpm' }}
-pnpm add @temps-sdk/node-sdk
+pnpm add @webcasa/node-sdk
 ```
 
 </CodeGroup>
@@ -54,7 +54,7 @@ pnpm add @temps-sdk/node-sdk
 The API client provides typed access to every Temps API endpoint.
 
 ```typescript
-import { TempsClient } from '@temps-sdk/node-sdk';
+import { TempsClient } from '@webcasa/node-sdk';
 
 const temps = new TempsClient({
   baseUrl: 'https://your-instance.temps.dev',
@@ -136,7 +136,7 @@ import type {
   ProjectResponse,
   DeploymentResponse,
   CreateProjectRequest,
-} from '@temps-sdk/node-sdk';
+} from '@webcasa/node-sdk';
 ```
 
 ---
@@ -146,7 +146,7 @@ import type {
 A Sentry-compatible error tracking client. Initialize it once at application startup.
 
 ```typescript
-import { ErrorTracking } from '@temps-sdk/node-sdk';
+import { ErrorTracking } from '@webcasa/node-sdk';
 
 ErrorTracking.init({
   dsn: 'https://public-key@your-instance.temps.dev/1',

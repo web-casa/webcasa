@@ -1,0 +1,83 @@
+# SPDX-FileCopyrightText: 2024-2026 Temps Contributors
+# SPDX-License-Identifier: MIT OR Apache-2.0
+
+[package]
+name = "webcasa-providers"
+version.workspace = true
+edition.workspace = true
+description = "Managed services (Postgres, MariaDB, MongoDB, Redis, S3): container lifecycle, upgrades, data import, health and query APIs"
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+homepage.workspace = true
+
+[dependencies]
+webcasa-docker-util = { path = "../webcasa-docker-util" }
+webcasa-auth = { path = "../webcasa-auth" }
+webcasa-config = { path = "../webcasa-config" }
+webcasa-core = { path = "../webcasa-core" }
+webcasa-database = { path = "../webcasa-database" }
+webcasa-service-protocol = { path = "../webcasa-service-protocol" }
+webcasa-entities = { path = "../webcasa-entities" }
+webcasa-deployment-logs = { path = "../webcasa-deployment-logs" }
+webcasa-providers-core = { path = "../webcasa-providers-core" }
+webcasa-providers-postgres = { path = "../webcasa-providers-postgres" }
+webcasa-providers-mariadb = { path = "../webcasa-providers-mariadb" }
+webcasa-providers-mongodb = { path = "../webcasa-providers-mongodb" }
+webcasa-providers-redis = { path = "../webcasa-providers-redis" }
+webcasa-dns = { path = "../webcasa-dns" }
+webcasa-node-dns = { path = "../webcasa-node-dns" }
+webcasa-network = { path = "../webcasa-network" }
+webcasa-metrics = { path = "../webcasa-metrics" }
+webcasa-alarms = { path = "../webcasa-alarms" }
+webcasa-workload-docker = { path = "../webcasa-workload-docker" }
+serde = { workspace = true }
+tokio = { workspace = true }
+tokio-util = { workspace = true }
+async-trait = { workspace = true }
+bollard = { workspace = true }
+futures = { workspace = true }
+tracing = { workspace = true }
+reqwest = { workspace = true }
+sea-orm = { workspace = true }
+sqlx = { workspace = true }
+redis = { workspace = true }
+mongodb = { workspace = true, features = ["default"] }
+aws-sdk-s3 = { workspace = true }
+serde_json = { workspace = true }
+tempfile = { workspace = true }
+chrono = { workspace = true }
+rand = { workspace = true }
+bytes = { workspace = true }
+http = { workspace = true }
+uuid = { workspace = true }
+regex = { workspace = true }
+utoipa = { workspace = true }
+thiserror = { workspace = true }
+axum = { workspace = true }
+urlencoding = { workspace = true }
+tokio-postgres = { workspace = true }
+hmac = { workspace = true }
+sha2 = { workspace = true }
+hex = { workspace = true }
+
+[features]
+docker-tests = ["webcasa-providers-core/docker-tests", "webcasa-providers-postgres/docker-tests", "webcasa-providers-mariadb/docker-tests", "webcasa-providers-mongodb/docker-tests", "webcasa-providers-redis/docker-tests"]
+
+[dev-dependencies]
+webcasa-test-utils = { path = "../webcasa-test-utils" }
+anyhow = { workspace = true }
+webcasa-providers-core = { path = "../webcasa-providers-core", features = ["test-support"] }
+tracing-subscriber = { workspace = true }
+# Paused-clock tests (`start_paused`, `time::advance`).
+tokio = { workspace = true, features = ["test-util"] }
+# ADR-055 golden captures of the container-create request.
+testcontainers = { workspace = true }
+flate2 = { workspace = true }
+hyper = { version = "1", features = ["client", "http1", "http2"] }
+webcasa-migrations = { path = "../webcasa-migrations" }
+# Router-level 401 tests (`ServiceExt::oneshot`).
+tower = { workspace = true }
+
+[lints]
+workspace = true

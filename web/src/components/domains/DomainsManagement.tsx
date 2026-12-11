@@ -76,7 +76,7 @@ import {
   RecordLink,
   useUrlBoundText,
   type DataTableColumn,
-} from '@temps-sdk/ds'
+} from '@webcasa/ds'
 import type { DomainSort } from './domain-sort'
 import { hasUrgentCertificate } from './domain-expiry'
 

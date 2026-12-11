@@ -1,0 +1,50 @@
+# SPDX-FileCopyrightText: 2024-2026 Temps Contributors
+# SPDX-License-Identifier: MIT OR Apache-2.0
+
+[package]
+name = "webcasa-providers-redis"
+version.workspace = true
+edition.workspace = true
+description = "The Redis managed-service engine: container lifecycle, backup and restore, data import"
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+homepage.workspace = true
+
+[dependencies]
+webcasa-core = { path = "../webcasa-core" }
+webcasa-database = { path = "../webcasa-database" }
+webcasa-entities = { path = "../webcasa-entities" }
+webcasa-providers-core = { path = "../webcasa-providers-core" }
+async-trait = { workspace = true }
+aws-sdk-s3 = { workspace = true }
+bollard = { workspace = true }
+chrono = { workspace = true }
+futures = { workspace = true }
+rand = { workspace = true }
+redis = { workspace = true }
+schemars = { workspace = true }
+sea-orm = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+tar = { workspace = true }
+tempfile = { workspace = true }
+tokio = { workspace = true }
+tracing = { workspace = true }
+urlencoding = { workspace = true }
+uuid = { workspace = true }
+
+[features]
+docker-tests = ["webcasa-providers-core/docker-tests"]
+
+[dev-dependencies]
+webcasa-providers-core = { path = "../webcasa-providers-core", features = ["test-support"] }
+anyhow = { workspace = true }
+axum = { workspace = true }
+flate2 = { workspace = true }
+http = { workspace = true }
+testcontainers = { workspace = true }
+tokio = { workspace = true, features = ["test-util"] }
+
+[lints]
+workspace = true

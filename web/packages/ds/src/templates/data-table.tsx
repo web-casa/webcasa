@@ -10,7 +10,7 @@ import {
   TableHeader,
   TableRow,
   Skeleton,
-} from '@temps-sdk/ui'
+} from '@webcasa/ui'
 import {
   ResponsivePagination,
   type ResponsivePaginationProps,

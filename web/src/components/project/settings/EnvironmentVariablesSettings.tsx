@@ -42,7 +42,7 @@ import {
   RecordRow,
   useUrlSearchText,
   useUrlState,
-} from '@temps-sdk/ds'
+} from '@webcasa/ds'
 import {
   Dialog,
   DialogContent,

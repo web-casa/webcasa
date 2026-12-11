@@ -16,7 +16,7 @@ describe('agentWaitingLine', () => {
     expect(
       agentWaitingLine(
         'missing',
-        "No 'Temps AI harness' API key exists yet; create one to connect a harness"
+        "No 'Web.Casa AI harness' API key exists yet; create one to connect a harness"
       )
     ).toBe('Waiting for your agent to log in…')
     expect(agentWaitingLine(undefined, null)).toBe(
@@ -85,7 +85,7 @@ describe('agentConnection', () => {
     )
     expect(claude).toEqual({
       kind: 'waiting',
-      line: 'Waiting for the Claude app to call Temps. Another agent is already connected, so you can continue without it.',
+      line: 'Waiting for the Claude app to call Web.Casa. Another agent is already connected, so you can continue without it.',
       canContinue: true,
     })
     expect(
@@ -104,7 +104,7 @@ describe('agentConnection', () => {
     })
     expect(shown).toEqual({
       kind: 'waiting',
-      line: 'Waiting for the Claude app to call Temps. Another agent is already connected, so you can continue without it.',
+      line: 'Waiting for the Claude app to call Web.Casa. Another agent is already connected, so you can continue without it.',
       canContinue: true,
     })
   })
@@ -122,7 +122,7 @@ describe('agentConnection', () => {
     ).toEqual({ kind: 'connected' })
     expect(agentConnection('other_app', { status: 'missing' })).toEqual({
       kind: 'waiting',
-      line: 'Waiting for your app to call Temps…',
+      line: 'Waiting for your app to call Web.Casa…',
       canContinue: false,
     })
   })
@@ -130,7 +130,7 @@ describe('agentConnection', () => {
   test('nothing connected yet waits, and Continue stays off', () => {
     expect(agentConnection('claude_app', { status: 'missing' })).toEqual({
       kind: 'waiting',
-      line: 'Waiting for the Claude app to call Temps…',
+      line: 'Waiting for the Claude app to call Web.Casa…',
       canContinue: false,
     })
     expect(agentConnection('coding_agent', undefined)).toEqual({

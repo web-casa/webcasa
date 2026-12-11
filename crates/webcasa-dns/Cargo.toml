@@ -1,0 +1,92 @@
+# SPDX-FileCopyrightText: 2024-2026 Temps Contributors
+# SPDX-License-Identifier: MIT OR Apache-2.0
+
+[package]
+name = "webcasa-dns"
+version.workspace = true
+edition.workspace = true
+description = "DNS provider management (Cloudflare, Route 53, DigitalOcean and others) for automatic record setup, with manual instructions as fallback"
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+homepage.workspace = true
+
+[dependencies]
+webcasa-authz = { path = "../webcasa-authz" }
+webcasa-core = { path = "../webcasa-core" }
+webcasa-config = { path = "../webcasa-config" }
+webcasa-entities = { path = "../webcasa-entities" }
+# ADR-024: the control plane runs the same per-node Hickory resolver as workers,
+# fed directly from the local service_endpoints DB.
+webcasa-node-dns = { path = "../webcasa-node-dns" }
+# ADR-095: DNS counters go to the metrics store as node series.
+webcasa-metrics = { path = "../webcasa-metrics" }
+futures = { workspace = true }
+hickory-proto = { workspace = true }
+
+# Async runtime
+tokio = { workspace = true }
+async-trait = { workspace = true }
+
+# Serialization
+serde = { workspace = true }
+serde_json = { workspace = true }
+
+# Database
+sea-orm = { workspace = true }
+
+# HTTP client for DNS APIs
+reqwest = { workspace = true }
+
+# Cloudflare API client
+cloudflare = "0.14"
+
+# AWS Signature V4 signing for Route53
+hmac = { workspace = true }
+sha2 = { workspace = true }
+sha2_010 = { workspace = true }
+hex = { workspace = true }
+
+# GCP service account authentication
+rsa = { workspace = true }
+base64 = { workspace = true }
+
+# XML parsing for Route53
+quick-xml = { workspace = true }
+
+# URL encoding
+urlencoding = { workspace = true }
+
+# Web framework
+axum = { workspace = true }
+
+# OpenAPI
+utoipa = { workspace = true }
+
+# Error handling & logging
+thiserror = { workspace = true }
+tracing = { workspace = true }
+
+# Utilities
+chrono = { workspace = true }
+uuid = { workspace = true }
+
+[dev-dependencies]
+webcasa-test-utils = { path = "../webcasa-test-utils" }
+testcontainers = { workspace = true }
+webcasa-database = { path = "../webcasa-database" }
+webcasa-migrations = { path = "../webcasa-migrations" }
+sea-orm-migration = { workspace = true }
+webcasa-projects = { path = "../webcasa-projects" }
+wiremock = { workspace = true }
+serial_test = { workspace = true }
+tower.workspace = true
+# ADR-024 integration test: in-process DNS client to query the real
+# control-plane resolver over a UDP socket (mirrors temps-node-dns's
+# own end_to_end.rs client).
+hickory-resolver = { workspace = true }
+# The policy slot test: a restricted snapshot for the test client's address.
+webcasa-workload = { path = "../webcasa-workload" }
+
+[lints]
+workspace = true

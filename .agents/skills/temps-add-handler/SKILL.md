@@ -46,10 +46,10 @@ In the crate's `handlers/types.rs` (or next to the handler):
   directly.
 - Dates are `DateTime<Utc>` (ISO 8601 with `Z`).
 - **Secrets**: a stored key, token or password is never returned. Return a flag
-  such as `has_secret: bool` (`crates/temps-webhooks/src/handlers.rs`) or `***`.
+  such as `has_secret: bool` (`crates/webcasa-webhooks/src/handlers.rs`) or `***`.
   The only exception is a credential minted by this request (a new API key, a
   reset password): returned once, with `Cache-Control: no-store`, never logged or
-  audited; see `reset_user_password` in `crates/temps-auth/src/handlers.rs`.
+  audited; see `reset_user_password` in `crates/webcasa-auth/src/handlers.rs`.
 - **Lists** are paginated: `page` (default 1), `page_size` (default 20, max 100),
   sorted `created_at` DESC unless the domain has a better natural order. Clamp in
   one shared helper, as `normalize_pagination` in the flags service does, so the
@@ -97,7 +97,7 @@ pub async fn create_flag(
 }
 ```
 
-Guards (macros in `crates/temps-auth/src/permission_guard.rs`, imported from
+Guards (macros in `crates/webcasa-auth/src/permission_guard.rs`, imported from
 `temps_auth`):
 
 - `permission_guard!(auth, SomePermission)`: instance-wide permission. Every
@@ -109,7 +109,7 @@ Guards (macros in `crates/temps-auth/src/permission_guard.rs`, imported from
   if the second is missing.
 - Use `deny_deployment_token!(auth)` for by-id reads with no project in scope.
 - Load rows scoped by the authorised `project_id`, never by a child ID alone.
-- A new permission is a new variant in `crates/temps-auth/src/permissions.rs`
+- A new permission is a new variant in `crates/webcasa-auth/src/permissions.rs`
   (enum, string form, parse, and the role grant lists), named
   `{Domain}{Read|Write|Create|Delete}`.
 
@@ -146,7 +146,7 @@ POST, PUT, PATCH and DELETE log an audit event. Pattern (`crates/temps-flags/src
   `openapi_schema()` returns that doc.
 - If the AI assistant should be able to call the operation, its `operation_id`
   must be added to the read or write allowlist (`ai_read_allowlist` /
-  `ai_write_allowlist` in `crates/temps-cli/src/commands/serve/console.rs`).
+  `ai_write_allowlist` in `crates/webcasa-cli/src/commands/serve/console.rs`).
   That is a security decision: read responses must not contain decrypted secrets.
 - Check sibling paths that reach the same data (MCP tools, CLI, background jobs)
   for the same permission and scope checks.
@@ -162,7 +162,7 @@ Every handler gets tests for 401, 403, success and error mapping:
   `write_handlers_reject_a_read_only_api_key`). A `NoopAuditLogger` keeps the
   audit crate out of the test.
 - **401 and full request/response through the router** with `tower::ServiceExt::oneshot`:
-  `crates/temps-nodes/src/handlers/wireguard_mesh.rs`
+  `crates/webcasa-nodes/src/handlers/wireguard_mesh.rs`
   (`every_mesh_endpoint_requires_authentication`, a `send` helper that inserts the
   `AuthContext` extension only when given, and a `RecordingAuditLogger` that lets
   a test assert the audit event was written).
@@ -178,15 +178,15 @@ restart the server (`start-temps` skill), then:
 
 ```bash
 cd web && bun run openapi-ts                 # web/src/api/client from the live server
-cd apps/temps-cli && bun run spec:update && bun run generate:api
-git diff --numstat -- apps/temps-cli/openapi.json   # a few hundred lines, never tens of thousands
+cd apps/webcasa-cli && bun run spec:update && bun run generate:api
+git diff --numstat -- apps/webcasa-cli/openapi.json   # a few hundred lines, never tens of thousands
 ```
 
-Never `curl ... > apps/temps-cli/openapi.json`: the committed file is sorted and
+Never `curl ... > apps/webcasa-cli/openapi.json`: the committed file is sorted and
 indented and `bun run spec:check` (pre-commit and CI) rejects anything else.
-Never add a plugin-only route to `apps/temps-cli/openapi.json`. Commit the
+Never add a plugin-only route to `apps/webcasa-cli/openapi.json`. Commit the
 regenerated files, then `bun run lint` in `web/` and `bun run typecheck` in
-`apps/temps-cli/`.
+`apps/webcasa-cli/`.
 
 ## Verification
 
@@ -195,10 +195,10 @@ cargo check --lib -p <crate>
 cargo test --lib -p <crate> <test_name>
 cargo test --lib -p <crate>
 cargo clippy -p <crate> --all-targets -- -D warnings
-cargo test --lib -p temps-auth every_project_scope_guard_has_access_guard_companion
+cargo test --lib -p webcasa-auth every_project_scope_guard_has_access_guard_companion
 python3 scripts/rule_drift.py
 python3 scripts/source_attribution.py check
-cd apps/temps-cli && bun run spec:check
+cd apps/webcasa-cli && bun run spec:check
 ```
 
 New files get the SPDX header (`python3 scripts/source_attribution.py annotate

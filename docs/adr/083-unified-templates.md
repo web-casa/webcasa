@@ -276,7 +276,7 @@ never creates a second one. A key reused for a different request is a 409. An
 instantiation that was running when the server stopped reports
 `interrupted`, and retrying it continues where it stopped.
 
-The web UI and `bunx @temps-sdk/cli project-groups import` both call this
+The web UI and `bunx @webcasa/cli project-groups import` both call this
 endpoint; the client-side resume is gone. The CLI gains `templates create`,
 plus `instantiations list`, `instantiations show` and `instantiations retry`,
 per the CLI-parity rule. `POST /projects/from-template` stays for one-service

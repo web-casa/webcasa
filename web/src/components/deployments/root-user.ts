@@ -3,7 +3,7 @@
 
 /** Where the deploy log's root warning also points. */
 export const NON_ROOT_USER_DOCS_URL =
-  'https://temps.sh/docs/docker-containers#non-root-user'
+  'https://web.casa/en/docs/security/audit-rbac/'
 
 /**
  * The Dockerfile lines the fix asks for. `useradd` is the Debian/Ubuntu

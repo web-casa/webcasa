@@ -46,12 +46,12 @@ jobs:
   # .github/scripts/classify-ci-changes.py sorts the changed files into areas:
   #   code  "false" when every changed file is documentation (including the
   #         docs pages CI itself reads, which count as code)
-  #   rust  "false" when nothing outside docs, web/, apps/temps-cli/ and
+  #   rust  "false" when nothing outside docs, web/, apps/webcasa-cli/ and
   #         skills/ changed: no Rust input, so Cargo Check, Clippy and every
   #         Rust test group are skipped, and build-binary reuses the binary
   #         main built instead of compiling one
   #   web   "true" when web/ changed, or rust is "true"
-  #   cli   "true" when apps/temps-cli/ changed, or rust is "true"
+  #   cli   "true" when apps/webcasa-cli/ changed, or rust is "true"
   #   console  "true" when web/ itself changed (or the workflow files that run
   #         the full Playwright report). A Rust change does not set it; it
   #         gates only the non-blocking `e2e-ui` report
@@ -314,7 +314,7 @@ jobs:
       - name: Verify source attribution headers
         run: python3 scripts/source_attribution.py check
 
-      # The Claude Desktop extension (packages/temps-mcpb) is a release asset:
+      # The Claude Desktop extension (packages/webcasa-mcpb) is a release asset:
       # release.yml zips it with pack.sh. Steps here rather than a job: they
       # reuse this checkout, and the manifest validator (a third-party npm
       # package) runs without any write permission.
@@ -325,7 +325,7 @@ jobs:
           no-cache: ${{ github.ref != 'refs/heads/main' }}
 
       - name: Test, validate and pack the Claude Desktop extension
-        working-directory: packages/temps-mcpb
+        working-directory: packages/webcasa-mcpb
         run: |
           bun test
           bun run validate
@@ -567,13 +567,13 @@ jobs:
             sh -ec '
               git config --global --add safe.directory /build
               cd /build/web && bun install && \
-                RSBUILD_OUTPUT_PATH=/build/crates/temps-cli/dist bun run build
+                RSBUILD_OUTPUT_PATH=/build/crates/webcasa-cli/dist bun run build
               cd /build
-              cargo build --profile fast --bin temps --package temps-cli \
+              cargo build --profile fast --bin temps --package webcasa-cli \
                 --message-format=json-render-diagnostics > cargo-build-messages.json
               cp target/fast/temps ci-prebuilt/temps
               chown -R '"$(id -u):$(id -g)"' /build/target /usr/local/cargo/registry \
-                ci-prebuilt crates/temps-cli/dist cargo-build-messages.json
+                ci-prebuilt crates/webcasa-cli/dist cargo-build-messages.json
             '
           chmod +x ci-prebuilt/temps
           file ci-prebuilt/temps
@@ -611,7 +611,7 @@ jobs:
             temps-toolchain:ci \
             sh -ec '
               git config --global --add safe.directory /build
-              cargo build --profile fast --bin temps --package temps-cli \
+              cargo build --profile fast --bin temps --package webcasa-cli \
                 --message-format=json-render-diagnostics > cargo-verify-messages.json
               chown -R '"$(id -u):$(id -g)"' /build/target /usr/local/cargo/registry \
                 cargo-verify-messages.json
@@ -653,7 +653,7 @@ jobs:
   # when `changes` itself failed (every output empty), which the implicit
   # success() would not.
   #   e2e           console + API: Rust or web/ changes
-  #   scenario-e2e  drives the CLI against the API: Rust or apps/temps-cli/
+  #   scenario-e2e  drives the CLI against the API: Rust or apps/webcasa-cli/
   #   upgrade-test, compose-security  the binary and the install path: Rust
   #
   # Each of them also waits for the required unit groups and does not start
@@ -711,7 +711,7 @@ jobs:
       suite: full
 
   # The existing E2E workflow above covers Playwright and three example
-  # deployments. This separate matrix runs the real apps/temps-e2e scenario
+  # deployments. This separate matrix runs the real apps/webcasa-e2e scenario
   # CLI in isolated shards, including the dedicated multinode/mTLS topology.
   scenario-e2e:
     name: Scenario E2E
@@ -929,7 +929,7 @@ jobs:
       # CLI-only changes, which skip this job.
       - name: Check handoff prompt commands against the CLI
         run: |
-          cd apps/temps-cli
+          cd apps/webcasa-cli
           bun install --frozen-lockfile
           bun test src/commands/agent-handoff.drift.test.ts
 
@@ -1019,14 +1019,14 @@ jobs:
       # response straight to the file turns ~92,000 lines into 1, so the diff
       # reports ~92,000 deletions and the real change becomes unreviewable.
       - name: Check openapi.json is canonical
-        run: bun apps/temps-cli/scripts/check-openapi.ts
+        run: bun apps/webcasa-cli/scripts/check-openapi.ts
 
       # Every operation and input in the committed spec has a CLI command or
-      # flag, or is excluded with a reason in apps/temps-cli/cli-api-coverage.json
+      # flag, or is excluded with a reason in apps/webcasa-cli/cli-api-coverage.json
       # (there is no backlog list). Reads only committed files, like the step
       # above, so it needs no install.
       - name: Check the CLI covers the API
-        run: bun test apps/temps-cli/scripts/api-coverage.test.ts
+        run: bun test apps/webcasa-cli/scripts/api-coverage.test.ts
 
   clippy:
     name: Clippy
@@ -1253,7 +1253,7 @@ jobs:
 
       # The archive above builds every target, the `temps` binary included,
       # with the feature set the whole workspace resolves to. Building it on
-      # its own (`cargo build -p temps-cli`) resolves different features for
+      # its own (`cargo build -p webcasa-cli`) resolves different features for
       # shared dependencies and recompiled them: 12 extra minutes, measured.
       # Always collected and started once, so a binary that cannot start
       # fails the build; uploaded for its readers, the E2E and scenario suites.
@@ -1281,10 +1281,10 @@ jobs:
         # asked for the suite that reads it.
         if: needs.changes.outputs.docker_tests != 'false' && needs.changes.outputs.integration != 'false'
         run: |
-          cargo test --no-run --package 'temps-providers*' --package temps-backup --all-targets \
+          cargo test --no-run --package 'temps-providers*' --package webcasa-backup --all-targets \
             --features temps-providers/docker-tests,temps-backup/docker-tests \
             --message-format=json-render-diagnostics > cargo-messages-docker-tests.json
-          cargo nextest archive --package 'temps-providers*' --package temps-backup --all-targets --features temps-providers/docker-tests,temps-backup/docker-tests --archive-file test-binaries-docker-tests.tar.zst
+          cargo nextest archive --package 'temps-providers*' --package webcasa-backup --all-targets --features temps-providers/docker-tests,temps-backup/docker-tests --archive-file test-binaries-docker-tests.tar.zst
         env:
           CARGO_INCREMENTAL: 0
 
@@ -1408,30 +1408,30 @@ jobs:
       # which moved there from temps-core. No group runs the rest of
       # that crate.
       NEXTEST_FILTER: >-
-        ((package(temps-providers*) and not test(/^query::/)) or package(temps-presets) or
-        package(temps-core) or package(temps-workflows-sdk) or package(libsqlite3-sys) or
-        package(temps-monitoring) or package(temps-kv) or
-        package(temps-analytics-funnels) or package(temps-webhooks) or
-        package(temps-infra) or package(temps-captcha-wasm) or
-        package(temps-geo) or package(temps-environments) or
-        package(temps-audit) or package(temps-analytics-performance) or
-        package(temps-shield) or package(temps-ai) or
+        ((package(temps-providers*) and not test(/^query::/)) or package(webcasa-presets) or
+        package(webcasa-core) or package(temps-workflows-sdk) or package(libsqlite3-sys) or
+        package(webcasa-monitoring) or package(temps-kv) or
+        package(temps-analytics-funnels) or package(webcasa-webhooks) or
+        package(webcasa-infra) or package(temps-captcha-wasm) or
+        package(temps-geo) or package(webcasa-environments) or
+        package(webcasa-audit) or package(temps-analytics-performance) or
+        package(webcasa-shield) or package(temps-ai) or
         package(temps-agent-core) or package(temps-ai-cli) or
-        package(temps-service-protocol) or
-        package(temps-agents-mcp-proxy) or package(temps-ai-api-tools) or
-        package(temps-alarms) or
-        package(temps-analytics-backend) or package(temps-authz) or
+        package(webcasa-service-protocol) or
+        package(temps-agents-mcp-proxy) or package(webcasa-ai-api-tools) or
+        package(webcasa-alarms) or
+        package(temps-analytics-backend) or package(webcasa-authz) or
         package(temps-clickhouse) or package(temps-cloud) or
-        package(temps-cloud-client) or package(temps-config-handlers) or
-        package(temps-credential-checks) or package(temps-edge) or
+        package(temps-cloud-client) or package(webcasa-config-handlers) or
+        package(webcasa-credential-checks) or package(temps-edge) or
         package(temps-edge-rules) or package(temps-email-tracking) or
-        package(temps-file-store) or package(temps-flags) or package(temps-service-access) or package(temps-service-access-runtime) or
+        package(webcasa-file-store) or package(temps-flags) or package(temps-service-access) or package(temps-service-access-runtime) or
         package(temps-surveys) or
-        package(temps-log-aggregator) or package(temps-mcp-server) or
+        package(temps-log-aggregator) or package(webcasa-mcp-server) or
         package(temps-memory) or package(temps-observability) or
         package(temps-product-telemetry) or
-        package(temps-revenue) or package(temps-signatures) or
-        package(temps-teams) or package(temps-plugin-protocol))
+        package(temps-revenue) or package(webcasa-signatures) or
+        package(webcasa-teams) or package(temps-plugin-protocol))
         and kind(=lib)
     steps: &unit-test-steps
       # These checks are required, and the build they test is not: without
@@ -1482,7 +1482,7 @@ jobs:
             done
           ) > "$RUNNER_TEMP/disk-samples.log" 2>&1 &
 
-      # TestDatabase::new() (crates/temps-test-utils/src/lib.rs) falls
+      # TestDatabase::new() (crates/webcasa-test-utils/src/lib.rs) falls
       # back to lazily booting its own TimescaleDB container via a
       # process-local `OnceCell` when TEMPS_TEST_DATABASE_URL isn't set --
       # reused across tests only within the SAME process. Nextest runs every
@@ -1612,7 +1612,7 @@ jobs:
       # and panics -- turning third-party availability into a red build
       # on PRs that never touched temps-git. Same reasoning as
       # temps-auth::oidc_discovery_live, which no group runs. They still
-      # run (and still assert strictly) with `cargo test -p temps-git`.
+      # run (and still assert strictly) with `cargo test -p webcasa-git`.
       #
       # `not (temps-vm-agent and a_cursor_...)`: fails on Linux because of a
       # real bug, not the test. A log cursor names a file by inode alone,
@@ -1620,35 +1620,35 @@ jobs:
       # rotated-out file matches the wrong file and the gap is not reported.
       # The fix changes the agent's cursor format. Remove this line with it.
       NEXTEST_FILTER: >-
-        (package(temps-proxy) or package(temps-error-tracking) or
-        package(temps-git) or package(temps-screenshots) or
-        package(temps-routes) or package(temps-entities) or
-        package(temps-cli) or
+        (package(webcasa-proxy) or package(temps-error-tracking) or
+        package(webcasa-git) or package(temps-screenshots) or
+        package(webcasa-routes) or package(webcasa-entities) or
+        package(webcasa-cli) or
         package(temps-uptime-probe) or
-        package(temps-import) or package(temps-queue) or
+        package(webcasa-import) or package(webcasa-queue) or
         package(temps-analytics-session-replay) or
-        package(temps-dns) or
+        package(webcasa-dns) or
         package(temps-analytics-events) or
         package(temps-otel) or package(temps-ai-agent-cli) or
         package(temps-ai-chat) or package(temps-cloud-protocol) or
         package(temps-docker-capture) or package(temps-external-plugins) or
-        package(temps-git-credential) or package(temps-import-caprover) or
-        package(temps-import-coolify) or package(temps-import-dokploy) or
-        package(temps-import-kamal) or package(temps-import-kubernetes) or
-        package(temps-import-portainer) or package(temps-import-types) or
+        package(temps-git-credential) or package(webcasa-import-caprover) or
+        package(webcasa-import-coolify) or package(webcasa-import-dokploy) or
+        package(webcasa-import-kamal) or package(webcasa-import-kubernetes) or
+        package(webcasa-import-portainer) or package(webcasa-import-types) or
         package(temps-ingress) or package(temps-connector-pins) or
         package(temps-netpol-ebpf-common) or
         package(temps-netpol-probe) or package(temps-network-policy) or
-        package(temps-node-dns) or package(temps-plugin-sdk) or
+        package(webcasa-node-dns) or package(temps-plugin-sdk) or
         package(temps-pty-agent) or package(temps-sandbox) or
         package(temps-vm-agent) or package(temps-wireguard) or
-        package(temps-workload) or package(temps-workload-activator) or
-        package(temps-workload-docker) or package(temps-workload-egress) or
-        package(temps-workload-env) or
-        package(temps-workload-ingress) or package(temps-workload-netpol) or
-        package(temps-workload-node) or package(temps-workload-plane) or
-        package(temps-workload-volumes)) and kind(=lib)
-        and not (package(temps-git) and test(/_real_api$/))
+        package(webcasa-workload) or package(webcasa-workload-activator) or
+        package(webcasa-workload-docker) or package(temps-workload-egress) or
+        package(webcasa-workload-env) or
+        package(webcasa-workload-ingress) or package(temps-workload-netpol) or
+        package(temps-workload-node) or package(webcasa-workload-plane) or
+        package(webcasa-workload-volumes)) and kind(=lib)
+        and not (package(webcasa-git) and test(/_real_api$/))
         and not (package(temps-vm-agent) and test(a_cursor_whose_file_was_rotated_out))
     steps: *unit-test-steps
 
@@ -1677,20 +1677,20 @@ jobs:
       # the three. Measured per package from the groups' JUnit reports: the
       # six packages are about a third of each of the other groups' time.
       NEXTEST_FILTER: >-
-        ((package(temps-ai-gateway) or package(temps-auth) or
-        package(temps-authz) or package(temps-cli) or
-        package(temps-cloud-client) or package(temps-core) or
-        package(temps-dns) or package(temps-edge-rules) or
+        ((package(temps-ai-gateway) or package(webcasa-auth) or
+        package(webcasa-authz) or package(webcasa-cli) or
+        package(temps-cloud-client) or package(webcasa-core) or
+        package(webcasa-dns) or package(temps-edge-rules) or
         package(temps-external-plugins) or package(temps-git-credential) or
-        package(temps-memory) or package(temps-monitoring) or
-        package(temps-node-dns) or package(temps-pty-agent) or
+        package(temps-memory) or package(webcasa-monitoring) or
+        package(webcasa-node-dns) or package(temps-pty-agent) or
         package(temps-revenue) or package(temps-sandbox) or
-        package(temps-screenshots) or package(temps-shield) or
-        package(temps-workload-ingress) or
-        (package(temps-metrics) and binary(postgres_checkpoint_stats_integration)) or
+        package(temps-screenshots) or package(webcasa-shield) or
+        package(webcasa-workload-ingress) or
+        (package(webcasa-metrics) and binary(postgres_checkpoint_stats_integration)) or
         (package(temps-observability) and binary(merge_integration)) or
-        (package(temps-presets) and (binary(preset_scenarios) or binary(starters))) or
-        (package(temps-proxy) and binary(ingress_no_alloc)))
+        (package(webcasa-presets) and (binary(preset_scenarios) or binary(starters))) or
+        (package(webcasa-proxy) and binary(ingress_no_alloc)))
         and kind(=test)
         and not binary(oidc_discovery_live)
         and not binary(cloud_query_proxy_live_test)
@@ -1700,8 +1700,8 @@ jobs:
         package(temps-indexnow-plugin) or package(temps-lighthouse-plugin) or
         package(temps-preview-gateway) or package(temps-pty-agent) or package(temps-vm-agent)))
         or (kind(=example) and package(temps-plugin-sdk))
-        or (kind(=lib) and (package(temps-auth) or package(temps-ai-gateway) or
-        package(temps-project-groups) or package(temps-analytics) or
+        or (kind(=lib) and (package(webcasa-auth) or package(temps-ai-gateway) or
+        package(webcasa-project-groups) or package(temps-analytics) or
         package(temps-email) or package(temps-status-page)))
     steps: *unit-test-steps
 
@@ -1783,7 +1783,7 @@ jobs:
             filter: >-
               (package(temps-providers*) and kind(=lib) and
                (test(backup_and_restore_to_s3) or test(orchestrator_))) or
-              (package(temps-backup) and (binary(workload_job_proof) or
+              (package(webcasa-backup) and (binary(workload_job_proof) or
                (kind(=lib) and (test(resolve_backup_location_from_s3_finds_mariadb) or
                 test(catalog_readiness_failure_restores_the_live_database) or
                 test(staged_catalog_recovers_an_older_base_without_the_live_wal) or
@@ -1819,27 +1819,27 @@ jobs:
             # sandboxes, containers or per-test databases.
             archive: default
             filter: >-
-              package(temps-deployments) or package(temps-nodes) or package(temps-docker-housekeeping) or package(temps-ci-tokens) or package(temps-traefik-discovery) or package(temps-backup) or
-              package(temps-vulnerability-scanner) or package(temps-import-docker) or
-              package(temps-database) or package(temps-schema) or
-              package(temps-test-utils) or package(temps-test-containers) or package(temps-docker-util) or
+              package(webcasa-deployments) or package(webcasa-nodes) or package(webcasa-docker-housekeeping) or package(temps-ci-tokens) or package(webcasa-traefik-discovery) or package(webcasa-backup) or
+              package(temps-vulnerability-scanner) or package(webcasa-import-docker) or
+              package(webcasa-database) or package(webcasa-schema) or
+              package(webcasa-test-utils) or package(temps-test-containers) or package(webcasa-docker-util) or
               package(temps-blob) or (package(temps-providers*) and test(/^query::/)) or
-              package(temps-config) or package(temps-notifications) or
-              package(temps-deployer) or package(temps-deployment-logs) or
-              package(temps-domains) or package(temps-projects) or
+              package(webcasa-config) or package(webcasa-notifications) or
+              package(webcasa-deployer) or package(webcasa-deployment-logs) or
+              package(webcasa-domains) or package(webcasa-projects) or
               package(temps-node-agent) or package(temps-workflows) or
-              (package(temps-metrics) and kind(=lib)) or
-              package(temps-runtime-health) or
+              (package(webcasa-metrics) and kind(=lib)) or
+              package(webcasa-runtime-health) or
               (package(temps-ai-agents) and kind(=lib)) or
               (package(temps-sandbox-providers) and
                (kind(=lib) or binary(golden_container_create) or
                 binary(netpol_sdk_compat) or binary(sandbox_driver_eval))) or
-              (package(temps-git) and binary(gitea_e2e)) or
-              (package(temps-network) and binary(it_allocator)) or
-              (package(temps-presets) and binary(registry_prefix_docker_build)) or
-              (package(temps-providers) and kind(=test) and
+              (package(webcasa-git) and binary(gitea_e2e)) or
+              (package(webcasa-network) and binary(it_allocator)) or
+              (package(webcasa-presets) and binary(registry_prefix_docker_build)) or
+              (package(webcasa-providers) and kind(=test) and
                not binary(role_reconciler_integration)) or
-              (package(temps-workload-plane) and binary(crash_recovery)) or
+              (package(webcasa-workload-plane) and binary(crash_recovery)) or
               (package(temps-otel) and kind(=test) and
                (binary(timescaledb_storage_test) or binary(e2e_http_test) or
                 binary(dynamic_alert_integration_test) or
@@ -1863,9 +1863,9 @@ jobs:
             # against a shared database for the same reason, so they are here.
             archive: default
             filter: >-
-              package(temps-migrations) or
-              (package(temps-dns) and binary(dns_registry_test)) or
-              (package(temps-providers) and binary(role_reconciler_integration))
+              package(webcasa-migrations) or
+              (package(webcasa-dns) and binary(dns_registry_test)) or
+              (package(webcasa-providers) and binary(role_reconciler_integration))
             test_threads: "2"
           # temps-otel's ClickHouse integration binaries. Each test provisions
           # its own ClickHouse via testcontainers and uses a MockDatabase for
@@ -2129,7 +2129,7 @@ jobs:
           RUST_BACKTRACE: 1
           TEMPS_TEST_DATABASE_URL: postgresql://test_user:test_password@localhost:5432/test_db
         run: |
-          timeout --foreground 20m bash -lc 'set -o pipefail; cargo nextest run --archive-file test-binaries-docker-tests.tar.zst --workspace-remap . -E "package(temps-backup) and test(mariadb_pitr_full_chain_e2e)" --test-threads=1 --no-capture 2>&1 | tee /tmp/mariadb-pitr-e2e.log'
+          timeout --foreground 20m bash -lc 'set -o pipefail; cargo nextest run --archive-file test-binaries-docker-tests.tar.zst --workspace-remap . -E "package(webcasa-backup) and test(mariadb_pitr_full_chain_e2e)" --test-threads=1 --no-capture 2>&1 | tee /tmp/mariadb-pitr-e2e.log'
 
       - name: Summarize MariaDB PITR E2E diagnostics
         if: always()

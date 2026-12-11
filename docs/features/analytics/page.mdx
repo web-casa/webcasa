@@ -169,7 +169,7 @@ Track any custom event in your application:
 
 <CodeGroup title="Track Custom Events">
 ```typescript {{ title: 'React' }}
-import { useTrackEvent } from '@temps-sdk/react-analytics';
+import { useTrackEvent } from '@webcasa/react-analytics';
 
 function CheckoutButton() {
   const trackEvent = useTrackEvent();
@@ -273,7 +273,7 @@ Query and filter events in the dashboard or via API:
 
 ## Outbound Links, Downloads & 404s {{ anchor: true, id: 'automatic-events' }}
 
-Three reports most sites want and few instrument by hand. The tracker fills them in by itself; they are on by default in `@temps-sdk/analytics-core` and in every package built on it (the script tag, React, Vue and Svelte).
+Three reports most sites want and few instrument by hand. The tracker fills them in by itself; they are on by default in `@webcasa/analytics-core` and in every package built on it (the script tag, React, Vue and Svelte).
 
 They are ordinary events. Besides their own cards, they appear in the event list and the event detail page, and can be used as funnel steps.
 
@@ -300,9 +300,9 @@ In the project's **Analytics** overview, the **Events** tab has three cards: **O
 From the CLI:
 
 ```bash {{ title: 'CLI' }}
-bunx @temps-sdk/cli analytics outbound --period 7d
-bunx @temps-sdk/cli analytics downloads --period 30d --limit 50
-bunx @temps-sdk/cli analytics not-found --period 7d --json
+bunx @webcasa/cli analytics outbound --period 7d
+bunx @webcasa/cli analytics downloads --period 30d --limit 50
+bunx @webcasa/cli analytics not-found --period 7d --json
 ```
 
 From the API, any event can be ranked by one of its properties:
@@ -337,7 +337,7 @@ The **Not found** card has two tabs, because a missing page can be detected in t
 
 ```typescript {{ title: 'React' }}
 import { useEffect } from 'react';
-import { useTempsAnalytics } from '@temps-sdk/react-analytics';
+import { useTempsAnalytics } from '@webcasa/react-analytics';
 
 export function NotFoundPage() {
   const { trackNotFound } = useTempsAnalytics();
@@ -434,7 +434,7 @@ Record and replay user sessions to understand how users interact with your appli
 
 <CodeGroup title="Configure Session Replay">
 ```typescript {{ title: 'React Setup' }}
-import { TempsAnalyticsProvider } from '@temps-sdk/react-analytics';
+import { TempsAnalyticsProvider } from '@webcasa/react-analytics';
 
 function App() {
   return (
@@ -519,7 +519,7 @@ Performance metrics are automatically collected when you use the Temps SDK:
 
 <CodeGroup title="Enable Performance Monitoring">
 ```typescript {{ title: 'React' }}
-import { TempsAnalyticsProvider } from '@temps-sdk/react-analytics';
+import { TempsAnalyticsProvider } from '@webcasa/react-analytics';
 
 function App() {
   return (
@@ -608,12 +608,12 @@ A project can define up to 50 conversions. Names are unique within a project, ig
 ### From the CLI
 
 ```bash {{ title: 'CLI' }}
-bunx @temps-sdk/cli analytics conversions create --name Signup --event signup
-bunx @temps-sdk/cli analytics conversions create --name "Thank you" --page /thank-you
-bunx @temps-sdk/cli analytics conversions create --name Purchase --event purchase \
+bunx @webcasa/cli analytics conversions create --name Signup --event signup
+bunx @webcasa/cli analytics conversions create --name "Thank you" --page /thank-you
+bunx @webcasa/cli analytics conversions create --name Purchase --event purchase \
   --revenue-property amount --currency EUR
-bunx @temps-sdk/cli analytics conversions list --period 30d
-bunx @temps-sdk/cli analytics conversions breakdown --goal-id 3 --by utm-source
+bunx @webcasa/cli analytics conversions list --period 30d
+bunx @webcasa/cli analytics conversions breakdown --goal-id 3 --by utm-source
 ```
 
 ### From the API
@@ -684,7 +684,7 @@ Define a sequence of events that represent a user journey:
 ```
 
 ```typescript {{ title: 'Node SDK' }}
-import { TempsClient } from '@temps-sdk/node-sdk';
+import { TempsClient } from '@webcasa/node-sdk';
 
 const client = new TempsClient({
   baseUrl: 'https://your-temps-instance.com',
@@ -747,19 +747,19 @@ Send analytics events from your React application using the official React SDK.
 
 <CodeGroup>
 ```bash {{ title: 'npm' }}
-npm install @temps-sdk/react-analytics
+npm install @webcasa/react-analytics
 ```
 
 ```bash {{ title: 'yarn' }}
-yarn add @temps-sdk/react-analytics
+yarn add @webcasa/react-analytics
 ```
 
 ```bash {{ title: 'pnpm' }}
-pnpm add @temps-sdk/react-analytics
+pnpm add @webcasa/react-analytics
 ```
 
 ```bash {{ title: 'bun' }}
-bun add @temps-sdk/react-analytics
+bun add @webcasa/react-analytics
 ```
 </CodeGroup>
 
@@ -767,7 +767,7 @@ bun add @temps-sdk/react-analytics
 
 <CodeGroup title="React Setup">
 ```typescript {{ title: 'App.tsx' }}
-import { TempsAnalyticsProvider } from '@temps-sdk/react-analytics';
+import { TempsAnalyticsProvider } from '@webcasa/react-analytics';
 
 function App() {
   return (
@@ -789,7 +789,7 @@ function App() {
 
 ```typescript {{ title: 'Next.js (App Router)' }}
 // app/layout.tsx
-import { TempsAnalyticsProvider } from '@temps-sdk/react-analytics';
+import { TempsAnalyticsProvider } from '@webcasa/react-analytics';
 
 export default function RootLayout({ children }) {
   return (
@@ -806,7 +806,7 @@ export default function RootLayout({ children }) {
 
 ```typescript {{ title: 'Next.js (Pages Router)' }}
 // pages/_app.tsx
-import { TempsAnalyticsProvider } from '@temps-sdk/react-analytics';
+import { TempsAnalyticsProvider } from '@webcasa/react-analytics';
 
 function MyApp({ Component, pageProps }) {
   return (
@@ -822,7 +822,7 @@ function MyApp({ Component, pageProps }) {
 
 <CodeGroup title="React Hooks">
 ```typescript {{ title: 'useTrackEvent' }}
-import { useTrackEvent } from '@temps-sdk/react-analytics';
+import { useTrackEvent } from '@webcasa/react-analytics';
 
 function SignupButton() {
   const trackEvent = useTrackEvent();
@@ -842,7 +842,7 @@ function SignupButton() {
 ```
 
 ```typescript {{ title: 'useTrackPageview' }}
-import { useTrackPageview } from '@temps-sdk/react-analytics';
+import { useTrackPageview } from '@webcasa/react-analytics';
 
 function ProductPage({ productId }) {
   // Manually track pageview
@@ -856,7 +856,7 @@ function ProductPage({ productId }) {
 ```
 
 ```typescript {{ title: 'useAnalytics' }}
-import { useAnalytics } from '@temps-sdk/react-analytics';
+import { useAnalytics } from '@webcasa/react-analytics';
 
 function Dashboard() {
   const analytics = useAnalytics();
@@ -886,7 +886,7 @@ Here's a complete example showing how to send analytics from a React app:
 
 ```typescript {{ title: 'Complete Example' }}
 // app/layout.tsx (Next.js App Router)
-import { TempsAnalyticsProvider } from '@temps-sdk/react-analytics';
+import { TempsAnalyticsProvider } from '@webcasa/react-analytics';
 
 export default function RootLayout({ children }) {
   return (
@@ -909,7 +909,7 @@ export default function RootLayout({ children }) {
 }
 
 // components/CheckoutButton.tsx
-import { useTrackEvent, useTempsAnalytics } from '@temps-sdk/react-analytics';
+import { useTrackEvent, useTempsAnalytics } from '@webcasa/react-analytics';
 
 export function CheckoutButton() {
   const trackEvent = useTrackEvent();
@@ -961,7 +961,7 @@ Call `identify()` when a visitor signs up or signs in, and Temps attaches your a
 
 <CodeGroup title="Identify from the page">
 ```tsx {{ title: 'React' }}
-import { useTempsAnalytics } from '@temps-sdk/react-analytics';
+import { useTempsAnalytics } from '@webcasa/react-analytics';
 
 function useAuthAnalytics(user) {
   const { identify, reset } = useTempsAnalytics();
@@ -998,7 +998,7 @@ The browser can only label the visitor it already is: the server applies the cal
 An identity sent from the browser is a claim by that browser: any page script could send any id. When your backend identifies the visitor instead, the identity is marked as **verified by backend**, and a later `identify()` from the browser cannot replace it or any trait your backend set.
 
 ```ts {{ title: 'Node — in the signup handler' }}
-import { analytics } from '@temps-sdk/node-sdk';
+import { analytics } from '@webcasa/node-sdk';
 
 export async function POST(request: Request) {
   const user = await createUser(request);
@@ -1082,7 +1082,7 @@ Visitor enrichment lets you:
 ### Enrich Visitor Example
 
 ```typescript {{ title: 'Node.js/TypeScript' }}
-import { TempsClient } from '@temps-sdk/node-sdk';
+import { TempsClient } from '@webcasa/node-sdk';
 
 const client = new TempsClient({
   baseUrl: 'https://your-temps-instance.com',
@@ -1145,7 +1145,7 @@ To attach your user to a visitor, use [`identify()`](#identify-users): it needs 
 - A numeric ID (e.g., `123`), as shown in the console.
 
 ```typescript {{ title: 'React - Get the stored visitor ID' }}
-import { useTempsAnalytics } from '@temps-sdk/react-analytics';
+import { useTempsAnalytics } from '@webcasa/react-analytics';
 
 function useVisitorId() {
   const { getVisitorId } = useTempsAnalytics();
@@ -1226,7 +1226,7 @@ Complete example of enriching visitors from your backend:
 
 ```typescript {{ title: 'Backend API Route' }}
 // api/enrich-visitor.ts (Next.js API route)
-import { TempsClient } from '@temps-sdk/node-sdk';
+import { TempsClient } from '@webcasa/node-sdk';
 import type { NextApiRequest, NextApiResponse } from 'next';
 
 const tempsClient = new TempsClient({
@@ -1348,21 +1348,21 @@ The CLI exposes the same endpoint, which is handy for backfills, one-off fixes, 
 
 ```bash {{ title: 'Enrich a visitor from the CLI' }}
 # Merge identity onto a visitor (sealed ID from the _temps_visitor_id cookie)
-bunx @temps-sdk/cli analytics enrich enc_AbC123 \
+bunx @webcasa/cli analytics enrich enc_AbC123 \
   --data '{"user_id":"user_123","email":"ada@example.com"}'
 
 # String values without hand-writing JSON (repeatable)
-bunx @temps-sdk/cli analytics enrich 4821 --set plan=pro --set segment=enterprise
+bunx @webcasa/cli analytics enrich 4821 --set plan=pro --set segment=enterprise
 
 # Read the object from a file
-bunx @temps-sdk/cli analytics enrich 550e8400-e29b-41d4-a716-446655440000 \
+bunx @webcasa/cli analytics enrich 550e8400-e29b-41d4-a716-446655440000 \
   --file ./visitor.json
 
 # Remove a stored key (sends null for it)
-bunx @temps-sdk/cli analytics enrich enc_AbC123 --unset trial_ends_at
+bunx @webcasa/cli analytics enrich enc_AbC123 --unset trial_ends_at
 
 # Machine-readable output for scripts
-bunx @temps-sdk/cli analytics enrich enc_AbC123 --set plan=pro --json
+bunx @webcasa/cli analytics enrich enc_AbC123 --set plan=pro --json
 ```
 
 ```json {{ title: '--json output' }}
@@ -1455,7 +1455,7 @@ In cookieless mode the proxy stops setting `_temps_visitor_id` and `_temps_sid`,
 
 ```html {{ title: 'Script tag' }}
 <script defer
-  src="https://cdn.jsdelivr.net/npm/@temps-sdk/analytics-browser/dist/temps.min.js"
+  src="https://cdn.jsdelivr.net/npm/@webcasa/analytics-browser/dist/temps.min.js"
   data-cookieless="true"></script>
 ```
 
@@ -1513,7 +1513,7 @@ Temps analytics is designed with privacy in mind and complies with GDPR, CCPA, a
 
 <CodeGroup title="GDPR Configuration">
 ```typescript {{ title: 'Consent Mode' }}
-import { TempsAnalyticsProvider } from '@temps-sdk/react-analytics';
+import { TempsAnalyticsProvider } from '@webcasa/react-analytics';
 
 function App() {
   const [consent, setConsent] = useState(false);

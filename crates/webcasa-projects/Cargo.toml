@@ -1,0 +1,51 @@
+# SPDX-FileCopyrightText: 2024-2026 Temps Contributors
+# SPDX-License-Identifier: MIT OR Apache-2.0
+
+[package]
+name = "webcasa-projects"
+version.workspace = true
+edition.workspace = true
+description = "Projects: project CRUD, environment variables, custom domains, template-based creation, data purge and their HTTP handlers"
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+homepage.workspace = true
+
+[dev-dependencies]
+webcasa-test-utils = { path = "../webcasa-test-utils" }
+webcasa-migrations = { path = "../webcasa-migrations" }
+bollard = { workspace = true }
+tower = { workspace = true }
+mockito = { workspace = true }
+
+[dependencies]
+webcasa-auth = { path = "../webcasa-auth" }
+webcasa-config = { path = "../webcasa-config" }
+webcasa-core = { path = "../webcasa-core" }
+webcasa-database = { path = "../webcasa-database" }
+webcasa-entities = { path = "../webcasa-entities" }
+webcasa-workload = { path = "../webcasa-workload", features = ["openapi"] }
+webcasa-environments = { path = "../webcasa-environments" }
+webcasa-shield = { path = "../webcasa-shield", features = ["utoipa"] }
+webcasa-git = { path = "../webcasa-git" }
+webcasa-providers = { path = "../webcasa-providers" }
+webcasa-presets = { path = "../webcasa-presets", features = ["openapi"] }
+serde = { workspace = true }
+tokio = { workspace = true }
+tracing = { workspace = true }
+sea-orm = { workspace = true }
+utoipa = { workspace = true, features = ["chrono"] }
+serde_json = { workspace = true }
+chrono = { workspace = true }
+thiserror = { workspace = true }
+axum = { workspace = true }
+http = { workspace = true }
+base64 = { workspace = true }
+hex = { workspace = true }
+rand = { workspace = true }
+tempfile = { workspace = true }
+url = { workspace = true }
+zip = { workspace = true }
+
+[lints]
+workspace = true

@@ -22,7 +22,7 @@ export const enProjectGroupsCore = {
   // Sensitive action verification dialog
   'sensitiveAction.title': 'Verify this sensitive action',
   'sensitiveAction.description':
-    'Confirm your identity before Temps continues. Verification applies only to this browser session and expires after five minutes.',
+    'Confirm your identity before Web.Casa continues. Verification applies only to this browser session and expires after five minutes.',
   'sensitiveAction.mfaRequired':
     'This instance requires multi-factor authentication for sensitive actions. Set up MFA on your account to continue.',
   'sensitiveAction.cancel': 'Cancel',
@@ -437,7 +437,7 @@ export const enProjectGroupsCore = {
   'groupScoped.notApplicable.deployments.title':
     "None of this project's services deploy here",
   'groupScoped.notApplicable.deployments.description':
-    'They are monitored only and run elsewhere. Add an app or a static site to deploy it from Temps.',
+    'They are monitored only and run elsewhere. Add an app or a static site to deploy it from Web.Casa.',
   'groupScoped.notApplicable.domains.title':
     "None of this project's services take a custom domain here",
   'groupScoped.notApplicable.domains.description':

@@ -167,7 +167,7 @@ test('ManualProjectConfigurator re-translates client-side provided-variable bloc
       jsonResponse([
         {
           name: 'TEMPS_API_URL',
-          description: 'Internal Temps API endpoint',
+          description: 'Internal Web.Casa API endpoint',
           source: 'temps',
           is_secret: false,
           is_user_overridable: false,
@@ -215,7 +215,7 @@ test('ManualProjectConfigurator re-translates client-side provided-variable bloc
 
     await waitFor(() => {
       expect(view.container.textContent).toContain(
-        'Temps provides this variable automatically at deployment'
+        'Web.Casa provides this variable automatically at deployment'
       )
     })
     expect(submitted).toHaveLength(0)
@@ -226,11 +226,11 @@ test('ManualProjectConfigurator re-translates client-side provided-variable bloc
     })
     await waitFor(() => {
       expect(view.container.textContent).toContain(
-        'Temps 会在部署时自动提供此变量'
+        'Web.Casa 会在部署时自动提供此变量'
       )
     })
     expect(view.container.textContent).not.toContain(
-      'Temps provides this variable automatically at deployment'
+      'Web.Casa provides this variable automatically at deployment'
     )
     expect(nameInput.value).toBe('billing-api')
     expect(envKeyInput.value).toBe('TEMPS_API_URL')
@@ -242,7 +242,7 @@ test('ManualProjectConfigurator re-translates client-side provided-variable bloc
     })
     await waitFor(() => {
       expect(view.container.textContent).toContain(
-        'Temps provides this variable automatically at deployment'
+        'Web.Casa provides this variable automatically at deployment'
       )
     })
     expect(nameInput.value).toBe('billing-api')

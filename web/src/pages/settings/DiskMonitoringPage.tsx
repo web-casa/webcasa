@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2024-2026 Temps Contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-import { PageHeader, SaveRow } from '@temps-sdk/ds'
+import { PageHeader, SaveRow } from '@webcasa/ds'
 import { SettingsLoadFailure } from '@/components/settings/SettingsLoadFailure'
 import { isForbiddenRead } from '@/lib/read-failure'
 import { MonitoringSettings } from '@/components/settings/MonitoringSettings'

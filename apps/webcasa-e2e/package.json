@@ -1,0 +1,28 @@
+{
+  "name": "@webcasa/e2e",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "End-to-end + load testing CLI for a live Temps instance",
+  "bin": {
+    "webcasa-e2e": "./src/index.ts",
+    "temps-e2e": "./src/index.ts"
+  },
+  "scripts": {
+    "e2e": "bun run src/index.ts",
+    "ai:eval": "PROMPTFOO_DISABLE_TELEMETRY=1 PROMPTFOO_CONFIG_DIR=.promptfoo promptfoo eval -c evals/ai-chat/promptfooconfig.yaml --no-cache",
+    "ai:eval:view": "PROMPTFOO_DISABLE_TELEMETRY=1 PROMPTFOO_CONFIG_DIR=.promptfoo promptfoo view",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@hey-api/client-fetch": "^0.13.1",
+    "commander": "^14.0.2",
+    "@webcasa/api": "link:@webcasa/api",
+    "@webcasa/node-sdk": "link:@webcasa/node-sdk"
+  },
+  "devDependencies": {
+    "@types/bun": "latest",
+    "promptfoo": "0.121.19",
+    "typescript": "^5.6.0"
+  }
+}

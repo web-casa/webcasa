@@ -1,0 +1,94 @@
+# SPDX-FileCopyrightText: 2024-2026 Temps Contributors
+# SPDX-License-Identifier: MIT OR Apache-2.0
+
+[package]
+name = "webcasa-deployments"
+version.workspace = true
+edition.workspace = true
+description = "Deployment pipeline: workflow jobs that build and roll out a project's containers, node scheduling and placement, and their HTTP handlers"
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+homepage.workspace = true
+
+[dependencies]
+webcasa-docker-util = { path = "../webcasa-docker-util" }
+webcasa-runtime-health = { path = "../webcasa-runtime-health" }
+webcasa-auth = { path = "../webcasa-auth" }
+webcasa-config = { path = "../webcasa-config" }
+webcasa-core = { path = "../webcasa-core" }
+webcasa-database = { path = "../webcasa-database" }
+webcasa-deployer = { path = "../webcasa-deployer" }
+webcasa-monitoring = { path = "../webcasa-monitoring" }
+webcasa-entities = { path = "../webcasa-entities" }
+webcasa-file-store = { path = "../webcasa-file-store" }
+webcasa-git = { path = "../webcasa-git" }
+webcasa-deployment-logs = { path = "../webcasa-deployment-logs" }
+webcasa-metrics = { path = "../webcasa-metrics" }
+# ADR-095: the DNS observability service behind the node admin routes.
+webcasa-dns = { path = "../webcasa-dns" }
+webcasa-queue = { path = "../webcasa-queue" }
+webcasa-providers = { path = "../webcasa-providers" }
+webcasa-presets = { path = "../webcasa-presets", features = ["openapi"] }
+webcasa-nodes = { path = "../webcasa-nodes" }
+webcasa-docker-housekeeping = { path = "../webcasa-docker-housekeeping" }
+webcasa-traefik-discovery = { path = "../webcasa-traefik-discovery" }
+webcasa-workload = { path = "../webcasa-workload", features = ["openapi"] }
+webcasa-workload-docker = { path = "../webcasa-workload-docker" }
+webcasa-workload-env = { path = "../webcasa-workload-env" }
+webcasa-workload-plane = { path = "../webcasa-workload-plane" }
+webcasa-workload-volumes = { path = "../webcasa-workload-volumes" }
+webcasa-ssh = { path = "../webcasa-ssh" }
+serde = { workspace = true }
+tokio = { workspace = true }
+serde_json = { workspace = true }
+reqwest = { workspace = true }
+yaml_serde = { workspace = true }
+thiserror = { workspace = true }
+sea-orm = { workspace = true }
+futures = { workspace = true }
+tracing = { workspace = true }
+axum = { workspace = true }
+chrono = { workspace = true }
+anyhow = { workspace = true }
+url	= { workspace = true }
+octocrab = { workspace = true }
+utoipa = { workspace = true, features = ["chrono"] }
+async-trait = { workspace = true }
+futures-util = { workspace = true }
+uuid = { workspace = true }
+bollard = { workspace = true }
+tar = { workspace = true }
+bytes = { workspace = true }
+http-body-util = { workspace = true }
+cron = { workspace = true }
+flate2 = { workspace = true }
+zip = { workspace = true }
+rand = { workspace = true }
+sha2 = { workspace = true }
+hex = { workspace = true }
+libc = { workspace = true }
+tempfile = { workspace = true }
+urlencoding = { workspace = true }
+tokio-tungstenite = { workspace = true }
+regex = { workspace = true }
+# mTLS for the terminal WebSocket proxy (ADR-020 WS-2.1): build a rustls
+# ClientConfig presenting the CP's cluster-CA-signed identity.
+rustls = { workspace = true }
+rustls-pemfile = { workspace = true }
+
+[dev-dependencies]
+webcasa-test-utils = { path = "../webcasa-test-utils" }
+webcasa-nodes = { path = "../webcasa-nodes", features = ["test-support"] }
+# The recording capability a node reports, faked in the egress recording tests.
+sea-orm-migration = { workspace = true }
+webcasa-migrations = { path = "../webcasa-migrations" }
+tokio-test = { workspace = true }
+mockall = { workspace = true }
+tower = { workspace = true }
+env_logger = { workspace = true }
+serial_test = { workspace = true }
+tracing-subscriber = { workspace = true }
+
+[lints]
+workspace = true

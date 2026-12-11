@@ -10,12 +10,12 @@
 
 ### History
 
-`@temps-sdk/mcp` was a separately-versioned npm package (workspace at `mcp/`,
+`@webcasa/mcp` was a separately-versioned npm package (workspace at `mcp/`,
 ~42 k lines, 31 tool-category modules, `@modelcontextprotocol/sdk` stdio
 transport, hand-generated OpenAPI client). It was removed in commit
 `2833d7fb6` (PR #355) with the explicit reason: "a second, separately-versioned
 MCP server that needs its own tool coverage kept in sync with the API" — it had
-drifted from the real API. The team standardised on skills + `bunx @temps-sdk/cli`
+drifted from the real API. The team standardised on skills + `bunx @webcasa/cli`
 instead.
 
 Separately, a Rust crate `temps-mcp` (using the `rmcp` SDK) was removed earlier
@@ -23,13 +23,13 @@ because `rmcp` 0.6.x had a Streamable-HTTP DNS-rebinding CVE (Dependabot high
 advisory) with no other consumer in the workspace at the time.
 
 The old package has been restored verbatim to `mcp/` and
-`skills/temps-mcp-setup/` in branch `feat/mcp-server` as a baseline for
+`skills/webcasa-mcp-setup/` in branch `feat/mcp-server` as a baseline for
 redesign.
 
 Key facts about the baseline restored at `mcp/src/index.ts` and
 `mcp/src/tools/index.ts`:
 
-- Stdio-only transport; spawned by the AI client via `npx @temps-sdk/mcp`.
+- Stdio-only transport; spawned by the AI client via `npx @webcasa/mcp`.
 - 31 flat tool categories (projects, deployments, environments, domains,
   services, backups, monitors, containers, users, settings, api-keys, webhooks,
   audit, dns-providers, notifications, scans, custom-domains, errors,
@@ -90,10 +90,10 @@ multi-tenant URL.
    version, the risk profile of that CVE must be evaluated in the specific
    deployment context.
 4. CLAUDE.md §"Every new backend API endpoint needs CLI parity … that parity
-   always lives in `apps/temps-cli/`" applies here.  The installer wizard is
+   always lives in `apps/webcasa-cli/`" applies here.  The installer wizard is
    CLI-side tooling.
-5. The repo already has a `mcp-servers` command in `apps/temps-cli/`
-   (`apps/temps-cli/src/commands/mcp-servers/`) that manages external MCP server
+5. The repo already has a `mcp-servers` command in `apps/webcasa-cli/`
+   (`apps/webcasa-cli/src/commands/mcp-servers/`) that manages external MCP server
    definitions for Temps agents connecting outward.  The new command must be
    named to avoid confusion with this.
 6. The repo already has a `temps-ai-api-tools` crate that implements the
@@ -236,11 +236,11 @@ This means that even with `?write=1`, no infrastructure change happens without
 an explicit user confirmation in the MCP client UI.  The pattern is identical to
 the existing AI chat write path; no new approval concept is introduced.
 
-### 3. Installer wizard — `bunx @temps-sdk/cli mcp add <client>`
+### 3. Installer wizard — `bunx @webcasa/cli mcp add <client>`
 
-The installer lives entirely in `apps/temps-cli/src/commands/mcp/`.  This
+The installer lives entirely in `apps/webcasa-cli/src/commands/mcp/`.  This
 follows the CLAUDE.md rule that "ALL new backend-API-facing client tooling lives
-in `apps/temps-cli` (`@temps-sdk/cli`), never a separate npm package or a Rust
+in `apps/webcasa-cli` (`@webcasa/cli`), never a separate npm package or a Rust
 CLI subcommand."
 
 The command namespace is `mcp` (not `mcp-servers`, which already exists for the
@@ -248,9 +248,9 @@ unrelated feature of registering external MCP servers that Temps agents connect
 to outbound).  Sub-commands:
 
 ```
-bunx @temps-sdk/cli mcp add <client>   # configure a local MCP client to point at this Temps instance
-bunx @temps-sdk/cli mcp remove <client>
-bunx @temps-sdk/cli mcp status         # show which clients have Temps MCP configured
+bunx @webcasa/cli mcp add <client>   # configure a local MCP client to point at this Temps instance
+bunx @webcasa/cli mcp remove <client>
+bunx @webcasa/cli mcp status         # show which clients have Temps MCP configured
 ```
 
 where `<client>` is one of: `claude-code`, `claude-desktop`, `codex`, `cursor`,
@@ -272,7 +272,7 @@ abstract class McpClientAdapter {
 ```
 
 **Config editing.**  Use `jsonc-parser` (already in the npm ecosystem; add to
-`apps/temps-cli/package.json`) for comment-preserving JSON edits to each
+`apps/webcasa-cli/package.json`) for comment-preserving JSON edits to each
 client's actual config file.  Installs are idempotent: diff the existing entry
 before writing, and skip if identical.
 
@@ -376,20 +376,20 @@ embedding guidance in the wizard.
 
 ### 5. Migration and rollout
 
-**`@temps-sdk/mcp` npm deprecation.**  Commit `2833d7fb6` recommended running:
+**`@webcasa/mcp` npm deprecation.**  Commit `2833d7fb6` recommended running:
 
 ```
-npm deprecate @temps-sdk/mcp "@temps-sdk/mcp is no longer maintained; use bunx @temps-sdk/cli instead"
+npm deprecate @webcasa/mcp "@webcasa/mcp is no longer maintained; use bunx @webcasa/cli instead"
 ```
 
 It is not confirmed whether this was ever executed.  Before this ADR's feature
-ships, a maintainer with npm publish access to `@temps-sdk/mcp` must verify the
+ships, a maintainer with npm publish access to `@webcasa/mcp` must verify the
 deprecation status and publish it if it has not been run.  This is a manual,
 one-time operational step, not a code change.
 
-**`temps-mcp-setup` skill.**  The skill at `skills/temps-mcp-setup/` described
+**`temps-mcp-setup` skill.**  The skill at `skills/webcasa-mcp-setup/` described
 the manual stdio setup process.  It should be removed from the worktree once the
-new installer wizard (`bunx @temps-sdk/cli mcp add`) is merged and documented.
+new installer wizard (`bunx @webcasa/cli mcp add`) is merged and documented.
 
 **`mcp/` workspace directory.**  The restored baseline at `mcp/` in this
 worktree is not to be published.  It exists as a reference for the existing tool
@@ -418,7 +418,7 @@ is complete.  On Temps Cloud the flag is toggled on after the security review.
 - The propose-then-confirm write pattern is extended to a new surface without
   inventing a new pattern — it reuses `temps-ai-api-tools` concepts.
 - The installer wizard gives users a one-command path (
-  `bunx @temps-sdk/cli mcp add claude-code`) rather than manual JSON editing,
+  `bunx @webcasa/cli mcp add claude-code`) rather than manual JSON editing,
   across all seven supported clients.
 - The seven-group taxonomy is more discoverable than 31 flat categories; users
   can pick "Observability" without knowing whether they want `monitors`,
@@ -440,8 +440,8 @@ is complete.  On Temps Cloud the flag is toggled on after the security review.
 
 - The security review could identify issues in the authentication or blast-radius
   design that require architectural changes before the feature can ship.
-- The npm deprecation of `@temps-sdk/mcp` may not have been executed.  Existing
-  `@temps-sdk/mcp` installs will continue to work against an old API surface
+- The npm deprecation of `@webcasa/mcp` may not have been executed.  Existing
+  `@webcasa/mcp` installs will continue to work against an old API surface
   until the user upgrades; there is no forced migration.
 - `mcp-remote` is an npm package maintained by the MCP project; it is a runtime
   dependency for Claude Desktop and Codex users.  Its versioning and availability
@@ -453,7 +453,7 @@ is complete.  On Temps Cloud the flag is toggled on after the security review.
 
 ### Option A: Republish the restored `mcp/` npm package with a sync CI job
 
-Keep `@temps-sdk/mcp` as a separately-versioned package but add a CI check that
+Keep `@webcasa/mcp` as a separately-versioned package but add a CI check that
 fails if the MCP tool list diverges from the OpenAPI spec.
 
 - Pros: No Rust crate to write; familiar TypeScript.
@@ -493,7 +493,7 @@ Rejected: dependency risk outweighs the boilerplate saved.
 ### Option D: Serve MCP only on Temps Cloud; self-hosted gets the CLI only
 
 Run a shared `mcp.temps.sh` endpoint on Temps Cloud (analogous to
-`mcp.posthog.com`) and tell self-hosted users to use `bunx @temps-sdk/cli`
+`mcp.posthog.com`) and tell self-hosted users to use `bunx @webcasa/cli`
 directly.
 
 - Pros: Simplest possible Cloud surface; no self-hosted server changes.
@@ -509,10 +509,10 @@ Rejected: leaves self-hosted users without MCP support.
 ## Implementation Notes
 
 - **Affected crates:** new `crates/temps-mcp-server`; minor changes to
-  `crates/temps-routes` to register the new route group; `apps/temps-cli`
+  `crates/temps-routes` to register the new route group; `apps/webcasa-cli`
   for the `mcp add/remove/status` commands.
 - **Migration needed:** yes — delete `mcp/` workspace, delete
-  `skills/temps-mcp-setup/`, verify npm deprecation.
+  `skills/webcasa-mcp-setup/`, verify npm deprecation.
 - **Breaking changes:** yes — the endpoint-specific tools, including edge-rule
   tools, are removed. Refresh client tool discovery and start with `temps --help`.
   Edge rules remain available through the console and REST API.
@@ -520,7 +520,7 @@ Rejected: leaves self-hosted users without MCP support.
 - **Feature flag:** use ADR-034 flag system; default off until security review
   is complete.
 - **Naming disambiguation:** the new command is `mcp` (not `mcp-servers`).
-  The `mcp-servers` command at `apps/temps-cli/src/commands/mcp-servers/`
+  The `mcp-servers` command at `apps/webcasa-cli/src/commands/mcp-servers/`
   manages external MCP servers for Temps agents connecting outward and is
   unrelated.
 - **Write proposal token implementation:** follow the same ephemeral-token
@@ -528,7 +528,7 @@ Rejected: leaves self-hosted users without MCP support.
   `temps-mcp-server`, not in `temps-ai-api-tools` (separate domain).
 - **Open operational item:** a maintainer with npm publish access must confirm
   and if necessary execute:
-  `npm deprecate @temps-sdk/mcp "@temps-sdk/mcp is no longer maintained; use bunx @temps-sdk/cli mcp add instead"`
+  `npm deprecate @webcasa/mcp "@webcasa/mcp is no longer maintained; use bunx @webcasa/cli mcp add instead"`
 
 ## Primary tool surface: virtual CLI
 

@@ -3,33 +3,45 @@
 
 /* Self-hosted WOFF2 fonts (zero external CDN requests for offline / domestic hosts) */
 @font-face {
-  font-family: 'Inter';
-  src: url('./assets/fonts/Inter-Variable.woff2') format('woff2');
+  font-family: 'Geist Variable';
+  src: url('./assets/fonts/Geist-Variable.woff2') format('woff2');
   font-weight: 100 900;
   font-style: normal;
   font-display: swap;
 }
 
 @font-face {
-  font-family: 'Inter';
-  src: url('./assets/fonts/Inter-Italic-Variable.woff2') format('woff2');
+  font-family: 'Geist Variable';
+  src: url('./assets/fonts/Geist-LatinExt-Variable.woff2') format('woff2');
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+  unicode-range:
+    U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304,
+    U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB,
+    U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+@font-face {
+  font-family: 'Geist Variable';
+  src: url('./assets/fonts/Geist-Italic-Variable.woff2') format('woff2');
   font-weight: 100 900;
   font-style: italic;
   font-display: swap;
 }
 
 @font-face {
-  font-family: 'Space Mono';
-  src: url('./assets/fonts/SpaceMono-Regular.woff2') format('woff2');
-  font-weight: 400;
+  font-family: 'Geist Mono Variable';
+  src: url('./assets/fonts/GeistMono-Variable.woff2') format('woff2');
+  font-weight: 100 900;
   font-style: normal;
   font-display: swap;
 }
 
 @font-face {
-  font-family: 'Space Mono';
-  src: url('./assets/fonts/SpaceMono-Bold.woff2') format('woff2');
-  font-weight: 700;
+  font-family: 'Newsreader Variable';
+  src: url('./assets/fonts/Newsreader-Variable.woff2') format('woff2');
+  font-weight: 200 800;
   font-style: normal;
   font-display: swap;
 }
@@ -47,91 +59,92 @@
      index.html declares `light dark` so the browser never recolours the page,
      and these rules pick the one that matches the active theme class. */
   color-scheme: light;
-  /* Web.Casa Olive Studio light palette:
-     Warm stone-paper canvas (#f6f6f1), crisp white cards, natural olive CTA,
-     paired with a high-contrast deep olive-charcoal navigation rail (#22261e). */
-  --background: oklch(0.972 0.006 105);
-  --foreground: oklch(0.205 0.012 125);
+  /* Web.Casa Atelier Isometric light palette:
+     Cool architectural gallery canvas (#F7F8FA), pure white cards, 1px hairline
+     borders (#E3E6EE), deep graphite-ink primary CTA (#15171C), electric cobalt
+     focus/active accents (#3B5BFD), and an airy gallery navigation rail (#F2F4F8). */
+  --background: oklch(0.978 0.004 264);
+  --foreground: oklch(0.205 0.014 265);
   --card: oklch(1 0 0);
-  --card-foreground: oklch(0.205 0.012 125);
+  --card-foreground: oklch(0.205 0.014 265);
   --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.205 0.012 125);
-  /* Natural olive primary CTA (6.8:1 behind ivory-white text) */
-  --primary: oklch(0.455 0.088 134);
-  --primary-foreground: oklch(0.985 0.004 105);
-  --secondary: oklch(0.945 0.01 108);
-  --secondary-foreground: oklch(0.205 0.012 125);
-  --muted: oklch(0.935 0.011 108);
-  /* Clears 5:1 WCAG AA on both canvas and muted surfaces */
-  --muted-foreground: oklch(0.46 0.016 125);
-  --accent: oklch(0.925 0.018 118);
-  --accent-foreground: oklch(0.205 0.012 125);
-  --destructive: oklch(0.54 0.22 25);
-  --destructive-foreground: oklch(0.985 0.004 105);
-  --success: oklch(0.53 0.14 150.31);
-  --success-foreground: oklch(0.985 0.004 105);
-  --success-strong: oklch(0.48 0.12 150);
-  --warning: oklch(0.773 0.1776 69.61);
-  --warning-foreground: oklch(0.205 0.012 125);
-  --warning-strong: oklch(0.5 0.13 55);
-  --border: oklch(0.895 0.012 108);
-  --input: oklch(0.895 0.012 108);
-  --ring: oklch(0.56 0.095 134);
-  --chart-1: oklch(0.56 0.095 134);
-  --chart-2: oklch(0.64 0.12 182);
-  --chart-3: oklch(0.773 0.1776 69.61);
-  --chart-4: oklch(0.627 0.2193 23.03);
-  --chart-5: oklch(0.6 0.14 252);
-  /* Olive Studio signature: deep moss-charcoal sidebar on warm paper canvas */
-  --sidebar: oklch(0.235 0.015 128);
-  --sidebar-foreground: oklch(0.95 0.008 110);
-  --sidebar-muted-foreground: oklch(0.71 0.018 122);
-  --sidebar-primary: oklch(0.72 0.115 134);
-  --sidebar-primary-foreground: oklch(0.175 0.011 128);
-  --sidebar-accent: oklch(0.3 0.019 128);
-  --sidebar-accent-foreground: oklch(0.985 0.004 105);
-  --sidebar-border: oklch(0.31 0.016 128);
-  --sidebar-ring: oklch(0.72 0.115 134);
-  /* Olive Studio brand helpers */
-  --brand-accent-bright: oklch(0.72 0.115 134);
-  --brand-tint: oklch(0.935 0.032 132);
-  --brand-highlight: oklch(0.9 0.06 130);
-  --grid-line: oklch(0.455 0.088 134 / 0.055);
-  /* Surface-scoped status text tokens (overridden inside dark sidebar) */
-  --status-warn-fg: oklch(0.555 0.163 49);
-  --status-info-fg: oklch(0.546 0.245 263);
-  --status-bad-fg: oklch(0.505 0.213 28);
+  --popover-foreground: oklch(0.205 0.014 265);
+  /* Graphite-ink primary CTA matching Web.Casa official website */
+  --primary: oklch(0.205 0.014 265);
+  --primary-foreground: oklch(0.988 0.002 264);
+  --secondary: oklch(0.956 0.006 264);
+  --secondary-foreground: oklch(0.205 0.014 265);
+  --muted: oklch(0.952 0.006 264);
+  /* Clears 6:1 WCAG AA on both canvas and muted surfaces */
+  --muted-foreground: oklch(0.455 0.022 264);
+  --accent: oklch(0.942 0.012 264);
+  --accent-foreground: oklch(0.205 0.014 265);
+  --destructive: oklch(0.555 0.215 16);
+  --destructive-foreground: oklch(0.988 0.002 264);
+  --success: oklch(0.545 0.145 156);
+  --success-foreground: oklch(0.988 0.002 264);
+  --success-strong: oklch(0.475 0.13 156);
+  --warning: oklch(0.755 0.168 66);
+  --warning-foreground: oklch(0.205 0.014 265);
+  --warning-strong: oklch(0.515 0.148 46);
+  --border: oklch(0.916 0.008 264);
+  --input: oklch(0.916 0.008 264);
+  --ring: oklch(0.546 0.232 264);
+  --chart-1: oklch(0.546 0.232 264);
+  --chart-2: oklch(0.545 0.145 156);
+  --chart-3: oklch(0.755 0.168 66);
+  --chart-4: oklch(0.58 0.21 18);
+  --chart-5: oklch(0.56 0.18 295);
+  /* Airy Atelier gallery sidebar (#F2F4F8) with elevated white active pills */
+  --sidebar: oklch(0.964 0.005 264);
+  --sidebar-foreground: oklch(0.205 0.014 265);
+  --sidebar-muted-foreground: oklch(0.455 0.022 264);
+  --sidebar-primary: oklch(0.546 0.232 264);
+  --sidebar-primary-foreground: oklch(0.988 0.002 264);
+  --sidebar-accent: oklch(1 0 0);
+  --sidebar-accent-foreground: oklch(0.205 0.014 265);
+  --sidebar-border: oklch(0.916 0.008 264);
+  --sidebar-ring: oklch(0.546 0.232 264);
+  /* Atelier Isometric brand helpers */
+  --brand-accent-bright: oklch(0.585 0.22 264);
+  --brand-tint: oklch(0.946 0.026 264);
+  --brand-highlight: oklch(0.91 0.048 264);
+  --grid-line: oklch(0.205 0.014 265 / 0.055);
+  /* Surface-scoped status text tokens */
+  --status-warn-fg: oklch(0.515 0.148 46);
+  --status-info-fg: oklch(0.546 0.232 264);
+  --status-bad-fg: oklch(0.52 0.21 18);
   --font-sans:
-    'Inter', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans SC',
-    'Microsoft YaHei', -apple-system, BlinkMacSystemFont, system-ui,
-    sans-serif;
-  --font-serif: 'Inter', 'PingFang SC', 'Noto Sans SC', Georgia, serif;
+    'Geist Variable', 'PingFang SC', 'HarmonyOS Sans SC', 'Noto Sans SC',
+    'Microsoft YaHei', -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  --font-serif:
+    'Newsreader Variable', 'PingFang SC', 'Noto Sans SC', Georgia, serif;
   --font-mono:
-    'SF Mono', 'Space Mono', ui-monospace, 'Cascadia Code', Menlo, Consolas,
-    monospace;
+    'Geist Mono Variable', 'SF Mono', ui-monospace, 'Cascadia Code', Menlo,
+    Consolas, monospace;
   --radius: 0.625rem;
-  --shadow-2xs: 0px 1px 2px 0px hsl(90 12% 12% / 0.04);
-  --shadow-xs: 0px 1px 3px 0px hsl(90 12% 12% / 0.05);
+  --shadow-2xs: 0px 1px 2px 0px hsl(225 22% 11% / 0.035);
+  --shadow-xs: 0px 1px 3px 0px hsl(225 22% 11% / 0.045);
   --shadow-sm:
-    0px 2px 6px 0px hsl(90 12% 12% / 0.06),
-    0px 1px 2px -1px hsl(90 12% 12% / 0.05);
+    0px 2px 6px 0px hsl(225 22% 11% / 0.05),
+    0px 1px 2px -1px hsl(225 22% 11% / 0.04);
   --shadow:
-    0px 2px 8px 0px hsl(90 12% 12% / 0.07),
-    0px 1px 2px -1px hsl(90 12% 12% / 0.05);
+    0px 2px 8px 0px hsl(225 22% 11% / 0.06),
+    0px 1px 2px -1px hsl(225 22% 11% / 0.04);
   --shadow-md:
-    0px 4px 12px 0px hsl(90 12% 12% / 0.08),
-    0px 2px 4px -1px hsl(90 12% 12% / 0.06);
+    0px 4px 14px 0px hsl(225 22% 11% / 0.07),
+    0px 2px 4px -1px hsl(225 22% 11% / 0.05);
   --shadow-lg:
-    0px 8px 20px 0px hsl(90 12% 12% / 0.09),
-    0px 4px 6px -1px hsl(90 12% 12% / 0.06);
+    0px 10px 24px 0px hsl(225 22% 11% / 0.08),
+    0px 4px 8px -2px hsl(225 22% 11% / 0.05);
   --shadow-xl:
-    0px 12px 28px 0px hsl(90 12% 12% / 0.11),
-    0px 6px 10px -2px hsl(90 12% 12% / 0.07);
-  --shadow-2xl: 0px 18px 40px 0px hsl(90 12% 12% / 0.18);
+    0px 16px 36px -8px hsl(225 22% 11% / 0.11),
+    0px 6px 12px -3px hsl(225 22% 11% / 0.06);
+  --shadow-2xl: 0px 24px 48px -12px hsl(225 22% 11% / 0.16);
   --tracking-normal: 0rem;
   --spacing: 0.25rem;
-  --shadow-color: #1c2018;
-  --shadow-opacity: 0.08;
+  --shadow-color: #15171c;
+  --shadow-opacity: 0.07;
   --shadow-blur: 10px;
   --shadow-spread: 0px;
   --shadow-offset-x: 0px;
@@ -141,82 +154,82 @@
 
 .dark {
   color-scheme: dark;
-  /* Web.Casa Olive Studio dark palette:
-     Deep forest-charcoal surfaces paired with calm sage-olive highlights. */
-  --background: oklch(0.175 0.011 128);
-  --foreground: oklch(0.95 0.008 110);
-  --card: oklch(0.215 0.013 128);
-  --card-foreground: oklch(0.95 0.008 110);
-  --popover: oklch(0.215 0.013 128);
-  --popover-foreground: oklch(0.95 0.008 110);
-  /* Sage-olive primary CTA (8.7:1 behind deep forest charcoal) */
-  --primary: oklch(0.72 0.115 134);
-  --primary-foreground: oklch(0.175 0.011 128);
-  --secondary: oklch(0.26 0.015 128);
-  --secondary-foreground: oklch(0.95 0.008 110);
-  --muted: oklch(0.24 0.013 128);
-  --muted-foreground: oklch(0.73 0.016 120);
-  --accent: oklch(0.295 0.025 130);
-  --accent-foreground: oklch(0.95 0.008 110);
-  --destructive: oklch(0.66 0.2 23);
-  --destructive-foreground: oklch(0.175 0.011 128);
-  --success: oklch(0.627 0.1684 150.31);
-  --success-foreground: oklch(0.175 0.011 128);
-  --success-strong: oklch(0.79 0.17 150);
-  --warning: oklch(0.773 0.1776 69.61);
-  --warning-foreground: oklch(0.175 0.011 128);
-  --warning-strong: oklch(0.773 0.1776 69.61);
-  --border: oklch(0.29 0.015 128);
-  --input: oklch(0.29 0.015 128);
-  --ring: oklch(0.72 0.115 134);
-  --chart-1: oklch(0.72 0.115 134);
-  --chart-2: oklch(0.64 0.12 182);
-  --chart-3: oklch(0.773 0.1776 69.61);
-  --chart-4: oklch(0.627 0.2193 23.03);
-  --chart-5: oklch(0.6 0.14 252);
-  --sidebar: oklch(0.145 0.01 128);
-  --sidebar-foreground: oklch(0.95 0.008 110);
-  --sidebar-muted-foreground: oklch(0.69 0.018 122);
-  --sidebar-primary: oklch(0.72 0.115 134);
-  --sidebar-primary-foreground: oklch(0.175 0.011 128);
-  --sidebar-accent: oklch(0.24 0.028 132);
-  --sidebar-accent-foreground: oklch(0.95 0.008 110);
-  --sidebar-border: oklch(0.25 0.014 128);
-  --sidebar-ring: oklch(0.72 0.115 134);
-  --brand-accent-bright: oklch(0.74 0.12 134);
-  --brand-tint: oklch(0.25 0.036 132);
-  --brand-highlight: oklch(0.72 0.115 134 / 0.26);
-  --grid-line: oklch(0.72 0.115 134 / 0.06);
-  --status-warn-fg: oklch(0.828 0.189 84);
-  --status-info-fg: oklch(0.707 0.165 255);
-  --status-bad-fg: oklch(0.704 0.191 22);
+  /* Web.Casa Atelier Graphite Night dark palette:
+     Deep architectural graphite surfaces (#0F1116) paired with luminous cobalt highlights. */
+  --background: oklch(0.168 0.012 265);
+  --foreground: oklch(0.958 0.005 264);
+  --card: oklch(0.208 0.014 265);
+  --card-foreground: oklch(0.958 0.005 264);
+  --popover: oklch(0.208 0.014 265);
+  --popover-foreground: oklch(0.958 0.005 264);
+  /* Crisp cool-white primary CTA on dark graphite */
+  --primary: oklch(0.962 0.005 264);
+  --primary-foreground: oklch(0.168 0.012 265);
+  --secondary: oklch(0.252 0.016 265);
+  --secondary-foreground: oklch(0.958 0.005 264);
+  --muted: oklch(0.236 0.014 265);
+  --muted-foreground: oklch(0.715 0.018 264);
+  --accent: oklch(0.275 0.022 265);
+  --accent-foreground: oklch(0.958 0.005 264);
+  --destructive: oklch(0.66 0.195 20);
+  --destructive-foreground: oklch(0.168 0.012 265);
+  --success: oklch(0.635 0.165 156);
+  --success-foreground: oklch(0.168 0.012 265);
+  --success-strong: oklch(0.785 0.165 156);
+  --warning: oklch(0.755 0.168 66);
+  --warning-foreground: oklch(0.168 0.012 265);
+  --warning-strong: oklch(0.755 0.168 66);
+  --border: oklch(0.282 0.016 265);
+  --input: oklch(0.282 0.016 265);
+  --ring: oklch(0.685 0.175 266);
+  --chart-1: oklch(0.685 0.175 266);
+  --chart-2: oklch(0.635 0.165 156);
+  --chart-3: oklch(0.755 0.168 66);
+  --chart-4: oklch(0.58 0.21 18);
+  --chart-5: oklch(0.56 0.18 295);
+  --sidebar: oklch(0.145 0.011 265);
+  --sidebar-foreground: oklch(0.958 0.005 264);
+  --sidebar-muted-foreground: oklch(0.695 0.018 264);
+  --sidebar-primary: oklch(0.685 0.175 266);
+  --sidebar-primary-foreground: oklch(0.168 0.012 265);
+  --sidebar-accent: oklch(0.232 0.022 265);
+  --sidebar-accent-foreground: oklch(0.958 0.005 264);
+  --sidebar-border: oklch(0.248 0.015 265);
+  --sidebar-ring: oklch(0.685 0.175 266);
+  --brand-accent-bright: oklch(0.685 0.175 266);
+  --brand-tint: oklch(0.255 0.045 265);
+  --brand-highlight: oklch(0.685 0.175 266 / 0.25);
+  --grid-line: oklch(0.685 0.175 266 / 0.065);
+  --status-warn-fg: oklch(0.828 0.175 78);
+  --status-info-fg: oklch(0.715 0.165 265);
+  --status-bad-fg: oklch(0.705 0.19 20);
   --font-sans:
-    'Inter', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans SC',
-    'Microsoft YaHei', -apple-system, BlinkMacSystemFont, system-ui,
-    sans-serif;
-  --font-serif: 'Inter', 'PingFang SC', 'Noto Sans SC', Georgia, serif;
+    'Geist Variable', 'PingFang SC', 'HarmonyOS Sans SC', 'Noto Sans SC',
+    'Microsoft YaHei', -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  --font-serif:
+    'Newsreader Variable', 'PingFang SC', 'Noto Sans SC', Georgia, serif;
   --font-mono:
-    'SF Mono', 'Space Mono', ui-monospace, 'Cascadia Code', Menlo, Consolas,
-    monospace;
+    'Geist Mono Variable', 'SF Mono', ui-monospace, 'Cascadia Code', Menlo,
+    Consolas, monospace;
   --radius: 0.625rem;
-  --shadow-2xs: 0px 2px 8px 0px hsl(0 0% 0% / 0.2);
-  --shadow-xs: 0px 2px 10px 0px hsl(0 0% 0% / 0.24);
+  --shadow-2xs: 0px 2px 8px 0px hsl(225 30% 4% / 0.24);
+  --shadow-xs: 0px 2px 10px 0px hsl(225 30% 4% / 0.28);
   --shadow-sm:
-    0px 3px 12px 0px hsl(0 0% 0% / 0.34),
-    0px 1px 2px -1px hsl(0 0% 0% / 0.32);
+    0px 3px 12px 0px hsl(225 30% 4% / 0.36),
+    0px 1px 2px -1px hsl(225 30% 4% / 0.32);
   --shadow:
-    0px 4px 14px 0px hsl(0 0% 0% / 0.38),
-    0px 1px 2px -1px hsl(0 0% 0% / 0.34);
+    0px 4px 14px 0px hsl(225 30% 4% / 0.4),
+    0px 1px 2px -1px hsl(225 30% 4% / 0.34);
   --shadow-md:
-    0px 6px 18px 0px hsl(0 0% 0% / 0.42),
-    0px 2px 4px -1px hsl(0 0% 0% / 0.36);
+    0px 6px 18px 0px hsl(225 30% 4% / 0.44),
+    0px 2px 4px -1px hsl(225 30% 4% / 0.36);
   --shadow-lg:
-    0px 10px 24px 0px hsl(0 0% 0% / 0.46),
-    0px 4px 6px -1px hsl(0 0% 0% / 0.38);
+    0px 10px 24px 0px hsl(225 30% 4% / 0.48),
+    0px 4px 6px -1px hsl(225 30% 4% / 0.38);
   --shadow-xl:
-    0px 14px 32px 0px hsl(0 0% 0% / 0.5),
-    0px 8px 10px -1px hsl(0 0% 0% / 0.4);
-  --shadow-2xl: 0px 20px 44px 0px hsl(0 0% 0% / 0.65);
+    0px 14px 32px 0px hsl(225 30% 4% / 0.54),
+    0px 8px 10px -1px hsl(225 30% 4% / 0.42);
+  --shadow-2xl: 0px 20px 44px 0px hsl(225 30% 4% / 0.68);
   --shadow-color: #000000;
   --shadow-opacity: 0.4;
   --shadow-blur: 14px;
@@ -633,41 +646,43 @@ body {
 }
 
 /* ============================================================================
-   Web.Casa Olive Studio — Dark Sidebar Scoping, Surface Texture & Micro-motion
+   Web.Casa Atelier Isometric — Airy Gallery Sidebar, Surface Texture & Motion
    ============================================================================ */
 
-/* Scope semantic tokens inside the dark olive-charcoal navigation rail so every
-   nested component (EntityTree, NavUser, Search trigger, kbd, badges, inputs)
-   reads with high contrast in Light mode without leaking into portaled popovers
-   on <body>. */
+/* Scope semantic tokens inside the Atelier navigation rail (#F2F4F8 in light
+   mode, #0B0D12 in dark mode) so nested primitives (EntityTree, NavUser,
+   Search trigger, kbd, badges, inputs) harmonize cleanly with the active theme. */
 [data-sidebar='sidebar'] {
-  color-scheme: dark;
   --background: var(--sidebar);
   --foreground: var(--sidebar-foreground);
   --card: var(--sidebar-accent);
   --card-foreground: var(--sidebar-foreground);
-  --popover: var(--sidebar);
-  --popover-foreground: var(--sidebar-foreground);
+  --popover: var(--popover);
+  --popover-foreground: var(--popover-foreground);
   --secondary: var(--sidebar-accent);
   --secondary-foreground: var(--sidebar-foreground);
-  --muted: var(--sidebar-accent);
+  --muted: color-mix(in oklch, var(--sidebar-foreground) 6%, var(--sidebar));
   --muted-foreground: var(--sidebar-muted-foreground);
   --accent: var(--sidebar-accent);
   --accent-foreground: var(--sidebar-accent-foreground);
   --border: var(--sidebar-border);
   --input: var(--sidebar-border);
   --ring: var(--sidebar-ring);
-  --status-warn-fg: oklch(0.85 0.16 84);
-  --status-info-fg: oklch(0.76 0.14 248);
-  --status-bad-fg: oklch(0.74 0.18 24);
 }
 
-/* Olive Studio active navigation rail indicator bar */
+/* Atelier active navigation rail card + electric cobalt indicator bar */
 [data-sidebar='sidebar'] .wc-nav-active {
   position: relative;
   background-color: var(--sidebar-accent);
   color: var(--sidebar-accent-foreground);
-  font-weight: 500;
+  font-weight: 550;
+  box-shadow:
+    0 1px 2px 0 hsl(225 22% 11% / 0.045),
+    inset 0 0 0 1px var(--sidebar-border);
+}
+
+.dark [data-sidebar='sidebar'] .wc-nav-active {
+  box-shadow: inset 0 0 0 1px var(--sidebar-border);
 }
 
 [data-sidebar='sidebar'] .wc-nav-active::before {

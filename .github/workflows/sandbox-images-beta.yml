@@ -47,7 +47,7 @@ on:
       - 'crates/temps-sandbox-providers/examples/print_dockerfile.rs'
       - 'crates/temps-sandbox-providers/examples/print_bundle.rs'
       - 'crates/temps-pty-agent/**'
-      - 'crates/temps-git-credential/**'
+      - 'crates/webcasa-git-credential/**'
       - 'crates/temps-preview-gateway/**'
       - 'scripts/build-sandbox-images.sh'
       - 'tools/sandbox-runtime/**'

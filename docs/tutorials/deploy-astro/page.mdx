@@ -61,9 +61,9 @@ Astro outputs static files to `dist/`. Temps detects this and serves them.
 ### Step 2: Deploy
 
 ```bash
-bunx @temps-sdk/cli projects create -n "my-astro-site" -d "Astro website"
-bunx @temps-sdk/cli projects git -p my-astro-site --owner yourorg --repo my-astro-site --branch main --preset static -y
-bunx @temps-sdk/cli deploy my-astro-site -b main -e production -y
+bunx @webcasa/cli projects create -n "my-astro-site" -d "Astro website"
+bunx @webcasa/cli projects git -p my-astro-site --owner yourorg --repo my-astro-site --branch main --preset static -y
+bunx @webcasa/cli deploy my-astro-site -b main -e production -y
 ```
 
 ---
@@ -111,7 +111,7 @@ CMD ["node", "dist/server/entry.mjs"]
 ### Step 3: Deploy
 
 ```bash
-bunx @temps-sdk/cli deploy my-astro-site -b main -e production -y
+bunx @webcasa/cli deploy my-astro-site -b main -e production -y
 ```
 
 ---

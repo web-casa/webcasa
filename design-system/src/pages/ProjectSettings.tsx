@@ -11,7 +11,7 @@ import {
   Field,
   Settings,
   SettingsGroup as Group,
-} from "@temps-sdk/ds";
+} from "@webcasa/ds";
 import {
   Input,
   Switch,
@@ -20,7 +20,7 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from "@temps-sdk/ui";
+} from "@webcasa/ui";
 
 const schema = z.object({
   url: z.url({

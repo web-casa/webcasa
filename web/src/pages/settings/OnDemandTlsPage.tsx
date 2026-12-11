@@ -15,7 +15,7 @@ import {
   PageHeader,
   SaveRow,
   SettingsGroup,
-} from '@temps-sdk/ds'
+} from '@webcasa/ds'
 import type { OnDemandTlsSettings } from '@/api/client/types.gen'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Input } from '@/components/ui/input'

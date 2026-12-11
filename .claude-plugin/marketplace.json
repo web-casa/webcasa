@@ -20,16 +20,16 @@
       "keywords": ["temps", "deployment", "self-hosted", "paas", "observability"],
       "skills": [
         "./skills/temps",
-        "./skills/temps-platform-setup",
-        "./skills/temps-cli",
-        "./skills/temps-best-practices",
-        "./skills/deploy-to-temps",
+        "./skills/webcasa-platform-setup",
+        "./skills/webcasa-cli",
+        "./skills/webcasa-best-practices",
+        "./skills/deploy-to-webcasa",
         "./skills/add-custom-domain",
         "./skills/add-error-tracking",
         "./skills/add-node-sdk",
         "./skills/add-react-analytics",
         "./skills/add-session-recording",
-        "./skills/estimate-temps-savings"
+        "./skills/estimate-webcasa-savings"
       ]
     }
   ]

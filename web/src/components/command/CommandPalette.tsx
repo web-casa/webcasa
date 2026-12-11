@@ -64,7 +64,7 @@ import {
   mergeSettingsNavigationGroups,
   type SettingsNavigationIcon,
 } from '@/components/settings/settings-navigation'
-import { useConsoleExtensions } from '@temps-sdk/console-kit'
+import { useConsoleExtensions } from '@webcasa/console-kit'
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import Fuse from 'fuse.js'
 import { NAV_FUSE_OPTIONS } from './nav-search'

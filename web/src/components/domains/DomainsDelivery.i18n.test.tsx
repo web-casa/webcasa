@@ -297,13 +297,13 @@ describe('DNSConfigurationHelper i18n', () => {
     )
 
     expect(view.container.textContent).toContain(
-      'Point domains served with a Temps certificate at this server'
+      'Point domains served with a Web.Casa certificate at this server'
     )
     expect(view.container.textContent).toContain('Local Development Mode')
 
     fireEvent.click(view.getByRole('button', { name: 'switch-zh' }))
     expect(view.container.textContent).toContain(
-      '将使用 Temps 证书提供服务的域名指向此服务器'
+      '将使用 Web.Casa 证书提供服务的域名指向此服务器'
     )
     expect(view.container.textContent).toContain('本地开发模式')
     expect(view.container.textContent).toContain('203.0.113.10')
@@ -435,7 +435,7 @@ describe('DomainDeliverySetup i18n', () => {
     await waitFor(() => {
       expect(document.body.textContent).toContain('确认域名配置')
       expect(document.body.textContent).toContain('未纳管')
-      expect(document.body.textContent).toContain('此记录当前不由 Temps 托管')
+      expect(document.body.textContent).toContain('此记录当前不由 Web.Casa 托管')
       expect(document.body.textContent).toContain(
         formatLocalizedDate('zh-CN', SAMPLE_PREVIEW.expires_at, 'dateTime')
       )
@@ -756,7 +756,7 @@ describe('CloudflareAccessTokens, TunnelHostnames, TunnelEnvironmentHosts, ZoneT
     expect(view.container.textContent).toContain('3 signing keys')
     expect(view.container.textContent).toContain('Protects no address yet')
     expect(view.container.textContent).toContain(
-      'Signing keys not fetched yet: Temps retries every hour.'
+      'Signing keys not fetched yet: Web.Casa retries every hour.'
     )
 
     fireEvent.click(view.getByRole('button', { name: 'switch-zh' }))
@@ -765,7 +765,7 @@ describe('CloudflareAccessTokens, TunnelHostnames, TunnelEnvironmentHosts, ZoneT
     expect(view.container.textContent).toContain('更新于')
     expect(view.container.textContent).toContain('尚未保护任何地址')
     expect(view.container.textContent).toContain(
-      '尚未拉取签名密钥：Temps 每小时会自动重试。'
+      '尚未拉取签名密钥：Web.Casa 每小时会自动重试。'
     )
     const buttonsZh = view.container.querySelectorAll('button[title]')
     expect(buttonsZh[0]?.getAttribute('title')).toContain('删除此令牌前')

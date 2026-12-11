@@ -1,6 +1,6 @@
 ---
 name: temps-add-migration-and-entity
-description: Add a database migration in crates/temps-migrations and the matching Sea-ORM entity in crates/temps-entities - file naming (the file is the registration), up/down, TimescaleDB and Postgres specifics, encrypted columns and migration tests. Use whenever a change adds or alters a table, column, index, constraint or hypertable, or adds a per-record setting.
+description: Add a database migration in crates/webcasa-migrations and the matching Sea-ORM entity in crates/webcasa-entities - file naming (the file is the registration), up/down, TimescaleDB and Postgres specifics, encrypted columns and migration tests. Use whenever a change adds or alters a table, column, index, constraint or hypertable, or adds a per-record setting.
 ---
 <!--
 SPDX-FileCopyrightText: 2024-2026 Temps Contributors
@@ -26,13 +26,13 @@ database".
   are only for bootstrap values needed before the database exists.
 - **Sensitive values are encrypted at rest.** Name the column `<thing>_encrypted`
   (`TEXT`), write it with `EncryptionService::encrypt_string` and read it with
-  `decrypt_string` (`crates/temps-core/src/encryption.rs`). Responses expose a
+  `decrypt_string` (`crates/webcasa-core/src/encryption.rs`). Responses expose a
   boolean such as `has_secret`, never the value. Worked example:
   `crates/temps-revenue/src/service/integration.rs`.
 - **A shipped migration is never edited.** Once a migration has been released,
   its name is recorded in `seaql_migrations` on users' databases and it never runs
   again. Fix or extend it with a new migration.
-- **Stay compatible with the previous binary.** `crates/temps-schema/src/schema_guard.rs`
+- **Stay compatible with the previous binary.** `crates/webcasa-schema/src/schema_guard.rs`
   lets an operator roll the binary back after an upgrade with the newer schema in
   place. Prefer additive changes (new nullable or defaulted column, new table).
   Only drop or rename a column after the code has stopped reading it in an earlier
@@ -40,7 +40,7 @@ database".
 
 ## 2. Create the migration file
 
-Location: `crates/temps-migrations/src/migration/`.
+Location: `crates/webcasa-migrations/src/migration/`.
 
 Name: `mYYYYMMDD_NNNNNN_<snake_case_description>.rs` (lowercase letters, digits
 and `_`). The stamp must sort **after every existing migration file**: use today's
@@ -93,7 +93,7 @@ Rules:
 - Always write a real `down`. If the data cannot be restored, say so in the module
   doc and make `down` restore the shape (as the drop-column example above does).
   If `down` would destroy live user data, refuse with an error instead (see the
-  Bunny delivery downgrade test in `crates/temps-migrations/tests/migration_tests.rs`).
+  Bunny delivery downgrade test in `crates/webcasa-migrations/tests/migration_tests.rs`).
 - Timestamps are `timestamptz`, normally `NOT NULL DEFAULT now()`.
 - Foreign keys state their `ON DELETE` behaviour explicitly.
 - The module doc comment explains the *why*: defaults for existing rows, backfill,
@@ -107,7 +107,7 @@ Rules:
   in a subquery.
 - **Large or hot tables**: a plain `CREATE INDEX` blocks writes for the whole
   scan. Build such indexes `CONCURRENTLY` after boot through
-  `run_post_migration_indexes` in `crates/temps-schema/src/maintenance.rs`
+  `run_post_migration_indexes` in `crates/webcasa-schema/src/maintenance.rs`
   (see `REFERENCE_INDEXES`, and `FK_INDEXES` exported from
   `m20261105_000001_project_data_purges.rs`), not inside the migration.
 - **Backfills**: add the column first, then backfill in committed batches. Do not
@@ -117,7 +117,7 @@ Rules:
 
 ## 3. Registration is automatic
 
-There is no list to edit. `crates/temps-migrations/build.rs` reads
+There is no list to edit. `crates/webcasa-migrations/build.rs` reads
 `src/migration/`, declares one `pub mod` per file and generates
 `Migrator::migrations()`: the file names sorted, then the blocks of
 `src/migration/order_exceptions.txt` applied (shipped history that does not
@@ -132,21 +132,21 @@ follow file-name order; rules in `src/migration_order.rs`). `mod.rs` only
   changes the order or names existing databases recorded. A wrong stamp is fixed
   by renaming the new file before it ships.
 - To expose a migration's SQL or struct to another crate or an integration
-  test, `pub use` it from `crates/temps-migrations/src/lib.rs`, as
+  test, `pub use` it from `crates/webcasa-migrations/src/lib.rs`, as
   `NormalizedManagedDomainIndexMigration` is.
 
 `registry_tests` at the bottom of `mod.rs` asserts that names are unique, that
 every file is registered, and that the generated list starts with exactly the
-shipped history in `crates/temps-migrations/tests/fixtures/migration_order.txt`.
+shipped history in `crates/webcasa-migrations/tests/fixtures/migration_order.txt`.
 That fixture is append-only: never edit, reorder or remove a line.
 
 ## 4. Add or update the entity
 
-Location: `crates/temps-entities/src/<table_name>.rs`, declared with
-`pub mod <table_name>;` in `crates/temps-entities/src/lib.rs` (alphabetical).
-Adding it to `crates/temps-entities/src/prelude.rs` is optional.
+Location: `crates/webcasa-entities/src/<table_name>.rs`, declared with
+`pub mod <table_name>;` in `crates/webcasa-entities/src/lib.rs` (alphabetical).
+Adding it to `crates/webcasa-entities/src/prelude.rs` is optional.
 
-Mirror `crates/temps-entities/src/project_analytics_settings.rs`:
+Mirror `crates/webcasa-entities/src/project_analytics_settings.rs`:
 
 - `#[derive(Clone, Debug, PartialEq, DeriveEntityModel, Eq, Serialize, Deserialize)]`
   and `#[sea_orm(table_name = "...")]`.
@@ -166,28 +166,28 @@ struct literals of that `Model` (tests build them by hand) so they still compile
 
 Every schema change ships a test (`AGENTS.md`, `REVIEW.md`).
 
-- **Registry**: `cargo test --lib -p temps-migrations` runs `registry_tests` and
+- **Registry**: `cargo test --lib -p webcasa-migrations` runs `registry_tests` and
   the order rules' tests in `src/migration_order.rs`.
 - **Up/down against a real database**: add a `#[tokio::test]` to
-  `crates/temps-migrations/tests/migration_tests.rs`. Follow its pattern: start
+  `crates/webcasa-migrations/tests/migration_tests.rs`. Follow its pattern: start
   `timescale/timescaledb-ha:pg18` through `testcontainers`, skip with a message
   when Docker is unavailable or `external_db_configured()`, migrate to just before
   your migration, insert representative rows, run `Migrator::up(&db, Some(1))`,
   assert, then `Migrator::down` and assert again. Use the `steps_back_to(name)`
   helper rather than a hard-coded step count. Never mark it `#[ignore]`.
 - **Service-level tests on the new schema**: `TestDatabase::with_migrations()`
-  from `crates/temps-test-utils/src/lib.rs`, skipping when it returns `Err`
+  from `crates/webcasa-test-utils/src/lib.rs`, skipping when it returns `Err`
   (see `try_test_db` in `crates/temps-revenue/tests/end_to_end.rs`).
 - When you change a column default, grep the existing tests for the old default.
 
 ## Verification
 
 ```bash
-cargo check --lib -p temps-migrations
-cargo check --lib -p temps-entities
-cargo test --lib -p temps-migrations
-cargo test -p temps-migrations --test migration_tests <your_test_name>
-cargo clippy -p temps-migrations -p temps-entities --all-targets -- -D warnings
+cargo check --lib -p webcasa-migrations
+cargo check --lib -p webcasa-entities
+cargo test --lib -p webcasa-migrations
+cargo test -p webcasa-migrations --test migration_tests <your_test_name>
+cargo clippy -p webcasa-migrations -p webcasa-entities --all-targets -- -D warnings
 python3 scripts/rule_drift.py
 python3 scripts/source_attribution.py check
 ```

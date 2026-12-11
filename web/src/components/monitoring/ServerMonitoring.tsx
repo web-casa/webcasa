@@ -21,9 +21,9 @@
  * worker feeds from its heartbeat.
  */
 
-import { HelpPopover } from '@temps-sdk/ds'
+import { HelpPopover } from '@webcasa/ds'
 
-import { PageHeader } from '@temps-sdk/ds'
+import { PageHeader } from '@webcasa/ds'
 import { useI18n } from '@/i18n'
 import { nodeDockerDiskUsageGetOptions } from '@/api/client/@tanstack/react-query.gen'
 import {

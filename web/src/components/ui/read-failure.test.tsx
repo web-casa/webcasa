@@ -44,7 +44,7 @@ test('a server error renders the failure state with the server detail', () => {
 test('a network error never shows the client-side exception text', () => {
   const html = render(new TypeError('Failed to fetch'))
   expect(html).toContain('API keys unavailable')
-  expect(html).toContain('Could not contact Temps')
+  expect(html).toContain('Could not contact Web.Casa')
   expect(html).not.toContain('Failed to fetch')
   expect(html).not.toContain('Server response')
 })
@@ -73,7 +73,7 @@ test('the route-level report is one line with the reason and a retry', () => {
   expect(html).toContain('Data on this page unavailable')
   expect(html).toContain('upstream returned nothing for request 7')
   // The explanation is kept for hover and screen readers, not stacked below.
-  expect(html).toContain('title="Could not contact Temps')
+  expect(html).toContain('title="Could not contact Web.Casa')
   expect(html).toContain('flex-1 truncate')
   expect(html).not.toContain('Server response:')
   expect(html).toContain('>Retry<')

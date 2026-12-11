@@ -1,0 +1,301 @@
+// SPDX-FileCopyrightText: 2024-2026 Temps Contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+use serde::Serialize;
+use webcasa_core::{AuditContext, AuditOperation};
+
+pub use webcasa_nodes::handlers::audit::*;
+pub use webcasa_traefik_discovery::handlers::audit::*;
+
+// ── Deployment lifecycle audits ──────────────────────────────────────────────
+
+#[derive(Debug, Clone, Serialize)]
+pub struct DeploymentRollbackAudit {
+    pub context: AuditContext,
+    pub project_id: i32,
+    pub deployment_id: i32,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct DeploymentPinnedAudit {
+    pub context: AuditContext,
+    pub project_id: i32,
+    pub deployment_id: i32,
+    pub pinned: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct DeploymentPausedAudit {
+    pub context: AuditContext,
+    pub project_id: i32,
+    pub deployment_id: i32,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct DeploymentResumedAudit {
+    pub context: AuditContext,
+    pub project_id: i32,
+    pub deployment_id: i32,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct DeploymentCancelledAudit {
+    pub context: AuditContext,
+    pub project_id: i32,
+    pub deployment_id: i32,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct DeploymentTeardownAudit {
+    pub context: AuditContext,
+    pub project_id: i32,
+    pub deployment_id: i32,
+}
+
+/// A deployment received the host's Docker socket (ADR 045).
+///
+/// Recorded per deployment that actually got the mount, naming the project and
+/// the host that granted it. The grant itself is not API-writable, so this is
+/// the only durable record that a given container was root-equivalent on a
+/// given machine — which is exactly what an operator reconstructing an
+/// incident needs.
+#[derive(Debug, Clone, Serialize)]
+pub struct DeploymentDockerSocketMountedAudit {
+    pub context: AuditContext,
+    pub project_id: i32,
+    pub deployment_id: i32,
+    /// Host that mounted it: a worker node's name, or `control-plane`.
+    pub node: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct EnvironmentTeardownAudit {
+    pub context: AuditContext,
+    pub project_id: i32,
+    pub environment_id: i32,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct DeploymentPromotedAudit {
+    pub context: AuditContext,
+    pub project_id: i32,
+    pub source_deployment_id: i32,
+    pub target_environment_id: i32,
+}
+
+/// A user sent a redacted failure-trace report to the Temps team, or opened
+/// a pre-filled GitHub issue, for a failed deployment. Never carries the
+/// report content itself -- just that a report was made, and for what.
+#[derive(Debug, Clone, Serialize)]
+pub struct DeploymentFailureReportedAudit {
+    pub context: AuditContext,
+    pub project_id: i32,
+    pub deployment_id: i32,
+    pub job_id: String,
+}
+
+// ── Container action audits ──────────────────────────────────────────────────
+
+#[derive(Debug, Clone, Serialize)]
+pub struct ContainerActionAudit {
+    pub context: AuditContext,
+    pub project_id: i32,
+    pub environment_id: i32,
+    pub container_id: String,
+    pub action: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct ContainerEnvironmentVariableRevealedAudit {
+    pub context: AuditContext,
+    pub project_id: i32,
+    pub environment_id: i32,
+    pub container_id: String,
+    pub variable_name: String,
+}
+
+// ── External image audits ────────────────────────────────────────────────────
+
+#[derive(Debug, Clone, Serialize)]
+pub struct ExternalImagePushedAudit {
+    pub context: AuditContext,
+    pub project_id: i32,
+    pub image_ref: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct DeploymentOperationAudit {
+    pub context: AuditContext,
+    pub project_id: i32,
+    pub deployment_id: String,
+    pub operation: String,
+}
+
+// ── Remote deployment audits ─────────────────────────────────────────────────
+
+#[derive(Debug, Clone, Serialize)]
+pub struct DeployFromImageAudit {
+    pub context: AuditContext,
+    pub project_id: i32,
+    pub environment_id: i32,
+    pub image_ref: String,
+    pub deployment_id: i32,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct DeployFromStaticAudit {
+    pub context: AuditContext,
+    pub project_id: i32,
+    pub environment_id: i32,
+    pub deployment_id: i32,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct DeployFromUploadedSourceAudit {
+    pub context: AuditContext,
+    pub project_id: i32,
+    pub environment_id: i32,
+    pub deployment_id: i32,
+    pub source_bundle_id: i32,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct DeployFromImageUploadAudit {
+    pub context: AuditContext,
+    pub project_id: i32,
+    pub environment_id: i32,
+    pub deployment_id: i32,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct StaticBundleUploadedAudit {
+    pub context: AuditContext,
+    pub project_id: i32,
+    pub bundle_id: i32,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct ExternalImageRegisteredAudit {
+    pub context: AuditContext,
+    pub project_id: i32,
+    pub image_id: i32,
+    pub image_ref: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct ExternalImageDeletedAudit {
+    pub context: AuditContext,
+    pub project_id: i32,
+    pub image_id: i32,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct StaticBundleDeletedAudit {
+    pub context: AuditContext,
+    pub project_id: i32,
+    pub bundle_id: i32,
+}
+
+// ── Deployment token audits ──────────────────────────────────────────────────
+
+// ── Node audits ─────────────────────────────────────────────────────────────
+
+// ── Traefik discovery audits ────────────────────────────────────────────────
+
+#[derive(Debug, Clone, Serialize)]
+pub struct RuntimeHealthPolicyUpdatedAudit {
+    pub context: AuditContext,
+    pub project_id: i32,
+    pub environment_id: i32,
+    pub enabled: bool,
+    pub paused: bool,
+    pub required_healthy: Option<i32>,
+}
+
+// ── AuditOperation implementations ──────────────────────────────────────────
+
+macro_rules! impl_audit_operation {
+    ($type:ty, $op:expr) => {
+        impl AuditOperation for $type {
+            fn operation_type(&self) -> String {
+                $op.to_string()
+            }
+
+            fn user_id(&self) -> Option<i32> {
+                Some(self.context.user_id)
+            }
+
+            fn ip_address(&self) -> Option<String> {
+                self.context.ip_address.clone()
+            }
+
+            fn user_agent(&self) -> &str {
+                &self.context.user_agent
+            }
+
+            fn serialize(&self) -> webcasa_core::AuditResult<String> {
+                webcasa_core::serialize_audit_operation(self)
+            }
+        }
+    };
+}
+
+impl_audit_operation!(
+    RuntimeHealthPolicyUpdatedAudit,
+    "RUNTIME_HEALTH_POLICY_UPDATED"
+);
+impl_audit_operation!(DeploymentRollbackAudit, "DEPLOYMENT_ROLLBACK");
+impl AuditOperation for DeploymentPinnedAudit {
+    fn operation_type(&self) -> String {
+        if self.pinned {
+            "DEPLOYMENT_PINNED".to_string()
+        } else {
+            "DEPLOYMENT_UNPINNED".to_string()
+        }
+    }
+
+    fn user_id(&self) -> Option<i32> {
+        Some(self.context.user_id)
+    }
+
+    fn ip_address(&self) -> Option<String> {
+        self.context.ip_address.clone()
+    }
+
+    fn user_agent(&self) -> &str {
+        &self.context.user_agent
+    }
+
+    fn serialize(&self) -> webcasa_core::AuditResult<String> {
+        webcasa_core::serialize_audit_operation(self)
+    }
+}
+impl_audit_operation!(DeploymentPausedAudit, "DEPLOYMENT_PAUSED");
+impl_audit_operation!(DeploymentResumedAudit, "DEPLOYMENT_RESUMED");
+impl_audit_operation!(DeploymentCancelledAudit, "DEPLOYMENT_CANCELLED");
+impl_audit_operation!(DeploymentTeardownAudit, "DEPLOYMENT_TEARDOWN");
+impl_audit_operation!(DeploymentPromotedAudit, "DEPLOYMENT_PROMOTED");
+impl_audit_operation!(
+    DeploymentFailureReportedAudit,
+    "DEPLOYMENT_FAILURE_REPORTED"
+);
+impl_audit_operation!(
+    DeploymentDockerSocketMountedAudit,
+    "DEPLOYMENT_DOCKER_SOCKET_MOUNTED"
+);
+impl_audit_operation!(EnvironmentTeardownAudit, "ENVIRONMENT_TEARDOWN");
+impl_audit_operation!(ContainerActionAudit, "CONTAINER_ACTION");
+impl_audit_operation!(
+    ContainerEnvironmentVariableRevealedAudit,
+    "CONTAINER_ENVIRONMENT_VARIABLE_REVEALED"
+);
+impl_audit_operation!(ExternalImagePushedAudit, "EXTERNAL_IMAGE_PUSHED");
+impl_audit_operation!(DeploymentOperationAudit, "DEPLOYMENT_OPERATION_EXECUTED");
+impl_audit_operation!(DeployFromImageAudit, "DEPLOY_FROM_IMAGE");
+impl_audit_operation!(DeployFromStaticAudit, "DEPLOY_FROM_STATIC");
+impl_audit_operation!(DeployFromUploadedSourceAudit, "DEPLOY_FROM_UPLOADED_SOURCE");
+impl_audit_operation!(DeployFromImageUploadAudit, "DEPLOY_FROM_IMAGE_UPLOAD");
+impl_audit_operation!(StaticBundleUploadedAudit, "STATIC_BUNDLE_UPLOADED");
+impl_audit_operation!(ExternalImageRegisteredAudit, "EXTERNAL_IMAGE_REGISTERED");
+impl_audit_operation!(ExternalImageDeletedAudit, "EXTERNAL_IMAGE_DELETED");
+impl_audit_operation!(StaticBundleDeletedAudit, "STATIC_BUNDLE_DELETED");

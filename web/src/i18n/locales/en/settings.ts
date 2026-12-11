@@ -18,11 +18,11 @@ export const enSettings = {
   'settingsPage.externalUrl.label': 'External URL',
   'settingsPage.externalUrl.helpLabel': 'About the external URL',
   'settingsPage.externalUrl.helpContent':
-    'The address of this Temps instance. Deployed apps are given it as TEMPS_API_URL and send their telemetry and error reports to it, so it must be reachable from inside a container: use this machine’s domain or LAN address, not localhost. Also used for OAuth callbacks, webhooks and external integrations.',
+    'The address of this Web.Casa instance. Deployed apps are given it as TEMPS_API_URL and send their telemetry and error reports to it, so it must be reachable from inside a container: use this machine’s domain or LAN address, not localhost. Also used for OAuth callbacks, webhooks and external integrations.',
   'settingsPage.publicIngress.label': 'Public ingress URL',
   'settingsPage.publicIngress.helpLabel': 'About the public ingress URL',
   'settingsPage.publicIngress.helpContent':
-    'The address third parties call back: email open and click tracking, git provider webhooks, SES delivery events, revenue webhooks and error-tracking DSNs. Set it when the console is restricted (VPN, firewall, allowlist), so only this hostname has to be public. Temps serves nothing but those callback routes on it. Use a hostname outside the preview domain, which is reserved for the names Temps generates.',
+    'The address third parties call back: email open and click tracking, git provider webhooks, SES delivery events, revenue webhooks and error-tracking DSNs. Set it when the console is restricted (VPN, firewall, allowlist), so only this hostname has to be public. Web.Casa serves nothing but those callback routes on it. Use a hostname outside the preview domain, which is reserved for the names Web.Casa generates.',
   'settingsPage.publicIngress.callbacksSentPrefix':
     'Callbacks are currently sent to ',
   'settingsPage.publicIngress.callbacksFallbackSuffix':
@@ -49,29 +49,29 @@ export const enSettings = {
   'settingsPage.previewDomain.privateHintPrefix':
     ' To publish them, set a wildcard domain whose DNS points here, or use a tunnel from ',
   'settingsPage.cloudUrl.managed':
-    'Managed by Temps Cloud. Save another URL to use your own instead.',
+    'Managed by Web.Casa Cloud. Save another URL to use your own instead.',
   'settingsPage.cloudUrl.unset':
-    'Not set. The address from Temps Cloud is filled in again by the next upgrade, or sooner if Temps Cloud restarts this control plane.',
+    'Not set. The address from Web.Casa Cloud is filled in again by the next upgrade, or sooner if Web.Casa Cloud restarts this control plane.',
   'settingsPage.cloudUrl.custom':
-    'You set this yourself. The address from Temps Cloud is {{supplied}}.',
+    'You set this yourself. The address from Web.Casa Cloud is {{supplied}}.',
   'settingsPage.reach.resource': 'Reach check for deployed apps',
   'settingsPage.reach.appsCallPrefix':
-    'Deployed apps call Temps, send telemetry and report errors at ',
+    'Deployed apps call Web.Casa, send telemetry and report errors at ',
   'settingsPage.reach.appsCallSuffix': '.',
-  'settingsPage.reach.unreachableTitle': 'Deployed apps cannot reach Temps',
+  'settingsPage.reach.unreachableTitle': 'Deployed apps cannot reach Web.Casa',
   'settingsPage.advancedNetworking.title': 'Advanced networking',
   'settingsPage.forceHttps.label': 'Redirect console to HTTPS',
   'settingsPage.forceHttps.auto': 'Automatic — once a certificate exists',
   'settingsPage.forceHttps.always': 'Always redirect',
   'settingsPage.forceHttps.never': 'Never redirect',
   'settingsPage.forceHttps.help':
-    'Use Always only when Temps terminates TLS. A CDN or reverse proxy terminating TLS can cause redirect loops.',
+    'Use Always only when Web.Casa terminates TLS. A CDN or reverse proxy terminating TLS can cause redirect loops.',
   'settingsPage.forceHttps.disclosureLabel': 'How automatic redirects work',
   'settingsPage.forceHttps.disclosureBody':
-    'Automatic redirects HTTP requests only after Temps has issued a certificate for the console hostname. HTTP-only installations keep working.',
+    'Automatic redirects HTTP requests only after Web.Casa has issued a certificate for the console hostname. HTTP-only installations keep working.',
   'settingsPage.internalUrl.label': 'Internal URL',
   'settingsPage.internalUrl.helpPrefix':
-    'How service containers reach the Temps API from inside the Docker network (OTLP metrics ingest, agent callbacks). Leave blank to use ',
+    'How service containers reach the Web.Casa API from inside the Docker network (OTLP metrics ingest, agent callbacks). Leave blank to use ',
   'settingsPage.internalUrl.helpSuffix': '.',
   'settingsPage.certificates.heading': 'Certificates',
   'settingsPage.certificates.emailLabel': 'Contact email',
@@ -142,7 +142,7 @@ export const enSettings = {
   's3Create.endpointOptional': '(Optional, for RustFS/MinIO)',
   's3Create.credentialsHeading': 'Credentials',
   's3Create.credentialsDescription':
-    'Temps encrypts these credentials at rest.',
+    'Web.Casa encrypts these credentials at rest.',
   's3Create.accessKeyLabel': 'Access key ID *',
   's3Create.secretKeyLabel': 'Secret key *',
   's3Create.secretKeyPlaceholder': 'Enter your AWS secret key',
@@ -162,7 +162,7 @@ export const enSettings = {
   's3Hints.reasonIpEndpoint':
     'Forced: the endpoint is an IP address, where bucket.host addressing cannot resolve.',
   's3Hints.reasonManagedStore':
-    'Forced: the endpoint is a Temps-managed object store, which serves path-style requests only.',
+    'Forced: the endpoint is a Web.Casa-managed object store, which serves path-style requests only.',
   's3Hints.reasonConfigured': 'As configured on this source.',
   'apiKeyCreate.pageTitle': 'Create API key',
   'apiKeyCreate.createErrorTitle': 'Failed to create API key',

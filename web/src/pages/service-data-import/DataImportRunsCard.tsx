@@ -30,7 +30,7 @@ import {
 } from '@/components/ui/table'
 import { useI18n } from '@/i18n'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { RecordLink, RecordRow } from '@temps-sdk/ds'
+import { RecordLink, RecordRow } from '@webcasa/ds'
 import { DatabaseZap, Loader2, XCircle } from 'lucide-react'
 import { Fragment, useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'

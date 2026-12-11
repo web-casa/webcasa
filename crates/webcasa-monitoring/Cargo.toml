@@ -1,0 +1,52 @@
+# SPDX-FileCopyrightText: 2024-2026 Temps Contributors
+# SPDX-License-Identifier: MIT OR Apache-2.0
+
+[package]
+name = "webcasa-monitoring"
+version.workspace = true
+edition.workspace = true
+description = "Monitoring: alarm API, container health, disk space, outage detection, metric alerts, cron monitors and HTTP checks"
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+homepage.workspace = true
+
+[dependencies]
+webcasa-alarms = { path = "../webcasa-alarms" }
+webcasa-credential-checks = { path = "../webcasa-credential-checks" }
+reqwest = { workspace = true }
+webcasa-authz = { path = "../webcasa-authz" }
+webcasa-core = { path = "../webcasa-core" }
+webcasa-config = { path = "../webcasa-config" }
+webcasa-database = { path = "../webcasa-database" }
+webcasa-deployer = { path = "../webcasa-deployer" }
+webcasa-entities = { path = "../webcasa-entities" }
+webcasa-metrics = { path = "../webcasa-metrics" }
+anyhow = { workspace = true }
+async-trait = { workspace = true }
+futures = { workspace = true }
+axum = { workspace = true }
+chrono = { workspace = true }
+chrono-tz = { workspace = true }
+croner = { workspace = true }
+sea-orm = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true }
+tracing = { workspace = true }
+utoipa = { workspace = true }
+uuid = { workspace = true }
+
+[dev-dependencies]
+webcasa-test-utils = { path = "../webcasa-test-utils" }
+base64 = { workspace = true }
+rcgen = { workspace = true }
+tower = { workspace = true }
+tempfile = { workspace = true }
+sea-orm-migration = { workspace = true }
+webcasa-migrations = { path = "../webcasa-migrations" }
+maplit = { workspace = true }
+
+[lints]
+workspace = true

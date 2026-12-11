@@ -1,0 +1,53 @@
+# SPDX-FileCopyrightText: 2024-2026 Temps Contributors
+# SPDX-License-Identifier: MIT OR Apache-2.0
+
+[package]
+name = "webcasa-ai-api-tools"
+version.workspace = true
+edition.workspace = true
+description = "Turns the REST API into a searchable, callable tool index for AI, replaying calls through the router with propose-then-confirm writes"
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+homepage.workspace = true
+
+[dependencies]
+regex = { workspace = true }
+arc-swap = { workspace = true }
+uuid = { workspace = true }
+# Internal crates
+webcasa-authz = { path = "../webcasa-authz" }
+webcasa-core = { path = "../webcasa-core" }
+
+# Async runtime
+tokio = { workspace = true }
+async-trait = { workspace = true }
+
+# Serialization
+serde = { workspace = true }
+serde_json = { workspace = true }
+
+# Error handling & logging
+thiserror = { workspace = true }
+tracing = { workspace = true }
+
+# HTTP framework
+axum = { workspace = true }
+matchit = { workspace = true }
+tower = { workspace = true }
+http = { workspace = true }
+http-body-util = { workspace = true }
+
+# API documentation
+utoipa = { workspace = true }
+
+# URL encoding
+urlencoding = { workspace = true }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["test-util", "macros"] }
+webcasa-entities = { path = "../webcasa-entities" }
+chrono = { workspace = true }
+
+[lints]
+workspace = true

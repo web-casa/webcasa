@@ -96,7 +96,7 @@ test('the inline form refuses what a container could not use', () => {
   }
   expect(message('https://temps.example.com')).toBeNull()
   expect(message(' http://192.168.1.20:8080 ')).toBeNull()
-  expect(message('')).toBe('Enter the address of this Temps instance')
+  expect(message('')).toBe('Enter the address of this Web.Casa instance')
   expect(message('temps.example.com')).toBe(
     'Must start with http:// or https://'
   )

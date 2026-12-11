@@ -9,15 +9,15 @@ import {
 } from '@/api/client/@tanstack/react-query.gen'
 import { ReadFailure } from '@/components/ui/read-failure'
 import { useI18n } from '@/i18n'
-import { Input } from '@temps-sdk/ui'
+import { Input } from '@webcasa/ui'
 import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from '@temps-sdk/ui'
-import { Field, Settings, SettingsGroup } from '@temps-sdk/ds'
+} from '@webcasa/ui'
+import { Field, Settings, SettingsGroup } from '@webcasa/ds'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Link } from 'react-router'

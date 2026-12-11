@@ -1,8 +1,8 @@
-# @temps-sdk/ds — decisions
+# @webcasa/ds — decisions
 
 This is a codification effort, not a redesign. It replaces the cancelled
-"operator ink" package (`@temps-sdk/ds` as it existed on `main` before this
-branch, née `@temps-sdk/op`, PR #915) — that package had zero consumers in
+"operator ink" package (`@webcasa/ds` as it existed on `main` before this
+branch, née `@webcasa/op`, PR #915) — that package had zero consumers in
 `web/src` and its `design-system/` sandbox no longer exists on `main`. It was
 deleted at the start of this branch and the name is reused for this,
 unrelated, effort.
@@ -26,7 +26,7 @@ unrelated, effort.
    user; matches `web/src/pages` structure.
 5. **Consumers**: this repo only for now — `web/packages/ds`, consumed by
    `web/src` (OSS) and EE within the `temps/` workspace. Kept publish-ready
-   (mirrors `@temps-sdk/ui`'s shape) but no cross-repo commitment
+   (mirrors `@webcasa/ui`'s shape) but no cross-repo commitment
    yet. Confirmed by user.
 6. **Enforcement**: lint only for now — typecheck + a tokens-consistency
    check + a raw-Tailwind/hex-literal audit script on touched files. No

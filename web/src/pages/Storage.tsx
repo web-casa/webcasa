@@ -32,7 +32,7 @@ import { useI18n } from '@/i18n'
 import { useKeyboardShortcut } from '@/hooks/useKeyboardShortcut'
 import { usePageTitle } from '@/hooks/usePageTitle'
 import { useQuery } from '@tanstack/react-query'
-import { Callout } from '@temps-sdk/ds'
+import { Callout } from '@webcasa/ds'
 import {
   Cpu,
   Database,

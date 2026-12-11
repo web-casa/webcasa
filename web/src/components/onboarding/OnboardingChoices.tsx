@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: 2024-2026 Temps Contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-import { Button } from '@temps-sdk/ds'
-import { Badge, Card, CardContent, CardHeader } from '@temps-sdk/ui'
+import { Button } from '@webcasa/ds'
+import { Badge, Card, CardContent, CardHeader } from '@webcasa/ui'
 import { useI18n, type TranslationKey } from '@/i18n'
 import { Activity, ArrowRight, Box, Clock, Mail, Rocket } from 'lucide-react'
 import { Link } from 'react-router'

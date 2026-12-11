@@ -9,7 +9,7 @@ SPDX-License-Identifier: MIT OR Apache-2.0
      run `python3 scripts/crate_map.py` and commit the result. -->
 
 The workspace has 71 crates. Each row shows the crate's Cargo `description`,
-the workspace crates that depend on it directly (**consumers**, without the `temps-`
+the workspace crates that depend on it directly (**consumers**, without the `webcasa-`
 prefix; dev-dependencies are not counted) and the binaries it builds.
 
 To add a crate: give its `Cargo.toml` a one-line `description`, assign it a layer
@@ -42,12 +42,12 @@ Self-contained libraries, leaf types and wire protocols with few or no internal 
 
 | Crate | Description | Consumers | Binaries |
 |---|---|---|---|
-| [`temps-credential-checks`](../../crates/temps-credential-checks) | Provider-independent credential detection, HTTP verification, and local expiry inspection | **1**: monitoring |  |
-| [`temps-docker-util`](../../crates/temps-docker-util) | Docker helpers shared across crates: capped exec capture, image pull with progress, ensure-network, streamed tar upload and in-use-safe image removal | **11**: backup, cli, deployer, deployments, docker-housekeeping, import, providers, providers-core, providers-mariadb, providers-postgres, workload-docker |  |
-| [`temps-file-store`](../../crates/temps-file-store) | Content-addressable file store for static assets: SHA-256 keyed blobs on local disk or S3 with a path-to-hash lookup cache | **6**: cli, deployer, deployment-logs, deployments, docker-housekeeping, proxy |  |
-| [`temps-service-protocol`](../../crates/temps-service-protocol) | Managed-service types the control plane and node agents exchange, and the engine interface a worker calls without building the engines | **2**: providers, providers-core |  |
-| [`temps-signatures`](../../crates/temps-signatures) | Known exploit request signatures, shared by Shield and netwatch (ADR 066, D8) | **1**: shield |  |
-| [`temps-workload`](../../crates/temps-workload) | Workload plane leaf types: identity, spec, conditions, events and the runtime driver trait (ADR-052, ADR-055) | **12**: backup, cli, deployer, deployments, entities, nodes, projects, providers-core, workload-docker, workload-env, workload-plane, workload-volumes |  |
+| [`webcasa-credential-checks`](../../crates/webcasa-credential-checks) | Provider-independent credential detection, HTTP verification, and local expiry inspection | **1**: monitoring |  |
+| [`webcasa-docker-util`](../../crates/webcasa-docker-util) | Docker helpers shared across crates: capped exec capture, image pull with progress, ensure-network, streamed tar upload and in-use-safe image removal | **11**: backup, cli, deployer, deployments, docker-housekeeping, import, providers, providers-core, providers-mariadb, providers-postgres, workload-docker |  |
+| [`webcasa-file-store`](../../crates/webcasa-file-store) | Content-addressable file store for static assets: SHA-256 keyed blobs on local disk or S3 with a path-to-hash lookup cache | **6**: cli, deployer, deployment-logs, deployments, docker-housekeeping, proxy |  |
+| [`webcasa-service-protocol`](../../crates/webcasa-service-protocol) | Managed-service types the control plane and node agents exchange, and the engine interface a worker calls without building the engines | **2**: providers, providers-core |  |
+| [`webcasa-signatures`](../../crates/webcasa-signatures) | Known exploit request signatures, shared by Shield and netwatch (ADR 066, D8) | **1**: shield |  |
+| [`webcasa-workload`](../../crates/webcasa-workload) | Workload plane leaf types: identity, spec, conditions, events and the runtime driver trait (ADR-052, ADR-055) | **12**: backup, cli, deployer, deployments, entities, nodes, projects, providers-core, workload-docker, workload-env, workload-plane, workload-volumes |  |
 
 ## foundation
 
@@ -55,16 +55,16 @@ Shared types, persistence, settings and auth that nearly every crate builds on.
 
 | Crate | Description | Consumers | Binaries |
 |---|---|---|---|
-| [`temps-auth`](../../crates/temps-auth) | Authentication: users, sessions, API keys, OIDC, MFA and CLI device login; re-exports the temps-authz permission primitives | **15**: backup, cli, config-handlers, deployments, docker-housekeeping, domains, environments, git, nodes, projects, providers, teams, traefik-discovery, webcasa-mcp, webcasa-ssh |  |
-| [`temps-authz`](../../crates/temps-authz) | Authorization primitives: AuthContext, roles and permissions, the RequireAuth extractor and the permission_guard family of macros | **14**: ai-api-tools, audit, auth, dns, import, infra, mcp-server, monitoring, notifications, project-groups, proxy, webhooks, webcasa-mcp, webcasa-ssh |  |
-| [`temps-config`](../../crates/temps-config) | Platform settings service, plus cluster CA, node enrollment tokens, installation secrets, disk status, retention settings and deployment config inheritance and validation | **24**: auth, backup, cli, config-handlers, deployer, deployment-logs, deployments, dns, docker-housekeeping, domains, environments, git, import, infra, mcp-server, metrics, monitoring, nodes, project-groups, projects, providers, proxy, routes, webcasa-mcp |  |
-| [`temps-config-handlers`](../../crates/temps-config-handlers) | Platform settings HTTP handlers, OpenAPI document and ConfigPlugin wiring on top of temps-config | **2**: cli, proxy |  |
-| [`temps-core`](../../crates/temps-core) | Core utilities and shared types for the Temps platform | **52**: ai-api-tools, alarms, audit, auth, authz, backup, cli, config, config-handlers, database, deployer, deployment-logs, deployments, dns, docker-housekeeping, domains, entities, environments, git, import, import-caprover, import-coolify, import-docker, import-dokploy, import-kubernetes, import-portainer, infra, mcp-server, metrics, monitoring, node-dns, nodes, notifications, presets, project-groups, projects, providers, providers-core, providers-mariadb, providers-mongodb, providers-postgres, providers-redis, proxy, queue, routes, schema, teams, traefik-discovery, webhooks, workload-plane, webcasa-mcp, webcasa-ssh |  |
-| [`temps-database`](../../crates/temps-database) | Embedded Turso database connection setup, WAL lifecycle, advisory locks, in-process event bus, and fixed-shape batch inserts | **24**: audit, auth, backup, cli, config, deployments, docker-housekeeping, domains, environments, git, monitoring, nodes, project-groups, projects, providers, providers-core, providers-mariadb, providers-mongodb, providers-postgres, providers-redis, proxy, routes, schema, test-utils |  |
-| [`temps-entities`](../../crates/temps-entities) | Sea-ORM entity models for the tables of the Temps PostgreSQL schema | **45**: alarms, audit, auth, authz, backup, cli, config, deployer, deployments, dns, docker-housekeeping, domains, environments, git, import, import-caprover, import-coolify, import-docker, import-dokploy, import-kamal, import-kubernetes, import-portainer, metrics, migrations, monitoring, network, nodes, notifications, presets, project-groups, projects, providers, providers-core, providers-mariadb, providers-mongodb, providers-postgres, providers-redis, proxy, routes, teams, traefik-discovery, webhooks, workload-plane, webcasa-mcp, webcasa-ssh |  |
-| [`temps-migrations`](../../crates/temps-migrations) | Sea-ORM embedded Turso database migrations for Web.Casa 2.0 | **2**: schema, test-utils |  |
-| [`temps-queue`](../../crates/temps-queue) | Job queue implementing the temps-core JobQueue over tokio channels, with a PostgreSQL-backed durable mode for commands | **2**: cli, deployments |  |
-| [`temps-schema`](../../crates/temps-schema) | Startup schema guard and embedded Turso migration runner | **1**: cli |  |
+| [`webcasa-auth`](../../crates/webcasa-auth) | Authentication: users, sessions, API keys, OIDC, MFA and CLI device login; re-exports the temps-authz permission primitives | **15**: backup, cli, config-handlers, deployments, docker-housekeeping, domains, environments, git, mcp, nodes, projects, providers, ssh, teams, traefik-discovery |  |
+| [`webcasa-authz`](../../crates/webcasa-authz) | Authorization primitives: AuthContext, roles and permissions, the RequireAuth extractor and the permission_guard family of macros | **14**: ai-api-tools, audit, auth, dns, import, infra, mcp, mcp-server, monitoring, notifications, project-groups, proxy, ssh, webhooks |  |
+| [`webcasa-config`](../../crates/webcasa-config) | Platform settings service, plus cluster CA, node enrollment tokens, installation secrets, disk status, retention settings and deployment config inheritance and validation | **24**: auth, backup, cli, config-handlers, deployer, deployment-logs, deployments, dns, docker-housekeeping, domains, environments, git, import, infra, mcp, mcp-server, metrics, monitoring, nodes, project-groups, projects, providers, proxy, routes |  |
+| [`webcasa-config-handlers`](../../crates/webcasa-config-handlers) | Platform settings HTTP handlers, OpenAPI document and ConfigPlugin wiring on top of temps-config | **2**: cli, proxy |  |
+| [`webcasa-core`](../../crates/webcasa-core) | Core utilities and shared types for the Temps platform | **52**: ai-api-tools, alarms, audit, auth, authz, backup, cli, config, config-handlers, database, deployer, deployment-logs, deployments, dns, docker-housekeeping, domains, entities, environments, git, import, import-caprover, import-coolify, import-docker, import-dokploy, import-kubernetes, import-portainer, infra, mcp, mcp-server, metrics, monitoring, node-dns, nodes, notifications, presets, project-groups, projects, providers, providers-core, providers-mariadb, providers-mongodb, providers-postgres, providers-redis, proxy, queue, routes, schema, ssh, teams, traefik-discovery, webhooks, workload-plane |  |
+| [`webcasa-database`](../../crates/webcasa-database) | Embedded Turso database connection setup, WAL lifecycle, advisory locks, in-process event bus, and fixed-shape batch inserts | **24**: audit, auth, backup, cli, config, deployments, docker-housekeeping, domains, environments, git, monitoring, nodes, project-groups, projects, providers, providers-core, providers-mariadb, providers-mongodb, providers-postgres, providers-redis, proxy, routes, schema, test-utils |  |
+| [`webcasa-entities`](../../crates/webcasa-entities) | Sea-ORM entity models for the tables of the Temps PostgreSQL schema | **45**: alarms, audit, auth, authz, backup, cli, config, deployer, deployments, dns, docker-housekeeping, domains, environments, git, import, import-caprover, import-coolify, import-docker, import-dokploy, import-kamal, import-kubernetes, import-portainer, mcp, metrics, migrations, monitoring, network, nodes, notifications, presets, project-groups, projects, providers, providers-core, providers-mariadb, providers-mongodb, providers-postgres, providers-redis, proxy, routes, ssh, teams, traefik-discovery, webhooks, workload-plane |  |
+| [`webcasa-migrations`](../../crates/webcasa-migrations) | Sea-ORM embedded Turso database migrations for Web.Casa 2.0 | **2**: schema, test-utils |  |
+| [`webcasa-queue`](../../crates/webcasa-queue) | Job queue implementing the temps-core JobQueue over tokio channels, with a PostgreSQL-backed durable mode for commands | **2**: cli, deployments |  |
+| [`webcasa-schema`](../../crates/webcasa-schema) | Startup schema guard and embedded Turso migration runner | **1**: cli |  |
 
 ## toolkit
 
@@ -72,7 +72,7 @@ Stateless helper libraries built on the foundation: project detection, screensho
 
 | Crate | Description | Consumers | Binaries |
 |---|---|---|---|
-| [`temps-presets`](../../crates/temps-presets) | Stateless project detection and build presets: framework detection, Dockerfile generation and compose and env-example parsing, plus the bundled project template catalog | **13**: cli, deployer, deployments, git, import-caprover, import-coolify, import-docker, import-dokploy, import-kamal, import-kubernetes, import-portainer, project-groups, projects |  |
+| [`webcasa-presets`](../../crates/webcasa-presets) | Stateless project detection and build presets: framework detection, Dockerfile generation and compose and env-example parsing, plus the bundled project template catalog | **13**: cli, deployer, deployments, git, import-caprover, import-coolify, import-docker, import-dokploy, import-kamal, import-kubernetes, import-portainer, project-groups, projects |  |
 
 ## runtime
 
@@ -80,16 +80,16 @@ Containers, networking, DNS and the processes that run on worker nodes and insid
 
 | Crate | Description | Consumers | Binaries |
 |---|---|---|---|
-| [`temps-deployer`](../../crates/temps-deployer) | Container runtime layer: Docker image builds, container lifecycle, compose, static deploys, remote node deployers and Traefik discovery | **6**: cli, deployments, monitoring, nodes, traefik-discovery, webcasa-ssh |  |
-| [`temps-network`](../../crates/temps-network) | Multi-host container networking: per-node bridge, VXLAN or routed transport, Docker network setup and peer route reconciliation | **6**: cli, deployer, nodes, providers, webcasa-mcp, webcasa-ssh |  |
-| [`temps-node-dns`](../../crates/temps-node-dns) | Per-node DNS resolver for the internal temps.local zone, synced from the control plane and serving stale records on failure | **4**: deployer, dns, nodes, providers |  |
-| [`temps-runtime-health`](../../crates/temps-runtime-health) | Node-local runtime health probes (process, HTTP, TCP) with bounded scheduling and lease-fenced assignments | **2**: deployer, deployments |  |
-| [`temps-workload-activator`](../../crates/temps-workload-activator) | One activator for scale-to-zero: wakes a workload on its first request and puts it back to sleep when idle (ADR-055 §11, §14) | **2**: cli, proxy |  |
-| [`temps-workload-docker`](../../crates/temps-workload-docker) | The Docker RuntimeDriver: the one place a workload's container-create request is built (ADR-055 §6, §18) | **4**: deployer, deployments, providers, providers-core |  |
-| [`temps-workload-env`](../../crates/temps-workload-env) | Workload variables: layered assembly, secret classification and Baked/PerExec delivery (ADR-052 §3, ADR-055 §18) | **2**: deployments, workload-plane |  |
-| [`temps-workload-ingress`](../../crates/temps-workload-ingress) | Endpoints, hostname claims, typed access policies and the compiled, lock-free evaluator (ADR-055 §11) | **4**: entities, environments, proxy, routes |  |
-| [`temps-workload-plane`](../../crates/temps-workload-plane) | The workload plane: workload objects, admission, conditions, events and the reconciler (ADR-055 §2, §4, §18) | **5**: backup, cli, deployments, nodes, providers-core |  |
-| [`temps-workload-volumes`](../../crates/temps-workload-volumes) | The Volume resource, mount validation, volume pinning and the VolumeProvider trait (ADR-055 §8, §12) | **4**: backup, deployments, workload-docker, workload-plane |  |
+| [`webcasa-deployer`](../../crates/webcasa-deployer) | Container runtime layer: Docker image builds, container lifecycle, compose, static deploys, remote node deployers and Traefik discovery | **6**: cli, deployments, monitoring, nodes, ssh, traefik-discovery |  |
+| [`webcasa-network`](../../crates/webcasa-network) | Multi-host container networking: per-node bridge, VXLAN or routed transport, Docker network setup and peer route reconciliation | **6**: cli, deployer, mcp, nodes, providers, ssh |  |
+| [`webcasa-node-dns`](../../crates/webcasa-node-dns) | Per-node DNS resolver for the internal temps.local zone, synced from the control plane and serving stale records on failure | **4**: deployer, dns, nodes, providers |  |
+| [`webcasa-runtime-health`](../../crates/webcasa-runtime-health) | Node-local runtime health probes (process, HTTP, TCP) with bounded scheduling and lease-fenced assignments | **2**: deployer, deployments |  |
+| [`webcasa-workload-activator`](../../crates/webcasa-workload-activator) | One activator for scale-to-zero: wakes a workload on its first request and puts it back to sleep when idle (ADR-055 §11, §14) | **2**: cli, proxy |  |
+| [`webcasa-workload-docker`](../../crates/webcasa-workload-docker) | The Docker RuntimeDriver: the one place a workload's container-create request is built (ADR-055 §6, §18) | **4**: deployer, deployments, providers, providers-core |  |
+| [`webcasa-workload-env`](../../crates/webcasa-workload-env) | Workload variables: layered assembly, secret classification and Baked/PerExec delivery (ADR-052 §3, ADR-055 §18) | **2**: deployments, workload-plane |  |
+| [`webcasa-workload-ingress`](../../crates/webcasa-workload-ingress) | Endpoints, hostname claims, typed access policies and the compiled, lock-free evaluator (ADR-055 §11) | **4**: entities, environments, proxy, routes |  |
+| [`webcasa-workload-plane`](../../crates/webcasa-workload-plane) | The workload plane: workload objects, admission, conditions, events and the reconciler (ADR-055 §2, §4, §18) | **5**: backup, cli, deployments, nodes, providers-core |  |
+| [`webcasa-workload-volumes`](../../crates/webcasa-workload-volumes) | The Volume resource, mount validation, volume pinning and the VolumeProvider trait (ADR-055 §8, §12) | **4**: backup, deployments, workload-docker, workload-plane |  |
 
 ## traffic
 
@@ -97,9 +97,9 @@ The request path: reverse proxy, edge cache, route table and bot protection.
 
 | Crate | Description | Consumers | Binaries |
 |---|---|---|---|
-| [`temps-proxy`](../../crates/temps-proxy) | Pingora reverse proxy: request routing, TLS and on-demand certificates, request logs, IP access control, rate limits and Shield | **1**: cli |  |
-| [`temps-routes`](../../crates/temps-routes) | Proxy route table kept in sync via Postgres LISTEN/NOTIFY, plus ingress endpoints, the gate, Shield and public-ingress sync | **2**: cli, proxy |  |
-| [`temps-shield`](../../crates/temps-shield) | Shield: proof-of-work challenges, clearance cookies and reputation lists (ADR 066) | **4**: environments, projects, proxy, routes |  |
+| [`webcasa-proxy`](../../crates/webcasa-proxy) | Pingora reverse proxy: request routing, TLS and on-demand certificates, request logs, IP access control, rate limits and Shield | **1**: cli |  |
+| [`webcasa-routes`](../../crates/webcasa-routes) | Proxy route table kept in sync via Postgres LISTEN/NOTIFY, plus ingress endpoints, the gate, Shield and public-ingress sync | **2**: cli, proxy |  |
+| [`webcasa-shield`](../../crates/webcasa-shield) | Shield: proof-of-work challenges, clearance cookies and reputation lists (ADR 066) | **4**: environments, projects, proxy, routes |  |
 
 ## domain
 
@@ -107,31 +107,31 @@ Control-plane features: a service layer plus HTTP handlers for one product area.
 
 | Crate | Description | Consumers | Binaries |
 |---|---|---|---|
-| [`temps-alarms`](../../crates/temps-alarms) | Alarm lifecycle and built-in alert rule seeding, without the container runtime | **4**: backup, git, monitoring, providers |  |
-| [`temps-audit`](../../crates/temps-audit) | Audit log service and HTTP handlers for recording and querying audited write operations | **1**: cli |  |
-| [`temps-backup`](../../crates/temps-backup) | Backups and restores: per-engine backup engines (Postgres, MariaDB, MongoDB, Redis, S3), schedules, S3 storage and HTTP handlers | **1**: cli |  |
-| [`temps-deployments`](../../crates/temps-deployments) | Deployment pipeline: workflow jobs that build and roll out a project's containers, node scheduling and placement, and their HTTP handlers | **2**: cli, import |  |
-| [`temps-dns`](../../crates/temps-dns) | DNS provider management (Cloudflare, Route 53, DigitalOcean and others) for automatic record setup, with manual instructions as fallback | **5**: cli, deployments, domains, nodes, providers |  |
-| [`temps-docker-housekeeping`](../../crates/temps-docker-housekeeping) | Docker housekeeping on hosts Temps manages: scheduled image, build cache, orphaned project image and asset cleanup, and the Docker disk usage report | **1**: deployments |  |
-| [`temps-domains`](../../crates/temps-domains) | Custom domains and TLS: ACME certificate issuance and renewal, DNS-01 and HTTP-01 challenges, and the domain HTTP handlers | **1**: cli |  |
-| [`temps-environments`](../../crates/temps-environments) | Project environments: environment CRUD, environment variables and secrets, ingress and login settings, and Shield mode | **2**: cli, projects |  |
-| [`temps-git`](../../crates/temps-git) | Git provider integrations (GitHub, GitLab, Bitbucket, Gitea): connections, repository access, webhooks and PR comments | **5**: cli, deployments, import, project-groups, projects |  |
-| [`temps-infra`](../../crates/temps-infra) | Platform info and DNS lookup endpoints: server public and private IPs, Docker platform features and A-record resolution | **1**: cli |  |
-| [`temps-monitoring`](../../crates/temps-monitoring) | Monitoring: alarm API, container health, disk space, outage detection, metric alerts, cron monitors and HTTP checks | **4**: cli, deployments, domains, nodes |  |
-| [`temps-nodes`](../../crates/temps-nodes) | Worker nodes: registration, scheduling and placement, SSH enrollment, pairing, the WireGuard mesh and their HTTP handlers | **1**: deployments |  |
-| [`temps-notifications`](../../crates/temps-notifications) | Notification providers (email, Slack, webhook), alert routing, weekly digests and vulnerability notifications | **2**: cli, domains |  |
-| [`temps-project-groups`](../../crates/temps-project-groups) | Project groups: an optional parent that gathers several projects into one unit | **1**: cli |  |
-| [`temps-projects`](../../crates/temps-projects) | Projects: project CRUD, environment variables, custom domains, template-based creation, data purge and their HTTP handlers | **10**: cli, import, import-caprover, import-coolify, import-docker, import-dokploy, import-kamal, import-kubernetes, import-portainer, project-groups |  |
-| [`temps-providers`](../../crates/temps-providers) | Managed services (Postgres, MariaDB, MongoDB, Redis, S3): container lifecycle, upgrades, data import, health and query APIs | **6**: backup, cli, deployments, import, project-groups, projects |  |
-| [`temps-providers-core`](../../crates/temps-providers-core) | What every managed-service engine builds on: the ExternalService trait and its types, EngineError, and shared container, restore, data import and workload machinery | **5**: providers, providers-mariadb, providers-mongodb, providers-postgres, providers-redis |  |
-| [`temps-providers-mariadb`](../../crates/temps-providers-mariadb) | The MariaDB managed-service engine: container lifecycle, backup and point-in-time restore, data import, binlog health | **1**: providers |  |
-| [`temps-providers-mongodb`](../../crates/temps-providers-mongodb) | The MongoDB managed-service engine: container lifecycle, backup and restore, data import | **1**: providers |  |
-| [`temps-providers-postgres`](../../crates/temps-providers-postgres) | The PostgreSQL managed-service engines: standalone and HA cluster lifecycle, WAL-G backup and point-in-time restore, major upgrades, data import | **1**: providers |  |
-| [`temps-providers-redis`](../../crates/temps-providers-redis) | The Redis managed-service engine: container lifecycle, backup and restore, data import | **1**: providers |  |
-| [`temps-teams`](../../crates/temps-teams) | Teams and project-scoped role-based access control | **1**: cli |  |
-| [`temps-traefik-discovery`](../../crates/temps-traefik-discovery) | Discovery of routes from Traefik labels: operator controls for discovered routes, certificate import validation and their HTTP handlers | **1**: deployments |  |
-| [`temps-webhooks`](../../crates/temps-webhooks) | Outgoing webhooks: per-project configuration, event delivery with retries and delivery history | **1**: cli |  |
-| [`webcasa-ssh`](../../crates/webcasa-ssh) | Agentless SSH server inventory, two-phase host-key verification, read-only inspection, and human-approved remote Docker actions for Web.Casa | **3**: cli, deployments, webcasa-mcp |  |
+| [`webcasa-alarms`](../../crates/webcasa-alarms) | Alarm lifecycle and built-in alert rule seeding, without the container runtime | **4**: backup, git, monitoring, providers |  |
+| [`webcasa-audit`](../../crates/webcasa-audit) | Audit log service and HTTP handlers for recording and querying audited write operations | **1**: cli |  |
+| [`webcasa-backup`](../../crates/webcasa-backup) | Backups and restores: per-engine backup engines (Postgres, MariaDB, MongoDB, Redis, S3), schedules, S3 storage and HTTP handlers | **1**: cli |  |
+| [`webcasa-deployments`](../../crates/webcasa-deployments) | Deployment pipeline: workflow jobs that build and roll out a project's containers, node scheduling and placement, and their HTTP handlers | **2**: cli, import |  |
+| [`webcasa-dns`](../../crates/webcasa-dns) | DNS provider management (Cloudflare, Route 53, DigitalOcean and others) for automatic record setup, with manual instructions as fallback | **5**: cli, deployments, domains, nodes, providers |  |
+| [`webcasa-docker-housekeeping`](../../crates/webcasa-docker-housekeeping) | Docker housekeeping on hosts Temps manages: scheduled image, build cache, orphaned project image and asset cleanup, and the Docker disk usage report | **1**: deployments |  |
+| [`webcasa-domains`](../../crates/webcasa-domains) | Custom domains and TLS: ACME certificate issuance and renewal, DNS-01 and HTTP-01 challenges, and the domain HTTP handlers | **1**: cli |  |
+| [`webcasa-environments`](../../crates/webcasa-environments) | Project environments: environment CRUD, environment variables and secrets, ingress and login settings, and Shield mode | **2**: cli, projects |  |
+| [`webcasa-git`](../../crates/webcasa-git) | Git provider integrations (GitHub, GitLab, Bitbucket, Gitea): connections, repository access, webhooks and PR comments | **5**: cli, deployments, import, project-groups, projects |  |
+| [`webcasa-infra`](../../crates/webcasa-infra) | Platform info and DNS lookup endpoints: server public and private IPs, Docker platform features and A-record resolution | **1**: cli |  |
+| [`webcasa-monitoring`](../../crates/webcasa-monitoring) | Monitoring: alarm API, container health, disk space, outage detection, metric alerts, cron monitors and HTTP checks | **4**: cli, deployments, domains, nodes |  |
+| [`webcasa-nodes`](../../crates/webcasa-nodes) | Worker nodes: registration, scheduling and placement, SSH enrollment, pairing, the WireGuard mesh and their HTTP handlers | **1**: deployments |  |
+| [`webcasa-notifications`](../../crates/webcasa-notifications) | Notification providers (email, Slack, webhook), alert routing, weekly digests and vulnerability notifications | **2**: cli, domains |  |
+| [`webcasa-project-groups`](../../crates/webcasa-project-groups) | Project groups: an optional parent that gathers several projects into one unit | **1**: cli |  |
+| [`webcasa-projects`](../../crates/webcasa-projects) | Projects: project CRUD, environment variables, custom domains, template-based creation, data purge and their HTTP handlers | **10**: cli, import, import-caprover, import-coolify, import-docker, import-dokploy, import-kamal, import-kubernetes, import-portainer, project-groups |  |
+| [`webcasa-providers`](../../crates/webcasa-providers) | Managed services (Postgres, MariaDB, MongoDB, Redis, S3): container lifecycle, upgrades, data import, health and query APIs | **6**: backup, cli, deployments, import, project-groups, projects |  |
+| [`webcasa-providers-core`](../../crates/webcasa-providers-core) | What every managed-service engine builds on: the ExternalService trait and its types, EngineError, and shared container, restore, data import and workload machinery | **5**: providers, providers-mariadb, providers-mongodb, providers-postgres, providers-redis |  |
+| [`webcasa-providers-mariadb`](../../crates/webcasa-providers-mariadb) | The MariaDB managed-service engine: container lifecycle, backup and point-in-time restore, data import, binlog health | **1**: providers |  |
+| [`webcasa-providers-mongodb`](../../crates/webcasa-providers-mongodb) | The MongoDB managed-service engine: container lifecycle, backup and restore, data import | **1**: providers |  |
+| [`webcasa-providers-postgres`](../../crates/webcasa-providers-postgres) | The PostgreSQL managed-service engines: standalone and HA cluster lifecycle, WAL-G backup and point-in-time restore, major upgrades, data import | **1**: providers |  |
+| [`webcasa-providers-redis`](../../crates/webcasa-providers-redis) | The Redis managed-service engine: container lifecycle, backup and restore, data import | **1**: providers |  |
+| [`webcasa-ssh`](../../crates/webcasa-ssh) | Agentless SSH server inventory, two-phase host-key verification, read-only inspection, and human-approved remote Docker actions for Web.Casa | **3**: cli, deployments, mcp |  |
+| [`webcasa-teams`](../../crates/webcasa-teams) | Teams and project-scoped role-based access control | **1**: cli |  |
+| [`webcasa-traefik-discovery`](../../crates/webcasa-traefik-discovery) | Discovery of routes from Traefik labels: operator controls for discovered routes, certificate import validation and their HTTP handlers | **1**: deployments |  |
+| [`webcasa-webhooks`](../../crates/webcasa-webhooks) | Outgoing webhooks: per-project configuration, event delivery with retries and delivery history | **1**: cli |  |
 
 ## observability
 
@@ -139,8 +139,8 @@ Analytics, error tracking, OpenTelemetry, metrics and logs: ingest, storage and 
 
 | Crate | Description | Consumers | Binaries |
 |---|---|---|---|
-| [`temps-deployment-logs`](../../crates/temps-deployment-logs) | Deployment and pipeline logs: structured JSONL log files, Docker container log streaming and S3 log archiving | **6**: backup, cli, deployments, providers, providers-postgres, webcasa-mcp |  |
-| [`temps-metrics`](../../crates/temps-metrics) | Metrics collection: node, proxy and managed-service collectors, the scraper, and buffered TimescaleDB metric store | **8**: alarms, cli, deployments, dns, monitoring, nodes, providers, proxy |  |
+| [`webcasa-deployment-logs`](../../crates/webcasa-deployment-logs) | Deployment and pipeline logs: structured JSONL log files, Docker container log streaming and S3 log archiving | **6**: backup, cli, deployments, mcp, providers, providers-postgres |  |
+| [`webcasa-metrics`](../../crates/webcasa-metrics) | Metrics collection: node, proxy and managed-service collectors, the scraper, and buffered TimescaleDB metric store | **8**: alarms, cli, deployments, dns, monitoring, nodes, providers, proxy |  |
 
 ## ai
 
@@ -148,9 +148,9 @@ AI foundation, agents, chat, gateway and the MCP surfaces.
 
 | Crate | Description | Consumers | Binaries |
 |---|---|---|---|
-| [`temps-ai-api-tools`](../../crates/temps-ai-api-tools) | Turns the REST API into a searchable, callable tool index for AI, replaying calls through the router with propose-then-confirm writes | **2**: cli, mcp-server |  |
-| [`temps-mcp-server`](../../crates/temps-mcp-server) | Axum-native MCP server exposing Temps tools to AI clients, with propose-then-confirm execution for write tools | **2**: cli, webcasa-mcp |  |
+| [`webcasa-ai-api-tools`](../../crates/webcasa-ai-api-tools) | Turns the REST API into a searchable, callable tool index for AI, replaying calls through the router with propose-then-confirm writes | **2**: cli, mcp-server |  |
 | [`webcasa-mcp`](../../crates/webcasa-mcp) | Web.Casa AI-native MCP ops tools and Turso F32_BLOB(384) vector memory with strict tenant isolation and outbound embedding security | **1**: cli |  |
+| [`webcasa-mcp-server`](../../crates/webcasa-mcp-server) | Axum-native MCP server exposing Temps tools to AI clients, with propose-then-confirm execution for write tools | **2**: cli, mcp |  |
 
 ## import
 
@@ -158,15 +158,15 @@ Importing workloads from other platforms: the orchestrator and one adapter per p
 
 | Crate | Description | Consumers | Binaries |
 |---|---|---|---|
-| [`temps-import`](../../crates/temps-import) | Import orchestrator: HTTP API and services that plan and run migrations of workloads into Temps from other platforms | **1**: cli |  |
-| [`temps-import-caprover`](../../crates/temps-import-caprover) | CapRover importer: reads apps, one-click databases and domains over the CapRover API and builds a migration plan | **1**: import |  |
-| [`temps-import-coolify`](../../crates/temps-import-coolify) | Coolify importer: reads applications, databases and domains over the Coolify API and builds a migration plan | **1**: import |  |
-| [`temps-import-docker`](../../crates/temps-import-docker) | Docker importer: describes running Docker containers as workload snapshots for migration into Temps | **1**: import |  |
-| [`temps-import-dokploy`](../../crates/temps-import-dokploy) | Dokploy importer: reads projects, applications, databases and domains over the Dokploy API and builds a migration plan | **1**: import |  |
-| [`temps-import-kamal`](../../crates/temps-import-kamal) | Kamal importer: parses a config/deploy.yml into workloads, accessories and domains and builds a migration plan | **1**: import |  |
-| [`temps-import-kubernetes`](../../crates/temps-import-kubernetes) | Kubernetes importer: reads workloads, databases and ingress hosts via a kubeconfig and builds a migration plan with cost analysis | **1**: import |  |
-| [`temps-import-portainer`](../../crates/temps-import-portainer) | Portainer importer: reads stacks and their containers over the Portainer API and builds a migration plan | **1**: import |  |
-| [`temps-import-types`](../../crates/temps-import-types) | Import system leaf types: the WorkloadImporter trait, workload and project snapshots, migration plans and errors | **8**: import, import-caprover, import-coolify, import-docker, import-dokploy, import-kamal, import-kubernetes, import-portainer |  |
+| [`webcasa-import`](../../crates/webcasa-import) | Import orchestrator: HTTP API and services that plan and run migrations of workloads into Temps from other platforms | **1**: cli |  |
+| [`webcasa-import-caprover`](../../crates/webcasa-import-caprover) | CapRover importer: reads apps, one-click databases and domains over the CapRover API and builds a migration plan | **1**: import |  |
+| [`webcasa-import-coolify`](../../crates/webcasa-import-coolify) | Coolify importer: reads applications, databases and domains over the Coolify API and builds a migration plan | **1**: import |  |
+| [`webcasa-import-docker`](../../crates/webcasa-import-docker) | Docker importer: describes running Docker containers as workload snapshots for migration into Temps | **1**: import |  |
+| [`webcasa-import-dokploy`](../../crates/webcasa-import-dokploy) | Dokploy importer: reads projects, applications, databases and domains over the Dokploy API and builds a migration plan | **1**: import |  |
+| [`webcasa-import-kamal`](../../crates/webcasa-import-kamal) | Kamal importer: parses a config/deploy.yml into workloads, accessories and domains and builds a migration plan | **1**: import |  |
+| [`webcasa-import-kubernetes`](../../crates/webcasa-import-kubernetes) | Kubernetes importer: reads workloads, databases and ingress hosts via a kubeconfig and builds a migration plan with cost analysis | **1**: import |  |
+| [`webcasa-import-portainer`](../../crates/webcasa-import-portainer) | Portainer importer: reads stacks and their containers over the Portainer API and builds a migration plan | **1**: import |  |
+| [`webcasa-import-types`](../../crates/webcasa-import-types) | Import system leaf types: the WorkloadImporter trait, workload and project snapshots, migration plans and errors | **8**: import, import-caprover, import-coolify, import-docker, import-dokploy, import-kamal, import-kubernetes, import-portainer |  |
 
 ## application
 
@@ -174,7 +174,7 @@ Composition roots that wire the crates into the shipped binaries.
 
 | Crate | Description | Consumers | Binaries |
 |---|---|---|---|
-| [`temps-cli`](../../crates/temps-cli) | The webcasa binary: single-binary control plane and CLI dispatch for serve, proxy, agent, join, migrate, backup and admin commands, also usable as a library | none | `webcasa` |
+| [`webcasa-cli`](../../crates/webcasa-cli) | The webcasa binary: single-binary control plane and CLI dispatch for serve, proxy, agent, join, migrate, backup and admin commands, also usable as a library | none | `webcasa` |
 
 ## test-support
 
@@ -182,7 +182,7 @@ Crates used only by tests.
 
 | Crate | Description | Consumers | Binaries |
 |---|---|---|---|
-| [`temps-test-utils`](../../crates/temps-test-utils) | Embedded Turso test database harness and runtime probes for workspace tests | none |  |
+| [`webcasa-test-utils`](../../crates/webcasa-test-utils) | Embedded Turso test database harness and runtime probes for workspace tests | none |  |
 
 ## Edges against the layer order
 
@@ -191,5 +191,5 @@ cut them rather than adding more.
 
 | Crate | Depends on |
 |---|---|
-| `temps-entities` (foundation) | `temps-workload-ingress` (runtime) |
-| `temps-proxy` (traffic) | `temps-metrics` (observability) |
+| `webcasa-entities` (foundation) | `webcasa-workload-ingress` (runtime) |
+| `webcasa-proxy` (traffic) | `webcasa-metrics` (observability) |

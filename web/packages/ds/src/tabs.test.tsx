@@ -3,7 +3,7 @@
 
 import { expect, test } from 'bun:test'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { Tabs, TabsList, TabsTrigger, TabsContent } from '@temps-sdk/ui'
+import { Tabs, TabsList, TabsTrigger, TabsContent } from '@webcasa/ui'
 
 test('shared tabs preserve panel semantics, zero counts, and disabled states', () => {
   const markup = renderToStaticMarkup(

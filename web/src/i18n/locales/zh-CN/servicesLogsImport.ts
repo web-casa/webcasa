@@ -191,7 +191,7 @@ export const zhCNServicesLogsImport = {
     '请准确输入目标数据库名称以确认替换。',
   'serviceDataImport.error.unknown': '未知错误',
   'serviceDataImport.hint.targetRedis':
-    '项目环境用于此 Redis 的名称（通常为 project_environment）。Temps 会为每个名称分配独立的逻辑数据库，如尚未分配则自动创建，与关联环境时一致。',
+    '项目环境用于此 Redis 的名称（通常为 project_environment）。Web.Casa 会为每个名称分配独立的逻辑数据库，如尚未分配则自动创建，与关联环境时一致。',
   'serviceDataImport.hint.targetDefault':
     '如数据库不存在将自动创建。如需为某个项目环境导入数据，请填写该环境关联的数据库名称（通常为 project_environment）。',
   'serviceDataImport.hint.sourcePathRedis':
@@ -219,7 +219,7 @@ export const zhCNServicesLogsImport = {
   'serviceDataImport.toast.settledOtherTitle': '向“{{target}}”的导入{{status}}',
   'serviceDataImport.form.cardTitle': '复制数据库到此服务',
   'serviceDataImport.form.cardDescription':
-    'Temps 会使用下方连接字符串连接源数据库，导出数据并加载到此服务的目标数据库中。该连接字符串仅用于本次导入，绝不会存储。',
+    'Web.Casa 会使用下方连接字符串连接源数据库，导出数据并加载到此服务的目标数据库中。该连接字符串仅用于本次导入，绝不会存储。',
   'serviceDataImport.form.sourceUrlLabel': '源数据库连接字符串',
   'serviceDataImport.form.hideSourceAria': '隐藏连接字符串',
   'serviceDataImport.form.showSourceAria': '显示连接字符串',

@@ -92,8 +92,8 @@ patterns belong to the service row conceptually, form a small bounded list
 trivially queryable with `unnest` when needed. Editing watch paths goes through
 the existing project settings update endpoint (`PUT /api/projects/{id}`) and the
 group update endpoint (`PATCH /api/project-groups/{group_id}`). CLI parity is
-`bunx @temps-sdk/cli projects update --watch-paths '...' <id>` and
-`bunx @temps-sdk/cli project-groups update <group> --shared-watch-paths '...'`.
+`bunx @webcasa/cli projects update --watch-paths '...' <id>` and
+`bunx @webcasa/cli project-groups update <group> --shared-watch-paths '...'`.
 
 ### 2. Source of changed-file lists
 
@@ -209,7 +209,7 @@ The `deployment_skips` rows are surfaced:
 - In the project's deployment list via a dedicated `GET
   /api/projects/{id}/deployment-skips` endpoint (paginated, filterable by commit).
 - In the Project-level grouped commit view (§6).
-- In the CLI: `bunx @temps-sdk/cli deployments list --skipped <project_id>`.
+- In the CLI: `bunx @webcasa/cli deployments list --skipped <project_id>`.
 
 ### 5. Manual triggers and other cases that bypass filtering
 
@@ -218,7 +218,7 @@ The `deployment_skips` rows are surfaced:
 | Webhook push (automatic_deploy = true) | Yes, per §2–3 |
 | Webhook push (automatic_deploy = false) | No job queued at all (existing gate) |
 | "Deploy" button in console | No — manual intent overrides all filtering |
-| `bunx @temps-sdk/cli deployments create` | No — same as manual trigger |
+| `bunx @webcasa/cli deployments create` | No — same as manual trigger |
 | API `POST /api/projects/{id}/deploy` | No |
 | Preview / PR environment deploy | No — PR environments are per-service opt-in; not affected by shared repo logic |
 | Rollback | No — rollbacks recreate a specific past deployment regardless of current code state |
@@ -409,7 +409,7 @@ checkout at import time for apps whose scan shows no root-level workspace.
 5. **API and CLI:** Add `PATCH /api/projects/{id}` support for `watch_paths` field.
    Add `PATCH /api/project-groups/{group_id}` support for `shared_watch_paths`.
    Add `GET /api/projects/{id}/deployment-skips`. Add
-   `GET /api/project-groups/{group_id}/pushes`. Ship `bunx @temps-sdk/cli`
+   `GET /api/project-groups/{group_id}/pushes`. Ship `bunx @webcasa/cli`
    commands for the same endpoints.
 
 6. **Enable by default for services following a group repository:** when a

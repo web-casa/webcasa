@@ -43,13 +43,13 @@ Temps opens the service's analytics page, where you create the key your app send
 With the CLI:
 
 ```bash
-bunx @temps-sdk/cli projects create --external --name marketing-site
+bunx @webcasa/cli projects create --external --name marketing-site
 ```
 
 With `--yes`, `--name` is required; the command exits with an error without it. To put the service in a project, add it afterwards:
 
 ```bash
-bunx @temps-sdk/cli project-groups add acme-shop marketing-site
+bunx @webcasa/cli project-groups add acme-shop marketing-site
 ```
 
 ---
@@ -60,11 +60,11 @@ In the console, open the service's **Settings** > **Build & deploy**, find **Whe
 
 ```bash
 # Show the current setting
-bunx @temps-sdk/cli projects hosting -p marketing-site
+bunx @webcasa/cli projects hosting -p marketing-site
 
 # Mark it External, or hosted again
-bunx @temps-sdk/cli projects hosting external -p marketing-site
-bunx @temps-sdk/cli projects hosting hosted -p marketing-site
+bunx @webcasa/cli projects hosting external -p marketing-site
+bunx @webcasa/cli projects hosting hosted -p marketing-site
 ```
 
 ---
@@ -76,10 +76,10 @@ An External service does not receive variables from Temps, because Temps never s
 - **Analytics**: create an ingest key and use it with the analytics SDK.
 
   ```bash
-  bunx @temps-sdk/cli analytics keys create -p marketing-site --allowed-origins https://www.example.com
+  bunx @webcasa/cli analytics keys create -p marketing-site --allowed-origins https://www.example.com
   ```
 
-- **Errors**: use the service's DSN with any Sentry SDK (`bunx @temps-sdk/cli dsn` shows it). See [Error Tracking](/docs/error-tracking).
+- **Errors**: use the service's DSN with any Sentry SDK (`bunx @webcasa/cli dsn` shows it). See [Error Tracking](/docs/error-tracking).
 - **Traces and metrics**: point the OpenTelemetry exporter at Temps. See [OpenTelemetry](/docs/opentelemetry).
 
 ### No framework, or one without an SDK {{ anchor: true, id: 'plain-http' }}

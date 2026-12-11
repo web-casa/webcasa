@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2024-2026 Temps Contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
-import { PageHeader } from '@temps-sdk/ds'
+import { PageHeader } from '@webcasa/ds'
 import { HighlightedCode } from '@/components/ui/code-block'
 
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
@@ -95,8 +95,8 @@ function TlsStatusCell({
     return <span className="text-xs text-muted-foreground">—</span>
   }
   if (!cert) {
-    const requestCommand = `bunx @temps-sdk/cli traefik-discovery tls request ${host} --challenge-type http-01`
-    const importCommand = `bunx @temps-sdk/cli traefik-discovery tls import acme.json --hosts ${host}`
+    const requestCommand = `bunx @webcasa/cli traefik-discovery tls request ${host} --challenge-type http-01`
+    const importCommand = `bunx @webcasa/cli traefik-discovery tls import acme.json --hosts ${host}`
     return (
       <span className="flex max-w-[280px] flex-col gap-1">
         <Badge

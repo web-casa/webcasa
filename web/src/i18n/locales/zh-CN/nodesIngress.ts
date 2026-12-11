@@ -104,7 +104,7 @@ export const zhCNNodesIngress = {
     '工作节点主动向外连接隧道提供商，访客通过隧道进入，无需公网 IP、开放端口或修改路由器。',
   'nodesIngress.card.tunnelsSetupLink': '使用 API 令牌配置 Cloudflare Tunnel',
   'nodesIngress.card.tunnelsFixedModePrefix':
-    '此工作节点自行管理入口，因此 Temps 无法为其添加隧道。请在工作节点上运行 ',
+    '此工作节点自行管理入口，因此 Web.Casa 无法为其添加隧道。请在工作节点上运行 ',
   'nodesIngress.card.tunnelsFixedModeSuffix': '，将入口管理权交由此页面。',
   'nodesIngress.card.heading': '访客如何访问此工作节点',
   'nodesIngress.card.introPrefix':
@@ -124,7 +124,7 @@ export const zhCNNodesIngress = {
     '访客尚无法通过此工作节点访问应用。请选择一种接入方式：隧道可在任意网络环境下工作，无需公网 IP 或开放端口；开放端口则需要一个能将 80 和 443 转发至此处的公网 IP。',
   'nodesIngress.card.unconfiguredAction': '逐步配置入口',
   'nodesIngress.card.agentNotReportingPrefix':
-    '此工作节点的代理尚未上报网络地址。请先升级该节点上的 Temps 以在此处管理监听器；在此之前，它仅监听 ',
+    '此工作节点的代理尚未上报网络地址。请先升级该节点上的 Web.Casa 以在此处管理监听器；在此之前，它仅监听 ',
   'nodesIngress.card.agentNotReportingSuffix': ' 参数指定的地址。',
   'nodesIngress.card.workerOffIntro':
     '此工作节点当前不承接公网流量，且只能在该节点本地更改。请以 root 身份在其上运行：',
@@ -204,7 +204,7 @@ export const zhCNNodesIngress = {
   'nodesIngress.setup.workerOffReason':
     '该节点不承接公网流量，且只能在该节点本地更改。',
   'nodesIngress.setup.workerFixedReason':
-    '该节点自行管理入口，因此 Temps 无法为其添加隧道。',
+    '该节点自行管理入口，因此 Web.Casa 无法为其添加隧道。',
   'nodesIngress.setup.controlPlaneName': '控制平面',
   'nodesIngress.setup.offlineWorkerReason':
     '该节点当前离线，无法运行隧道。请在该机器上启动其代理：若使用 systemd 服务，请运行下方命令；否则请在其进程管理器下重新启动 `temps agent`。约一分钟内此处会显示为活跃。',
@@ -213,7 +213,7 @@ export const zhCNNodesIngress = {
   'nodesIngress.setup.tunnelNotEnabled': '当前构建未启用隧道入口。',
   'nodesIngress.setup.undo.connector': '已删除隧道及其 DNS 记录',
   'nodesIngress.setup.undo.autoManage': '已将 {{domain}} 的自动 DNS 恢复为关闭',
-  'nodesIngress.setup.undo.managedDomain': '已从 Temps 中移除 {{domain}}',
+  'nodesIngress.setup.undo.managedDomain': '已从 Web.Casa 中移除 {{domain}}',
   'nodesIngress.setup.undo.provider': '已移除在此页面添加的 Cloudflare 账号',
   'nodesIngress.setup.availability.workersOnly': '工作节点 {{workers}} 在线',
   'nodesIngress.setup.availability.controlPlaneOnly': '{{controlPlane}} 已就绪',
@@ -231,20 +231,20 @@ export const zhCNNodesIngress = {
   'nodesIngress.setup.step.account': 'Cloudflare 账号 {{name}}',
   'nodesIngress.setup.step.accountCreated':
     '已通过你粘贴的令牌添加，Cloudflare 验证通过。',
-  'nodesIngress.setup.step.alreadyInTemps': '已存在于 Temps 中。',
+  'nodesIngress.setup.step.alreadyInTemps': '已存在于 Web.Casa 中。',
   'nodesIngress.setup.step.domain': '域名 {{zone}}',
   'nodesIngress.setup.step.tunnel': '为 {{domain}} 创建隧道 {{name}}',
   'nodesIngress.setup.step.nodeConnected': '已在 {{name}} 上连接',
   'nodesIngress.setup.step.workersChecking': '正在检查节点连通性…',
   'nodesIngress.setup.step.workersConnected': '已连接。',
-  'nodesIngress.setup.step.domainAdding': '正在添加到 Temps…',
+  'nodesIngress.setup.step.domainAdding': '正在添加到 Web.Casa…',
   'nodesIngress.setup.step.domainVerifying': '正在检查令牌是否具备管理权限…',
   'nodesIngress.setup.step.domainVerifyFailed':
     'Cloudflare 未确认该令牌可以管理 {{zone}}。请将该区域添加到令牌的 Zone Resources 后重试。',
   'nodesIngress.setup.step.domainAddedAndVerified': '已添加并验证。',
   'nodesIngress.setup.step.tunnelCreating': '正在 Cloudflare 中创建隧道…',
   'nodesIngress.setup.step.tunnelRefused': 'Cloudflare 拒绝了该隧道。',
-  'nodesIngress.setup.step.tunnelCreated': '已创建，其 DNS 记录由 Temps 管理。',
+  'nodesIngress.setup.step.tunnelCreated': '已创建，其 DNS 记录由 Web.Casa 管理。',
   'nodesIngress.setup.step.nodeWaiting': '等待中…',
   'nodesIngress.setup.step.statusUnavailable': '状态暂不可用：{{error}}',
   'nodesIngress.setup.step.waitingControlPlane': '等待控制平面启动隧道',

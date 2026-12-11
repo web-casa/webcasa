@@ -249,7 +249,7 @@ All write endpoints require `permission_guard!(auth, SandboxesCreate)` (snapshot
 
 All write endpoints produce audit log entries via `AuditService`.
 
-### 7. CLI parity (`apps/temps-cli`)
+### 7. CLI parity (`apps/webcasa-cli`)
 
 New subcommands under `temps sandbox`:
 
@@ -276,7 +276,7 @@ temps sandbox create --from-snapshot <snapshot-id> [--label <label>] [--lifecycl
   error if both are supplied.
 ```
 
-These commands use the TypeScript generated client (`apps/temps-cli/src/api/`) and follow the existing command structure in `crates/temps-cli/src/commands/sandbox.rs`. The OpenAPI spec must be regenerated (`bun run spec:update`, `bun run generate:api`) after the new endpoints land.
+These commands use the TypeScript generated client (`apps/webcasa-cli/src/api/`) and follow the existing command structure in `crates/temps-cli/src/commands/sandbox.rs`. The OpenAPI spec must be regenerated (`bun run spec:update`, `bun run generate:api`) after the new endpoints land.
 
 ### 8. Relationship to existing pause/resume
 

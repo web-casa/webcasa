@@ -509,7 +509,7 @@ as one unit is both simpler and more correct.
   `cloud_analytics_write_mode` (metrics/service metrics) in addition to the
   existing span switch — no new flag, no new binary entrypoint — implemented as
   the batched read-project-insert loop in §6 over the same transport.
-- `apps/temps-cli` parity for the new `cloud_analytics_write_mode` PATCH
+- `apps/webcasa-cli` parity for the new `cloud_analytics_write_mode` PATCH
   endpoint.
 - `TelemetrySourceBadge` wired to the Metrics page in the console.
 
@@ -1470,7 +1470,7 @@ in-progress branch is not confused.
   crate; the reuse principle is what makes it visible.)
 - `temps-cli` (Rust binary) — extend `temps backfill cloud-telemetry` with the
   `--entity` flag, implemented as the read-project-insert loop in §6.
-- `apps/temps-cli` — parity for the new `cloud_analytics_write_mode` PATCH
+- `apps/webcasa-cli` — parity for the new `cloud_analytics_write_mode` PATCH
   endpoint and the `--entity` flag.
 
 **Phase C2** (in addition to C1 crates):

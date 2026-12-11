@@ -1,6 +1,6 @@
 ---
 name: temps-design-system
-description: Classify a console screen (list/record/form), build it on @temps-sdk/ds templates and the shared shadcn primitives in @temps-sdk/ui, and follow the console's status vocabulary and status colour rules. Use for any new or changed console UI in web/src, and when building or extending web/packages/ds itself.
+description: Classify a console screen (list/record/form), build it on @webcasa/ds templates and the shared shadcn primitives in @webcasa/ui, and follow the console's status vocabulary and status colour rules. Use for any new or changed console UI in web/src, and when building or extending web/packages/ds itself.
 ---
 
 # Temps console design
@@ -11,20 +11,20 @@ Two documents govern console UI, and they cover different ground:
   `web/src` as it stands today — full-width pages, compact empty states,
   shared tables/pagination, shadcn controls.
 - **`web/packages/ds/docs/RULES.md`**: the same conventions, codified into a
-  real package (`@temps-sdk/ds`) with templates, a token pipeline, and lint
+  real package (`@webcasa/ds`) with templates, a token pipeline, and lint
   enforcement. Read `RULES.md`, `brand-guidelines.md`, and
   `design-system-handoff.md` in `web/packages/ds/docs/` before building or
   reviewing anything that touches it.
 
 Both describe the *same* visual system (Vercel-inspired Geist theme,
 near-black primary, state colors plus small provider brand marks). Neither is the old "operator
-ink" prototype (`@temps-sdk/op`, briefly `@temps-sdk/ds`, PR #915) — that had
+ink" prototype (`@webcasa/op`, briefly `@webcasa/ds`, PR #915) — that had
 a different visual language (a glyph vocabulary, an "ink" skin class), zero
 consumers, and was deleted. Never reference it, its mockups, or its styling.
 
 ## Scope boundary — read this before touching `web/src`
 
-`@temps-sdk/ds` is real and lint-enforced, but **production migration of
+`@webcasa/ds` is real and lint-enforced, but **production migration of
 `web/src` is partial.** Do not assume an existing screen should move
 onto the new templates just because it fits one. The numbered follow-ups in
 `design-system-handoff.md` (≈39 hand-rolled page headers, ≥14 stat-tile/chart
@@ -106,7 +106,7 @@ bun run build   # sandbox app; see handoff workspace-install caveat before insta
    are an existing primitive's missing prop, not a new component.
 2. If it's genuinely new: add it under `web/packages/ds/src/`, export it from
    `src/index.ts`, and reuse existing app code where one already exists
-   (relative-path re-export from `web/src`, same pattern `@temps-sdk/ui`
+   (relative-path re-export from `web/src`, same pattern `@webcasa/ui`
    already uses — see `Kbd`, `CopyAction`, `TimeChart` for examples) rather
    than duplicating it.
 3. Add it to the gallery in `design-system/` (`/components`) with a working

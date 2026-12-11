@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: 2024-2026 Temps Contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-import { Disclosure, Status, StatusDot } from '@temps-sdk/ds'
-import { Button, Skeleton } from '@temps-sdk/ui'
+import { Disclosure, Status, StatusDot } from '@webcasa/ds'
+import { Button, Skeleton } from '@webcasa/ui'
 import { formatDistanceToNow } from 'date-fns'
 import { ChevronRight } from 'lucide-react'
 import { useEffect, useRef } from 'react'

@@ -198,7 +198,7 @@ export const enServicesLogsImport = {
     'Type the database name exactly to confirm replacing it.',
   'serviceDataImport.error.unknown': 'Unknown error',
   'serviceDataImport.hint.targetRedis':
-    'The name a project environment uses for this Redis (usually project_environment). Temps gives each name its own logical database, allocating one if the name has none, exactly as when the environment is linked.',
+    'The name a project environment uses for this Redis (usually project_environment). Web.Casa gives each name its own logical database, allocating one if the name has none, exactly as when the environment is linked.',
   'serviceDataImport.hint.targetDefault':
     'Created if it does not exist. To give a project environment its data, use the database that environment is linked to (usually project_environment).',
   'serviceDataImport.hint.sourcePathRedis':
@@ -228,7 +228,7 @@ export const enServicesLogsImport = {
     "Import into '{{target}}' {{status}}",
   'serviceDataImport.form.cardTitle': 'Copy a database into this service',
   'serviceDataImport.form.cardDescription':
-    'Temps connects to the source with the connection string below, dumps the database and loads it into a database of this service. The connection string is used for this import only and is never stored.',
+    'Web.Casa connects to the source with the connection string below, dumps the database and loads it into a database of this service. The connection string is used for this import only and is never stored.',
   'serviceDataImport.form.sourceUrlLabel': 'Source connection string',
   'serviceDataImport.form.hideSourceAria': 'Hide connection string',
   'serviceDataImport.form.showSourceAria': 'Show connection string',

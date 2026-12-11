@@ -4,7 +4,7 @@
 # Throwaway 2-node Temps cluster whose nodes CANNOT see each other: they share
 # no network, and the only path between them is a WireGuard tunnel. Used by
 # `multinode-join-scenario --topology wireguard`
-# (apps/temps-e2e/src/commands/multinode-join-scenario.ts); the how-to is
+# (apps/webcasa-e2e/src/commands/multinode-join-scenario.ts); the how-to is
 # docs/howto/test-multi-node-wireguard/page.mdx.
 #
 # Temps' own WireGuard "relay mode" needs a relay service that is not part of

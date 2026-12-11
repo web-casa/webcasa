@@ -88,7 +88,7 @@ export function RegistryMirrorSettings({
             <code>/etc/docker/daemon.json</code>
             {t('settingsRegistry.mirror.infoBeforeLink')}
             <a
-              href="https://temps.sh/docs/configure-a-docker-registry-mirror"
+              href="https://web.casa/en/docs/deployments/docker-compose/"
               target="_blank"
               rel="noopener noreferrer"
               className="underline"

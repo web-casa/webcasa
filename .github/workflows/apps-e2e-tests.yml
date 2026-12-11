@@ -100,7 +100,7 @@ jobs:
           bun install
           bun run build
           bun link
-          cd ../../../../apps/temps-cli
+          cd ../../../../apps/webcasa-cli
           bun install --frozen-lockfile
           cd ../temps-e2e
           bun install --frozen-lockfile
@@ -111,18 +111,18 @@ jobs:
       # change, which skips that job. One shard is enough: it reads no server.
       - name: Check handoff prompt commands against the CLI
         if: matrix.shard == 'core'
-        working-directory: apps/temps-cli
+        working-directory: apps/webcasa-cli
         run: bun test src/commands/agent-handoff.drift.test.ts
 
       - name: Recover an S3-only PostgreSQL snapshot on a second Temps server
         if: matrix.shard == 'recovery'
-        working-directory: apps/temps-e2e
+        working-directory: apps/webcasa-e2e
         run: bun run e2e postgres-cross-server-recovery-scenario
 
       - name: Start registry and external-service fixtures
         run: |
           docker run -d --name temps-e2e-registry -p 5111:5000 registry:2
-          docker compose -p temps-e2e -f apps/temps-e2e/docker-compose.e2e.yml up -d
+          docker compose -p temps-e2e -f apps/webcasa-e2e/docker-compose.e2e.yml up -d
           timeout 90 bash -c 'until nc -z localhost 14000 && nc -z localhost 8056 && nc -z localhost 1025 && nc -z localhost 8025 && nc -z localhost 9092; do sleep 2; done'
           # The compose `minio` service runs RustFS (MinIO's images are no
           # longer published); `rc` is its mc-compatible client.
@@ -150,7 +150,7 @@ jobs:
 
       - name: Test recovery scenario contracts
         if: matrix.shard == 'recovery'
-        working-directory: apps/temps-e2e
+        working-directory: apps/webcasa-e2e
         run: bun test src/commands/postgres-cross-server-recovery-scenario.test.ts src/lib/mariadb-image.test.ts src/lib/mongosh.test.ts
 
       - name: Prepare Temps instance
@@ -162,7 +162,7 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
           mkdir -p "$TEMPS_DATA_DIR"
-          cp crates/temps-cli/GeoLite2-City.mmdb "$TEMPS_DATA_DIR/GeoLite2-City.mmdb"
+          cp crates/webcasa-cli/GeoLite2-City.mmdb "$TEMPS_DATA_DIR/GeoLite2-City.mmdb"
           openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 \
             -keyout /tmp/localho.st.key -out /tmp/localho.st.crt -days 1 -nodes \
             -subj "/CN=localho.st" -addext "subjectAltName=DNS:localho.st,DNS:*.localho.st"
@@ -255,7 +255,7 @@ jobs:
           if [ -f /tmp/temps-scenarios.pid ]; then
             kill "$(cat /tmp/temps-scenarios.pid)" 2>/dev/null || true
           fi
-          docker compose -p temps-e2e -f apps/temps-e2e/docker-compose.e2e.yml down -v 2>/dev/null || true
+          docker compose -p temps-e2e -f apps/webcasa-e2e/docker-compose.e2e.yml down -v 2>/dev/null || true
           docker rm -f temps-e2e-registry 2>/dev/null || true
           docker system prune -af --volumes 2>/dev/null || true
 
@@ -294,7 +294,7 @@ jobs:
           bun install
           bun run build
           bun link
-          cd ../../../../apps/temps-e2e
+          cd ../../../../apps/webcasa-e2e
           bun install --frozen-lockfile
           bun run typecheck
 
@@ -306,9 +306,9 @@ jobs:
           # /workspace bind. On a clean checkout these gitignored mountpoints
           # do not exist, and runc cannot create them through the read-only
           # parent mount.
-          mkdir -p target crates/temps-cli/dist
+          mkdir -p target crates/webcasa-cli/dist
           chmod +x ci-prebuilt/temps
-          cd apps/temps-e2e
+          cd apps/webcasa-e2e
           # Keep the topology until the always() cleanup step so a failed
           # scenario still has containers available for diagnostic logs.
           bun run src/index.ts multinode-join-scenario --json --keep --build-timeout 600000

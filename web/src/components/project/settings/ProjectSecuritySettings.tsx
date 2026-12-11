@@ -14,7 +14,7 @@ import { ShieldEntriesPanel } from '@/components/shield/ShieldEntriesPanel'
 import { ShieldWouldHaveCounts } from './ShieldWouldHaveCounts'
 import { Button } from '@/components/ui/button'
 import { SettingsSection } from '@/components/ui/settings-section'
-import { SaveRow } from '@temps-sdk/ds'
+import { SaveRow } from '@webcasa/ds'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import {

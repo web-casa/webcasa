@@ -126,7 +126,7 @@ export const enProjectEdgeRules = {
   'projectEdgeRules.fields.bot_class.label': 'Bot class',
   'projectEdgeRules.fields.bot_class.subject': 'bot class',
   'projectEdgeRules.fields.bot_class.hint':
-    'From Temps crawler and AI-agent detection.',
+    'From Web.Casa crawler and AI-agent detection.',
 
   // Actions
   'projectEdgeRules.actions.block.label': 'Block',
@@ -221,7 +221,7 @@ export const enProjectEdgeRules = {
 
   // Non-blocking rule warnings
   'projectEdgeRules.warnings.spoofableHeader':
-    '{{header}} is set by the client and can be forged. Use the Client IP field, which Temps resolves through trusted proxies.',
+    '{{header}} is set by the client and can be forged. Use the Client IP field, which Web.Casa resolves through trusted proxies.',
   'projectEdgeRules.warnings.allowCaseInsensitivePath':
     'Ignoring case on an Allow rule widens what it lets through: /ADMIN and /Admin are allowed too.',
   'projectEdgeRules.warnings.blockCaseSensitivePath':
@@ -270,7 +270,7 @@ export const enProjectEdgeRules = {
     'Runs after IP restrictions and before the rest of',
   'projectEdgeRules.page.protectionLink': 'Protection',
   'projectEdgeRules.page.protectionSuffix':
-    ". Certificate checks, Temps' challenge pages and the password form always bypass it.",
+    ". Certificate checks, Web.Casa' challenge pages and the password form always bypass it.",
   'projectEdgeRules.delete.consequences':
     'Requests it matches will be handled by the remaining rules, or reach your app if no other rule matches.',
   'projectEdgeRules.empty.title': 'No edge rules yet',

@@ -29,14 +29,14 @@ export const zhCNProjectGit = {
   'projectGit.heading.buildTitle': '构建与部署',
   'projectGit.heading.gitDescription': '管理源码仓库以及触发部署的 Git 事件。',
   'projectGit.heading.buildDescription':
-    '配置 Temps 如何将源码构建并运行为应用。',
+    '配置 Web.Casa 如何将源码构建并运行为应用。',
   'projectGit.sourceSummary.title': '部署来源',
   'projectGit.sourceSummary.uploadedArchive': '上传的压缩包',
   'projectGit.sourceSummary.gitRepository': 'Git 仓库',
   'projectGit.sourceSummary.uploadedDesc':
-    'Temps 正在部署通过 Drop 上传的源码快照，不会接收来自 Git 的更新。',
+    'Web.Casa 正在部署通过 Drop 上传的源码快照，不会接收来自 Git 的更新。',
   'projectGit.sourceSummary.gitDesc':
-    'Temps 每次部署都会从 Git 拉取 {{repo}}。',
+    'Web.Casa 每次部署都会从 Git 拉取 {{repo}}。',
   'projectGit.sourceSummary.uploadNewVersion': '上传新版本',
   'projectGit.sourceSummary.viewGitSettings': '查看 Git 设置',
 
@@ -76,7 +76,7 @@ export const zhCNProjectGit = {
   'projectGit.webhook.installedTitle': '{{provider}} Webhook 已安装',
   'projectGit.webhook.notInstalledTitle': '{{provider}} Webhook 未安装',
   'projectGit.webhook.installedDescBefore': '来自',
-  'projectGit.webhook.installedDescAfter': '的推送事件会自动通知 Temps。',
+  'projectGit.webhook.installedDescAfter': '的推送事件会自动通知 Web.Casa。',
   'projectGit.webhook.notInstalledDescPrefix':
     '在安装前，代码推送不会触发自动部署。',
   'projectGit.webhook.notInstalledDescEnd': '。',
@@ -87,7 +87,7 @@ export const zhCNProjectGit = {
     '选择要运行的服务，以及哪些容器端口接收公网流量。',
   'projectGit.compose.advancedOverrideTitle': '高级覆盖配置',
   'projectGit.compose.advancedOverrideDesc':
-    '编辑 YAML 覆盖配置，并查看 Temps 实际部署时经过脱敏处理的 Compose 文件。',
+    '编辑 YAML 覆盖配置，并查看 Web.Casa 实际部署时经过脱敏处理的 Compose 文件。',
   'projectGit.compose.badgeEnabled': '已启用 {{count}} 个',
   'projectGit.compose.badgeDisabled': '已禁用 {{count}} 个',
   'projectGit.compose.badgeRedacted': '环境变量值已脱敏',
@@ -104,7 +104,7 @@ export const zhCNProjectGit = {
   'projectGit.compose.rateLimitTitle': '已达到 {{provider}} 接口限流',
   'projectGit.compose.previewUnavailable': '预览不可用',
   'projectGit.compose.githubRateLimitDesc':
-    '已达到 GitHub API 速率限制。登录后 Temps 会自动使用你有效的 GitHub 连接。请在下方检查或重新连接后重试，也可以直接安装 GitHub App，无需创建或粘贴个人访问令牌。',
+    '已达到 GitHub API 速率限制。登录后 Web.Casa 会自动使用你有效的 GitHub 连接。请在下方检查或重新连接后重试，也可以直接安装 GitHub App，无需创建或粘贴个人访问令牌。',
   'projectGit.compose.gitlabRateLimitDesc':
     '匿名 GitLab 请求配额暂时耗尽。请先连接你自己的 GitLab 账号，然后返回此处点击「更换仓库」重新关联。',
   'projectGit.compose.trustStackHint':
@@ -114,14 +114,14 @@ export const zhCNProjectGit = {
   'projectGit.compose.loadingPolicy': '正在加载 Compose 安全策略…',
   'projectGit.compose.loadingFile': '正在加载仓库 Compose 文件…',
   'projectGit.compose.previewNoteBeforeVar':
-    '此预览应用了已禁用服务与你的覆盖配置。由 Temps 托管的安全、网络、标签和运行时环境层会在部署阶段自动附加，无法在此编辑。对于已连接的仓库，预览还会执行部署前 Compose 检查：使用生产环境的变量解析',
+    '此预览应用了已禁用服务与你的覆盖配置。由 Web.Casa 托管的安全、网络、标签和运行时环境层会在部署阶段自动附加，无法在此编辑。对于已连接的仓库，预览还会执行部署前 Compose 检查：使用生产环境的变量解析',
   'projectGit.compose.previewNoteBetween':
     '并应用已保存的安全策略。实际部署时还会额外校验磁盘上引用的文件。环境变量与构建参数值始终会替换为',
   'projectGit.compose.previewNoteAfterRedacted': '。',
 
   'projectGit.publicPorts.title': '公网路由',
   'projectGit.publicPorts.description':
-    '为每个公网 URL 选择对应的 Compose 服务与端口映射。同一服务可暴露多个端口，每个端口都会获得独立 URL。Temps 在宿主机运行时使用宿主机发布端口，在 Docker 内运行时使用容器端口。',
+    '为每个公网 URL 选择对应的 Compose 服务与端口映射。同一服务可暴露多个端口，每个端口都会获得独立 URL。Web.Casa 在宿主机运行时使用宿主机发布端口，在 Docker 内运行时使用容器端口。',
   'projectGit.publicPorts.emptyTitle': '暂无公网路由',
   'projectGit.publicPorts.emptyDesc': '在暴露容器端口前，所有服务均保持私有。',
   'projectGit.publicPorts.serviceLabel': '服务',
@@ -143,7 +143,7 @@ export const zhCNProjectGit = {
     '。部署完成后可在服务页面查看准确访问链接。',
   'projectGit.publicPorts.publishesBefore': 'Compose 将宿主机端口',
   'projectGit.publicPorts.publishesMid': '映射到容器端口',
-  'projectGit.publicPorts.publishesAfter': '。Temps 会自动选择可达的一侧。',
+  'projectGit.publicPorts.publishesAfter': '。Web.Casa 会自动选择可达的一侧。',
   'projectGit.publicPorts.suggestedFromCompose':
     '根据生效的 Compose 配置自动推荐。',
   'projectGit.publicPorts.noDeclaredPort':
@@ -167,7 +167,7 @@ export const zhCNProjectGit = {
   'projectGit.composeServices.excluded': '已将 {{name}} 排除出部署',
   'projectGit.composeServices.title': 'Compose 服务',
   'projectGit.composeServices.description':
-    '取消勾选即可完全跳过该服务的部署（例如原生数据库容器，它不具备 Temps 的备份与恢复能力）。所有服务默认移除全部 Linux 容器权限，仅保留绝大多数官方镜像启动时修正数据卷属主所需的最小权限集（CHOWN、DAC_OVERRIDE、FOWNER、SETUID、SETGID）——这些权限会自动授予，无需额外配置。若服务仍报 “Operation not permitted” 错误，可在下方「高级安全设置」中添加例外。',
+    '取消勾选即可完全跳过该服务的部署（例如原生数据库容器，它不具备 Web.Casa 的备份与恢复能力）。所有服务默认移除全部 Linux 容器权限，仅保留绝大多数官方镜像启动时修正数据卷属主所需的最小权限集（CHOWN、DAC_OVERRIDE、FOWNER、SETUID、SETGID）——这些权限会自动授予，无需额外配置。若服务仍报 “Operation not permitted” 错误，可在下方「高级安全设置」中添加例外。',
   'projectGit.composeServices.uploadRefreshTitle':
     '请上传新的源码压缩包以刷新 Compose 服务',
   'projectGit.composeServices.refreshWithUpload': '通过新上传刷新',
@@ -175,7 +175,7 @@ export const zhCNProjectGit = {
   'projectGit.composeServices.empty':
     '尚未检测到服务——将在下次部署后自动采集，也可以立即同步 {{path}}。',
   'projectGit.composeServices.databaseTooltip':
-    '这看起来像是一个数据库容器，它不支持 Temps 的自动备份与恢复。建议将其排除，改用 Temps 托管数据库。',
+    '这看起来像是一个数据库容器，它不支持 Web.Casa 的自动备份与恢复。建议将其排除，改用 Web.Casa 托管数据库。',
 
   'projectGit.composeCombobox.ariaLabel': '选择 Compose 服务',
   'projectGit.composeCombobox.placeholder': '选择一个 Compose 服务',
@@ -194,7 +194,7 @@ export const zhCNProjectGit = {
   'projectGit.changeRepo.enterManually': '手动输入',
   'projectGit.changeRepo.repositoryLabel': '代码仓库',
   'projectGit.changeRepo.manualHint':
-    'Temps 将使用所选的 Git 连接访问此仓库，无需先执行同步。',
+    'Web.Casa 将使用所选的 Git 连接访问此仓库，无需先执行同步。',
   'projectGit.changeRepo.manualInvalid':
     '请输入 owner/repository 格式、HTTPS 克隆地址或 SSH 克隆地址。',
   'projectGit.changeRepo.chooseConnectionHint':
@@ -300,33 +300,33 @@ export const zhCNProjectGit = {
   'projectComposeCheck.errorHint.policy_violation':
     '请修正 Compose 文件中的配置值。仅实例管理员可以更改安全检查项。',
   'projectComposeCheck.errorHint.invalid_path':
-    '请使用仓库内的相对路径，且不要与 Temps 自动生成的文件重名。',
+    '请使用仓库内的相对路径，且不要与 Web.Casa 自动生成的文件重名。',
   'projectComposeCheck.errorHint.invalid_yaml':
     '请修复 Compose 文件中的 YAML 语法错误。',
   'projectComposeCheck.errorHint.invalid_override':
     '请仅保留覆盖配置允许修改的字段，或清空覆盖配置。',
   'projectComposeCheck.errorHint.unsupported_compose_version':
-    '请将 Temps 宿主机上的 Docker Compose 插件升级至 v2.35.0 或更高版本（可用 `docker compose version` 检查），然后重启 Temps。',
+    '请将 Web.Casa 宿主机上的 Docker Compose 插件升级至 v2.35.0 或更高版本（可用 `docker compose version` 检查），然后重启 Web.Casa。',
   'projectComposeCheck.errorHint.config_resolution':
     '请在本地针对相同文件运行 `docker compose config` 以查看完整错误信息。',
   'projectComposeCheck.errorHint.compose_unavailable':
-    '请在 Temps 宿主机上安装 Docker Compose v2 插件并使用 `docker compose version` 验证，然后重启 Temps。',
+    '请在 Web.Casa 宿主机上安装 Docker Compose v2 插件并使用 `docker compose version` 验证，然后重启 Web.Casa。',
   'projectComposeCheck.errorHint.internal':
-    '请重试检查。如果持续失败，请查看 Temps 服务端日志。',
+    '请重试检查。如果持续失败，请查看 Web.Casa 服务端日志。',
 
   'projectComposeCheck.hostWarning.tooOld':
     'Docker Compose {{version}} 低于 v{{minimumVersion}}；使用了覆盖配置（override）、include 或 extends 的 Compose 部署将会失败。',
   'projectComposeCheck.hostWarning.missing':
-    'Temps 宿主机未安装 Docker Compose v2；Compose 部署将会失败。',
+    'Web.Casa 宿主机未安装 Docker Compose v2；Compose 部署将会失败。',
   'projectComposeCheck.validationWarning.outdatedTitle':
-    '上次 Compose 检查在较旧的 Temps 版本下失败',
+    '上次 Compose 检查在较旧的 Web.Casa 版本下失败',
   'projectComposeCheck.validationWarning.nextDeployFail':
     '下次部署将会失败：{{reason}}',
   'projectComposeCheck.validationWarning.defaultDetail':
     'Compose 配置检查失败。',
 
   'projectComposeCheck.preview.unsupportedBackend':
-    '当前运行的 Temps 后端尚不支持 Compose 预览。请重启或更新后端后再试。',
+    '当前运行的 Web.Casa 后端尚不支持 Compose 预览。请重启或更新后端后再试。',
   'projectComposeCheck.preview.generateFailed': '无法生成生效的 Compose 预览。',
 
   'projectComposeCheck.report.passed': 'Compose 配置已通过部署前检查',
@@ -342,13 +342,13 @@ export const zhCNProjectGit = {
 
   'projectComposeCheck.upgrade.title': '更新 Docker Compose',
   'projectComposeCheck.upgrade.description':
-    'Temps 需要 Docker Compose v{{minimumVersion}} 或更高版本。如果你没有服务器 Shell 访问权限，请联系服务器管理员按以下步骤操作。',
+    'Web.Casa 需要 Docker Compose v{{minimumVersion}} 或更高版本。如果你没有服务器 Shell 访问权限，请联系服务器管理员按以下步骤操作。',
   'projectComposeCheck.upgrade.detectedVersion': '检测到的版本：',
-  'projectComposeCheck.upgrade.step1Title': '1. 选择 Temps 的运行环境',
-  'projectComposeCheck.upgrade.installationAria': 'Temps 安装方式',
-  'projectComposeCheck.upgrade.install.container': 'Docker 容器中的 Temps',
+  'projectComposeCheck.upgrade.step1Title': '1. 选择 Web.Casa 的运行环境',
+  'projectComposeCheck.upgrade.installationAria': 'Web.Casa 安装方式',
+  'projectComposeCheck.upgrade.install.container': 'Docker 容器中的 Web.Casa',
   'projectComposeCheck.upgrade.linuxNote':
-    '请在 Temps 服务器上运行以下命令。它会在需要时添加 Docker 官方软件源并安装 Compose 插件，同时替换发行版自带的 Compose 软件包。不会影响 Docker 服务本身及现有容器。',
+    '请在 Web.Casa 服务器上运行以下命令。它会在需要时添加 Docker 官方软件源并安装 Compose 插件，同时替换发行版自带的 Compose 软件包。不会影响 Docker 服务本身及现有容器。',
   'projectComposeCheck.upgrade.copyUpdateCommand': '复制 Compose 更新命令',
   'projectComposeCheck.upgrade.otherDistroBefore': '若使用其他发行版，请参考',
   'projectComposeCheck.upgrade.otherDistroRepoLink': 'Docker 软件源配置指南',
@@ -357,19 +357,19 @@ export const zhCNProjectGit = {
   'projectComposeCheck.upgrade.otherDistroAfter':
     '。注意：用户级插件可能会覆盖系统软件包。',
   'projectComposeCheck.upgrade.desktopBefore':
-    '请在运行 Temps 的机器上更新 Docker Desktop（已内置 Compose）。打开 Docker Desktop 菜单并选择「Check for updates」，或从',
+    '请在运行 Web.Casa 的机器上更新 Docker Desktop（已内置 Compose）。打开 Docker Desktop 菜单并选择「Check for updates」，或从',
   'projectComposeCheck.upgrade.desktopLink': 'Docker 安装指南',
   'projectComposeCheck.upgrade.desktopAfter':
     '安装最新版本。应用更新可能会重启 Docker 及其容器。',
   'projectComposeCheck.upgrade.containerBefore':
-    '请在运行 Temps 的镜像中更新 Compose 插件，然后使用该镜像重建 Temps 容器（保留原有配置和持久化卷）。仅在 Docker 宿主机上更新 Compose 不会更新容器内的副本。请使用运行时镜像的包管理器，或参考',
+    '请在运行 Web.Casa 的镜像中更新 Compose 插件，然后使用该镜像重建 Web.Casa 容器（保留原有配置和持久化卷）。仅在 Docker 宿主机上更新 Compose 不会更新容器内的副本。请使用运行时镜像的包管理器，或参考',
   'projectComposeCheck.upgrade.containerLink': 'Docker 手动安装插件指南',
   'projectComposeCheck.upgrade.containerAfter': '。',
-  'projectComposeCheck.upgrade.step2Title': '2. 验证 Temps 将使用的版本',
+  'projectComposeCheck.upgrade.step2Title': '2. 验证 Web.Casa 将使用的版本',
   'projectComposeCheck.upgrade.step2Desc':
-    '请使用与 Temps 相同的用户和环境运行以下命令（Docker 部署请进入 Temps 容器内执行），确认版本为 v{{minimumVersion}} 或更高。',
+    '请使用与 Web.Casa 相同的用户和环境运行以下命令（Docker 部署请进入 Web.Casa 容器内执行），确认版本为 v{{minimumVersion}} 或更高。',
   'projectComposeCheck.upgrade.copyVersionCommand': '复制 Compose 版本检查命令',
-  'projectComposeCheck.upgrade.step3Title': '3. 重启 Temps 并重试',
+  'projectComposeCheck.upgrade.step3Title': '3. 重启 Web.Casa 并重试',
   'projectComposeCheck.upgrade.step3Desc':
-    '重启 Temps 服务或容器以重新执行启动检查。刷新此控制台页面，然后重试 Compose 检查或失败的部署。当 Temps 检测到受支持的插件版本后，警告会自动消除。',
+    '重启 Web.Casa 服务或容器以重新执行启动检查。刷新此控制台页面，然后重试 Compose 检查或失败的部署。当 Web.Casa 检测到受支持的插件版本后，警告会自动消除。',
 } as const satisfies Record<keyof typeof enProjectGit, string>

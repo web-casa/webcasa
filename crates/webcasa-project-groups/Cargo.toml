@@ -1,0 +1,47 @@
+# SPDX-FileCopyrightText: 2024-2026 Temps Contributors
+# SPDX-License-Identifier: MIT OR Apache-2.0
+
+[package]
+name = "webcasa-project-groups"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+homepage.workspace = true
+description = "Project groups: an optional parent that gathers several projects into one unit"
+
+[dependencies]
+webcasa-authz = { path = "../webcasa-authz" }
+webcasa-config = { path = "../webcasa-config" }
+webcasa-core = { path = "../webcasa-core" }
+webcasa-database = { path = "../webcasa-database" }
+webcasa-presets = { path = "../webcasa-presets" }
+webcasa-entities = { path = "../webcasa-entities" }
+webcasa-git = { path = "../webcasa-git" }
+webcasa-projects = { path = "../webcasa-projects" }
+webcasa-providers = { path = "../webcasa-providers" }
+
+async-trait = { workspace = true }
+axum = { workspace = true }
+chrono = { workspace = true }
+sea-orm = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true }
+tracing = { workspace = true }
+utoipa = { workspace = true, features = ["chrono"] }
+uuid = { workspace = true }
+
+[dev-dependencies]
+webcasa-test-utils = { path = "../webcasa-test-utils" }
+# The default sensitive-action authorizer in the instantiation tests.
+webcasa-auth = { path = "../webcasa-auth" }
+webcasa-environments = { path = "../webcasa-environments" }
+bollard = { workspace = true }
+async-trait = { workspace = true }
+yaml_serde = { workspace = true }
+
+[lints]
+workspace = true

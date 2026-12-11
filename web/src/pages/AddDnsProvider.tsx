@@ -56,7 +56,7 @@ import {
 import { useForm, type FieldValues, type UseFormReturn } from 'react-hook-form'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { toast } from 'sonner'
-import { useUrlSearchText } from '@temps-sdk/ds'
+import { useUrlSearchText } from '@webcasa/ds'
 import { z } from 'zod'
 import { useEnterSubmit } from '@/hooks/useEnterSubmit'
 import {

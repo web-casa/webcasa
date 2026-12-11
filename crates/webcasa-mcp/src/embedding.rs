@@ -246,7 +246,7 @@ pub async fn validate_external_embedding_endpoint(
         }
         // Also enforce shared control-plane mesh/metadata rules.
         let addr_str = SocketAddr::new(canonical, port).to_string();
-        let socket_addr = temps_network::mesh::parse_endpoint(&addr_str).map_err(|_| {
+        let socket_addr = webcasa_network::mesh::parse_endpoint(&addr_str).map_err(|_| {
             OpsMemoryError::BlockedEndpoint {
                 url: trimmed.to_string(),
                 reason: "Resolved IP is refused by outbound SSRF policy".to_string(),

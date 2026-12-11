@@ -8,7 +8,7 @@ export const zhCNServicesCreate = {
   'serviceShared.errorAlert.defaultTitle': '错误',
   'serviceShared.errorAlert.retrying': '正在重试…',
   'serviceShared.errorAlert.tryAgain': '重试',
-  'serviceShared.errorAlert.needHelp': '需要 Temps 使用帮助？',
+  'serviceShared.errorAlert.needHelp': '需要 Web.Casa 使用帮助？',
 
   // service-link-copy
   'serviceShared.linkCopy.database.lead':
@@ -31,13 +31,13 @@ export const zhCNServicesCreate = {
     '（根访问密钥。每个关联的项目环境都会自动获得独立的存储桶）',
   'serviceShared.advancedHint.other': '（凭据与默认连接参数）',
   'serviceShared.createAndLink.database':
-    'Temps 将一次性完成创建服务、关联到此项目并更新应用沙箱网络的操作。下次部署时，该项目将按所选命名策略（默认按环境独立）自动获得数据库及对应的运行时环境变量。',
+    'Web.Casa 将一次性完成创建服务、关联到此项目并更新应用沙箱网络的操作。下次部署时，该项目将按所选命名策略（默认按环境独立）自动获得数据库及对应的运行时环境变量。',
   'serviceShared.createAndLink.redis':
-    'Temps 将一次性完成创建服务、关联到此项目并更新应用沙箱网络的操作。下次部署时，该项目的每个环境都会自动获得独立的 Redis 逻辑数据库及对应的运行时环境变量。',
+    'Web.Casa 将一次性完成创建服务、关联到此项目并更新应用沙箱网络的操作。下次部署时，该项目的每个环境都会自动获得独立的 Redis 逻辑数据库及对应的运行时环境变量。',
   'serviceShared.createAndLink.bucket':
-    'Temps 将一次性完成创建服务、关联到此项目并更新应用沙箱网络的操作。下次部署时，该项目的每个环境都会自动获得独立的存储桶及对应的运行时环境变量。',
+    'Web.Casa 将一次性完成创建服务、关联到此项目并更新应用沙箱网络的操作。下次部署时，该项目的每个环境都会自动获得独立的存储桶及对应的运行时环境变量。',
   'serviceShared.createAndLink.other':
-    'Temps 将一次性完成创建服务、关联到此项目并更新应用沙箱网络的操作。下次部署时，该项目将自动接收此服务的运行时环境变量。',
+    'Web.Casa 将一次性完成创建服务、关联到此项目并更新应用沙箱网络的操作。下次部署时，该项目将自动接收此服务的运行时环境变量。',
 
   // service-kinds
   'serviceShared.kind.deployed': '应用',
@@ -244,7 +244,7 @@ export const zhCNServicesCreate = {
   'serviceCreate.containerName.fieldLabel': '容器名称',
   'serviceCreate.containerName.descPrefix': '必须以',
   'serviceCreate.containerName.descMiddle':
-    '开头。请为共享同一 Docker 宿主机的每个 Temps 实例设置独立名称。留空则恢复默认名称',
+    '开头。请为共享同一 Docker 宿主机的每个 Web.Casa 实例设置独立名称。留空则恢复默认名称',
   'serviceCreate.containerName.descSuffix': '。',
   'serviceCreate.containerName.saving': '正在保存...',
   'serviceCreate.containerName.save': '保存名称',
@@ -257,7 +257,7 @@ export const zhCNServicesCreate = {
   'serviceCreate.containerName.inUseHint':
     '服务存在期间无法修改容器名称；如需更改，请先删除服务。',
   'serviceCreate.containerName.conflictHint':
-    '如果同一 Docker 宿主机上的其他 Temps 实例已占用该名称，启用 {{serviceName}} 时将发生冲突。请先设置唯一名称。',
+    '如果同一 Docker 宿主机上的其他 Web.Casa 实例已占用该名称，启用 {{serviceName}} 时将发生冲突。请先设置唯一名称。',
 
   // PlatformServices
   'serviceCreate.platform.title': '托管数据库引擎',
@@ -301,7 +301,7 @@ export const zhCNServicesCreate = {
   'serviceProvision.descriptionSuffix': '时，部署将使用的逻辑数据库。',
   'serviceProvision.mode.projectEnvironment.title': '每个环境独立数据库',
   'serviceProvision.mode.projectEnvironment.description':
-    '生产环境与预览环境彼此隔离。这是 Temps 的默认行为。',
+    '生产环境与预览环境彼此隔离。这是 Web.Casa 的默认行为。',
   'serviceProvision.mode.project.title': '每个服务共享数据库',
   'serviceProvision.mode.project.description':
     '该服务下的所有环境均连接到同一个数据库。',
@@ -313,7 +313,7 @@ export const zhCNServicesCreate = {
   'serviceProvision.customNameError':
     '仅允许使用小写字母、数字和下划线，且须以字母或下划线开头（最多 63 个字符）。',
   'serviceProvision.customNameHint':
-    '如果该数据库已存在，Temps 将直接复用；否则在首次部署时自动创建。',
+    '如果该数据库已存在，Web.Casa 将直接复用；否则在首次部署时自动创建。',
   'serviceProvision.productionDatabase': '生产环境数据库',
   'serviceProvision.linkDatabase': '关联数据库',
 

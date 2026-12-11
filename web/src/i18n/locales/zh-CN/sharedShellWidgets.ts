@@ -67,7 +67,7 @@ export const zhCNSharedShellWidgets = {
   'layoutShell.protected.errorMessageHeading': '错误信息',
   'layoutShell.protected.troubleshootingSteps': '排查步骤',
   'layoutShell.protected.reloadPage': '重新加载页面',
-  'layoutShell.protected.needHelp': '使用 Temps 时需要帮助？',
+  'layoutShell.protected.needHelp': '使用 Web.Casa 时需要帮助？',
   'layoutShell.protected.stillNotWorkingPrefix': '仍未解决？请查看',
   'layoutShell.protected.documentation': '文档',
   'layoutShell.protected.stillNotWorkingSuffix': '。',
@@ -126,9 +126,9 @@ export const zhCNSharedShellWidgets = {
     '若需从本机直接部署，请在“Folders Claude may deploy”中添加你的项目文件夹。它绝不会上传 .env 文件、密钥或 .gitignore 中列出的内容。',
   'welcomeSetup.claude.step4Heading': '4. 试一试',
   'welcomeSetup.claude.tryItBody':
-    '在新对话中尝试询问“我的 Temps 服务器上正在运行什么？”或“将 ~/code/my-app 部署到 Temps”。所有修改都会等待你的确认。',
+    '在新对话中尝试询问“我的 Web.Casa 服务器上正在运行什么？”或“将 ~/code/my-app 部署到 Web.Casa”。所有修改都会等待你的确认。',
   'welcomeSetup.claude.coworkNote':
-    'Cowork 和 Code 会话不运行扩展。在这些会话中，如果能通过公网 HTTPS 访问 Temps，可以使用编码智能体提示词通过 Temps CLI 登录并使用 temps drop 部署。',
+    'Cowork 和 Code 会话不运行扩展。在这些会话中，如果能通过公网 HTTPS 访问 Web.Casa，可以使用编码智能体提示词通过 Web.Casa CLI 登录并使用 temps drop 部署。',
   'welcomeSetup.claude.showCodingAgentPrompt': '查看编码智能体提示词',
   'welcomeSetup.other.nextCopySettings': '复制配置',
   'welcomeSetup.other.whichApp': '选择应用',
@@ -136,7 +136,7 @@ export const zhCNSharedShellWidgets = {
   'welcomeSetup.other.unencryptedBody':
     '{{appName}} 会通过普通 HTTP 连接到此地址。添加前，请先通过 HTTPS 或 Tailscale 域名（以 .ts.net 结尾）打开此控制台。',
   'welcomeSetup.other.pasteHint': '已自动填入下方的配置中。',
-  'welcomeSetup.other.step3Heading': '3. 将 Temps 添加到 {{appName}}',
+  'welcomeSetup.other.step3Heading': '3. 将 Web.Casa 添加到 {{appName}}',
   'welcomeSetup.other.mergeIntoBefore': '将以下配置合并到',
   'welcomeSetup.other.mergeIntoAfter': '中。',
   'welcomeSetup.other.copySettings': '复制配置',
@@ -144,14 +144,14 @@ export const zhCNSharedShellWidgets = {
   'welcomeSetup.other.plainTextKeyWarning':
     '此文件以明文保存密钥，请妥善保管，勿分享给他人。',
   'welcomeSetup.other.cliReadOnlyHint':
-    '或让 Temps CLI 自动创建新的只读密钥并写入配置：',
+    '或让 Web.Casa CLI 自动创建新的只读密钥并写入配置：',
   'welcomeSetup.other.cliWriteHint':
-    '或让 Temps CLI 自动创建新密钥并写入配置：',
+    '或让 Web.Casa CLI 自动创建新密钥并写入配置：',
   'welcomeSetup.other.deployFolderHint':
     '如果还想直接从本机部署项目目录，请改用以下命令，并将 ~/code 替换为你的项目目录：',
   'welcomeSetup.other.step4Heading': '4. 试一试',
   'welcomeSetup.other.tryItBody':
-    '重新加载 {{appName}} 的 MCP 服务器后，尝试询问“我的 Temps 服务器上正在运行什么？”。所有修改都会等待你的确认。',
+    '重新加载 {{appName}} 的 MCP 服务器后，尝试询问“我的 Web.Casa 服务器上正在运行什么？”。所有修改都会等待你的确认。',
 
   // 仪表盘小组件：project-card-health、BackupAlertsButton、VisitorSparkline、ProjectCardMedia
   'dashboardWidgets.health.window24h': '过去 24 小时',
@@ -192,7 +192,7 @@ export const zhCNSharedShellWidgets = {
     '生产环境运行的是无端口后台工作进程，因此无需执行可用性检测。',
   'dashboardWidgets.health.labelUnavailable': '不可用',
   'dashboardWidgets.health.detailUnavailable':
-    'Temps 无法加载此服务的请求健康数据。请刷新页面重试；若问题持续，请检查代理服务是否正在运行。',
+    'Web.Casa 无法加载此服务的请求健康数据。请刷新页面重试；若问题持续，请检查代理服务是否正在运行。',
   'dashboardWidgets.health.labelChecking': '正在检查…',
   'dashboardWidgets.health.detailChecking':
     '正在加载{{window}}的请求健康数据。',
@@ -224,10 +224,10 @@ export const zhCNSharedShellWidgets = {
   'dashboardWidgets.projectMedia.serviceImageAria': '{{name}} 服务图标',
   'dashboardWidgets.projectCard.externalBadge': '外部',
   'dashboardWidgets.projectCard.externalBadgeTitle':
-    '运行在 Temps 之外。Temps 接收其分析、错误与追踪数据，但不会部署它。',
+    '运行在 Web.Casa 之外。Web.Casa 接收其分析、错误与追踪数据，但不会部署它。',
   'dashboardWidgets.projectCard.pluginBadge': '插件',
   'dashboardWidgets.projectCard.pluginBadgeTitle':
-    '运行插件。Temps 在容器内与其通信；请在「设置 → 插件」中添加、更新或移除。',
+    '运行插件。Web.Casa 在容器内与其通信；请在「设置 → 插件」中添加、更新或移除。',
   'dashboardWidgets.projectCard.serviceTemplateBadge': '服务模板',
   'dashboardWidgets.projectCard.serviceTemplateTitleVersioned':
     '服务模板 {{name}} {{version}}',
@@ -303,7 +303,7 @@ export const zhCNSharedShellWidgets = {
   // 其余共享小组件：ConnectAgentPanel、UpdateTokenDialog、FeatureMaturityBadge、SandboxSelect、TableColumnPicker、GitConnectionExpiredAlert、SignOutOfAppsCard
   'sharedWidgets.connectAgent.access.readOnly': '只读',
   'sharedWidgets.connectAgent.access.readWrite': '读写',
-  'sharedWidgets.connectAgent.route.temps': '通过 Temps',
+  'sharedWidgets.connectAgent.route.temps': '通过 Web.Casa',
   'sharedWidgets.connectAgent.route.plugin': '插件端点',
   'sharedWidgets.connectAgent.routeLine.pluginWrite':
     '插件工具将按名称直接呈现并立即执行修改。仅自身提供 MCP 服务的插件支持此模式，且 Codex 暂不支持。',
@@ -316,7 +316,7 @@ export const zhCNSharedShellWidgets = {
   'sharedWidgets.connectAgent.connectionLabel': '连接方式',
   'sharedWidgets.connectAgent.accessLabel': '访问权限',
   'sharedWidgets.connectAgent.noDirectPluginNote':
-    '名为 {{plugin}} 的插件没有独立连接：客户端已将该名称保留给 Temps。',
+    '名为 {{plugin}} 的插件没有独立连接：客户端已将该名称保留给 Web.Casa。',
   'sharedWidgets.connectAgent.cannotWriteTitle': '你的角色无权修改项目',
   'sharedWidgets.connectAgent.cannotWriteDescription':
     '你创建的密钥同样无法修改项目。请选择“只读”，或联系管理员授予 User 角色。',
@@ -334,7 +334,7 @@ export const zhCNSharedShellWidgets = {
     '将此提示词粘贴到你的智能体中',
   'sharedWidgets.connectAgent.copyPrompt': '复制提示词',
   'sharedWidgets.connectAgent.cliLoginFootnoteBefore':
-    '经你在浏览器中批准后，智能体会通过 Temps CLI 登录。该登录凭证将在 90 天内拥有你的全部角色权限；你随时可以在',
+    '经你在浏览器中批准后，智能体会通过 Web.Casa CLI 登录。该登录凭证将在 90 天内拥有你的全部角色权限；你随时可以在',
   'sharedWidgets.connectAgent.apiKeysLink': 'API 密钥',
   'sharedWidgets.connectAgent.cliLoginFootnoteAfter':
     '中吊销该登录凭证或其创建的密钥。',
@@ -384,7 +384,7 @@ export const zhCNSharedShellWidgets = {
   'sharedWidgets.tableColumnPicker.resetToDefaults': '恢复默认',
   'sharedWidgets.gitExpired.defaultOperation': '读取此仓库',
   'sharedWidgets.gitExpired.message':
-    '你的 Git 提供商连接授权已失效，因此 Temps 无法{{operation}}。请重新连接提供商以恢复访问。',
+    '你的 Git 提供商连接授权已失效，因此 Web.Casa 无法{{operation}}。请重新连接提供商以恢复访问。',
   'sharedWidgets.gitExpired.reconnectButton': '重新连接提供商',
   'sharedWidgets.signOutApps.none': '你未在任何应用中登录。',
   'sharedWidgets.signOutApps.one': '已退出 {{count}} 个应用会话。',

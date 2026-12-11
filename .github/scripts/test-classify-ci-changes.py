@@ -64,16 +64,16 @@ class ClassificationTests(unittest.TestCase):
 
     def test_any_non_documentation_file_requires_full_ci(self) -> None:
         self.assertEqual(
-            classify.first_code_path(["docs/concepts/page.mdx", "crates/temps-core/src/lib.rs"]),
-            "crates/temps-core/src/lib.rs",
+            classify.first_code_path(["docs/concepts/page.mdx", "crates/webcasa-core/src/lib.rs"]),
+            "crates/webcasa-core/src/lib.rs",
         )
 
     def test_nested_markdown_is_not_documentation(self) -> None:
         # Embedded into the binary via include_dir!, and fixtures carry READMEs.
         for path in (
-            "crates/temps-presets/templates/README.md",
-            "crates/temps-deployments/tests/fixtures/simple-nodejs/README.md",
-            "skills/temps/SKILL.md",
+            "crates/webcasa-presets/templates/README.md",
+            "crates/webcasa-deployments/tests/fixtures/simple-nodejs/README.md",
+            "skills/webcasa/SKILL.md",
         ):
             with self.subTest(path=path):
                 self.assertEqual(classify.first_code_path([path]), path)
@@ -117,16 +117,16 @@ class AreaTests(unittest.TestCase):
             ("web/src/pages/Projects.tsx", "web"),
             ("web/bun.lock", "web"),
             ("web/e2e/authenticated/projects.spec.ts", "web"),
-            ("apps/temps-cli/src/commands/docs.ts", "cli"),
-            ("apps/temps-cli/openapi.json", "cli"),
-            ("skills/temps/SKILL.md", "skills"),
+            ("apps/webcasa-cli/src/commands/docs.ts", "cli"),
+            ("apps/webcasa-cli/openapi.json", "cli"),
+            ("skills/webcasa/SKILL.md", "skills"),
         ):
             with self.subTest(path=path):
                 self.assertEqual(classify.area(path), expected)
 
     def test_everything_unrecognised_is_rust(self) -> None:
         for path in (
-            "crates/temps-cli/build.rs",
+            "crates/webcasa-cli/build.rs",
             "Cargo.lock",
             "Dockerfile",
             ".github/workflows/rust-tests.yml",
@@ -134,10 +134,10 @@ class AreaTests(unittest.TestCase):
             # Built by the scenario E2E suite, not part of any frontend area.
             "packages/api/src/index.ts",
             "sdks/node/packages/node-sdk/src/index.ts",
-            "apps/temps-e2e/src/index.ts",
+            "apps/webcasa-e2e/src/index.ts",
             # Prefixes are whole directories.
             "web-legacy/index.ts",
-            "apps/temps-cli-ee/index.ts",
+            "apps/webcasa-cli-ee/index.ts",
             "skills.json",
             "webapp/x.ts",
             # A docs page CI reads is still test input.
@@ -154,20 +154,20 @@ class AreaTests(unittest.TestCase):
 
     def test_cli_only_change_skips_rust(self) -> None:
         self.assertEqual(
-            self.outputs("apps/temps-cli/src/index.ts"),
+            self.outputs("apps/webcasa-cli/src/index.ts"),
             {"code": "true", "rust": "false", "web": "false", "cli": "true", "console": "false"},
         )
 
     def test_skills_only_change_skips_everything_but_code(self) -> None:
         self.assertEqual(
-            self.outputs("skills/temps/SKILL.md"),
+            self.outputs("skills/webcasa/SKILL.md"),
             {"code": "true", "rust": "false", "web": "false", "cli": "false", "console": "false"},
         )
 
     def test_any_rust_input_sets_every_area(self) -> None:
         # Consumers gate on `web` or `cli` alone; a Rust change must reach them.
         self.assertEqual(
-            self.outputs("web/src/App.tsx", "crates/temps-core/src/lib.rs"),
+            self.outputs("web/src/App.tsx", "crates/webcasa-core/src/lib.rs"),
             {"code": "true", "rust": "true", "web": "true", "cli": "true", "console": "true"},
         )
 
@@ -175,7 +175,7 @@ class AreaTests(unittest.TestCase):
         # `web` stays true so the blocking smoke suite runs; only the
         # non-blocking full report, which tests web/ itself, is skipped.
         self.assertEqual(
-            self.outputs("crates/temps-core/src/lib.rs", "Cargo.lock"),
+            self.outputs("crates/webcasa-core/src/lib.rs", "Cargo.lock"),
             {"code": "true", "rust": "true", "web": "true", "cli": "true", "console": "false"},
         )
 
@@ -238,7 +238,7 @@ class SuiteTests(unittest.TestCase):
 
     def test_a_label_never_changes_what_a_pull_request_touches(self) -> None:
         # The required checks read only these outputs.
-        for paths in (["docs/page.mdx"], ["web/src/App.tsx"], ["crates/temps-core/src/lib.rs"], []):
+        for paths in (["docs/page.mdx"], ["web/src/App.tsx"], ["crates/webcasa-core/src/lib.rs"], []):
             unlabelled = classify.classify(paths, [])
             for labels in (None, ["ci-full"], ["ci-e2e"], ["bug"]):
                 with self.subTest(paths=paths, labels=labels):
@@ -490,12 +490,12 @@ class WorkflowWiringTests(unittest.TestCase):
     SCENARIOS = {
         "docs": ["docs/concepts/page.mdx", "README.md"],
         "web": ["web/src/App.tsx"],
-        "cli": ["apps/temps-cli/src/index.ts"],
-        "skills": ["skills/temps/SKILL.md"],
-        "web+cli": ["web/src/App.tsx", "apps/temps-cli/src/index.ts"],
-        "rust": ["crates/temps-core/src/lib.rs"],
-        # Reaches neither temps-providers nor temps-backup.
-        "rust-leaf": ["crates/temps-proxy/src/lib.rs"],
+        "cli": ["apps/webcasa-cli/src/index.ts"],
+        "skills": ["skills/webcasa/SKILL.md"],
+        "web+cli": ["web/src/App.tsx", "apps/webcasa-cli/src/index.ts"],
+        "rust": ["crates/webcasa-core/src/lib.rs"],
+        # Reaches neither webcasa-providers nor webcasa-backup.
+        "rust-leaf": ["crates/webcasa-proxy/src/lib.rs"],
     }
     # Jobs that need the musl release build, which only the merge queue and
     # `main` compile.
@@ -793,7 +793,7 @@ class WorkflowWiringTests(unittest.TestCase):
 
     def test_a_rust_change_that_touches_web_runs_the_console_report(self) -> None:
         outputs = self.scenario("rust", ("ci-e2e",))
-        result = classify.classify(["crates/temps-core/src/lib.rs", "web/src/App.tsx"], ("ci-e2e",))
+        result = classify.classify(["crates/webcasa-core/src/lib.rs", "web/src/App.tsx"], ("ci-e2e",))
         outputs.update({key: result[key] for key in classify.OUTPUTS})
         running = self.running(self.outcome(outputs))
         self.assertIn("e2e-ui", running)
@@ -826,7 +826,7 @@ class WorkflowWiringTests(unittest.TestCase):
     def test_a_change_out_of_reach_of_the_docker_tests_skips_their_e2e(self) -> None:
         outputs = self.scenario("rust-leaf", ("ci-full",))
         self.assertEqual(outputs["docker_tests"], "false")
-        self.assertNotIn("package(=temps-providers)", outputs["tests"])
+        self.assertNotIn("package(=webcasa-providers)", outputs["tests"])
         outcome = self.outcome(outputs)
         self.assertEqual(
             self.running(outcome),

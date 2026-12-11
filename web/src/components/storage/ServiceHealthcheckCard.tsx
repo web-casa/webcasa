@@ -3,7 +3,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Callout, Status } from '@temps-sdk/ds'
+import { Callout, Status } from '@webcasa/ds'
 import { HeartPulse, Loader2, RotateCw } from 'lucide-react'
 import { Link } from 'react-router'
 import { toast } from 'sonner'

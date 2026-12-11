@@ -261,7 +261,7 @@ export function DeploymentSourceCard({
         <CardContent>
           <HighlightedCode
             language="bash"
-            code={`bunx @temps-sdk/cli drop ./ --project ${project.slug}`}
+            code={`bunx @webcasa/cli drop ./ --project ${project.slug}`}
             className="block break-all rounded bg-muted px-3 py-2 text-xs"
           />
         </CardContent>

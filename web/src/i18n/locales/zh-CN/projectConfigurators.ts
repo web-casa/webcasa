@@ -20,7 +20,7 @@ export const zhCNProjectConfigurators = {
   'projectExternalConfig.nameRequired': '请填写服务名称。',
   'projectExternalConfig.heading': '追踪托管在其他平台的应用',
   'projectExternalConfig.description':
-    '适用于部署在 Vercel、Netlify、VPS 或任何其他平台的应用。Temps 会接收其分析数据、会话回放、错误与链路追踪，但不会接管部署。该服务将标记为外部（External），之后可随时在设置中切换为由 Temps 托管。',
+    '适用于部署在 Vercel、Netlify、VPS 或任何其他平台的应用。Web.Casa 会接收其分析数据、会话回放、错误与链路追踪，但不会接管部署。该服务将标记为外部（External），之后可随时在设置中切换为由 Web.Casa 托管。',
   'projectExternalConfig.nameLabel': '服务名称',
   'projectExternalConfig.namePlaceholder': 'marketing-site',
   'projectExternalConfig.createErrorFallback': '创建服务失败。',
@@ -45,7 +45,7 @@ export const zhCNProjectConfigurators = {
   'projectManualConfig.validation.portInteger': '端口号必须为整数',
   'projectManualConfig.validation.portRange': '端口号必须在 1 到 65535 之间',
   'projectManualConfig.validation.providedVariableBlocked':
-    'Temps 会在部署时自动提供此变量',
+    'Web.Casa 会在部署时自动提供此变量',
   'projectManualConfig.toast.deployingTo': '正在部署到 {{environment}}',
   'projectManualConfig.toast.noEnvironment':
     '该服务尚无可用于部署镜像的环境。请先创建环境，再前往“部署”标签页发起部署。',
@@ -61,7 +61,7 @@ export const zhCNProjectConfigurators = {
   'projectManualConfig.toast.waitProvidedVars':
     '请等待平台内置环境变量加载完成。',
   'projectManualConfig.toast.removeManagedVar':
-    '请移除由 Temps 自动管理的环境变量。',
+    '请移除由 Web.Casa 自动管理的环境变量。',
   'projectManualConfig.config.nameLabel': '服务名称',
   'projectManualConfig.config.namePlaceholder': 'my-awesome-project',
   'projectManualConfig.config.imageLabel': 'Docker 镜像（可选）',
@@ -103,9 +103,9 @@ export const zhCNProjectConfigurators = {
     '在应用需要时可添加 PostgreSQL、Redis、MongoDB 或对象存储',
   'projectManualConfig.databases.createdSuccess': '数据库“{{name}}”创建成功！',
   'projectManualConfig.envVars.skippedToast.one':
-    '已跳过 {{count}} 个由 Temps 自动提供的变量',
+    '已跳过 {{count}} 个由 Web.Casa 自动提供的变量',
   'projectManualConfig.envVars.skippedToast.other':
-    '已跳过 {{count}} 个由 Temps 自动提供的变量',
+    '已跳过 {{count}} 个由 Web.Casa 自动提供的变量',
   'projectManualConfig.envVars.itemBadge': '变量 {{index}}',
   'projectManualConfig.envVars.removeAria': '移除第 {{index}} 个环境变量',
   'projectManualConfig.envVars.removeTitle': '移除变量',

@@ -4,7 +4,7 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { cleanup, fireEvent, render } from '@testing-library/react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { MemoryRouter, Route, Routes } from 'react-router'
-import { TableBody, TableCell, Table } from '@temps-sdk/ui'
+import { TableBody, TableCell, Table } from '@webcasa/ui'
 import { followsRecordLink } from './lib/follows-record-link'
 import { RecordLink, RecordListItem, RecordRow } from './record-link'
 

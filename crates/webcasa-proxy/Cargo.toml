@@ -1,0 +1,87 @@
+# SPDX-FileCopyrightText: 2024-2026 Temps Contributors
+# SPDX-License-Identifier: MIT OR Apache-2.0
+
+[package]
+name = "webcasa-proxy"
+version.workspace = true
+edition.workspace = true
+description = "Pingora reverse proxy: request routing, TLS and on-demand certificates, request logs, IP access control, rate limits and Shield"
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+homepage.workspace = true
+
+[dependencies]
+webcasa-authz = { path = "../webcasa-authz" }
+webcasa-config = { path = "../webcasa-config" }
+webcasa-config-handlers = { path = "../webcasa-config-handlers" }
+webcasa-core = { path = "../webcasa-core" }
+webcasa-database = { path = "../webcasa-database" }
+webcasa-entities = { path = "../webcasa-entities" }
+webcasa-file-store = { path = "../webcasa-file-store" }
+webcasa-routes = { path = "../webcasa-routes" }
+webcasa-workload-ingress = { path = "../webcasa-workload-ingress" }
+webcasa-workload-activator = { path = "../webcasa-workload-activator" }
+webcasa-shield = { path = "../webcasa-shield", features = ["tokio", "crawlers", "netwatch", "utoipa"] }
+webcasa-metrics = { path = "../webcasa-metrics" }
+serde = { workspace = true }
+tokio = { workspace = true }
+async-trait = { workspace = true }
+axum = { workspace = true }
+bytes = { workspace = true }
+cookie = { workspace = true }
+sea-orm = { workspace = true }
+tracing = { workspace = true }
+htmd = { workspace = true }
+scraper = { workspace = true }
+pingora = { workspace = true, features = ["lb"] }
+pingora-core = { workspace = true }
+pingora-http = { workspace = true }
+pingora-proxy = { workspace = true }
+pingora-openssl = { workspace = true }
+rand = { workspace = true }
+hex = { workspace = true }
+sha2 = { workspace = true }
+hmac = { workspace = true }
+argon2 = { workspace = true }
+serde_json = { workspace = true }
+uuid = { workspace = true }
+chrono = { workspace = true }
+thiserror = { workspace = true }
+anyhow = { workspace = true }
+utoipa = { workspace = true, features = ["chrono"] }
+dashmap = { workspace = true }
+futures = { workspace = true }
+parking_lot = { workspace = true }
+arc-swap = { workspace = true }
+moka = { workspace = true }
+ipnetwork = { workspace = true }
+regex = { workspace = true }
+reqwest = { workspace = true }
+once_cell = { workspace = true }
+woothee = { workspace = true }
+rustls = { workspace = true, features = ["default"] }
+rustls-pemfile = { workspace = true }
+rcgen = { workspace = true }
+url = { workspace = true }
+
+[features]
+# Enable DB-backed integration tests (require a running PostgreSQL instance)
+integration = []
+
+[dev-dependencies]
+webcasa-test-utils = { path = "../webcasa-test-utils" }
+testcontainers = { workspace = true, features = ["http_wait_plain"] }
+temp-dir = { workspace = true }
+hyper = { workspace = true }
+http-body-util = { workspace = true }
+tower = { workspace = true }
+anyhow = { workspace = true }
+webcasa-presets = { path = "../webcasa-presets" }
+
+[[bench]]
+name = "request_path"
+harness = false
+
+[lints]
+workspace = true

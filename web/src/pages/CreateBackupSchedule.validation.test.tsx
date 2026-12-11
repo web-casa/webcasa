@@ -65,7 +65,7 @@ test('every problem is reported on the same click', () => {
 
   fireEvent.click(view.getByLabelText(/Custom/))
   fireEvent.click(view.getByLabelText('Specific databases'))
-  fireEvent.click(view.getByLabelText('Also back up the Temps control plane'))
+  fireEvent.click(view.getByLabelText('Also back up the Web.Casa control plane'))
   fireEvent.change(byId(view, 'max-runtime'), { target: { value: '0' } })
   fireEvent.click(view.getByRole('button', { name: 'Create schedule' }))
 
@@ -88,7 +88,7 @@ test('typing a name clears only the name message', () => {
   const api = mockSource()
   const view = renderPage()
   fireEvent.click(view.getByLabelText('Specific databases'))
-  fireEvent.click(view.getByLabelText('Also back up the Temps control plane'))
+  fireEvent.click(view.getByLabelText('Also back up the Web.Casa control plane'))
   fireEvent.click(view.getByRole('button', { name: 'Create schedule' }))
 
   fireEvent.change(byId(view, 'name'), { target: { value: 'Nightly' } })
@@ -163,7 +163,7 @@ test('turning the control plane back on clears the nothing-to-back-up message', 
   fireEvent.change(byId(view, 'name'), { target: { value: 'Nightly' } })
   fireEvent.click(view.getByLabelText('Specific databases'))
   const controlPlane = view.getByLabelText(
-    'Also back up the Temps control plane'
+    'Also back up the Web.Casa control plane'
   )
   fireEvent.click(controlPlane)
   fireEvent.click(view.getByRole('button', { name: 'Create schedule' }))

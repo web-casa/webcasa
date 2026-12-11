@@ -16,12 +16,12 @@ export const zhCNSettingsSecurity = {
   'settingsAuth.emptyTitle': '尚未配置 SSO 提供商',
   'settingsAuth.emptyDescription':
     '接入 Okta、Auth0、Keycloak、Azure AD 或任何兼容 OIDC 的身份提供商。',
-  'settingsAuth.managedByCloudBadge': '由 Temps Cloud 托管',
+  'settingsAuth.managedByCloudBadge': '由 Web.Casa Cloud 托管',
   'settingsAuth.managedByCloudTooltip':
-    '由 Temps Cloud 托管。如需移除，请在 Temps Cloud 设置页面关闭“通过 Temps Cloud 访问控制台”。',
+    '由 Web.Casa Cloud 托管。如需移除，请在 Web.Casa Cloud 设置页面关闭“通过 Web.Casa Cloud 访问控制台”。',
   'settingsAuth.disabledBadge': '已禁用',
   'settingsAuth.editProviderAria': '编辑 {{name}}',
-  'settingsAuth.managedByCloudAria': '{{name}} 由 Temps Cloud 托管',
+  'settingsAuth.managedByCloudAria': '{{name}} 由 Web.Casa Cloud 托管',
   'settingsAuth.disableProviderAria': '禁用 {{name}}',
   'settingsAuth.enableProviderAria': '启用 {{name}}',
   'settingsAuth.providerActionsAria': '提供商操作',
@@ -33,7 +33,7 @@ export const zhCNSettingsSecurity = {
   'settingsAuth.toast.deleteFailed': '删除 SSO 提供商失败',
   'settingsAuth.delete.resourceType': 'SSO 提供商',
   'settingsAuth.delete.consequences':
-    '曾通过此提供商登录的用户将无法继续使用 SSO。其 Temps 账号会保持不变，可回退至密码登录。',
+    '曾通过此提供商登录的用户将无法继续使用 SSO。其 Web.Casa 账号会保持不变，可回退至密码登录。',
   'settingsAuth.delete.confirmLabel': '删除提供商',
 
   // OIDC templates, form, create, detail, role mappings
@@ -55,7 +55,7 @@ export const zhCNSettingsSecurity = {
   'settingsOidc.template.azureAd.name': 'Azure AD',
   'settingsOidc.template.azureAd.description':
     'Microsoft Entra ID（Azure AD）OIDC',
-  'settingsOidc.template.tempsCloud.short': 'Temps Cloud',
+  'settingsOidc.template.tempsCloud.short': 'Web.Casa Cloud',
   'settingsOidc.placeholder.oktaName': 'Okta — 生产环境',
   'settingsOidc.placeholder.auth0Name': 'Auth0 — 生产环境',
   'settingsOidc.placeholder.keycloakName': 'Keycloak — 生产环境',
@@ -93,7 +93,7 @@ export const zhCNSettingsSecurity = {
   'settingsOidc.form.groupClaimLabel': '分组声明（Group claim）',
   'settingsOidc.form.section3Title': '3. 用户访问策略',
   'settingsOidc.form.jitLabel': '自动创建账号（默认）',
-  'settingsOidc.form.jitHelp': '首次通过 SSO 登录时自动创建 Temps 用户。',
+  'settingsOidc.form.jitHelp': '首次通过 SSO 登录时自动创建 Web.Casa 用户。',
   'settingsOidc.form.trustEmailLabelPrefix': '无需 ',
   'settingsOidc.form.trustEmailLabelSuffix': ' 声明即信任 IdP 邮箱',
   'settingsOidc.form.trustEmailHelpPrefix':
@@ -104,9 +104,9 @@ export const zhCNSettingsSecurity = {
   'settingsOidc.form.trustEmailRiskPrefix':
     '安全风险：如果攻击者可以在未验证邮箱的情况下在 IdP 注册 ',
   'settingsOidc.form.trustEmailRiskSuffix':
-    '，即可在首次 SSO 登录时接管受害者现有的 Temps 账号。',
+    '，即可在首次 SSO 登录时接管受害者现有的 Web.Casa 账号。',
   'settingsOidc.form.managedByCloudFooter':
-    '此提供商由 Temps Cloud 托管，其连接设置只能在 Temps Cloud 中修改。',
+    '此提供商由 Web.Casa Cloud 托管，其连接设置只能在 Web.Casa Cloud 中修改。',
   'settingsOidc.form.saving': '保存中...',
 
   'settingsOidc.create.pageTitle': '添加 SSO 提供商',
@@ -140,7 +140,7 @@ export const zhCNSettingsSecurity = {
   'settingsOidc.detail.connectionTestFailed': '连接测试失败',
   'settingsOidc.detail.usersTitle': '用户',
   'settingsOidc.detail.usersDescription':
-    '曾通过此提供商登录的 Temps 账号。自动创建的用户仅在首次成功通过 SSO 登录后才会显示。',
+    '曾通过此提供商登录的 Web.Casa 账号。自动创建的用户仅在首次成功通过 SSO 登录后才会显示。',
   'settingsOidc.detail.usersLoadErrorTitle': '无法加载用户',
   'settingsOidc.detail.usersLoadErrorFallback': '加载用户失败',
   'settingsOidc.detail.usersEmptyTitle': '暂无用户',
@@ -220,28 +220,28 @@ export const zhCNSettingsSecurity = {
   'settingsSecurity.shieldDesc':
     '面向全部服务的封禁列表、漏洞探测识别与学习型攻击拦截',
   'settingsSecurity.responsePrivacyTitle': '响应隐私',
-  'settingsSecurity.exposeBrandingLabel': '在响应中显示 Temps 标识',
+  'settingsSecurity.exposeBrandingLabel': '在响应中显示 Web.Casa 标识',
   'settingsSecurity.exposeBrandingHelp':
     '关闭后将移除代理附加的品牌标识，同时保留必需的协议名称与许可证声明。应用原有响应头策略不受影响。',
   'settingsSecurity.proxyClientIpTitle': '代理客户端 IP',
   'settingsSecurity.proxyClientIpDesc':
-    '配置 Temps 何时信任来自本地反向代理的转发请求头',
+    '配置 Web.Casa 何时信任来自本地反向代理的转发请求头',
   'settingsSecurity.trustLoopbackLabel': '信任来自回环地址的转发客户端 IP',
   'settingsSecurity.trustLoopbackHelp':
-    '仅当反向代理通过回环地址连接 Temps，且覆写 X-Real-IP 并将真实客户端地址覆写或追加为 X-Forwarded-For 的最后一项时才应开启。否则客户端可能在统计分析与基于 IP 的控制中伪造来源地址。变更会在数秒内同步到代理进程。',
+    '仅当反向代理通过回环地址连接 Web.Casa，且覆写 X-Real-IP 并将真实客户端地址覆写或追加为 X-Forwarded-For 的最后一项时才应开启。否则客户端可能在统计分析与基于 IP 的控制中伪造来源地址。变更会在数秒内同步到代理进程。',
   'settingsSecurity.trustedProxyCidrsLabel': '受信任的代理地址与 CIDR',
   'settingsSecurity.trustedProxyCidrsHelp':
-    '每行一个地址或网段，最多 64 条。客户端直连时请留空。仅列出由您运维且已正确追加或覆写 X-Forwarded-For 的代理。Temps 会从右向左遍历受信任跳点，并忽略首个不受信任跳点之前的地址。变更会被审计记录并在数秒内生效。',
+    '每行一个地址或网段，最多 64 条。客户端直连时请留空。仅列出由您运维且已正确追加或覆写 X-Forwarded-For 的代理。Web.Casa 会从右向左遍历受信任跳点，并忽略首个不受信任跳点之前的地址。变更会被审计记录并在数秒内生效。',
   'settingsSecurity.ja4HeaderLabel': 'JA4 指纹请求头（可选）',
   'settingsSecurity.ja4HeaderHelp':
-    '当反向代理终止 TLS 时，Temps 无法自行提取访客指纹。如果代理会计算访客的 JA4 并覆写到某个请求头中，请在此填写该请求头名称（名称必须包含“ja4”）。Temps 仅从受信任的回环代理读取该请求头，并在转发到应用前将其剥离。',
+    '当反向代理终止 TLS 时，Web.Casa 无法自行提取访客指纹。如果代理会计算访客的 JA4 并覆写到某个请求头中，请在此填写该请求头名称（名称必须包含“ja4”）。Web.Casa 仅从受信任的回环代理读取该请求头，并在转发到应用前将其剥离。',
   'settingsSecurity.trustedPrivateNetworksTitle': '受信任的私有网络',
   'settingsSecurity.trustedPrivateNetworksDesc':
     '允许 Webhook、通知、可用性监控、AI 提供商、自托管 Git、OIDC 与导入工具访问您的私有网络服务',
   'settingsSecurity.trustedPrivateNetworksLabel':
     '网络列表（每行一个 CIDR 或 IP 地址）',
   'settingsSecurity.trustedPrivateNetworksHelp1':
-    '默认情况下，Temps 会拒绝向私网、回环和 CGNAT 地址发起出站请求，以防止项目成员通过 Webhook URL 探测内网。请在此列出需要访问的内部服务网段（例如内部 Webhook 接收端、模型服务或 Git 服务器）。仅接受私有地址范围（10.0.0.0/8、172.16.0.0/12、192.168.0.0/16、127.0.0.0/8、100.64.0.0/10、fc00::/7、::1），云元数据端点始终保持拦截。',
+    '默认情况下，Web.Casa 会拒绝向私网、回环和 CGNAT 地址发起出站请求，以防止项目成员通过 Webhook URL 探测内网。请在此列出需要访问的内部服务网段（例如内部 Webhook 接收端、模型服务或 Git 服务器）。仅接受私有地址范围（10.0.0.0/8、172.16.0.0/12、192.168.0.0/16、127.0.0.0/8、100.64.0.0/10、fc00::/7、::1），云元数据端点始终保持拦截。',
   'settingsSecurity.trustedPrivateNetworksHelp2Prefix':
     '此列表会同时作用于所有出站功能。建议优先填写单地址条目（单个 IP、',
   'settingsSecurity.trustedPrivateNetworksHelp2Mid': ' 或 ',
@@ -250,7 +250,7 @@ export const zhCNSettingsSecurity = {
   'settingsSecurity.trustedPrivateNetworksWarnTitle':
     '所有有权配置 URL 的成员都将获得访问能力',
   'settingsSecurity.trustedPrivateNetworksWarnDesc':
-    '任何能创建 Webhook、可用性检查或 AI 提供商的项目成员，都可能让 Temps 向这些网络发送请求。请尽量收窄范围，避免信任 Temps 数据库或 Docker API 所在的网段。回环地址（127.0.0.0/8）可访问 Temps 宿主机本身。变更会被审计记录并在数秒内同步到所有 Temps 进程。',
+    '任何能创建 Webhook、可用性检查或 AI 提供商的项目成员，都可能让 Web.Casa 向这些网络发送请求。请尽量收窄范围，避免信任 Web.Casa 数据库或 Docker API 所在的网段。回环地址（127.0.0.0/8）可访问 Web.Casa 宿主机本身。变更会被审计记录并在数秒内同步到所有 Web.Casa 进程。',
 
   'settingsSecurity.proxyRanges.tooMany':
     '最多可填写 64 个受信任的代理地址或网段。',
@@ -462,7 +462,7 @@ export const zhCNSettingsSecurity = {
   'settingsIpAccess.adminOnlyAction': '添加、编辑或删除 IP 规则',
   'settingsIpAccess.resource': 'IP 访问控制规则',
   'settingsIpAccess.blockedHeading': '已封禁 IP（{{count}}）',
-  'settingsIpAccess.blockedHelp': '完全禁止访问 Temps 的 IP 地址',
+  'settingsIpAccess.blockedHelp': '完全禁止访问 Web.Casa 的 IP 地址',
   'settingsIpAccess.blockedEmpty': '尚未配置封禁 IP',
   'settingsIpAccess.allowedHeading': '已允许 IP（{{count}}）',
   'settingsIpAccess.allowedHelp': '明确放行的 IP 地址（适用于默认拒绝策略）',
@@ -507,15 +507,15 @@ export const zhCNSettingsSecurity = {
     '单次部署 URL 会通过 308 重定向到稳定的环境 URL（环境 URL 会获得证书）。',
   'settingsTls.toast.savedTitle': '按需 TLS 设置已保存',
   'settingsTls.toast.savedDesc':
-    '开关、区域与限额需重启 Temps 后生效；部署 URL 模式会立即生效。',
+    '开关、区域与限额需重启 Web.Casa 后生效；部署 URL 模式会立即生效。',
   'settingsTls.loadErrorTitle': '无法加载按需 TLS 设置',
   'settingsTls.loadErrorFallback': '加载设置请求失败。',
   'settingsTls.loadErrorPermission': '读取此配置需要平台设置读取权限。',
   'settingsTls.group.issuanceTitle': '证书签发',
   'settingsTls.group.issuanceDescOn':
-    '已保存状态：开启。更改将在重启 Temps 后生效。',
+    '已保存状态：开启。更改将在重启 Web.Casa 后生效。',
   'settingsTls.group.issuanceDescOff':
-    '已保存状态：关闭。更改将在重启 Temps 后生效。',
+    '已保存状态：关闭。更改将在重启 Web.Casa 后生效。',
   'settingsTls.enabledLabel': '按需签发证书',
   'settingsTls.enabledHelp':
     '仅稳定的主机名（环境 URL 与控制台）会签发证书，单次部署 URL 不会签发。',
@@ -651,9 +651,9 @@ export const zhCNSettingsSecurity = {
   'settingsHealthchecks.validation.timeoutShorterThanInterval':
     '超时时间（{{timeout}} 秒）必须小于检查间隔（{{interval}} 秒）',
   'settingsHealthchecks.validation.firstCheckTooLate':
-    '首次检查将在第 {{firstCheck}} 秒开始，且可能耗时 {{timeout}} 秒，这会超出 Temps 等待新容器就绪的 {{wait}} 秒时限；首次检查最晚必须在第 {{lastStart}} 秒前启动',
+    '首次检查将在第 {{firstCheck}} 秒开始，且可能耗时 {{timeout}} 秒，这会超出 Web.Casa 等待新容器就绪的 {{wait}} 秒时限；首次检查最晚必须在第 {{lastStart}} 秒前启动',
   'settingsHealthchecks.validation.startPeriodGap':
-    '启动宽限期（{{startPeriod}} 秒）、宽限期内最后一次检查（最晚在宽限期结束后 {{startInterval}} 秒启动并耗时 {{timeout}} 秒）以及一个检查间隔（{{interval}} 秒）之和，必须为下一次耗时 {{timeout}} 秒的检查留出在 Temps {{wait}} 秒就绪等待期内完成的时间（不晚于第 {{lastStart}} 秒启动），或者启动宽限期本身应覆盖至此时限',
+    '启动宽限期（{{startPeriod}} 秒）、宽限期内最后一次检查（最晚在宽限期结束后 {{startInterval}} 秒启动并耗时 {{timeout}} 秒）以及一个检查间隔（{{interval}} 秒）之和，必须为下一次耗时 {{timeout}} 秒的检查留出在 Web.Casa {{wait}} 秒就绪等待期内完成的时间（不晚于第 {{lastStart}} 秒启动），或者启动宽限期本身应覆盖至此时限',
   'settingsHealthchecks.applyNow.title': '立即重建 {{serviceName}}？',
   'settingsHealthchecks.applyNow.description':
     '{{serviceName}} 将短暂重启并使用新的健康检查配置重建容器，数据卷与其余配置保持不变。',

@@ -10,7 +10,7 @@ import {
   CommandInput,
   CommandItem,
   CommandList,
-} from '@temps-sdk/ui'
+} from '@webcasa/ui'
 import { cn } from './lib/cn'
 import { useDsMessages } from './locale'
 

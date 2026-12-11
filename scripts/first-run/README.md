@@ -40,7 +40,7 @@ non-private addresses (`validate_git_url`).
 
 Run a subset with `FIRST_RUN_SCENARIO_ARGS="--only compose static-site"`, skip
 the browser part with `FIRST_RUN_SKIP_UI=1`. The scenario itself is
-`apps/temps-e2e`'s `first-run-scenario` command, usable against any instance.
+`apps/webcasa-e2e`'s `first-run-scenario` command, usable against any instance.
 
 ## Quiet-logs soak
 
@@ -99,9 +99,9 @@ scripts/first-run/temps-instance.sh stop
 ```
 
 The scenario packages need the same one-time setup as the other
-`apps/temps-e2e` scenarios (see its README): build and `bun link`
+`apps/webcasa-e2e` scenarios (see its README): build and `bun link`
 `packages/api` and `sdks/node/packages/node-sdk`, then `bun install` in
-`apps/temps-e2e` (and in `web/` for the Playwright part).
+`apps/webcasa-e2e` (and in `web/` for the Playwright part).
 
 ### macOS with Colima
 

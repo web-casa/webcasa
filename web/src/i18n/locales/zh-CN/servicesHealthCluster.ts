@@ -105,22 +105,22 @@ export const zhCNServicesHealthCluster = {
   'serviceHealth.failure.noDestinations':
     '已触发宕机告警，但没有配置接收 {{severity}} 级别告警的通知渠道，因此目前无人收到通知。',
   'serviceHealth.failure.destinationsOne':
-    '已触发宕机告警。当前有 1 个通知渠道接收 {{severity}} 级别告警；Temps 不记录此次告警是否成功送达。如未收到，请在“设置 → 通知”中测试对应渠道。',
+    '已触发宕机告警。当前有 1 个通知渠道接收 {{severity}} 级别告警；Web.Casa 不记录此次告警是否成功送达。如未收到，请在“设置 → 通知”中测试对应渠道。',
   'serviceHealth.failure.destinationsOther':
-    '已触发宕机告警。当前有 {{count}} 个通知渠道接收 {{severity}} 级别告警；Temps 不记录此次告警是否成功送达。如未收到，请在“设置 → 通知”中测试对应渠道。',
+    '已触发宕机告警。当前有 {{count}} 个通知渠道接收 {{severity}} 级别告警；Web.Casa 不记录此次告警是否成功送达。如未收到，请在“设置 → 通知”中测试对应渠道。',
   'serviceHealth.failure.alarmRaised': '已触发宕机告警。',
   'serviceHealth.error.loadList': '加载服务健康状态失败',
   'serviceHealth.error.loadService': '加载服务 {{id}} 健康状态失败',
   'serviceHealth.error.checkService': '服务 {{id}} 健康检查失败',
   'serviceHealth.readiness.startingTitle': '启动中：正在等待服务接受请求',
   'serviceHealth.readiness.startingBody':
-    '容器已启动。Temps 会在使用该服务自身凭据发起的一次已认证请求成功后，才将其标记为运行中；在此之前请勿依赖该服务。',
+    '容器已启动。Web.Casa 会在使用该服务自身凭据发起的一次已认证请求成功后，才将其标记为运行中；在此之前请勿依赖该服务。',
   'serviceHealth.readiness.lastCheck': '最近检查：{{reason}}',
   'serviceHealth.readiness.restartCount': '容器自启动以来已重启 {{count}} 次。',
   'serviceHealth.readiness.failedTitle': '初始化失败：{{kind}}',
   'serviceHealth.readiness.fromContainerLogs': '来自容器日志',
   'serviceHealth.readiness.notModifiedNote':
-    'Temps 未修改或删除此服务的容器及数据卷。',
+    'Web.Casa 未修改或删除此服务的容器及数据卷。',
   'serviceHealth.readiness.startingBusy': '正在启动…',
 
   // wal-health & wal-archiving
@@ -137,7 +137,7 @@ export const zhCNServicesHealthCluster = {
   'walHealth.incompatible.upgradeButton': '升级备份引擎',
   'walHealth.archivingDisabled.title': '连续 WAL 归档已禁用',
   'walHealth.archivingDisabled.importedBody':
-    '此导入数据库的启动参数由 Temps 外部管理。请在外部 PostgreSQL 启动配置中启用 archive_mode 并重启后再创建完整备份，或恢复到一个新的托管服务。Temps 无法修改已导入容器的启动命令。',
+    '此导入数据库的启动参数由 Web.Casa 外部管理。请在外部 PostgreSQL 启动配置中启用 archive_mode 并重启后再创建完整备份，或恢复到一个新的托管服务。Web.Casa 无法修改已导入容器的启动命令。',
   'walHealth.archivingDisabled.managedBody':
     '恢复操作会禁用 WAL 推送以保护源备份。时间点恢复需要重新创建一次完整备份，以配置并校验该服务固定的归档目标；仅重启服务不会重新启用归档。',
   'walHealth.archivingDisabled.createBackupButton': '创建完整备份',
@@ -180,7 +180,7 @@ export const zhCNServicesHealthCluster = {
     'archive_command 从未成功归档过任何分段。在归档成功前，PostgreSQL 会保留所有 WAL 分段，导致 pg_wal 持续增长直至占满磁盘。请在下方测试归档目标以排查原因。',
   'walHealth.warning.stallCheckUnavailable.title': '无法检测 WAL 归档停滞',
   'walHealth.warning.stallCheckUnavailable.body':
-    'Temps 用于监控的数据库角色无权读取 pg_wal/archive_status（需要 superuser 或 pg_monitor 权限），因此挂起且不报错的 archive_command 不会被发现，且待归档分段数会显示为 0（明确报错的失败仍会被捕获）。请为该角色授予 pg_monitor 权限以启用停滞检测。',
+    'Web.Casa 用于监控的数据库角色无权读取 pg_wal/archive_status（需要 superuser 或 pg_monitor 权限），因此挂起且不报错的 archive_command 不会被发现，且待归档分段数会显示为 0（明确报错的失败仍会被捕获）。请为该角色授予 pg_monitor 权限以启用停滞检测。',
   'walHealth.warning.walNotRecycled.title':
     '最早的 WAL 分段已存在 {{hours}} 小时',
   'walHealth.warning.walNotRecycled.body':

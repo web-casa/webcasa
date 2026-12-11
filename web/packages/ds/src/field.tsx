@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 import { useId, type ReactNode } from 'react'
-import { Label } from '@temps-sdk/ui'
+import { Label } from '@webcasa/ui'
 import { HelpPopover } from './help'
 import { Callout } from './callout'
 import { cn } from './lib/cn'

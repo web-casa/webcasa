@@ -31,7 +31,7 @@ import {
   RefreshCw,
 } from 'lucide-react'
 import { Link } from 'react-router'
-import { useComposedSearchParams } from '@temps-sdk/ds'
+import { useComposedSearchParams } from '@webcasa/ds'
 import { SourceLogo } from '@/components/imports/SourceLogo'
 import {
   TOP_MIGRATION_SOURCES,

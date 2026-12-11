@@ -25,7 +25,7 @@ import {
   fmtBytes,
   type DetailFact,
   type StatusTone,
-} from '@temps-sdk/ds'
+} from '@webcasa/ds'
 import {
   Activity,
   AlertCircle,

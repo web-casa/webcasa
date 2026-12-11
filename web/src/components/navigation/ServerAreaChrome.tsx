@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2024-2026 Temps Contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-import { PageNamedByChromeContext, type PageWidth } from '@temps-sdk/ds'
+import { PageNamedByChromeContext, type PageWidth } from '@webcasa/ds'
 import type { ReactNode } from 'react'
 import { useLocation } from 'react-router'
 import { PageContainer } from '@/components/layout/PageContainer'

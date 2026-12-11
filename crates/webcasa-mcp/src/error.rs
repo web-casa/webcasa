@@ -4,7 +4,7 @@
 //! Typed domain errors for Web.Casa AI Ops Memory and external embedding configuration.
 
 use axum::http::StatusCode;
-use temps_core::problemdetails::{self, Problem};
+use webcasa_core::problemdetails::{self, Problem};
 use thiserror::Error;
 
 #[derive(Debug, Error)]

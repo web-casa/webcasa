@@ -29,14 +29,14 @@ export const enProjectGit = {
   'projectGit.heading.gitDescription':
     'Manage the source repository and the Git events that trigger deployments.',
   'projectGit.heading.buildDescription':
-    'Configure how Temps turns your source into a running application.',
+    'Configure how Web.Casa turns your source into a running application.',
   'projectGit.sourceSummary.title': 'Deployment source',
   'projectGit.sourceSummary.uploadedArchive': 'Uploaded archive',
   'projectGit.sourceSummary.gitRepository': 'Git repository',
   'projectGit.sourceSummary.uploadedDesc':
-    'Temps is deploying the source snapshot uploaded through Drop. It will not receive updates from Git.',
+    'Web.Casa is deploying the source snapshot uploaded through Drop. It will not receive updates from Git.',
   'projectGit.sourceSummary.gitDesc':
-    'Temps fetches {{repo}} from Git for each deployment.',
+    'Web.Casa fetches {{repo}} from Git for each deployment.',
   'projectGit.sourceSummary.uploadNewVersion': 'Upload new version',
   'projectGit.sourceSummary.viewGitSettings': 'View Git settings',
 
@@ -76,7 +76,7 @@ export const enProjectGit = {
   'projectGit.webhook.installedTitle': '{{provider}} webhook installed',
   'projectGit.webhook.notInstalledTitle': '{{provider}} webhook not installed',
   'projectGit.webhook.installedDescBefore': 'Push events from',
-  'projectGit.webhook.installedDescAfter': 'reach Temps automatically.',
+  'projectGit.webhook.installedDescAfter': 'reach Web.Casa automatically.',
   'projectGit.webhook.notInstalledDescPrefix':
     'Pushes won’t deploy until it is.',
   'projectGit.webhook.notInstalledDescEnd': '.',
@@ -87,7 +87,7 @@ export const enProjectGit = {
     'Choose what runs and which container ports receive public traffic.',
   'projectGit.compose.advancedOverrideTitle': 'Advanced override',
   'projectGit.compose.advancedOverrideDesc':
-    'Edit YAML and inspect the redacted Compose document Temps will deploy.',
+    'Edit YAML and inspect the redacted Compose document Web.Casa will deploy.',
   'projectGit.compose.badgeEnabled': '{{count}} enabled',
   'projectGit.compose.badgeDisabled': '{{count}} disabled',
   'projectGit.compose.badgeRedacted': 'Environment values redacted',
@@ -106,7 +106,7 @@ export const enProjectGit = {
   'projectGit.compose.rateLimitTitle': '{{provider}} limit reached',
   'projectGit.compose.previewUnavailable': 'Preview unavailable',
   'projectGit.compose.githubRateLimitDesc':
-    'GitHub’s API limit was reached. When you are signed in, Temps automatically uses your valid GitHub connection. Check or reconnect it below, then retry. You can also install a GitHub App without creating or pasting a personal token.',
+    'GitHub’s API limit was reached. When you are signed in, Web.Casa automatically uses your valid GitHub connection. Check or reconnect it below, then retry. You can also install a GitHub App without creating or pasting a personal token.',
   'projectGit.compose.gitlabRateLimitDesc':
     'Anonymous GitLab requests are temporarily exhausted. Connect your own GitLab account, then return here and use Change repository to attach it.',
   'projectGit.compose.trustStackHint':
@@ -116,14 +116,14 @@ export const enProjectGit = {
   'projectGit.compose.loadingPolicy': 'Loading Compose security policy…',
   'projectGit.compose.loadingFile': 'Loading repository Compose file…',
   'projectGit.compose.previewNoteBeforeVar':
-    "This preview applies disabled services and your override. Temps-managed security, network, labels, and runtime environment layers are added during deployment and cannot be edited here. For a connected repository the preview also runs the deployment's Compose check: it resolves",
+    "This preview applies disabled services and your override. Web.Casa-managed security, network, labels, and runtime environment layers are added during deployment and cannot be edited here. For a connected repository the preview also runs the deployment's Compose check: it resolves",
   'projectGit.compose.previewNoteBetween':
     "with the production environment's variables and applies the saved security policy. Deployment additionally validates referenced files on disk. Environment and build-argument values are always replaced with",
   'projectGit.compose.previewNoteAfterRedacted': '.',
 
   'projectGit.publicPorts.title': 'Public routes',
   'projectGit.publicPorts.description':
-    'Choose the Compose service and port mapping for each public URL. A service can expose several ports; each gets its own URL. Temps uses the published host port when running on the host and the container port when running in Docker.',
+    'Choose the Compose service and port mapping for each public URL. A service can expose several ports; each gets its own URL. Web.Casa uses the published host port when running on the host and the container port when running in Docker.',
   'projectGit.publicPorts.emptyTitle': 'No public routes',
   'projectGit.publicPorts.emptyDesc':
     'Services remain private until you expose a container port.',
@@ -147,7 +147,7 @@ export const enProjectGit = {
   'projectGit.publicPorts.publishesBefore': 'Compose publishes host',
   'projectGit.publicPorts.publishesMid': '→ container',
   'projectGit.publicPorts.publishesAfter':
-    '. Temps automatically uses the reachable side.',
+    '. Web.Casa automatically uses the reachable side.',
   'projectGit.publicPorts.suggestedFromCompose':
     'Suggested from the effective Compose configuration.',
   'projectGit.publicPorts.noDeclaredPort':
@@ -173,7 +173,7 @@ export const enProjectGit = {
   'projectGit.composeServices.excluded': '{{name}} excluded from deployment',
   'projectGit.composeServices.title': 'Compose services',
   'projectGit.composeServices.description':
-    "Uncheck a service to skip deploying it entirely — e.g. a raw database container, which won’t have Temps backup/restore. Every service runs with all Linux container permissions dropped except a minimal set (CHOWN, DAC_OVERRIDE, FOWNER, SETUID, SETGID) most official images need to fix ownership on their data volume at startup — that's granted automatically, nothing to configure. If a service still fails with “Operation not permitted” errors, it may need an exception in Advanced security settings below.",
+    "Uncheck a service to skip deploying it entirely — e.g. a raw database container, which won’t have Web.Casa backup/restore. Every service runs with all Linux container permissions dropped except a minimal set (CHOWN, DAC_OVERRIDE, FOWNER, SETUID, SETGID) most official images need to fix ownership on their data volume at startup — that's granted automatically, nothing to configure. If a service still fails with “Operation not permitted” errors, it may need an exception in Advanced security settings below.",
   'projectGit.composeServices.uploadRefreshTitle':
     'Upload a new source archive to refresh Compose services',
   'projectGit.composeServices.refreshWithUpload': 'Refresh with new upload',
@@ -181,7 +181,7 @@ export const enProjectGit = {
   'projectGit.composeServices.empty':
     'No services detected yet — captured automatically after your next deploy, or sync {{path}} now.',
   'projectGit.composeServices.databaseTooltip':
-    'This looks like a database container — it won’t have Temps backup/restore. Consider excluding it and using a Temps-managed database instead.',
+    'This looks like a database container — it won’t have Web.Casa backup/restore. Consider excluding it and using a Web.Casa-managed database instead.',
 
   'projectGit.composeCombobox.ariaLabel': 'Select Compose service',
   'projectGit.composeCombobox.placeholder': 'Select a Compose service',
@@ -201,7 +201,7 @@ export const enProjectGit = {
   'projectGit.changeRepo.enterManually': 'Enter manually',
   'projectGit.changeRepo.repositoryLabel': 'Repository',
   'projectGit.changeRepo.manualHint':
-    'Temps will access this repository with the selected Git connection. It does not need to be synced first.',
+    'Web.Casa will access this repository with the selected Git connection. It does not need to be synced first.',
   'projectGit.changeRepo.manualInvalid':
     'Enter a repository as owner/repository, an HTTPS clone URL, or an SSH clone URL.',
   'projectGit.changeRepo.chooseConnectionHint':
@@ -312,33 +312,33 @@ export const enProjectGit = {
   'projectComposeCheck.errorHint.policy_violation':
     'Correct the value in the Compose file. Only instance administrators can change security checks.',
   'projectComposeCheck.errorHint.invalid_path':
-    'Use a relative path inside the repository that does not name a Temps-generated file.',
+    'Use a relative path inside the repository that does not name a Web.Casa-generated file.',
   'projectComposeCheck.errorHint.invalid_yaml':
     'Fix the YAML syntax in the Compose file.',
   'projectComposeCheck.errorHint.invalid_override':
     'Keep only the fields the override may change, or clear the override.',
   'projectComposeCheck.errorHint.unsupported_compose_version':
-    'Upgrade the Docker Compose plugin on the Temps host to v2.35.0 or newer (check with `docker compose version`), then restart Temps.',
+    'Upgrade the Docker Compose plugin on the Web.Casa host to v2.35.0 or newer (check with `docker compose version`), then restart Web.Casa.',
   'projectComposeCheck.errorHint.config_resolution':
     'Run `docker compose config` locally against the same files to see the full error.',
   'projectComposeCheck.errorHint.compose_unavailable':
-    'Install the Docker Compose v2 plugin on the Temps host and verify it with `docker compose version`, then restart Temps.',
+    'Install the Docker Compose v2 plugin on the Web.Casa host and verify it with `docker compose version`, then restart Web.Casa.',
   'projectComposeCheck.errorHint.internal':
-    'Retry the check. If it keeps failing, check the Temps server logs.',
+    'Retry the check. If it keeps failing, check the Web.Casa server logs.',
 
   'projectComposeCheck.hostWarning.tooOld':
     'Docker Compose {{version}} is older than v{{minimumVersion}}; Compose deployments that use an override, include or extends will fail.',
   'projectComposeCheck.hostWarning.missing':
-    'Docker Compose v2 is not installed on the Temps host; Compose deployments will fail.',
+    'Docker Compose v2 is not installed on the Web.Casa host; Compose deployments will fail.',
   'projectComposeCheck.validationWarning.outdatedTitle':
-    'The last Compose check failed under an older Temps version',
+    'The last Compose check failed under an older Web.Casa version',
   'projectComposeCheck.validationWarning.nextDeployFail':
     'The next deployment would fail: {{reason}}',
   'projectComposeCheck.validationWarning.defaultDetail':
     'The Compose configuration check failed.',
 
   'projectComposeCheck.preview.unsupportedBackend':
-    'The running Temps backend does not support Compose previews yet. Restart or update the backend, then try again.',
+    'The running Web.Casa backend does not support Compose previews yet. Restart or update the backend, then try again.',
   'projectComposeCheck.preview.generateFailed':
     'The effective Compose preview could not be generated.',
 
@@ -356,13 +356,13 @@ export const enProjectGit = {
 
   'projectComposeCheck.upgrade.title': 'Update Docker Compose',
   'projectComposeCheck.upgrade.description':
-    'Temps needs Docker Compose v{{minimumVersion}} or newer. Ask your server administrator to follow these steps if you do not have shell access.',
+    'Web.Casa needs Docker Compose v{{minimumVersion}} or newer. Ask your server administrator to follow these steps if you do not have shell access.',
   'projectComposeCheck.upgrade.detectedVersion': 'Detected version:',
-  'projectComposeCheck.upgrade.step1Title': '1. Choose where Temps runs',
-  'projectComposeCheck.upgrade.installationAria': 'Temps installation',
-  'projectComposeCheck.upgrade.install.container': 'Temps in Docker',
+  'projectComposeCheck.upgrade.step1Title': '1. Choose where Web.Casa runs',
+  'projectComposeCheck.upgrade.installationAria': 'Web.Casa installation',
+  'projectComposeCheck.upgrade.install.container': 'Web.Casa in Docker',
   'projectComposeCheck.upgrade.linuxNote':
-    "Run this on the Temps server. It adds Docker's package repository if needed and installs the Compose plugin from it, replacing the distribution's own Compose package. Docker and your containers are not touched.",
+    "Run this on the Web.Casa server. It adds Docker's package repository if needed and installs the Compose plugin from it, replacing the distribution's own Compose package. Docker and your containers are not touched.",
   'projectComposeCheck.upgrade.copyUpdateCommand':
     'Copy Compose update command',
   'projectComposeCheck.upgrade.otherDistroBefore':
@@ -376,22 +376,22 @@ export const enProjectGit = {
   'projectComposeCheck.upgrade.otherDistroAfter':
     '. A per-user plugin can take precedence over the system package.',
   'projectComposeCheck.upgrade.desktopBefore':
-    "Update Docker Desktop on the machine running Temps; it includes Compose. Open Docker Desktop's menu and select Check for updates, or install the latest release from",
+    "Update Docker Desktop on the machine running Web.Casa; it includes Compose. Open Docker Desktop's menu and select Check for updates, or install the latest release from",
   'projectComposeCheck.upgrade.desktopLink': "Docker's installation guide",
   'projectComposeCheck.upgrade.desktopAfter':
     '. Applying the update may restart Docker and its containers.',
   'projectComposeCheck.upgrade.containerBefore':
-    'Update the Compose plugin in the image that runs Temps, then recreate the Temps container with that image, keeping its existing configuration and persistent volumes. Updating Compose on the Docker host alone does not update the copy inside the container. Use the package manager for the runtime image or',
+    'Update the Compose plugin in the image that runs Web.Casa, then recreate the Web.Casa container with that image, keeping its existing configuration and persistent volumes. Updating Compose on the Docker host alone does not update the copy inside the container. Use the package manager for the runtime image or',
   'projectComposeCheck.upgrade.containerLink':
     "Docker's manual plugin installation instructions",
   'projectComposeCheck.upgrade.containerAfter': '.',
   'projectComposeCheck.upgrade.step2Title':
-    '2. Verify the version Temps will use',
+    '2. Verify the version Web.Casa will use',
   'projectComposeCheck.upgrade.step2Desc':
-    'Run this as the same user and in the same environment as Temps (inside the Temps container for a Docker installation). Confirm v{{minimumVersion}} or newer.',
+    'Run this as the same user and in the same environment as Web.Casa (inside the Web.Casa container for a Docker installation). Confirm v{{minimumVersion}} or newer.',
   'projectComposeCheck.upgrade.copyVersionCommand':
     'Copy Compose version command',
-  'projectComposeCheck.upgrade.step3Title': '3. Restart Temps and retry',
+  'projectComposeCheck.upgrade.step3Title': '3. Restart Web.Casa and retry',
   'projectComposeCheck.upgrade.step3Desc':
-    'Restart the Temps service or container to run its startup check again. Refresh this console, then retry the Compose check or failed deployment. The warning clears when Temps detects a supported plugin.',
+    'Restart the Web.Casa service or container to run its startup check again. Refresh this console, then retry the Compose check or failed deployment. The warning clears when Web.Casa detects a supported plugin.',
 } as const

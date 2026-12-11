@@ -57,7 +57,7 @@ export const enTemplatesMultiAndGlobal = {
   'multiTemplate.databases.usedBy': 'used by {{services}}',
   'multiTemplate.databases.createTitle': 'Create a new {{label}} database',
   'multiTemplate.databases.createDescription':
-    'Temps creates it with default settings',
+    'Web.Casa creates it with default settings',
   'multiTemplate.databases.existingTitle': 'Link an existing one',
   'multiTemplate.databases.existingDescription':
     'Share a {{label}} database you already have',
@@ -142,7 +142,7 @@ export const enTemplatesMultiAndGlobal = {
   'globalAlerts.acme.emailAria': "Let's Encrypt contact email",
   'globalAlerts.acme.save': 'Save email',
   'globalAlerts.reach.validation.required':
-    'Enter the address of this Temps instance',
+    'Enter the address of this Web.Casa instance',
   'globalAlerts.reach.validation.scheme': 'Must start with http:// or https://',
   'globalAlerts.reach.validation.noHashOrQuery':
     'Must not contain # or ? characters',
@@ -151,10 +151,10 @@ export const enTemplatesMultiAndGlobal = {
     'Inside a container this name is the container itself. Use this machine’s domain or LAN address.',
   'globalAlerts.reach.toastTitle': 'External URL saved',
   'globalAlerts.reach.toastDescription':
-    'Redeploy the apps that call Temps, send telemetry or report errors so they get the new address.',
-  'globalAlerts.reach.title': 'Deployed apps cannot reach Temps',
+    'Redeploy the apps that call Web.Casa, send telemetry or report errors so they get the new address.',
+  'globalAlerts.reach.title': 'Deployed apps cannot reach Web.Casa',
   'globalAlerts.reach.description':
-    'their calls to the Temps API, telemetry and error reports are not arriving.',
+    'their calls to the Web.Casa API, telemetry and error reports are not arriving.',
   'globalAlerts.reach.askAdmin':
     'Ask an administrator to change the external URL.',
   'globalAlerts.reach.why': 'Why?',
@@ -188,7 +188,7 @@ export const enTemplatesMultiAndGlobal = {
   'errorBoundary.default.title': 'Something went wrong',
   'errorBoundary.default.description':
     'An error occurred while rendering this component.',
-  'errorBoundary.helpPrompt': 'Need help with Temps?',
+  'errorBoundary.helpPrompt': 'Need help with Web.Casa?',
   'errorBoundary.actions.tryAgain': 'Try again',
   'errorBoundary.actions.retry': 'Retry',
   'errorBoundary.actions.backToDashboard': 'Back to dashboard',

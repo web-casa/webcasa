@@ -88,7 +88,7 @@ fi
 echo "Installing scenario dependencies..."
 (cd "$ROOT/packages/api" && bun install --frozen-lockfile > /dev/null && bun run build > /dev/null && bun link > /dev/null)
 (cd "$ROOT/sdks/node/packages/node-sdk" && bun install > /dev/null && bun run build > /dev/null && bun link > /dev/null)
-(cd "$ROOT/apps/temps-e2e" && bun install --frozen-lockfile > /dev/null)
+(cd "$ROOT/apps/webcasa-e2e" && bun install --frozen-lockfile > /dev/null)
 
 "$HERE/temps-instance.sh" start
 TEMPS_API_KEY="$("$HERE/temps-instance.sh" mint-key)"

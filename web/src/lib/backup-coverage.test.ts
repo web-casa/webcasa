@@ -90,7 +90,7 @@ describe('coverageSummary', () => {
         { target_all_services: false, include_control_plane: true },
         0
       )
-    ).toBe('Only the Temps control plane')
+    ).toBe('Only the Web.Casa control plane')
   })
 
   test('counts databases and mentions the control plane', () => {
@@ -99,7 +99,7 @@ describe('coverageSummary', () => {
         { target_all_services: false, include_control_plane: true },
         1
       )
-    ).toBe('1 database and the Temps control plane')
+    ).toBe('1 database and the Web.Casa control plane')
     expect(
       coverageSummary(
         { target_all_services: false, include_control_plane: false },
@@ -111,7 +111,7 @@ describe('coverageSummary', () => {
         { target_all_services: true, include_control_plane: true },
         0
       )
-    ).toBe('All databases and the Temps control plane')
+    ).toBe('All databases and the Web.Casa control plane')
   })
 
   test('says plainly when a schedule backs up nothing', () => {

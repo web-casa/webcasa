@@ -20,11 +20,11 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use serde::Serialize;
 use serde_json::json;
-use temps_authz::{AuthContext, Permission};
-use temps_core::{AuditLogger, AuditOperation, ProjectAccessChecker, RequestMetadata};
-use temps_mcp_server::error::McpError;
-use temps_mcp_server::protocol::{McpTool, McpToolResult};
-use temps_mcp_server::McpToolExtension;
+use webcasa_authz::{AuthContext, Permission};
+use webcasa_core::{AuditLogger, AuditOperation, ProjectAccessChecker, RequestMetadata};
+use webcasa_mcp_server::error::McpError;
+use webcasa_mcp_server::protocol::{McpTool, McpToolResult};
+use webcasa_mcp_server::McpToolExtension;
 use webcasa_ssh::client::RemoteDockerAction;
 use webcasa_ssh::service::SshServerService;
 
@@ -66,9 +66,9 @@ impl AuditOperation for McpExtensionAuditEvent {
     fn user_agent(&self) -> &str {
         &self.user_agent
     }
-    fn serialize(&self) -> Result<String, temps_core::AuditError> {
+    fn serialize(&self) -> Result<String, webcasa_core::AuditError> {
         serde_json::to_string(self)
-            .map_err(|e| temps_core::AuditError::serialize(&self.operation_type, e))
+            .map_err(|e| webcasa_core::AuditError::serialize(&self.operation_type, e))
     }
 }
 

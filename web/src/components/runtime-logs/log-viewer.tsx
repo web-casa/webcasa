@@ -10,7 +10,7 @@ import {
 } from '@/api/client/@tanstack/react-query.gen'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
-import { LogLevelBadge, useUrlSearchText } from '@temps-sdk/ds'
+import { LogLevelBadge, useUrlSearchText } from '@webcasa/ds'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import {

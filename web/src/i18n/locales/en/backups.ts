@@ -12,26 +12,26 @@ export const enBackups = {
     'Pick the databases this schedule should back up. New databases are not included unless you attach them.',
   'backupCoverage.mode.controlPlane.label': 'Control plane only',
   'backupCoverage.mode.controlPlane.description':
-    "Only Temps's own database: projects, environment variables, domains and users, what you need to restore this instance. For databases backed up elsewhere, or a more frequent schedule.",
+    "Only Web.Casa's own database: projects, environment variables, domains and users, what you need to restore this instance. For databases backed up elsewhere, or a more frequent schedule.",
   'backupCoverage.databasesGroupAria': 'Databases to back up',
   'backupCoverage.includeControlPlane.label':
-    'Also back up the Temps control plane',
+    'Also back up the Web.Casa control plane',
   'backupCoverage.includeControlPlane.description':
-    "Includes Temps's own database (users, projects, service configs, audit logs, error groups). Recommended unless you use Temps purely as a backup orchestrator for external databases.",
+    "Includes Web.Casa's own database (users, projects, service configs, audit logs, error groups). Recommended unless you use Web.Casa purely as a backup orchestrator for external databases.",
   'backupCoverage.error.nothingToBackUp':
-    'This schedule would back up nothing. Select at least one database, or turn on "Also back up the Temps control plane."',
+    'This schedule would back up nothing. Select at least one database, or turn on "Also back up the Web.Casa control plane."',
   'backupCoverage.summary.all': 'All databases',
   'backupCoverage.summary.allWithControlPlane':
-    'All databases and the Temps control plane',
-  'backupCoverage.summary.controlPlaneOnly': 'Only the Temps control plane',
+    'All databases and the Web.Casa control plane',
+  'backupCoverage.summary.controlPlaneOnly': 'Only the Web.Casa control plane',
   'backupCoverage.summary.nothing':
     'Nothing: no databases are attached and the control plane is off',
   'backupCoverage.summary.databases.one': '{{count}} database',
   'backupCoverage.summary.databases.other': '{{count}} databases',
   'backupCoverage.summary.databasesWithControlPlane.one':
-    '{{count}} database and the Temps control plane',
+    '{{count}} database and the Web.Casa control plane',
   'backupCoverage.summary.databasesWithControlPlane.other':
-    '{{count}} databases and the Temps control plane',
+    '{{count}} databases and the Web.Casa control plane',
 
   // Schedule preset options (lib/schedule-options.ts)
   'scheduleOptions.every12Hours.label': 'Every 12 hours',
@@ -49,7 +49,7 @@ export const enBackups = {
   // Found in S3 badge (pages/service-restore/FoundInS3Badge.tsx)
   'foundInS3.badge': 'Found in S3',
   'foundInS3.tooltip':
-    'This backup was found in S3 and has no backup record on this Temps server. Another server may have created it. To restore it, open the destination database’s Restore page and search this S3 source.',
+    'This backup was found in S3 and has no backup record on this Web.Casa server. Another server may have created it. To restore it, open the destination database’s Restore page and search this S3 source.',
 
   // Backup detail (pages/BackupDetail.tsx)
   'backupDetail.state.completed': 'Completed',
@@ -158,7 +158,7 @@ export const enBackups = {
   's3SourceDetail.fact.bucket': 'Bucket',
   's3SourceDetail.fact.region': 'Region',
   's3SourceDetail.fact.source': 'Source',
-  's3SourceDetail.fact.sourceCloud': 'Temps Cloud',
+  's3SourceDetail.fact.sourceCloud': 'Web.Casa Cloud',
   's3SourceDetail.fact.sourceDefault': 'Default',
   's3SourceDetail.fact.sourceManual': 'Manual',
   's3SourceDetail.fact.created': 'Created',
@@ -220,7 +220,7 @@ export const enBackups = {
   's3SourceDetail.backups.description':
     'Backups that have been written to this S3 source',
   's3SourceDetail.backups.searchS3Title':
-    'Search this bucket for backups this Temps server has no record of, such as ones made by another server',
+    'Search this bucket for backups this Web.Casa server has no record of, such as ones made by another server',
   's3SourceDetail.backups.searchS3Full': 'Search S3 for backups',
   's3SourceDetail.backups.searchS3Short': 'Search S3',
   's3SourceDetail.backups.searchPlaceholder':
@@ -245,9 +245,9 @@ export const enBackups = {
   's3SourceDetail.connection.workerCredentials': 'Worker node credentials',
   's3SourceDetail.connection.accessKeyId': 'Access key ID',
   's3SourceDetail.connection.secretKey': 'Secret key',
-  's3SourceDetail.workerCreds.cloud.label': 'Scoped by Temps Cloud',
+  's3SourceDetail.workerCreds.cloud.label': 'Scoped by Web.Casa Cloud',
   's3SourceDetail.workerCreds.cloud.description':
-    'Each worker job gets a short-lived credential for its own service’s prefix, minted by Temps Cloud.',
+    'Each worker job gets a short-lived credential for its own service’s prefix, minted by Web.Casa Cloud.',
   's3SourceDetail.workerCreds.allowFull.label': 'Full credentials allowed',
   's3SourceDetail.workerCreds.allowFull.description':
     'If this store cannot mint a scoped credential, worker nodes receive this source’s own key and can read and delete every backup in the bucket.',
@@ -257,7 +257,7 @@ export const enBackups = {
   's3SourceDetail.pathStyleReason.ipAddressEndpoint':
     'Forced: the endpoint is an IP address, where bucket.host addressing cannot resolve.',
   's3SourceDetail.pathStyleReason.managedObjectStore':
-    'Forced: the endpoint is a Temps-managed object store, which serves path-style requests only.',
+    'Forced: the endpoint is a Web.Casa-managed object store, which serves path-style requests only.',
   's3SourceDetail.pathStyleReason.configured': 'As configured on this source.',
   's3SourceDetail.deleteSchedule.consequences':
     'Existing backups created by this schedule will not be removed, but no new backups will run on this schedule.',
@@ -398,7 +398,7 @@ export const enBackups = {
   'backupSchedule.detail.config.controlPlane': 'Control plane backup',
   'backupSchedule.detail.config.included': 'Included',
   'backupSchedule.detail.config.includedNote':
-    "(Temps's own database is backed up every run)",
+    "(Web.Casa's own database is backed up every run)",
   'backupSchedule.detail.config.skipped': 'Skipped',
   'backupSchedule.detail.config.skippedNote':
     '(only external services are backed up)',
@@ -430,7 +430,7 @@ export const enBackups = {
   'backupSchedule.detail.targets.readFailureResource': 'Attached databases',
   'backupSchedule.detail.targets.controlPlaneOnlyTitle': 'Control plane only',
   'backupSchedule.detail.targets.controlPlaneOnlyDescBefore':
-    "Every run backs up Temps's own database and no other databases. Click ",
+    "Every run backs up Web.Casa's own database and no other databases. Click ",
   'backupSchedule.detail.targets.controlPlaneOnlyDescAfter': ' to add some.',
   'backupSchedule.detail.targets.nothingTitle': 'Nothing to back up',
   'backupSchedule.detail.targets.nothingDescBefore':

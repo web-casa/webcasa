@@ -56,9 +56,9 @@ Angular builds static files to `dist/<project-name>/browser/` by default. Temps 
 4. Push to deploy
 
 ```bash
-bunx @temps-sdk/cli projects create -n "my-angular-app" -d "Angular application"
-bunx @temps-sdk/cli projects git -p my-angular-app --owner yourorg --repo my-angular-app --branch main --preset static -y
-bunx @temps-sdk/cli deploy my-angular-app -b main -e production -y
+bunx @webcasa/cli projects create -n "my-angular-app" -d "Angular application"
+bunx @webcasa/cli projects git -p my-angular-app --owner yourorg --repo my-angular-app --branch main --preset static -y
+bunx @webcasa/cli deploy my-angular-app -b main -e production -y
 ```
 
 ---
@@ -107,7 +107,7 @@ CMD ["node", "dist/my-app/server/server.mjs"]
 Connect your repository and push:
 
 ```bash
-bunx @temps-sdk/cli deploy my-angular-app -b main -e production -y
+bunx @webcasa/cli deploy my-angular-app -b main -e production -y
 ```
 
 ---

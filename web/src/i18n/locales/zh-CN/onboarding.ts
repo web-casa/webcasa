@@ -397,7 +397,7 @@ export const zhCNOnboarding = {
   'welcome.host.memoryLabel': '内存',
   'welcome.host.memoryValue': '总计 {{total}}，可用 {{available}}',
   'welcome.host.memoryLowNote':
-    '使用外部数据库时 Temps 约需 2 GB 内存；自带数据库时建议 4 GB。',
+    '使用外部数据库时 Web.Casa 约需 2 GB 内存；自带数据库时建议 4 GB。',
   'welcome.host.diskLabel': '磁盘',
   'welcome.host.diskValue': '总计 {{total}}，可用 {{free}}（挂载点 {{mount}}）',
   'welcome.host.diskUnknown': '未知',
@@ -413,7 +413,7 @@ export const zhCNOnboarding = {
   'welcome.host.portsInUse': '端口 {{ports}} 正被其他程序占用',
   'welcome.host.portsInUseNote':
     '在释放占用前无法直接开放端口，但仍可使用隧道接入。',
-  'welcome.host.portsServedByTemps': '正由 Temps 监听',
+  'welcome.host.portsServedByTemps': '正由 Web.Casa 监听',
   'welcome.host.portsFree': '本机空闲可用',
   'welcome.host.internetLabel': '公网入口',
   'welcome.host.noPublicAddress': '未检测到公网 IP',
@@ -430,14 +430,14 @@ export const zhCNOnboarding = {
     'Claude Code、Codex、Copilot 等，只需粘贴一段提示词。',
   'welcome.agents.pathClaudeLabel': 'Claude 客户端',
   'welcome.agents.pathClaudeDetail':
-    '安装 Temps 扩展，本地 localhost 也能使用。',
+    '安装 Web.Casa 扩展，本地 localhost 也能使用。',
   'welcome.agents.pathOtherLabel': '其他客户端',
   'welcome.agents.pathOtherDetail': 'Cursor、VS Code、Windsurf 或 Zed。',
   'welcome.agents.claudeAppName': 'Claude 客户端',
   'welcome.agents.yourAppName': '你的应用',
   'welcome.agents.waitingOtherConnected':
-    '正在等待 {{app}} 调用 Temps。已有其他智能体连接，你也可以直接继续。',
-  'welcome.agents.waitingAppCall': '正在等待 {{app}} 调用 Temps…',
+    '正在等待 {{app}} 调用 Web.Casa。已有其他智能体连接，你也可以直接继续。',
+  'welcome.agents.waitingAppCall': '正在等待 {{app}} 调用 Web.Casa…',
   'welcome.reach.audiencePublicLabel': '公网上的任何人',
   'welcome.reach.audiencePublicDetail': '网站、API 或公开分享的服务。',
   'welcome.reach.audiencePrivateLabel': '仅限我的设备',
@@ -448,7 +448,7 @@ export const zhCNOnboarding = {
   'welcome.reach.noPrivateNetwork':
     '本机尚未加入可用的私有网络。请加入 Tailscale、WireGuard、NetBird 或局域网后重新检测。',
   'welcome.reach.notYetServed':
-    '当前版本的 Temps 暂不支持此方式，请先在私有网络中使用自定义域名。',
+    '当前版本的 Web.Casa 暂不支持此方式，请先在私有网络中使用自定义域名。',
   'welcome.reach.publicAddressFallback': '本机的公网地址',
   'welcome.reach.directNoteReachable': '80 和 443 端口可从公网正常访问。',
   'welcome.reach.directNoteUnreachable':
@@ -481,12 +481,12 @@ export const zhCNOnboarding = {
     'Cloudflare 免费证书仅覆盖 {{zone}} 下的一级子域，因此应用将使用 hello-{{sub}}.{{zone}}。若希望使用 hello.{{zone}}，请直接填写 {{zone}}。',
   'welcome.reach.namingWildcardLabel': '所有应用共用同一域名',
   'welcome.reach.namingWildcardDetailTemps':
-    'Temps 自动添加一条泛解析记录，每个新应用都会立即获得可用域名。',
+    'Web.Casa 自动添加一条泛解析记录，每个新应用都会立即获得可用域名。',
   'welcome.reach.namingWildcardDetailDirect':
     '你只需手动添加一条泛解析记录，之后每个新应用都会立即获得可用域名。',
   'welcome.reach.namingPerAppLabel': '为每个应用单独命名',
   'welcome.reach.namingPerAppDetailTemps':
-    '在令牌覆盖的任意域名下为每个应用指定完整域名。Temps 按应用逐条添加记录，不影响区域内其他配置。',
+    '在令牌覆盖的任意域名下为每个应用指定完整域名。Web.Casa 按应用逐条添加记录，不影响区域内其他配置。',
   'welcome.reach.namingPerAppDetailDirect':
     '在任意域名下为每个应用指定完整域名，并在添加应用时配置对应解析记录，不影响域名下其他配置。',
   'welcome.reach.domainFieldPerApp': '第一个应用的完整域名',
@@ -550,7 +550,7 @@ export const zhCNOnboarding = {
   'welcome.reach.planTunnelTempsHttps':
     '仅通过 HTTPS 提供服务；证书由 Cloudflare 托管',
   'welcome.reach.planTunnelCaveatPerm':
-    '隧道权限涵盖该 Cloudflare 账号下的所有隧道。如果该账号已有其他隧道，建议为 Temps 使用独立账号。',
+    '隧道权限涵盖该 Cloudflare 账号下的所有隧道。如果该账号已有其他隧道，建议为 Web.Casa 使用独立账号。',
   'welcome.reach.planTunnelCaveatTraffic': '访客流量会经过 Cloudflare 转发。',
   'welcome.reach.planTunnelCaveatConsole':
     '此控制台本身绝不会被放入隧道；它始终仅留在你的内网与 Tailnet 中。',

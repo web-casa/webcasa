@@ -8,7 +8,7 @@ import {
   useUrlSearchText,
   useUrlState,
   type DataTableColumn,
-} from '@temps-sdk/ds'
+} from '@webcasa/ds'
 import {
   Button,
   Input,
@@ -17,7 +17,7 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from '@temps-sdk/ui'
+} from '@webcasa/ui'
 import { formatDistanceToNow } from 'date-fns'
 import { BookOpen, Search } from 'lucide-react'
 import { Link } from 'react-router'

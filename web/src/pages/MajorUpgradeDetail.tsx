@@ -43,7 +43,7 @@ import {
   Status,
   type DetailFact,
   type StatusTone,
-} from '@temps-sdk/ds'
+} from '@webcasa/ds'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   ArrowLeft,

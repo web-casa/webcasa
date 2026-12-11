@@ -282,12 +282,12 @@ def build(packages, output):
                 installed.add(install)
             data = manifest(p)
             # Packing runs with --ignore-scripts, so honour a prepublishOnly that
-            # regenerates sources first: @temps-sdk/api is selected by changes to
-            # apps/temps-cli/openapi.json and must ship the client for that spec.
+            # regenerates sources first: @webcasa/api is selected by changes to
+            # apps/webcasa-cli/openapi.json and must ship the client for that spec.
             if runs_generate(data['scripts'].get('prepublishOnly', '')):
                 run('bun', 'run', 'generate', cwd=path)
             # Workspace consumers require core declarations before their build.
-            if '@temps-sdk/analytics-core' in data.get('dependencies', {}):
+            if '@webcasa/analytics-core' in data.get('dependencies', {}):
                 run('bun', 'run', 'build', cwd=ROOT / 'sdks/node/packages/analytics-core')
             if 'test:run' in data['scripts']:
                 run('bun', 'run', 'test:run', cwd=path)
@@ -309,7 +309,7 @@ def build(packages, output):
                 with tempfile.TemporaryDirectory(prefix='temps-cli-package-') as temporary:
                     run('npm', 'install', '--ignore-scripts', '--no-audit', '--no-fund',
                         str(artifact), cwd=temporary)
-                    entry = Path(temporary) / 'node_modules/@temps-sdk/cli/dist/index.js'
+                    entry = Path(temporary) / 'node_modules/@webcasa/cli/dist/index.js'
                     version = run('node', str(entry), '--version', cwd=temporary, capture=True)
                     if version.strip() != p['version']:
                         raise ValueError('Packaged CLI reports the wrong version')

@@ -56,7 +56,7 @@ describe('onboarding', () => {
 
   test('helpers', () => {
     expect(harnessCommands('https://temps.example.com')[1]).toBe(
-      'bunx @temps-sdk/cli login https://temps.example.com'
+      'bunx @webcasa/cli login https://temps.example.com'
     )
     expect(formatBytes(0)).toBe('0 B')
     expect(formatBytes(4 * 1024 ** 3)).toBe('4.0 GB')
@@ -67,7 +67,7 @@ describe('onboarding', () => {
 
 test('the skill installs for the user, without questions, so no repository is needed', () => {
   expect(harnessCommands('https://temps.example.com')[0]).toBe(
-    'bunx skills add gotempsh/temps --skill temps -g -y'
+    'bunx skills add web-casa/webcasa --skill webcasa -g -y'
   )
 })
 
@@ -84,7 +84,7 @@ test('the prompt for your agent checks the server first, carries both commands a
   expect(reach).toBeLessThan(prompt.indexOf(harnessCommands(origin)[0]))
   expect(prompt).not.toContain('this repository')
   expect(prompt).not.toContain('localhost')
-  expect(prompt).toContain('bunx @temps-sdk/cli whoami')
+  expect(prompt).toContain('bunx @webcasa/cli whoami')
   expect(prompt).toContain(`logged in to ${origin}`)
   expect(prompt).toContain('Show me the link')
   expect(prompt).toContain('Do not use --api-key.')
@@ -126,17 +126,17 @@ test('the deploy prompt logs in first when it has to, asks what to deploy, then 
   const prompt = deployAppPrompt(origin)
   const [skill, login] = harnessCommands(origin)
   expect(prompt.split('\n')[0]).toBe(
-    'Help me put my first app live on my Temps server at https://temps.example.test.'
+    'Help me put my first app live on my Web.Casa server at https://temps.example.test.'
   )
   // In order: check the login, log in only if needed, interview the user,
   // confirm the plan, then deploy.
   const order = [
-    'bunx @temps-sdk/cli whoami',
+    'bunx @webcasa/cli whoami',
     `If it shows you logged in to ${origin}, go to step 2.`,
     login,
     'Ask me what I want, one question at a time',
     'deploy an app I already have, or build something new?',
-    'Wait for my yes before you change anything on Temps.',
+    'Wait for my yes before you change anything on Web.Casa.',
     'create the project, deploy it',
   ].map((text) => prompt.indexOf(text))
   expect(order.every((at) => at > -1)).toBe(true)

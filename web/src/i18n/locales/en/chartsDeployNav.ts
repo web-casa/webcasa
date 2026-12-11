@@ -63,9 +63,9 @@ export const enChartsDeployNav = {
   'deployFixes.capability.needsPrefix':
     'The image’s entrypoint needs the Linux capability',
   'deployFixes.capability.needsSuffixVerified':
-    ', which Temps removes from every container by default.',
+    ', which Web.Casa removes from every container by default.',
   'deployFixes.capability.needsSuffixUnverified':
-    ' (most likely; Temps could not read the binary), which Temps removes from every container by default.',
+    ' (most likely; Web.Casa could not read the binary), which Web.Casa removes from every container by default.',
   'deployFixes.capability.askAdminPrefix':
     'Ask one to allow {{capabilities}} in',
   'deployFixes.capability.containerSecurityLink': 'Container security',
@@ -80,13 +80,13 @@ export const enChartsDeployNav = {
     'Allow {{capabilities}} and redeploy?',
   'deployFixes.capability.dialogTitleAllow': 'Allow {{capabilities}}?',
   'deployFixes.capability.dialogDescription':
-    'Every container of this project gets {{capabilities}} back after Temps drops all Linux capabilities, from this deployment on. All other capabilities stay dropped and no-new-privileges stays on.',
+    'Every container of this project gets {{capabilities}} back after Web.Casa drops all Linux capabilities, from this deployment on. All other capabilities stay dropped and no-new-privileges stays on.',
   'deployFixes.capability.tradeOffLabel': 'Trade-off: ',
   'deployFixes.capability.tradeOffBody':
     'a process in the container may listen on ports below 1024 inside its own network namespace. It cannot gain other capabilities or reach the host.',
   'deployFixes.capability.keepHardeningLabel': 'Keep full hardening instead: ',
   'deployFixes.capability.redeploySameSourceNote':
-    'Temps then redeploys the same source as this deployment.',
+    'Web.Casa then redeploys the same source as this deployment.',
   'deployFixes.capability.acknowledgeLabel':
     'I understand this weakens this project’s container hardening.',
   'deployFixes.capability.cancel': 'Cancel',

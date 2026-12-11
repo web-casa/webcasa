@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2024-2026 Temps Contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-import { Avatar, AvatarFallback } from '@temps-sdk/ui'
+import { Avatar, AvatarFallback } from '@webcasa/ui'
 import { cn } from './lib/cn'
 
 export interface ProjectAvatarProps {

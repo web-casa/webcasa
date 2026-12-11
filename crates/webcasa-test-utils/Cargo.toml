@@ -1,0 +1,25 @@
+# SPDX-FileCopyrightText: 2024-2026 Temps Contributors
+# SPDX-License-Identifier: MIT OR Apache-2.0
+
+[package]
+name = "webcasa-test-utils"
+version.workspace = true
+edition.workspace = true
+description = "Embedded Turso test database harness and runtime probes for workspace tests"
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+
+[dependencies]
+anyhow = { workspace = true }
+bollard = { workspace = true }
+sea-orm = { workspace = true }
+sea-orm-migration = { workspace = true }
+tempfile = { workspace = true }
+webcasa-database = { path = "../webcasa-database" }
+webcasa-migrations = { path = "../webcasa-migrations" }
+thiserror = { workspace = true }
+tokio = { workspace = true }
+
+[lints]
+workspace = true

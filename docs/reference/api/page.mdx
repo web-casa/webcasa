@@ -326,7 +326,7 @@ curl -X POST "https://your-instance/api/projects/{id}/env-vars" \
 | `DELETE` | `/api-keys/{id}` | Delete an API key |
 
 <Note>
-For the complete, auto-generated OpenAPI specification with all request/response schemas, access `/api/docs` on your Temps instance. The Node SDK (`@temps-sdk/node-sdk`) provides a fully typed client with 24 namespaces generated from this spec.
+For the complete, auto-generated OpenAPI specification with all request/response schemas, access `/api/docs` on your Temps instance. The Node SDK (`@webcasa/node-sdk`) provides a fully typed client with 24 namespaces generated from this spec.
 </Note>
 
 ---
@@ -336,7 +336,7 @@ For the complete, auto-generated OpenAPI specification with all request/response
 Instead of making raw HTTP requests, use the official Node SDK for a typed client:
 
 ```typescript
-import { TempsClient } from '@temps-sdk/node-sdk';
+import { TempsClient } from '@webcasa/node-sdk';
 
 const temps = new TempsClient({
   baseUrl: 'https://your-instance.temps.dev',

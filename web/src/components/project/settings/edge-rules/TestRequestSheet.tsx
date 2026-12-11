@@ -22,7 +22,7 @@ import {
 import { Textarea } from '@/components/ui/textarea'
 import { useI18n, type TranslateFn, type TranslationKey } from '@/i18n'
 import { cn } from '@/lib/utils'
-import { Status, type StatusTone } from '@temps-sdk/ds'
+import { Status, type StatusTone } from '@webcasa/ds'
 import { useMemo, useState } from 'react'
 import {
   evaluateRules,

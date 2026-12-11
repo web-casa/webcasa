@@ -63,9 +63,9 @@ test('the three ways in are tabs, each with its apps and its setup', async () =>
 
   openTab(view, 'Claude app')
   expect(
-    await view.findByRole('button', { name: 'Download temps.mcpb' })
+    await view.findByRole('button', { name: 'Download webcasa.mcpb' })
   ).toBeTruthy()
-  expect(view.getByText(/Install the Temps extension/)).toBeTruthy()
+  expect(view.getByText(/Install the Web.Casa extension/)).toBeTruthy()
 
   openTab(view, 'Another app')
   expect(await view.findByRole('combobox', { name: 'Which app?' })).toBeTruthy()

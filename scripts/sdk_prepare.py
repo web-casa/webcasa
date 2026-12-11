@@ -749,7 +749,7 @@ DIST_TAGS = {'stable': 'latest', 'beta': 'beta'}
 def set_channel_pins(edits, package, version):
     """Move `name@<dist-tag>` invocations in committed docs (catalog `channel_pinned` globs).
 
-    The skills run the CLI as `bunx @temps-sdk/cli@latest` while it is stable and
+    The skills run the CLI as `bunx @webcasa/cli@latest` while it is stable and
     `@beta` while its version is a prerelease, so the commands they document exist
     in the CLI they run. When a bump changes the channel, every pin moves with it;
     finding none fails closed, because the docs have drifted from the catalog.

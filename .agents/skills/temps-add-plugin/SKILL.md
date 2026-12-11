@@ -13,7 +13,7 @@ Every feature crate plugs into the server through `TempsPlugin`. The plugin
 builds the crate's services from shared ones, publishes its own services for
 other plugins, and returns its router and OpenAPI document.
 
-- Trait and runtime: `crates/temps-core/src/plugin.rs` (`TempsPlugin`,
+- Trait and runtime: `crates/webcasa-core/src/plugin.rs` (`TempsPlugin`,
   `ServiceRegistrationContext`, `PluginContext`, `PluginRoutes`,
   `RequiredService`, `PluginManager`).
 - Smallest complete example: `crates/temps-flags/src/plugin.rs` (one service, one
@@ -21,7 +21,7 @@ other plugins, and returns its router and OpenAPI document.
 - Example with declared requirements: `crates/temps-error-tracking/src/plugin.rs`.
 - Example with deferred initialisation: `crates/temps-blob/src/plugin.rs`.
 - Where plugins are registered: `register_builtin_plugins` in
-  `crates/temps-cli/src/commands/serve/console/startup/plugins.rs`.
+  `crates/webcasa-cli/src/commands/serve/console/startup/plugins.rs`.
 
 ## 1. The crate
 
@@ -129,7 +129,7 @@ Handlers themselves follow the `temps-add-handler` skill.
 ## 3. Wire it into the server
 
 In `register_builtin_plugins`
-(`crates/temps-cli/src/commands/serve/console/startup/plugins.rs`), add one row to
+(`crates/webcasa-cli/src/commands/serve/console/startup/plugins.rs`), add one row to
 the table at the point the plugin's dependencies are met:
 
 ```rust
@@ -143,9 +143,9 @@ the table at the point the plugin's dependencies are met:
 - A plugin that takes startup inputs or depends on the serve profile is an
   explicit statement between the tables, not a row.
 - Add its `name()` at the same position in `FULL_ORDER` in that file's tests.
-- Add the crate to `crates/temps-cli/Cargo.toml`
+- Add the crate to `crates/webcasa-cli/Cargo.toml`
   (`temps-flags = { path = "../temps-flags" }`) and the `use` to
-  `crates/temps-cli/src/commands/serve/console.rs`.
+  `crates/webcasa-cli/src/commands/serve/console.rs`.
 - This is the console process. The proxy, agent and stateless processes wire
   their services separately; if the feature must run there too, wire it there
   explicitly.
@@ -159,8 +159,8 @@ the table at the point the plugin's dependencies are met:
 
 - Plugin-level: assert the OpenAPI document contains the routes you expect.
   `openapi_schema_exposes_deployment_token_routes` in
-  `crates/temps-deployments/src/plugin.rs` is the pattern.
-- Registration behaviour: `crates/temps-core/src/plugin.rs` tests build a
+  `crates/webcasa-deployments/src/plugin.rs` is the pattern.
+- Registration behaviour: `crates/webcasa-core/src/plugin.rs` tests build a
   `PluginManager`, `register_plugin` a provider and a consumer, and call
   `initialize_plugins()` (`satisfied_requirements_pass`,
   `missing_requirement_fails_before_phase_two`). Copy that shape when the plugin
@@ -173,9 +173,9 @@ the table at the point the plugin's dependencies are met:
 
 ```bash
 cargo check --lib -p <new-crate>
-cargo check --lib -p temps-cli
+cargo check --lib -p webcasa-cli
 cargo test --lib -p <new-crate>
-cargo clippy -p <new-crate> -p temps-cli --all-targets -- -D warnings
+cargo clippy -p <new-crate> -p webcasa-cli --all-targets -- -D warnings
 python3 scripts/rule_drift.py
 python3 scripts/source_attribution.py check
 ```

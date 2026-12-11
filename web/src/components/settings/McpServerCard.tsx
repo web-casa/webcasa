@@ -19,7 +19,7 @@ import { toast } from 'sonner'
 
 /**
  * MCP endpoints are mounted at the server root (not under /api), same as the
- * CLI's mcp command family -- see apps/temps-cli/src/commands/mcp/index.ts.
+ * CLI's mcp command family -- see apps/webcasa-cli/src/commands/mcp/index.ts.
  * external_url is the operator-declared public address; fall back to the
  * origin this page itself was loaded from for local/dev instances that never
  * set it.
@@ -28,7 +28,7 @@ function mcpBaseUrl(externalUrl: string | null | undefined): string {
   return externalUrl || window.location.origin
 }
 
-/** Mirrors CLIENT_ADAPTERS in apps/temps-cli/src/commands/mcp/clients/index.ts. */
+/** Mirrors CLIENT_ADAPTERS in apps/webcasa-cli/src/commands/mcp/clients/index.ts. */
 const MCP_CLIENTS: { id: string; label: string }[] = [
   { id: 'claude-code', label: 'Claude Code' },
   { id: 'claude-desktop', label: 'Claude Desktop' },
@@ -50,12 +50,12 @@ function connectExamples(baseUrl: string): CodeExample[] {
     id: c.id,
     label: c.label,
     language: 'bash',
-    code: `bunx @temps-sdk/cli mcp add ${c.id} --url ${baseUrl}`,
+    code: `bunx @webcasa/cli mcp add ${c.id} --url ${baseUrl}`,
   }))
 }
 
 export function McpServerCard() {
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
   const { data: settings, isLoading, error, refetch } = useSettingsPage()
   const updateSettings = useUpdateSettings()
   const [connectClientId, setConnectClientId] = useState(MCP_CLIENTS[0].id)
@@ -161,7 +161,7 @@ export function McpServerCard() {
               </code>
               {t('settingsMcp.writeEnableMiddle')}
               <code className="px-1 py-0.5 bg-muted rounded text-xs">
-                temps_write
+                webcasa_write
               </code>
               ,{' '}
               <code className="px-1 py-0.5 bg-muted rounded text-xs">
@@ -201,6 +201,56 @@ export function McpServerCard() {
               </div>
             </div>
             <ConnectAgentPanel />
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <Label className="text-sm">
+                  {t('settingsMcp.directHttpLabel')}
+                </Label>
+                <CopyButton
+                  value={JSON.stringify(
+                    {
+                      mcpServers: {
+                        webcasa: {
+                          type: 'http',
+                          url: `${baseUrl}/mcp${writeEnabled ? '?write=1' : ''}`,
+                          headers: {
+                            Authorization: 'Bearer <YOUR_API_KEY>',
+                          },
+                        },
+                      },
+                    },
+                    null,
+                    2
+                  )}
+                  minimal
+                  label={t('settingsMcp.copyDirectHttp')}
+                  className="shrink-0"
+                />
+              </div>
+              <pre
+                tabIndex={0}
+                className="overflow-x-auto rounded bg-muted p-2.5 text-xs font-mono leading-relaxed"
+              >
+                {JSON.stringify(
+                  {
+                    mcpServers: {
+                      webcasa: {
+                        type: 'http',
+                        url: `${baseUrl}/mcp${writeEnabled ? '?write=1' : ''}`,
+                        headers: {
+                          Authorization: 'Bearer <YOUR_API_KEY>',
+                        },
+                      },
+                    },
+                  },
+                  null,
+                  2
+                )}
+              </pre>
+              <p className="text-xs text-muted-foreground">
+                {t('settingsMcp.directHttpHint')}
+              </p>
+            </div>
             <div className="space-y-1">
               <Label className="text-sm">
                 {t('settingsMcp.runYourselfLabel')}
@@ -255,7 +305,11 @@ export function McpServerCard() {
               </div>
             </div>
             <a
-              href="https://web.casa/docs/mcp"
+              href={
+                locale === 'zh-CN'
+                  ? 'https://web.casa/zh/docs/ai-mcp/connecting-clients/'
+                  : 'https://web.casa/en/docs/ai-mcp/connecting-clients/'
+              }
               target="_blank"
               rel="noreferrer"
               className="inline-flex items-center gap-1 text-xs text-primary hover:underline"
@@ -271,7 +325,7 @@ export function McpServerCard() {
             <AlertDescription>
               {t('settingsMcp.offDescPrefix')}
               <code className="px-1 py-0.5 bg-muted rounded text-xs">
-                bunx @temps-sdk/cli mcp add --url {baseUrl}
+                bunx @webcasa/cli mcp add --url {baseUrl}
               </code>
               {t('settingsMcp.offDescSuffix')}
             </AlertDescription>

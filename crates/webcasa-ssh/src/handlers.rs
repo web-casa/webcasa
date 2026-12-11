@@ -14,8 +14,8 @@ use axum::{
     Json, Router,
 };
 use serde::{Deserialize, Serialize};
-use temps_auth::{deny_deployment_token, permission_guard, AuthContext, RequireAuth};
-use temps_core::{
+use webcasa_auth::{deny_deployment_token, permission_guard, AuthContext, RequireAuth};
+use webcasa_core::{
     problemdetails::{self, Problem},
     secret_string::SecretString,
     AuditLogger, AuditOperation, RequestMetadata,
@@ -172,9 +172,9 @@ impl AuditOperation for SshAuditEvent {
     fn user_agent(&self) -> &str {
         &self.user_agent
     }
-    fn serialize(&self) -> temps_core::AuditResult<String> {
+    fn serialize(&self) -> webcasa_core::AuditResult<String> {
         serde_json::to_string(&self.details)
-            .map_err(|e| temps_core::AuditError::serialize(&self.operation_type, e))
+            .map_err(|e| webcasa_core::AuditError::serialize(&self.operation_type, e))
     }
 }
 
@@ -639,13 +639,13 @@ async fn approve_action(
     RequireAuth(auth): RequireAuth,
     State(state): State<Arc<SshAppState>>,
     Extension(metadata): Extension<RequestMetadata>,
-    ai_call: Option<Extension<temps_core::ai_tool_call::AiToolCall>>,
+    ai_call: Option<Extension<webcasa_core::ai_tool_call::AiToolCall>>,
     headers: HeaderMap,
     Path(approval_id): Path<String>,
 ) -> Result<impl IntoResponse, Problem> {
     deny_deployment_token!(auth);
     permission_guard!(auth, SystemAdmin);
-    temps_core::ai_tool_call::require_human_caller(
+    webcasa_core::ai_tool_call::require_human_caller(
         ai_call.as_ref().map(|ext| &ext.0),
         "approve_action",
     )?;
@@ -694,13 +694,13 @@ async fn reject_action(
     RequireAuth(auth): RequireAuth,
     State(state): State<Arc<SshAppState>>,
     Extension(metadata): Extension<RequestMetadata>,
-    ai_call: Option<Extension<temps_core::ai_tool_call::AiToolCall>>,
+    ai_call: Option<Extension<webcasa_core::ai_tool_call::AiToolCall>>,
     headers: HeaderMap,
     Path(approval_id): Path<String>,
 ) -> Result<impl IntoResponse, Problem> {
     deny_deployment_token!(auth);
     permission_guard!(auth, SystemAdmin);
-    temps_core::ai_tool_call::require_human_caller(
+    webcasa_core::ai_tool_call::require_human_caller(
         ai_call.as_ref().map(|ext| &ext.0),
         "reject_action",
     )?;
@@ -747,12 +747,12 @@ async fn test_ssh_server_connection(
     RequireAuth(auth): RequireAuth,
     State(state): State<Arc<SshAppState>>,
     Extension(metadata): Extension<RequestMetadata>,
-    ai_call: Option<Extension<temps_core::ai_tool_call::AiToolCall>>,
+    ai_call: Option<Extension<webcasa_core::ai_tool_call::AiToolCall>>,
     Json(req): Json<TestSshConnectionRequest>,
 ) -> Result<impl IntoResponse, Problem> {
     deny_deployment_token!(auth);
     permission_guard!(auth, SystemAdmin);
-    temps_core::ai_tool_call::require_human_caller(
+    webcasa_core::ai_tool_call::require_human_caller(
         ai_call.as_ref().map(|ext| &ext.0),
         "test_ssh_server_connection",
     )?;
@@ -811,12 +811,12 @@ async fn test_ssh_server_connection(
 async fn get_ssh_server_deletion_preview(
     RequireAuth(auth): RequireAuth,
     State(state): State<Arc<SshAppState>>,
-    ai_call: Option<Extension<temps_core::ai_tool_call::AiToolCall>>,
+    ai_call: Option<Extension<webcasa_core::ai_tool_call::AiToolCall>>,
     Path(id): Path<i32>,
 ) -> Result<impl IntoResponse, Problem> {
     deny_deployment_token!(auth);
     permission_guard!(auth, SystemAdmin);
-    temps_core::ai_tool_call::require_human_caller(
+    webcasa_core::ai_tool_call::require_human_caller(
         ai_call.as_ref().map(|ext| &ext.0),
         "get_ssh_server_deletion_preview",
     )?;
@@ -913,13 +913,13 @@ mod tests {
     use axum::http::Request;
     use sea_orm_migration::MigratorTrait;
     use tempfile::TempDir;
-    use temps_authz::Role;
-    use temps_core::{EncryptionService, NoopAuditLogger};
+    use webcasa_authz::Role;
+    use webcasa_core::{EncryptionService, NoopAuditLogger};
     use tower::ServiceExt;
 
-    fn test_user() -> temps_entities::users::Model {
+    fn test_user() -> webcasa_entities::users::Model {
         let now = chrono::Utc::now();
-        temps_entities::users::Model {
+        webcasa_entities::users::Model {
             id: 1,
             name: "Admin".to_string(),
             email: "admin@example.com".to_string(),
@@ -957,13 +957,13 @@ mod tests {
 
     async fn build_app_state() -> (TempDir, Arc<SshAppState>) {
         let dir = TempDir::new().expect("tempdir");
-        let url = temps_database::default_database_url(dir.path());
+        let url = webcasa_database::default_database_url(dir.path());
         let db = Arc::new(
-            temps_database::connect_pooled(&url)
+            webcasa_database::connect_pooled(&url)
                 .await
                 .expect("connect turso"),
         );
-        temps_migrations::Migrator::up(db.as_ref(), None)
+        webcasa_migrations::Migrator::up(db.as_ref(), None)
             .await
             .expect("migrations");
         let encryption = Arc::new(
@@ -1064,7 +1064,7 @@ mod tests {
             ai_req.extensions_mut().insert(test_metadata());
             ai_req
                 .extensions_mut()
-                .insert(temps_core::ai_tool_call::AiToolCall);
+                .insert(webcasa_core::ai_tool_call::AiToolCall);
             let ai_resp = app.clone().oneshot(ai_req).await.expect("ai resp");
             assert_eq!(
                 ai_resp.status(),
@@ -1193,7 +1193,7 @@ mod tests {
         ai_req.extensions_mut().insert(test_metadata());
         ai_req
             .extensions_mut()
-            .insert(temps_core::ai_tool_call::AiToolCall);
+            .insert(webcasa_core::ai_tool_call::AiToolCall);
         let ai_resp = app.clone().oneshot(ai_req).await.expect("resp");
         assert_eq!(ai_resp.status(), StatusCode::FORBIDDEN);
 
@@ -1273,7 +1273,7 @@ mod tests {
             .insert(AuthContext::new_session(test_user(), Role::Admin));
         ai_req
             .extensions_mut()
-            .insert(temps_core::ai_tool_call::AiToolCall);
+            .insert(webcasa_core::ai_tool_call::AiToolCall);
         let ai_resp = app.clone().oneshot(ai_req).await.expect("resp");
         assert_eq!(ai_resp.status(), StatusCode::FORBIDDEN);
 

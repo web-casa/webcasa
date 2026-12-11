@@ -420,7 +420,7 @@ RFC 7807 errors:
 - **Audit:** every write (create, update, delete, reorder) logs the full
   before/after expression and action. Rules can lock users out, so the audit
   trail is the recovery path.
-- **Clients:** `web/src/api/client/` and `apps/temps-cli/` are both
+- **Clients:** `web/src/api/client/` and `apps/webcasa-cli/` are both
   regenerated.
 
 #### 9.1 CLI, MCP tools and skills
@@ -479,8 +479,8 @@ ADR-039 server, next to `ip-access`.
   see.
 
 **Skills:**
-- `skills/temps-cli/SKILL.md` documents the `edge-rules` commands.
-- `skills/temps/SKILL.md` and `skills/temps-best-practices/SKILL.md` gain
+- `skills/webcasa-cli/SKILL.md` documents the `edge-rules` commands.
+- `skills/webcasa/SKILL.md` and `skills/webcasa-best-practices/SKILL.md` gain
   short recipes: block scanner probes, restrict a path to an office network,
   and debug a blocked request with `test` / `evaluate_edge_rules`. Every
   recipe starts in log-only mode.

@@ -1,31 +1,27 @@
 // SPDX-FileCopyrightText: 2024-2026 Temps Contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-import {
-  ArrowUpCircle,
-  BarChart3,
-  Boxes,
-  Clock,
-  Gauge,
-  Globe,
-  Hammer,
-  HardDrive,
-  HeartPulse,
-  Key,
-  KeyRound,
-  LockKeyhole,
-  ScrollText,
-  Server,
-  Settings2,
-  Shield,
-  ShieldCheck,
-  Users,
-  UsersRound,
-  Waypoints,
-} from 'lucide-react'
+import { Clock, Hammer, HeartPulse } from 'lucide-react'
+import { createSolarNavIcon } from '@/components/icons/SolarIcon'
+
+const UsersSolarIcon = createSolarNavIcon('users')
+const LockSolarIcon = createSolarNavIcon('lock')
+const KeySolarIcon = createSolarNavIcon('key')
+const HistorySolarIcon = createSolarNavIcon('history')
+const ShieldSolarIcon = createSolarNavIcon('shield')
+const ShieldCheckSolarIcon = createSolarNavIcon('shieldCheck')
+const PulseSolarIcon = createSolarNavIcon('pulse')
+const SettingsSolarIcon = createSolarNavIcon('settings')
+const RocketSolarIcon = createSolarNavIcon('rocket')
+const RouteSolarIcon = createSolarNavIcon('route')
+const BoxSolarIcon = createSolarNavIcon('box')
+const GlobeSolarIcon = createSolarNavIcon('globe')
+const BinarySolarIcon = createSolarNavIcon('binary')
+const ChartSolarIcon = createSolarNavIcon('chart')
+const DatabaseSolarIcon = createSolarNavIcon('database')
 import type { ComponentType, ReactNode } from 'react'
 import { createElement, Fragment } from 'react'
-import type { ConsoleSettingsNavItem } from '@temps-sdk/console-kit'
+import type { ConsoleSettingsNavItem } from '@webcasa/console-kit'
 import type { TranslationKey } from '@/i18n'
 import { SETTINGS_AREA_GROUPS, areaOwnsPath } from '@/lib/server-navigation'
 import { AUDIT_LOGS_URL } from '@/components/dashboard/primary-navigation'
@@ -114,14 +110,14 @@ export const settingsNavigationGroups: SettingsNavigationGroup[] = [
       {
         title: 'Users',
         url: '/settings/users',
-        icon: Users,
+        icon: UsersSolarIcon,
         description: 'Who can sign in, and with which role.',
         descriptionKey: 'settings.desc.users',
       },
       {
         title: 'Teams',
         url: '/settings/teams',
-        icon: UsersRound,
+        icon: UsersSolarIcon,
         description: 'Group users and scope them to projects.',
         descriptionKey: 'settings.desc.teams',
         featureKey: 'teams',
@@ -129,7 +125,7 @@ export const settingsNavigationGroups: SettingsNavigationGroup[] = [
       {
         title: 'Sign-in',
         url: '/settings/auth',
-        icon: KeyRound,
+        icon: LockSolarIcon,
         description: 'Passwords, single sign-on and identity providers.',
         descriptionKey: 'settings.desc.auth',
         keywords: ['authentication', 'oidc', 'sso', 'login', 'identity'],
@@ -137,7 +133,7 @@ export const settingsNavigationGroups: SettingsNavigationGroup[] = [
       {
         title: 'API keys',
         url: '/settings/keys',
-        icon: Key,
+        icon: KeySolarIcon,
         description: 'Keys for the CLI, CI and scripts.',
         descriptionKey: 'settings.desc.apiKeys',
         keywords: ['tokens', 'cli', 'automation'],
@@ -145,7 +141,7 @@ export const settingsNavigationGroups: SettingsNavigationGroup[] = [
       {
         title: 'Audit log',
         url: AUDIT_LOGS_URL,
-        icon: ScrollText,
+        icon: HistorySolarIcon,
         description: 'Who changed what, and when.',
         descriptionKey: 'settings.desc.auditLog',
         keywords: ['audit logs', 'security', 'activity', 'history'],
@@ -158,14 +154,14 @@ export const settingsNavigationGroups: SettingsNavigationGroup[] = [
       {
         title: 'Security',
         url: '/settings/security',
-        icon: Shield,
+        icon: ShieldSolarIcon,
         description: 'Who can reach the console, and what Shield blocks.',
         descriptionKey: 'settings.desc.security',
       },
       {
         title: 'Shield proposals',
         url: '/settings/shield-proposals',
-        icon: ShieldCheck,
+        icon: ShieldCheckSolarIcon,
         description: 'Approve what Shield learned from attacks.',
         descriptionKey: 'settings.desc.shieldProposals',
         keywords: ['learning', 'attackers', 'approve', 'block', 'review'],
@@ -173,14 +169,14 @@ export const settingsNavigationGroups: SettingsNavigationGroup[] = [
       {
         title: 'Rate limiting',
         url: '/settings/rate-limiting',
-        icon: Gauge,
+        icon: PulseSolarIcon,
         description: 'Request limits per IP, and IP access control.',
         descriptionKey: 'settings.desc.rateLimiting',
       },
       {
         title: 'On-demand TLS',
         url: '/settings/on-demand-tls',
-        icon: LockKeyhole,
+        icon: LockSolarIcon,
         description: 'Issue a certificate when a hostname is first requested.',
         descriptionKey: 'settings.desc.onDemandTls',
         keywords: ['certificates', 'https', 'ssl', "let's encrypt", 'acme'],
@@ -193,7 +189,7 @@ export const settingsNavigationGroups: SettingsNavigationGroup[] = [
       {
         title: 'Instance',
         url: '/settings',
-        icon: Settings2,
+        icon: SettingsSolarIcon,
         description: 'The address of this server and its preview domain.',
         descriptionKey: 'settings.desc.instance',
         keywords: ['platform', 'general', 'external url', 'preview domain'],
@@ -201,7 +197,7 @@ export const settingsNavigationGroups: SettingsNavigationGroup[] = [
       {
         title: 'Version',
         url: '/settings/version',
-        icon: ArrowUpCircle,
+        icon: RocketSolarIcon,
         description: 'The running version and available updates.',
         descriptionKey: 'settings.desc.version',
         keywords: ['update', 'upgrade', 'release'],
@@ -209,21 +205,21 @@ export const settingsNavigationGroups: SettingsNavigationGroup[] = [
       {
         title: 'Load balancer',
         url: '/settings/load-balancer',
-        icon: Server,
+        icon: RouteSolarIcon,
         description: 'Custom routes served by the proxy.',
         descriptionKey: 'settings.desc.loadBalancer',
       },
       {
         title: 'Docker registry',
         url: '/settings/docker-registry',
-        icon: Boxes,
+        icon: BoxSolarIcon,
         description: 'The registry built images are pushed to.',
         descriptionKey: 'settings.desc.dockerRegistry',
       },
       {
         title: 'DNS',
         url: '/settings/dns',
-        icon: Globe,
+        icon: GlobeSolarIcon,
         description: 'Name resolution for services, and its queries.',
         descriptionKey: 'settings.desc.dns',
         keywords: [
@@ -238,14 +234,14 @@ export const settingsNavigationGroups: SettingsNavigationGroup[] = [
       {
         title: 'Traefik discovery',
         url: '/settings/traefik-discovery',
-        icon: Waypoints,
+        icon: RouteSolarIcon,
         description: 'Route containers that carry Traefik labels.',
         descriptionKey: 'settings.desc.traefikDiscovery',
       },
       {
         title: 'Limits',
         url: '/settings/build-limits',
-        icon: Gauge,
+        icon: BinarySolarIcon,
         description: 'Build resources, request timeouts and health checks.',
         descriptionKey: 'settings.desc.limits',
         keywords: [
@@ -279,7 +275,7 @@ export const settingsNavigationGroups: SettingsNavigationGroup[] = [
       {
         title: 'Metrics collection',
         url: '/settings/metrics-monitoring',
-        icon: BarChart3,
+        icon: ChartSolarIcon,
         description: 'How metrics are sampled and retained in embedded Turso.',
         descriptionKey: 'settings.desc.metricsCollection',
         keywords: ['metrics monitoring', 'retention', 'sampling'],
@@ -287,7 +283,7 @@ export const settingsNavigationGroups: SettingsNavigationGroup[] = [
       {
         title: 'Disk monitoring',
         url: '/settings/disk-monitoring',
-        icon: HardDrive,
+        icon: DatabaseSolarIcon,
         description: 'Warn before a disk fills up.',
         descriptionKey: 'settings.desc.diskMonitoring',
       },

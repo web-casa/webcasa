@@ -16,7 +16,7 @@ import { ContainerDetailPage } from './ContainerDetailPage'
 import { ProjectResponse } from '@/api/client'
 import { CreateEnvironmentDialog } from '@/components/project/settings/environments/CreateEnvironmentDialog'
 import { Button } from '@/components/ui/button'
-import { PageState } from '@temps-sdk/ds'
+import { PageState } from '@webcasa/ds'
 import { Layers, Plus } from 'lucide-react'
 import { toast } from 'sonner'
 import {

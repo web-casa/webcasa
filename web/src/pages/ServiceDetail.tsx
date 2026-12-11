@@ -123,7 +123,7 @@ import {
   useUrlState,
   type DetailFact,
   type StatusTone,
-} from '@temps-sdk/ds'
+} from '@webcasa/ds'
 import {
   keepPreviousData,
   useMutation,

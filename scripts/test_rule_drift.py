@@ -211,8 +211,8 @@ class RuleTests(unittest.TestCase):
         self.assertEqual(got.get("ignore_with_reason"), 1)
 
     def test_anyhow_allowed_in_binary_crate(self) -> None:
-        write_crate(self.root, "temps-cli", {"src/lib.rs": "use anyhow::Result;\n"})
-        self.assertNotIn("anyhow_in_library", counts(self.root).get("temps-cli", {}))
+        write_crate(self.root, "webcasa-cli", {"src/lib.rs": "use anyhow::Result;\n"})
+        self.assertNotIn("anyhow_in_library", counts(self.root).get("webcasa-cli", {}))
 
     def test_long_function_and_file_are_reported(self) -> None:
         body = "\n".join("    let _ = 1;" for _ in range(rule_drift.FUNCTION_LINE_LIMIT))

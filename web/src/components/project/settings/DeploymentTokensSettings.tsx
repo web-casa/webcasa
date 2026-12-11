@@ -4,7 +4,7 @@
 import type { ProjectResponse } from '@/api/client'
 import { EmptyState } from '@/components/ui/empty-state'
 import { useI18n } from '@/i18n'
-import { PageHeader } from '@temps-sdk/ds'
+import { PageHeader } from '@webcasa/ds'
 import { Key } from 'lucide-react'
 
 interface DeploymentTokensSettingsProps {

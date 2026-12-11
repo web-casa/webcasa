@@ -40,9 +40,9 @@ export const enOnboarding = {
   'welcome.planFirstAppTitle': 'A first app would be at',
   'welcome.planDnsHeading': 'DNS',
   'welcome.planYouAddIt': 'you add it',
-  'welcome.planTempsAddsIt': 'Temps adds it',
+  'welcome.planTempsAddsIt': 'Web.Casa adds it',
   'welcome.planYouHeading': 'You',
-  'welcome.planTempsHeading': 'Temps',
+  'welcome.planTempsHeading': 'Web.Casa',
   'welcome.saveChoiceErrorFallback':
     'The choice could not be saved. Try again.',
   'welcome.saveAndTunnel': 'Save and set up the tunnel',
@@ -89,10 +89,10 @@ export const enOnboarding = {
   'getStarted.breadcrumb': 'Get started',
   'getStarted.titleFirst': 'What would you like to try first?',
   'getStarted.trackingDescription':
-    'Temps is pulling the image, starting the container and routing a URL to it.',
+    'Web.Casa is pulling the image, starting the container and routing a URL to it.',
   'getStarted.wantSomethingElse': 'Want to deploy something else? ',
   'getStarted.exploreOtherFeatures': 'Explore the other features',
-  'getStarted.sectionAria': 'Get started with Temps',
+  'getStarted.sectionAria': 'Get started with Web.Casa',
   'getStarted.navAria': 'Choose a starting point',
   'getStarted.choiceDeployTitle': 'Deploy an app',
   'getStarted.choiceDeployEstimate': '5–10 min',
@@ -135,7 +135,7 @@ export const enOnboarding = {
     'Sample project created, but it did not deploy: {{error}}',
   'sampleDeploy.cardTitle': 'Deploy a sample app in one click',
   'sampleDeploy.cardDescStart':
-    'No code needed. Temps creates a project named ',
+    'No code needed. Web.Casa creates a project named ',
   'sampleDeploy.cardDescMid': ', runs the public ',
   'sampleDeploy.cardDescEnd':
     ' image in production and gives you its live URL — usually within a minute. Delete it whenever you like.',
@@ -155,7 +155,7 @@ export const enOnboarding = {
   'sampleDeploy.couldNotReadStatus': 'Could not read the deployment status',
   'sampleDeploy.noDeployStartedYet': 'No deployment has started yet',
   'sampleDeploy.readFailedBody':
-    "Temps could not read this project's latest deployment. Check again, or start the sample deployment.",
+    "Web.Casa could not read this project's latest deployment. Check again, or start the sample deployment.",
   'sampleDeploy.existsNothingDeployedBody':
     'The project exists but nothing has been deployed to it. Start the sample deployment to get a live URL.',
   'sampleDeploy.retryDeployment': 'Retry deployment',
@@ -224,7 +224,7 @@ export const enOnboarding = {
   'drop.projectDropTitle': 'Upload source · {{name}}',
   'drop.chooseDetectedPreset': 'Choose a detected preset',
   'drop.chooseDetectedApp': 'Choose a detected app',
-  'drop.noServiceRecord': 'Temps created no service record',
+  'drop.noServiceRecord': 'Web.Casa created no service record',
   'drop.noDeployEnv': 'The service has no deployment environment',
   'drop.theProject': 'the project',
   'drop.theEnvironment': 'the environment',
@@ -238,7 +238,7 @@ export const enOnboarding = {
   'drop.acceptedKicker': 'Drop accepted',
   'drop.onItsWayLive': '{{name}} is on its way live.',
   'drop.acceptedDescription':
-    'Temps accepted the bundle and started the deployment. The service page has the live build log and final status.',
+    'Web.Casa accepted the bundle and started the deployment. The service page has the live build log and final status.',
   'drop.watchDeployment': 'Watch deployment',
   'drop.openUrl': 'Open URL',
   'drop.dropAnother': 'Drop another',
@@ -246,11 +246,11 @@ export const enOnboarding = {
   'drop.sourceUploadsNeedStorageTitle':
     'Source uploads need persistent storage',
   'drop.uploadsNeedStorageDesc':
-    'This stateless control plane accepts prebuilt images from a registry. Push an image from CI or the Temps CLI, then deploy it by image reference.',
+    'This stateless control plane accepts prebuilt images from a registry. Push an image from CI or the Web.Casa CLI, then deploy it by image reference.',
   'drop.kickerRepoOptional': 'Repository optional',
   'drop.heroHeading': 'Drop files. Get a deployment.',
   'drop.heroDescription':
-    'Ship a static site or application without Git or a CLI. Temps detects the preset, creates a service, and starts the right build pipeline in one pass.',
+    'Ship a static site or application without Git or a CLI. Web.Casa detects the preset, creates a service, and starts the right build pipeline in one pass.',
   'drop.step01': '01 Select',
   'drop.step02': '02 Name',
   'drop.step03': '03 Deploy',
@@ -262,7 +262,7 @@ export const enOnboarding = {
   'drop.rootPageLabel': 'Root page',
   'drop.rootPagePlaceholder': 'Choose the landing page',
   'drop.rootPageHint':
-    'Temps adds a small index redirect; your selected file stays in place.',
+    'Web.Casa adds a small index redirect; your selected file stays in place.',
   'drop.detectedAppsLabel': 'Detected apps',
   'drop.sourceLabel': 'Source',
   'drop.nothingDetected': 'Nothing detected',
@@ -303,7 +303,7 @@ export const enOnboarding = {
   'drop.confidenceLabel': '{{confidence}} confidence',
   'drop.presetDetectionTitle': 'Preset detection',
   'drop.presetDetectionDesc':
-    'Select a folder or archive and Temps will identify the framework automatically.',
+    'Select a folder or archive and Web.Casa will identify the framework automatically.',
   'drop.dockerfileDetectedIn': 'Dockerfile detected in ',
   'drop.cdnDeliveryLabel': 'CDN delivery',
   'drop.projectDefault': 'Project default',
@@ -339,11 +339,11 @@ export const enOnboarding = {
   'drop.leftOutEnvHint':
     'Add the variables your app needs under Environment variables. ',
   'drop.leftOutTemplatesKept': 'Templates such as .env.example are kept.',
-  'drop.noProjectTitle': 'Nothing in these files tells Temps how to build them',
+  'drop.noProjectTitle': 'Nothing in these files tells Web.Casa how to build them',
   'drop.noProjectDescStart': 'Add a ',
   'drop.noProjectDescEnd':
     ' at the root of your project to deploy any application, or add the manifest your language uses, then drop the files again.',
-  'drop.recognisesLabel': 'Temps recognises:',
+  'drop.recognisesLabel': 'Web.Casa recognises:',
   'drop.queueStartedTitle': 'Deployment to {{env}} started',
   'drop.queueRedeployingTitle.one': 'Redeploying {{count}} environment',
   'drop.queueRedeployingTitle.other': 'Redeploying {{count}} environments',
@@ -428,7 +428,7 @@ export const enOnboarding = {
   'welcome.host.memoryLabel': 'Memory',
   'welcome.host.memoryValue': '{{total}}, {{available}} available',
   'welcome.host.memoryLowNote':
-    'Temps needs about 2 GB with an external database, 4 GB with its own.',
+    'Web.Casa needs about 2 GB with an external database, 4 GB with its own.',
   'welcome.host.diskLabel': 'Disk',
   'welcome.host.diskValue': '{{total}}, {{free}} free on {{mount}}',
   'welcome.host.diskUnknown': 'unknown',
@@ -445,7 +445,7 @@ export const enOnboarding = {
   'welcome.host.portsInUse': '{{ports}} in use by another program',
   'welcome.host.portsInUseNote':
     'Open ports won’t work until it stops. A tunnel still does.',
-  'welcome.host.portsServedByTemps': 'served by Temps',
+  'welcome.host.portsServedByTemps': 'served by Web.Casa',
   'welcome.host.portsFree': 'free on this box',
   'welcome.host.internetLabel': 'From the internet',
   'welcome.host.noPublicAddress': 'no public address found',
@@ -462,14 +462,14 @@ export const enOnboarding = {
     'Claude Code, Codex, Copilot and more. Paste one prompt.',
   'welcome.agents.pathClaudeLabel': 'Claude app',
   'welcome.agents.pathClaudeDetail':
-    'Install the Temps extension. Works on localhost too.',
+    'Install the Web.Casa extension. Works on localhost too.',
   'welcome.agents.pathOtherLabel': 'Another app',
   'welcome.agents.pathOtherDetail': 'Cursor, VS Code, Windsurf or Zed.',
   'welcome.agents.claudeAppName': 'the Claude app',
   'welcome.agents.yourAppName': 'your app',
   'welcome.agents.waitingOtherConnected':
-    'Waiting for {{app}} to call Temps. Another agent is already connected, so you can continue without it.',
-  'welcome.agents.waitingAppCall': 'Waiting for {{app}} to call Temps…',
+    'Waiting for {{app}} to call Web.Casa. Another agent is already connected, so you can continue without it.',
+  'welcome.agents.waitingAppCall': 'Waiting for {{app}} to call Web.Casa…',
   'welcome.reach.audiencePublicLabel': 'Anyone on the internet',
   'welcome.reach.audiencePublicDetail':
     'A website, an API, something you share.',
@@ -481,7 +481,7 @@ export const enOnboarding = {
   'welcome.reach.noPrivateNetwork':
     'This box is on no private network it can serve on. Join one (Tailscale, WireGuard, NetBird or your LAN), then check again.',
   'welcome.reach.notYetServed':
-    'Not in this version of Temps yet. Use your domain on your private network for now.',
+    'Not in this version of Web.Casa yet. Use your domain on your private network for now.',
   'welcome.reach.publicAddressFallback': 'this box’s public address',
   'welcome.reach.directNoteReachable':
     'Ports 80 and 443 answer from the internet.',
@@ -515,12 +515,12 @@ export const enOnboarding = {
     'Cloudflare’s free certificate covers one level under {{zone}}, so apps will be at hello-{{sub}}.{{zone}}. Use {{zone}} itself for hello.{{zone}}.',
   'welcome.reach.namingWildcardLabel': 'All apps under one domain',
   'welcome.reach.namingWildcardDetailTemps':
-    'Temps adds one wildcard record. Every new app gets a name straight away.',
+    'Web.Casa adds one wildcard record. Every new app gets a name straight away.',
   'welcome.reach.namingWildcardDetailDirect':
     'You add one wildcard record, once. Every new app gets a name straight away.',
   'welcome.reach.namingPerAppLabel': 'A name for each app',
   'welcome.reach.namingPerAppDetailTemps':
-    'You pick each app’s full name, on any domain the token covers. Temps adds one record per app; nothing else in the zone changes.',
+    'You pick each app’s full name, on any domain the token covers. Web.Casa adds one record per app; nothing else in the zone changes.',
   'welcome.reach.namingPerAppDetailDirect':
     'You pick each app’s full name, on any domain, and add its record when you add the app. Nothing else on the domain changes.',
   'welcome.reach.domainFieldPerApp': 'Name for your first app',
@@ -588,7 +588,7 @@ export const enOnboarding = {
   'welcome.reach.planTunnelTempsHttps':
     'Serve HTTPS only; Cloudflare holds the certificate',
   'welcome.reach.planTunnelCaveatPerm':
-    'The tunnel permission covers every tunnel in that Cloudflare account. If others live there, use a separate account for Temps.',
+    'The tunnel permission covers every tunnel in that Cloudflare account. If others live there, use a separate account for Web.Casa.',
   'welcome.reach.planTunnelCaveatTraffic':
     'Visitors’ traffic passes through Cloudflare.',
   'welcome.reach.planTunnelCaveatConsole':

@@ -7,7 +7,7 @@ Base: `origin/main` at `e006bb00e45ae34763600c6b28f49a1b6bd47efb`.
 ## Outcome
 
 A developer runs an existing compiled plugin, opens its UI, and sends realistic
-Temps events using `bunx @temps-sdk/cli`, without a Temps server, database,
+Temps events using `bunx @webcasa/cli`, without a Temps server, database,
 Docker, login, or AI-provider credentials. Support TypeScript source execution
 as well. Plugins run as the developer's OS account; this is not a sandbox.
 
@@ -15,22 +15,22 @@ as well. Plugins run as the developer's OS account; this is not a sandbox.
 
 ```bash
 # Foreground runner; argument is an executable, not a project directory.
-bunx @temps-sdk/cli plugin dev ./my-plugin --session crawl --grant events_read
+bunx @webcasa/cli plugin dev ./my-plugin --session crawl --grant events_read
 
 # Source execution: executable and argument vector, never shell evaluation.
-bunx @temps-sdk/cli plugin dev --session crawl --exec bun -- run src/index.ts
+bunx @webcasa/cli plugin dev --session crawl --exec bun -- run src/index.ts
 
 # Another terminal: generate a valid event with coherent numeric fixture IDs.
-bunx @temps-sdk/cli plugin dev emit deployment.succeeded --session crawl \
+bunx @webcasa/cli plugin dev emit deployment.succeeded --session crawl \
   --project-id 1 --environment-id 1 --environment production \
   --deployment-id 42 --url https://example.com
 
-bunx @temps-sdk/cli plugin dev events
-bunx @temps-sdk/cli plugin dev emit --session crawl --file deployment.json
-bunx @temps-sdk/cli plugin dev emit --session crawl --file deployment.json --repeat 2
-bunx @temps-sdk/cli plugin dev status --session crawl --json
-bunx @temps-sdk/cli plugin dev grants set --session crawl --grant events_read
-bunx @temps-sdk/cli plugin dev grants set --session crawl --clear
+bunx @webcasa/cli plugin dev events
+bunx @webcasa/cli plugin dev emit --session crawl --file deployment.json
+bunx @webcasa/cli plugin dev emit --session crawl --file deployment.json --repeat 2
+bunx @webcasa/cli plugin dev status --session crawl --json
+bunx @webcasa/cli plugin dev grants set --session crawl --grant events_read
+bunx @webcasa/cli plugin dev grants set --session crawl --clear
 ```
 
 `events` lists supported fixtures and required fields. `--repeat` delivers the
@@ -47,11 +47,11 @@ shutdown is Ctrl-C; explicit session selection avoids sending to another runner.
 
 ## Verified integration points
 
-- `apps/temps-cli/src/commands/plugin/index.ts`: existing Commander group and
+- `apps/webcasa-cli/src/commands/plugin/index.ts`: existing Commander group and
   Bun guard; register dev here. Test positional arguments versus nested commands.
-- `apps/temps-cli/src/cli.ts`: global hooks; local dev must not invoke API login,
+- `apps/webcasa-cli/src/cli.ts`: global hooks; local dev must not invoke API login,
   read provider credentials, or contact an active remote context.
-- `apps/temps-cli/package.json`: package currently builds for Node and rewrites
+- `apps/webcasa-cli/package.json`: package currently builds for Node and rewrites
   its shebang. Plain `bunx` must be tested from a packed artifact. If necessary,
   re-exec only the dev command under Bun with preserved argv/stdio/exit status;
   do not make all existing CLI commands require Bun. Include an actionable
@@ -70,7 +70,7 @@ shutdown is Ctrl-C; explicit session selection avoids sending to another runner.
 
 ## Architecture and scope
 
-Keep the implementation inside `apps/temps-cli/src/commands/plugin/dev/`.
+Keep the implementation inside `apps/webcasa-cli/src/commands/plugin/dev/`.
 Command handlers parse input and render output; runner modules own lifecycle,
 transport, fixtures, permission decisions, and session state. Proposed modules:
 `index.ts`, `runner.ts`, `protocol.ts`, `proxy.ts`, `session.ts`, `events.ts`,
@@ -215,17 +215,17 @@ runner, visible logs, repeatable events, and a working plugin preview.
 
 ## Implementation evidence (2026-09-17)
 
-Implemented in `apps/temps-cli/src/commands/plugin/dev/`, with a compiled/source
+Implemented in `apps/webcasa-cli/src/commands/plugin/dev/`, with a compiled/source
 TypeScript deployment-journal example and a Rust SDK conformance example.
 
 Verified on macOS with Bun 1.4.2:
 
-- `bun test` in `apps/temps-cli`: **1,184 passed**, zero failures, including
+- `bun test` in `apps/webcasa-cli`: **1,184 passed**, zero failures, including
   30 development-runner tests. These run real SDK subprocesses, not just mocks.
 - `bun run typecheck` and `bun run build`: passed.
 - `bun run scripts/test-plugin-dev-package.ts`: passed. This packs the CLI,
   installs it in a separate temporary consumer directory, compiles the example,
-  and invokes plain `bunx @temps-sdk/cli plugin dev <binary>`. It checks UI,
+  and invokes plain `bunx @webcasa/cli plugin dev <binary>`. It checks UI,
   duplicate events, mock AI, revocation, and SIGTERM cleanup.
 - `cargo check --lib -p temps-plugin-sdk`: passed without warnings.
 - `cargo test --lib -p temps-plugin-sdk`: **16 passed**.

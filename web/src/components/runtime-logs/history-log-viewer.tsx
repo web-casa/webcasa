@@ -12,7 +12,7 @@ import {
   getProjectDeploymentsOptions,
 } from '@/api/client/@tanstack/react-query.gen'
 import { Alert, AlertDescription } from '@/components/ui/alert'
-import { LogLevelBadge, useUrlSearchText, useUrlState } from '@temps-sdk/ds'
+import { LogLevelBadge, useUrlSearchText, useUrlState } from '@webcasa/ds'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import {

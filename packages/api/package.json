@@ -1,8 +1,12 @@
 {
-  "name": "@temps-sdk/api",
-  "version": "0.1.0-beta.67",
-  "description": "Typed OpenAPI client for the Temps platform REST API. Generated from the Temps OpenAPI spec with @hey-api/openapi-ts.",
-  "license": "Apache-2.0",
+  "name": "@webcasa/api",
+  "version": "2.0.0-beta.1",
+  "description": "Typed OpenAPI client for the Web.Casa 2.0 platform REST API.",
+  "license": "MIT OR Apache-2.0",
+  "homepage": "https://web.casa",
+  "bugs": {
+    "url": "https://github.com/web-casa/webcasa/issues"
+  },
   "type": "module",
   "main": "./dist/index.js",
   "module": "./dist/index.js",
@@ -41,15 +45,17 @@
     "typescript": "^5.6.0"
   },
   "keywords": [
-    "temps",
+    "webcasa",
+    "web-casa",
     "openapi",
     "api-client",
     "sdk",
+    "typescript",
     "paas"
   ],
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/gotempsh/temps.git",
+    "url": "git+https://github.com/web-casa/webcasa.git",
     "directory": "packages/api"
   }
 }

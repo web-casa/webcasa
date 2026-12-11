@@ -68,7 +68,7 @@ In the dashboard, open your project and go to **Feature Flags**, then **New flag
 Or from the CLI:
 
 ```bash
-bunx @temps-sdk/cli flags create checkout.v2 \
+bunx @webcasa/cli flags create checkout.v2 \
   --type bool \
   --default false \
   --description "New checkout flow"
@@ -81,11 +81,11 @@ bunx @temps-sdk/cli flags create checkout.v2 \
 Install the SDK and initialise it once at startup. `TEMPS_API_URL` and `TEMPS_API_TOKEN` are injected into every Temps deployment, so there is nothing to configure.
 
 ```bash
-bun add @temps-sdk/node-sdk
+bun add @webcasa/node-sdk
 ```
 
 ```js
-import { flags } from '@temps-sdk/node-sdk'
+import { flags } from '@webcasa/node-sdk'
 
 // Fetches the flag set once, then refreshes in the background.
 await flags.init()
@@ -136,10 +136,10 @@ Disabling a flag in an environment makes it serve its **default value**, ignorin
 
 ```bash
 # Incident: turn it off now.
-bunx @temps-sdk/cli flags disable checkout.v2 --environment production
+bunx @webcasa/cli flags disable checkout.v2 --environment production
 
 # Later, restore the previous value.
-bunx @temps-sdk/cli flags enable checkout.v2 --environment production
+bunx @webcasa/cli flags enable checkout.v2 --environment production
 ```
 
 This is why the default value matters: it is what your users get during an incident. Set it to the safe, known-good behaviour.
@@ -151,11 +151,11 @@ This is why the default value matters: it is what your users get during an incid
 A flag is defined once for the project and overridden per environment, so preview and production can differ without touching your code.
 
 ```bash
-bunx @temps-sdk/cli flags set checkout.v2 true  --environment preview
-bunx @temps-sdk/cli flags set checkout.v2 false --environment production
+bunx @webcasa/cli flags set checkout.v2 true  --environment preview
+bunx @webcasa/cli flags set checkout.v2 false --environment production
 
 # Drop the override so this environment follows the flag default again.
-bunx @temps-sdk/cli flags clear checkout.v2 --environment preview
+bunx @webcasa/cli flags clear checkout.v2 --environment preview
 ```
 
 Resolution order, exactly as your app sees it:
@@ -269,7 +269,7 @@ A flag marked **Expose to browsers** can be read by your front end from your own
 With React:
 
 ```tsx
-import { TempsAnalyticsProvider, useFlag, useFlagVariant } from '@temps-sdk/react-analytics'
+import { TempsAnalyticsProvider, useFlag, useFlagVariant } from '@webcasa/react-analytics'
 
 function Checkout() {
   // `false` until flags arrive, then the served value.
@@ -279,7 +279,7 @@ function Checkout() {
 }
 ```
 
-Without React, `analytics.flags.get('checkout.v2', false)` from `@temps-sdk/analytics-core` does the same.
+Without React, `analytics.flags.get('checkout.v2', false)` from `@webcasa/analytics-core` does the same.
 
 - **Nothing is fetched until you read a flag**, so pages that never use flags pay nothing.
 - Requests go to `POST /api/_temps/flags` on **your own domain**, the same path as Temps analytics: no CORS, no key, no ad-blocker list.
@@ -318,9 +318,9 @@ The OpenFeature `targetingKey` is the subject key, and every other context field
 Flags are typed, so they are also a way to retune a running service:
 
 ```bash
-bunx @temps-sdk/cli flags create worker.batch_size --type number --default 50
-bunx @temps-sdk/cli flags create llm.model --type string --default claude-haiku-4-5
-bunx @temps-sdk/cli flags create ui.theme --type json --default '{"accent":"violet"}'
+bunx @webcasa/cli flags create worker.batch_size --type number --default 50
+bunx @webcasa/cli flags create llm.model --type string --default claude-haiku-4-5
+bunx @webcasa/cli flags create ui.theme --type json --default '{"accent":"violet"}'
 ```
 
 ```js
@@ -356,13 +356,13 @@ const client = new FlagsClient({ reportExposure: false })
 Archiving stops a flag being served. Apps fall back to the default compiled into their own code, so check that fallback is what you want in production before archiving.
 
 ```bash
-bunx @temps-sdk/cli flags archive checkout.v2
+bunx @webcasa/cli flags archive checkout.v2
 ```
 
 Archived flags keep their key reserved. Use `--include-archived` on `flags list` to see them, and restore one if you archived it by mistake:
 
 ```bash
-bunx @temps-sdk/cli flags restore checkout.v2
+bunx @webcasa/cli flags restore checkout.v2
 ```
 
 ---

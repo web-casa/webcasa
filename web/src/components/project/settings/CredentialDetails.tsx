@@ -28,7 +28,7 @@ import {
   TabsTrigger,
   TabsContent,
   CredentialProviderMark,
-} from '@temps-sdk/ds'
+} from '@webcasa/ds'
 import {
   Table,
   TableHeader,

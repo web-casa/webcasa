@@ -13,7 +13,7 @@ import { expect, expectAppMounted, test, uniqueSlug } from '../fixtures'
  * 200.
  *
  * Requires the target instance to be configured for Pebble
- * (ACME_DIRECTORY_URL / ACME_INSECURE, see apps/temps-e2e/README.md) and its
+ * (ACME_DIRECTORY_URL / ACME_INSECURE, see apps/webcasa-e2e/README.md) and its
  * plain-HTTP proxy listener to be reachable on Pebble's fixed httpPort
  * (5002), since Pebble dials the domain directly to serve the challenge --
  * this is not achievable against a normal dev slot.

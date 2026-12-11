@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2024-2026 Temps Contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-import { PageHeader, SettingsSurface } from '@temps-sdk/ds'
+import { PageHeader, SettingsSurface } from '@webcasa/ds'
 import { Badge } from '@/components/ui/badge'
 import {
   Card,

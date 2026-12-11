@@ -71,8 +71,8 @@ export const LATER_REASONS: Record<StepKey, string> = {
  */
 export function harnessCommands(consoleOrigin: string): string[] {
   return [
-    'bunx skills add gotempsh/temps --skill temps -g -y',
-    `bunx @temps-sdk/cli login ${consoleOrigin}`,
+    'bunx skills add web-casa/webcasa --skill webcasa -g -y',
+    `bunx @webcasa/cli login ${consoleOrigin}`,
   ]
 }
 
@@ -117,21 +117,21 @@ export function connectAgentPrompt(consoleOrigin: string): string {
   const [skill, login] = harnessCommands(consoleOrigin)
   const where = whereToRun(consoleOrigin)
   return [
-    `Connect yourself to my Temps server at ${consoleOrigin}, so you can deploy and run my apps on it.`,
+    `Connect yourself to my Web.Casa server at ${consoleOrigin}, so you can deploy and run my apps on it.`,
     '',
     ...where,
     '1. Check that you can reach the server:',
     `   curl -sS -o /dev/null -w "%{http_code}\\n" ${consoleOrigin}`,
     `   Any HTTP status means it is reachable. If curl cannot connect, tell me you cannot reach ${consoleOrigin} from where you run, and stop.`,
-    '2. Install the Temps skill for my user, so it works in every repository:',
+    '2. Install the Web.Casa skill for my user, so it works in every repository:',
     `   ${skill}`,
-    '3. Log the Temps CLI in to the server:',
+    '3. Log the Web.Casa CLI in to the server:',
     `   ${login}`,
     '   It prints a link and tries to open my browser. Show me the link, ask me to approve the login there, then wait for the command to finish. Do not use --api-key.',
     '4. Check the connection:',
-    '   bunx @temps-sdk/cli whoami',
+    '   bunx @webcasa/cli whoami',
     `   It should show that you are logged in to ${consoleOrigin}.`,
-    '5. Read the Temps skill, then tell me in two or three sentences what you can now do on Temps.',
+    '5. Read the Web.Casa skill, then tell me in two or three sentences what you can now do on Web.Casa.',
     '',
     'If a command fails, show me its output and stop. Do not work around it.',
   ].join('\n')
@@ -149,24 +149,24 @@ export function connectAgentPrompt(consoleOrigin: string): string {
 export function deployAppPrompt(consoleOrigin: string): string {
   const [skill, login] = harnessCommands(consoleOrigin)
   return [
-    `Help me put my first app live on my Temps server at ${consoleOrigin}.`,
+    `Help me put my first app live on my Web.Casa server at ${consoleOrigin}.`,
     '',
     ...whereToRun(consoleOrigin),
     '1. Check that you are logged in to it:',
-    '   bunx @temps-sdk/cli whoami',
+    '   bunx @webcasa/cli whoami',
     `   If it shows you logged in to ${consoleOrigin}, go to step 2. Otherwise:`,
-    `   - install the Temps skill for my user: ${skill}`,
-    `   - log the Temps CLI in: ${login}`,
+    `   - install the Web.Casa skill for my user: ${skill}`,
+    `   - log the Web.Casa CLI in: ${login}`,
     '     It prints a link and tries to open my browser. Show me the link, ask me to approve the login there, then wait for the command to finish. Do not use --api-key.',
-    '   If you reach Temps through its MCP tools instead, use those and skip this step.',
+    '   If you reach Web.Casa through its MCP tools instead, use those and skip this step.',
     '2. Ask me what I want, one question at a time, and wait for each answer. Do not assume.',
     '   - Do I want to deploy an app I already have, or build something new?',
     '   - An app I have: where is it (a folder on this computer, or a Git repository)? Look at it yourself, then tell me what you found (language, framework, how it starts) and ask only what the code cannot tell you.',
     '   - Something new: what should it do, and who is it for? Do I have a language or framework in mind? Then keep it small enough to be live today.',
-    '   - Does it need a database, file storage, or secrets such as API keys? Never ask me to paste a secret into this chat; tell me where to set it in Temps instead.',
+    '   - Does it need a database, file storage, or secrets such as API keys? Never ask me to paste a secret into this chat; tell me where to set it in Web.Casa instead.',
     '   - Who should reach it: anyone on the internet, or only me and my devices? Does it need its own domain?',
-    '3. Say back what you will do in a few lines: the project name, what you will create on Temps (the project, any database), and where the app will be. Wait for my yes before you change anything on Temps.',
-    '4. Read the Temps skill, then do it: build the app if it is new, create the project, deploy it, and tell me its address once it is live.',
+    '3. Say back what you will do in a few lines: the project name, what you will create on Web.Casa (the project, any database), and where the app will be. Wait for my yes before you change anything on Web.Casa.',
+    '4. Read the Web.Casa skill, then do it: build the app if it is new, create the project, deploy it, and tell me its address once it is live.',
     '',
     'If a command fails, show me its output and stop. Do not work around it.',
   ].join('\n')

@@ -9,7 +9,7 @@ import {
   Status,
   STATUS_TONES,
   type StatusTone,
-} from '@temps-sdk/ds'
+} from '@webcasa/ds'
 import rulesRaw from '../../../web/packages/ds/docs/RULES.md?raw'
 import brandRaw from '../../../web/packages/ds/docs/brand-guidelines.md?raw'
 import handoffRaw from '../../../web/packages/ds/docs/design-system-handoff.md?raw'

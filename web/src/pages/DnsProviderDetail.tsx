@@ -80,7 +80,7 @@ import {
   fmtRelativeTime,
   type DetailFact,
   type StatusTone,
-} from '@temps-sdk/ds'
+} from '@webcasa/ds'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {

@@ -19,7 +19,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { ResourceStat, Status, fmtBytes, fmtPercent } from '@temps-sdk/ds'
+import { ResourceStat, Status, fmtBytes, fmtPercent } from '@webcasa/ds'
 import { useQuery } from '@tanstack/react-query'
 import {
   ChevronRight,

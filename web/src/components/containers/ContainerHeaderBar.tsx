@@ -6,7 +6,7 @@ import {
   containerWorkload,
 } from './container-workload'
 import { ContainerRuntimeBadge } from './ContainerRuntime'
-import { Status } from '@temps-sdk/ds'
+import { Status } from '@webcasa/ds'
 import { ContainerInfoResponse } from '@/api/client'
 import { Button } from '@/components/ui/button'
 import { useI18n } from '@/i18n'

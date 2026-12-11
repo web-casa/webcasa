@@ -9,7 +9,7 @@ import {
   TriangleAlert,
   type LucideIcon,
 } from 'lucide-react'
-import { Badge } from '@temps-sdk/ui'
+import { Badge } from '@webcasa/ui'
 import { cn } from './lib/cn'
 
 /**

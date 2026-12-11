@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2024-2026 Temps Contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-import { Badge } from '@temps-sdk/ui'
+import { Badge } from '@webcasa/ui'
 import { cn } from './lib/cn'
 
 /** Shared severity labels: routine output stays neutral; warnings and errors stand out. */

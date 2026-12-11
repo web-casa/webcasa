@@ -22,7 +22,7 @@ export const sections = [
 
 This guide moves a typical Heroku app (a web dyno, Heroku Postgres, maybe Redis, a few config vars and a custom domain) to Temps. Plan for a short maintenance window while you copy the database. {{ className: 'lead' }}
 
-Temps has no automatic importer for Heroku, so the steps below are manual. They use the Heroku CLI on your machine and the [Temps CLI](/docs/cli) (`bunx @temps-sdk/cli`), but every step can also be done in the Temps console.
+Temps has no automatic importer for Heroku, so the steps below are manual. They use the Heroku CLI on your machine and the [Temps CLI](/docs/cli) (`bunx @webcasa/cli`), but every step can also be done in the Temps console.
 
 ---
 
@@ -61,7 +61,7 @@ Temps has no automatic importer for Heroku, so the steps below are manual. They 
 Create a project from your repository in the console (**Projects → New project**), or with the CLI:
 
 ```bash
-bunx @temps-sdk/cli projects create --name my-app --repo my-org/my-app --branch main
+bunx @webcasa/cli projects create --name my-app --repo my-org/my-app --branch main
 ```
 
 Temps looks at the repository and suggests a preset. If your repository has a `Dockerfile`, it takes precedence over framework and language detection (only a Docker Compose file ranks higher).
@@ -83,7 +83,7 @@ heroku config --shell --app my-heroku-app > heroku.env
 Remove the variables that Temps will provide or that only make sense on Heroku: `DATABASE_URL`, `REDIS_URL`, `REDIS_TLS_URL`, `PORT`, and add-on credentials you are replacing. Then import the rest into the production environment:
 
 ```bash
-bunx @temps-sdk/cli environments vars -p my-app import heroku.env -e production
+bunx @webcasa/cli environments vars -p my-app import heroku.env -e production
 ```
 
 In the console you can also paste or upload the file under the project's environment variable settings. Delete `heroku.env` afterwards: it contains secrets.
@@ -95,8 +95,8 @@ In the console you can also paste or upload the file under the project's environ
 Create a managed PostgreSQL service and link it to the project, in the console under **Storage**, or with the CLI:
 
 ```bash
-bunx @temps-sdk/cli services create -t postgres -n my-app-db
-bunx @temps-sdk/cli services link --id <service-id> -p my-app
+bunx @webcasa/cli services create -t postgres -n my-app-db
+bunx @webcasa/cli services link --id <service-id> -p my-app
 ```
 
 Do the same with `-t redis` if the app uses Redis.
@@ -137,9 +137,9 @@ Copy `latest.dump` to the Temps server. The managed PostgreSQL port is published
 Temps creates the environment's database the first time the environment is deployed with the service linked, so deploy once first (step 5; the app may fail its health check without data, which is fine). Then look up the service credentials and port:
 
 ```bash
-bunx @temps-sdk/cli services env-var --id <service-id> -p my-app --var POSTGRES_USER
-bunx @temps-sdk/cli services env-var --id <service-id> -p my-app --var POSTGRES_PASSWORD
-bunx @temps-sdk/cli services show --id <service-id>   # the host port, in the "port" parameter
+bunx @webcasa/cli services env-var --id <service-id> -p my-app --var POSTGRES_USER
+bunx @webcasa/cli services env-var --id <service-id> -p my-app --var POSTGRES_PASSWORD
+bunx @webcasa/cli services show --id <service-id>   # the host port, in the "port" parameter
 ```
 
 List the databases on the service and find the one named after your project and environment (for example ending in `_production`):
@@ -164,7 +164,7 @@ PGPASSWORD='<password>' pg_restore --verbose --clean --if-exists --no-owner --no
 Deploy the production environment from the console, or push to the tracked branch. Follow the build in the deployment page or with:
 
 ```bash
-bunx @temps-sdk/cli deployments logs -p my-app -f
+bunx @webcasa/cli deployments logs -p my-app -f
 ```
 
 Test the app on its generated Temps URL before you move the domain. If the deployment fails, see [Troubleshooting](/docs/troubleshooting#deployments). The most common causes for Heroku apps are an app listening on `localhost` instead of `0.0.0.0`, and a missing `DATABASE_URL` (see the note in step 3).

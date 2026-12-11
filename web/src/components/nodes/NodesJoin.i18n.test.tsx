@@ -206,7 +206,7 @@ describe('AddWorkerNode i18n', () => {
     const view = renderWithProviders(<AddWorkerNode otherWays={null} />, 'en')
 
     const forceCheckbox = await screen.findByRole('checkbox', {
-      name: /already a worker of another Temps cluster/,
+      name: /already a worker of another Web.Casa cluster/,
     })
     fireEvent.click(forceCheckbox)
     fireEvent.click(screen.getByRole('button', { name: 'Create join command' }))

@@ -24,12 +24,12 @@ serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
 tar.workspace = true
-temps-auth = { path = "../temps-auth" }
-temps-authz = { path = "../temps-authz" }
-temps-core = { path = "../temps-core" }
-temps-deployer = { path = "../temps-deployer" }
-temps-entities = { path = "../temps-entities" }
-temps-network = { path = "../temps-network" }
+webcasa-auth = { path = "../webcasa-auth" }
+webcasa-authz = { path = "../webcasa-authz" }
+webcasa-core = { path = "../webcasa-core" }
+webcasa-deployer = { path = "../webcasa-deployer" }
+webcasa-entities = { path = "../webcasa-entities" }
+webcasa-network = { path = "../webcasa-network" }
 thiserror.workspace = true
 tokio.workspace = true
 tracing.workspace = true
@@ -40,8 +40,8 @@ zeroize.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true
-temps-database = { path = "../temps-database" }
-temps-migrations = { path = "../temps-migrations" }
+webcasa-database = { path = "../webcasa-database" }
+webcasa-migrations = { path = "../webcasa-migrations" }
 sea-orm-migration.workspace = true
 tower.workspace = true
 

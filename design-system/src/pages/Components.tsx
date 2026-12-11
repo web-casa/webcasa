@@ -40,8 +40,8 @@ import {
   fmtPercent,
   fmtRelativeTime,
   type StatusTone,
-} from '@temps-sdk/ds'
-import { Input } from '@temps-sdk/ui'
+} from '@webcasa/ds'
+import { Input } from '@webcasa/ui'
 import { DEPLOYMENT_METRICS, DEPLOYMENTS, type DeploymentFixture } from '../fixtures'
 
 function Block({ title, children }: { title: string; children: ReactNode }) {

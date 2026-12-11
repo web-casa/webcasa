@@ -18,7 +18,7 @@ export type EnvironmentScope =
   /** The page is project-wide; the bar is informational. */
   | 'project'
 
-import type { PageWidth } from '@temps-sdk/ds'
+import type { PageWidth } from '@webcasa/ds'
 import {
   ArrowLeftRight,
   Clock,

@@ -9,7 +9,7 @@ import {
 } from './agent-mcp-connect'
 
 const ORIGIN = 'https://temps.example.com'
-const CLI = 'bunx @temps-sdk/cli@0.1.38'
+const CLI = 'bunx @webcasa/cli@0.1.38'
 /** Every command after the sign-in runs as the account it verified. */
 const AS = `${CLI} --target-context temps-example-com`
 
@@ -121,6 +121,7 @@ test('a name that is not a plugin name never reaches a command', () => {
     '$(id)',
     '-x',
     'x-',
+    'webcasa',
     'temps',
     'plugins',
   ])
@@ -133,14 +134,16 @@ test('a name that is not a plugin name never reaches a command', () => {
 test('an address that is not one is left for the person to fill in', () => {
   const text = prompt({ origin: 'javascript:alert(1)' })
   expect(text).not.toContain('javascript')
-  expect(text).toContain('<address-of-my-temps-instance>')
+  expect(text).toContain('<address-of-my-webcasa-instance>')
 })
 
-test('a plugin named temps is reached through Temps, never turned into the whole instance', () => {
-  for (const route of ['temps', 'plugin'] as const) {
-    const text = prompt({ plugin: { name: 'temps', route } })
-    expect(text).toContain('Connect yourself to the plugin temps')
-    expect(text).toContain('plugin.temps --help')
-    expect(text).not.toContain('--plugin')
+test('a plugin named temps or webcasa is reached through Web.Casa, never turned into the whole instance', () => {
+  for (const name of ['temps', 'webcasa'] as const) {
+    for (const route of ['temps', 'plugin'] as const) {
+      const text = prompt({ plugin: { name, route } })
+      expect(text).toContain(`Connect yourself to the plugin ${name}`)
+      expect(text).toContain(`plugin.${name} --help`)
+      expect(text).not.toContain('--plugin')
+    }
   }
 })

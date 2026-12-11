@@ -1,0 +1,26 @@
+# SPDX-FileCopyrightText: 2024-2026 Temps Contributors
+# SPDX-License-Identifier: MIT OR Apache-2.0
+
+[package]
+name = "webcasa-entities"
+version.workspace = true
+edition.workspace = true
+description = "Sea-ORM entity models for the tables of the Temps PostgreSQL schema"
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+homepage.workspace = true
+
+[dependencies]
+webcasa-core = { path = "../webcasa-core" }
+webcasa-workload-ingress = { path = "../webcasa-workload-ingress" }
+webcasa-workload = { path = "../webcasa-workload" }
+sea-orm = { workspace = true }
+serde = { workspace = true }
+chrono = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+utoipa = { workspace = true }
+
+[lints]
+workspace = true

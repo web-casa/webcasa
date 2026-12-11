@@ -210,7 +210,7 @@ Ordered by impact over effort:
   - **`webhook_deliveries.response_body`**: needs a drop-column migration.
   - **`temps upgrade --stable`**: a hidden alias.
   - **The `DEPLOYMENT_MODE` legacy env var.**
-- Stale spec copies. Only `apps/temps-cli/openapi.json` is canonical. `packages/api/openapi.json` (stale since 2026-09-22, used by `apps/temps-e2e`) and `sdks/node/packages/node-sdk/scripts/openapi.json` (stale since 2026-09-09) should be generated from it or removed. That is ~180k lines of drifting generated code.
+- Stale spec copies. Only `apps/webcasa-cli/openapi.json` is canonical. `packages/api/openapi.json` (stale since 2026-09-22, used by `apps/webcasa-e2e`) and `sdks/node/packages/node-sdk/scripts/openapi.json` (stale since 2026-09-09) should be generated from it or removed. That is ~180k lines of drifting generated code.
 - `crates/temps-cli/GeoLite2-City.mmdb` (**58 MB in git history**). A runtime downloader already exists. Fetch the file at image build, or move it to LFS, keeping the licence notice in `NOTICE`.
 - `tools/keycloak-dev`, `tools/backup-stress`, `acceptance-tests/` have no references. Ask their owners, then delete or document them.
 

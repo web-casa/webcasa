@@ -75,18 +75,18 @@ run concurrently with itself (retries) and with every other spec:
 ## Coverage vs. the feature catalog
 
 Tracks `temps/docs/feature-catalog/README.md`'s 6 subsystems. "CLI" refers to
-`apps/temps-e2e` scenarios. Most (`scenario`, `examples`, `tls-scenario`,
-`email-scenario`) drive `apps/temps-cli`'s underlying API directly via the
+`apps/webcasa-e2e` scenarios. Most (`scenario`, `examples`, `tls-scenario`,
+`email-scenario`) drive `apps/webcasa-cli`'s underlying API directly via the
 SDK client — API-parity coverage, validating the same paths
-`bunx @temps-sdk/cli` would exercise, but not the CLI binary itself.
-`cli-scenario` is different: it spawns the **real `@temps-sdk/cli` binary as
+`bunx @webcasa/cli` would exercise, but not the CLI binary itself.
+`cli-scenario` is different: it spawns the **real `@webcasa/cli` binary as
 a subprocess** for every step, so it's genuine CLI coverage — argv parsing,
 command wiring, and stdout/`--json` formatting, not just the API underneath
 it. This table is the source of truth for gaps — update it whenever a spec
 or scenario is added, rather than letting coverage silently drift from the
 catalog.
 
-| Subsystem | UI (`web/e2e`) | CLI (`apps/temps-e2e`) |
+| Subsystem | UI (`web/e2e`) | CLI (`apps/webcasa-e2e`) |
 |---|---|---|
 | Deployment & Infrastructure | `project-create`, `navigation`, `drop-handoff`, `domain-tls-pebble` | `scenario`, `examples`, `tls-scenario`, `cli-scenario` |
 | Observability | — | — |
@@ -101,7 +101,7 @@ rendering), and security-auth (RBAC, audit logs) are the priority next
 additions.
 
 `domain-tls-pebble` and `email-provider-mailpit` need the local Pebble +
-Mailpit test infra from `apps/temps-e2e/docker-compose.e2e.yml` and a target
+Mailpit test infra from `apps/webcasa-e2e/docker-compose.e2e.yml` and a target
 instance actually configured to talk to Pebble (see that package's README —
 `## External-service test infra`). They're a genuine ACME HTTP-01 exchange
 and a genuine SMTP send, not mocked: `domain-tls-pebble` parses the certificate
@@ -120,7 +120,7 @@ app-serving path is covered via the API in `tls-scenario`.
 ## Mocking third-party services
 
 [`vercel-labs/emulate`](https://github.com/vercel-labs/emulate) is available
-for test-harness-side use in `apps/temps-e2e` (calling a mocked GitHub/AWS/etc.
+for test-harness-side use in `apps/webcasa-e2e` (calling a mocked GitHub/AWS/etc.
 API directly from test setup code), but it **cannot** be wired into temps' own
 server-side provider config (git provider `base_url`/`api_url`, webhook and
 Slack notification targets, custom domains). All of those pass through
@@ -201,7 +201,7 @@ agent cleanup still need a separate cluster E2E run.
 not a normal `start-temps` slot: `--address` must be `0.0.0.0:5002` specifically
 (Pebble's fixed HTTP-01 validation port), plus `ACME_DIRECTORY_URL`/
 `ACME_INSECURE`/`TEMPS_TELEMETRY=0` and the Pebble/Mailpit containers from
-`apps/temps-e2e/docker-compose.e2e.yml` — see that package's README for the
+`apps/webcasa-e2e/docker-compose.e2e.yml` — see that package's README for the
 full setup. Run them on their own (`bun run e2e -- domain-tls-pebble
 email-provider-mailpit`) against that instance rather than as part of a normal
 slot run.

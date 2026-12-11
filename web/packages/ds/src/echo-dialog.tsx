@@ -11,7 +11,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
   Input,
-} from '@temps-sdk/ui'
+} from '@webcasa/ui'
 import { Button } from './button'
 import { CopyAction } from './copy-action'
 import { cn } from './lib/cn'

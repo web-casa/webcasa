@@ -165,7 +165,7 @@ Direct mode needs a private network the worker shares with the control plane. Wh
 Turn it on from **Settings → Worker Nodes → Over the internet → Enable WireGuard mesh**, or with the CLI:
 
 ```bash
-bunx @temps-sdk/cli nodes mesh enable
+bunx @webcasa/cli nodes mesh enable
 ```
 
 The running `temps serve` and every agent move onto the mesh within a minute, with no restart. Cross-node traffic pauses while nodes switch over. Once on, the mesh stays on; workers on your private network keep using it.
@@ -174,7 +174,7 @@ Requirements:
 
 - Nodes run Linux with kernel WireGuard (5.6 or newer).
 - Every link needs one end the other can dial on the mesh port (UDP `51820` by default): open it inbound on that end in your provider's firewall. WireGuard is symmetric, so a control plane behind NAT (a laptop, a home server) works as long as the workers accept UDP `51820`.
-- Workers reach the control plane over the mesh on TCP `51820` too (the node API, on the control plane's mesh address only). Pick another port with `bunx @temps-sdk/cli nodes mesh enable --node-api-port <port>`.
+- Workers reach the control plane over the mesh on TCP `51820` too (the node API, on the control plane's mesh address only). Pick another port with `bunx @webcasa/cli nodes mesh enable --node-api-port <port>`.
 
 There are two ways to join a worker, depending on which side can reach the other.
 
@@ -185,7 +185,7 @@ temps join https://temps.example.com <join-token>
 temps agent service install
 ```
 
-Only the control plane's mesh port has to be open; the worker needs no public IP and opens no port, so it can sit behind NAT or a firewall that drops everything inbound. `temps join` sends the worker's WireGuard **public** key to the control plane over HTTPS with the join token, gets back its mesh address, brings the mesh up by dialing the control plane and registers over it, trusting only the cluster CA (pin it with `--ca-fingerprint <sha256>` to check it before anything is set up). The join takes one use of the token and holds a pairing for 30 minutes; a join that fails after that point says so and the pairing can be cancelled from **Settings → Worker Nodes** or with `bunx @temps-sdk/cli nodes pair cancel <id>`. It needs a control plane that supports outbound joins and the mesh turned on; otherwise the command says what is missing.
+Only the control plane's mesh port has to be open; the worker needs no public IP and opens no port, so it can sit behind NAT or a firewall that drops everything inbound. `temps join` sends the worker's WireGuard **public** key to the control plane over HTTPS with the join token, gets back its mesh address, brings the mesh up by dialing the control plane and registers over it, trusting only the cluster CA (pin it with `--ca-fingerprint <sha256>` to check it before anything is set up). The join takes one use of the token and holds a pairing for 30 minutes; a join that fails after that point says so and the pairing can be cancelled from **Settings → Worker Nodes** or with `bunx @webcasa/cli nodes pair cancel <id>`. It needs a control plane that supports outbound joins and the mesh turned on; otherwise the command says what is missing.
 
 Other workers reach a worker joined this way through the control plane. To let them connect to it directly, open UDP `51820` on it and start the agent with `temps agent --wg-endpoint <public-ip>:51820`.
 
@@ -194,7 +194,7 @@ Joining with `--private-address <worker-public-ip>` still works as before: the w
 **The control plane reaches the worker** (the control plane has no address workers can reach). On **Settings → Worker Nodes → Over the internet → This server reaches the worker**, enter the worker's public IP, or run:
 
 ```bash
-bunx @temps-sdk/cli nodes pair create --address <worker-public-ip> --name worker-1
+bunx @webcasa/cli nodes pair create --address <worker-public-ip> --name worker-1
 ```
 
 It prints one command. Run it on the worker as root, then start the agent:
@@ -206,20 +206,20 @@ temps agent service install
 
 The command pipes the code to `temps join --pair -`, which reads it from stdin, so the code never appears in the process list; the leading space keeps the line out of the shell history in shells that honour it (bash with `HISTCONTROL=ignoreboth`, the Debian and Ubuntu default; zsh with `HIST_IGNORE_SPACE`). Not in a root shell? Put `sudo` right before `temps join`, after the `|`.
 
-The worker waits on UDP `51820` until the control plane reaches it (the command expires after 30 minutes). The two exchange WireGuard **public** keys over a message authenticated with a one-time secret in the command; no private key leaves either machine. The worker then registers over the mesh, trusting only the cluster CA whose fingerprint the command carries. Pairings in progress, with why a worker has not been reached yet, show on the same page and with `bunx @temps-sdk/cli nodes pair`.
+The worker waits on UDP `51820` until the control plane reaches it (the command expires after 30 minutes). The two exchange WireGuard **public** keys over a message authenticated with a one-time secret in the command; no private key leaves either machine. The worker then registers over the mesh, trusting only the cluster CA whose fingerprint the command carries. Pairings in progress, with why a worker has not been reached yet, show on the same page and with `bunx @webcasa/cli nodes pair`.
 
 ### Adding a server over SSH
 
 When the control plane can log in to the server, it can do the whole setup itself. Open **Settings → Worker Nodes → Over the internet → Add it over SSH**, or run:
 
 ```bash
-bunx @temps-sdk/cli nodes ssh add --host 203.0.113.10 --user root
+bunx @webcasa/cli nodes ssh add --host 203.0.113.10 --user root
 ```
 
 1. The control plane connects and shows the server's SSH host key. Compare it with the server's own before continuing, from its console or a session you trust: `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`. The CLI asks you to confirm it; pass `--host-key SHA256:…` for automation. If the server presents another key during the setup, the setup stops.
 2. It logs in with a password or a private key (`--identity-file`, `--ask-passphrase`). From the console, an instance admin can also use the SSH agent of the `temps serve` process; API keys, CLI tokens and other roles cannot, since that agent holds the operator's own keys. A user other than root needs sudo. If sudo asks for a password, log in with that user's password and it is used for sudo too; it is only ever read by sudo, never by the command sudo runs.
 3. It checks the server runs Linux and Docker, installs Temps if missing, runs `temps join --pair -` with a pairing code on stdin, and installs the agent as `temps-agent.service`. Without systemd it starts the agent in the background and says so: that agent does not come back after a reboot.
-4. It waits for the node's first heartbeat. Progress and the server's output show on the page, and with `bunx @temps-sdk/cli nodes ssh show <id>`.
+4. It waits for the node's first heartbeat. Progress and the server's output show on the page, and with `bunx @webcasa/cli nodes ssh show <id>`.
 
 The credentials are used for this setup only and are never stored. The server must accept UDP `51820` from the control plane, as for any pairing. `--node-address` gives the server's public IP for WireGuard when it differs from the address SSH connects to. Loopback, link-local and cloud metadata addresses are refused; private addresses are allowed, for servers on the same LAN or VPC.
 
@@ -228,7 +228,7 @@ The credentials are used for this setup only and are never stored. The server mu
 Check each node's connection on the Worker Nodes page (the **Mesh** column; **What to fix** lists anything the control plane sees wrong), or with:
 
 ```bash
-bunx @temps-sdk/cli nodes mesh doctor
+bunx @webcasa/cli nodes mesh doctor
 ```
 
 It checks the control plane's end, every node's link and every pairing in progress, and says what fixes each failure. On a node (or the control plane host), check that machine's own end: its key, the `temps-wg0` interface, each peer's handshake, the path MTU, the mesh firewall and the control plane's node API:
@@ -246,9 +246,9 @@ Two nodes that both sit behind NAT (a home lab and an office box, say) can each 
 The fix is a **hub**: a member that both sides reach and that relays between them. Choose it on the same card, or run:
 
 ```bash
-bunx @temps-sdk/cli nodes mesh hub set control-plane   # or a node name
-bunx @temps-sdk/cli nodes mesh hub                     # the hub and every pair it carries
-bunx @temps-sdk/cli nodes mesh hub unset
+bunx @webcasa/cli nodes mesh hub set control-plane   # or a node name
+bunx @webcasa/cli nodes mesh hub                     # the hub and every pair it carries
+bunx @webcasa/cli nodes mesh hub unset
 ```
 
 - The control plane moves a pair onto the hub only when the direct path never came up, both nodes are reporting, and the hub reaches both. Pairs that connect directly are left alone.
@@ -523,22 +523,22 @@ Sandboxes can run on any node: the control plane or a worker joined with `temps 
 - **A node requested**: the sandbox runs there or the request fails. It never falls back to another node.
 
 ```bash
-bunx @temps-sdk/cli sandbox create --node worker-1        # name, id, or control-plane
-bunx @temps-sdk/cli sandbox list                          # NODE column
+bunx @webcasa/cli sandbox create --node worker-1        # name, id, or control-plane
+bunx @webcasa/cli sandbox list                          # NODE column
 ```
 
-Over the API, pass the optional `node` field to `POST /api/v1/sandboxes` (`"node": "worker-1"`). The `@temps-sdk/sandbox` package takes the same value: `Sandbox.create({ node: 'worker-1' })`.
+Over the API, pass the optional `node` field to `POST /api/v1/sandboxes` (`"node": "worker-1"`). The `@webcasa/sandbox` package takes the same value: `Sandbox.create({ node: 'worker-1' })`.
 
 ### Choosing which nodes run sandboxes
 
 By default every node may run sandboxes, including nodes added later. Administrators can restrict this to an allow-list in the console under **Sandboxes > Settings > Runtime > Sandbox nodes**, or from the CLI:
 
 ```bash
-bunx @temps-sdk/cli sandbox nodes                     # every node, whether it is allowed, and why not
-bunx @temps-sdk/cli sandbox nodes allow worker-1      # add to the allow-list
-bunx @temps-sdk/cli sandbox nodes deny control-plane  # keep sandboxes off the control plane
-bunx @temps-sdk/cli sandbox nodes set worker-1 worker-2
-bunx @temps-sdk/cli sandbox nodes allow-all           # back to the default
+bunx @webcasa/cli sandbox nodes                     # every node, whether it is allowed, and why not
+bunx @webcasa/cli sandbox nodes allow worker-1      # add to the allow-list
+bunx @webcasa/cli sandbox nodes deny control-plane  # keep sandboxes off the control plane
+bunx @webcasa/cli sandbox nodes set worker-1 worker-2
+bunx @webcasa/cli sandbox nodes allow-all           # back to the default
 ```
 
 Changing the list only affects new sandboxes; existing ones keep running where they are. Leaving the control plane out sends every sandbox created without a node to a worker, so both the console and the CLI warn before saving that change. Managed AI application workspaces always run on the control plane, whatever the list says.
@@ -569,8 +569,8 @@ Create the sandbox with `--node control-plane` when you need one of them.
 Draining a node moves its deployments but **does not move sandboxes**, and a node that still hosts live sandboxes cannot be removed (the request is refused with a `409`). To clear it, destroy every sandbox on it, from all users:
 
 ```bash
-bunx @temps-sdk/cli sandbox nodes show worker-1     # who has sandboxes there
-bunx @temps-sdk/cli sandbox nodes evict worker-1    # destroy them all (asks to confirm; --force to skip)
+bunx @webcasa/cli sandbox nodes show worker-1     # who has sandboxes there
+bunx @webcasa/cli sandbox nodes evict worker-1    # destroy them all (asks to confirm; --force to skip)
 ```
 
 The console offers the same: open the node under **Settings > Worker Nodes**, then **Sandboxes > Destroy all**. Eviction works even if the node is gone for good. If the node does not confirm removing a container, the sandbox is still destroyed and the output lists a cleanup command to run on the node if it comes back. If some sandboxes cannot be destroyed, the eviction reports which ones and exits with an error; run it again to retry them.

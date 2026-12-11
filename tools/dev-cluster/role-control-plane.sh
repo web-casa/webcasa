@@ -150,7 +150,7 @@ if [[ ! -f "$MARKER" ]]; then
 
   # Derive psql connection args from TEMPS_DATABASE_URL rather than a
   # hardcoded IP, so this script stays reusable by any compose topology
-  # that re-subnets this cluster (e.g. apps/temps-e2e's
+  # that re-subnets this cluster (e.g. apps/webcasa-e2e's
   # multinode-join-scenario, which clones this compose file onto
   # 10.52.0.0/24 instead of 10.42.0.0/24).
   DB_URL_NO_SCHEME="${TEMPS_DATABASE_URL#postgres://}"

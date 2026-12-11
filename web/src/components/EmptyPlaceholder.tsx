@@ -17,10 +17,10 @@ export function EmptyPlaceholder({
   children,
 }: EmptyPlaceholderProps) {
   return (
-    <div className="flex min-h-[400px] flex-col items-center justify-center rounded-md border border-dashed p-8 text-center animate-in fade-in-50">
+    <div className="flex min-h-[380px] flex-col items-center justify-center rounded-2xl border border-dashed border-border bg-card/65 p-8 text-center animate-in fade-in-50">
       {Icon && (
-        <div className="flex h-20 w-20 items-center justify-center rounded-full bg-muted">
-          <Icon className="h-10 w-10 text-muted-foreground" />
+        <div className="flex h-16 w-16 items-center justify-center rounded-2xl border border-ring/15 bg-[var(--brand-tint)] text-[var(--status-info-fg)]">
+          <Icon className="h-8 w-8" />
         </div>
       )}
       <h2 className="mt-6 text-xl font-semibold">{title}</h2>

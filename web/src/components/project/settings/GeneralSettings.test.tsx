@@ -103,11 +103,11 @@ test('the settings switches are named by their labels', () => {
   )
   expect(markup).toContain('id="serves-own-temps-api"')
   expect(labelFor(markup, 'serves-own-temps-api')).toBe(
-    'App serves its own Temps API'
+    'App serves its own Web.Casa API'
   )
 })
 
-test('the Temps API routing switch is off by default and says what it moves', () => {
+test('the Web.Casa API routing switch is off by default and says what it moves', () => {
   const markup = render()
   const tag = /<button\b[^>]*id="serves-own-temps-api"[^>]*>/.exec(markup)?.[0]
   expect(tag).toContain('aria-checked="false"')

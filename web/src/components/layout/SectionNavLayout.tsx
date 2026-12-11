@@ -15,7 +15,7 @@ import {
 } from '@/components/ui/sheet'
 import { cn } from '@/lib/utils'
 import { projectSectionLinkMatches } from '@/lib/project-section-search'
-import { useUrlSearchText } from '@temps-sdk/ds'
+import { useUrlSearchText } from '@webcasa/ds'
 import { useI18n } from '@/i18n'
 
 export interface SectionNavLink {

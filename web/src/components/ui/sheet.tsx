@@ -9,7 +9,7 @@ import { cva, type VariantProps } from 'class-variance-authority'
 import { X } from 'lucide-react'
 
 import { cn } from '@/lib/utils'
-import { SettingsSurface } from '@temps-sdk/ds'
+import { SettingsSurface } from '@webcasa/ds'
 
 const Sheet = SheetPrimitive.Root
 

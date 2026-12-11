@@ -90,7 +90,7 @@ alls = "alls"
 # web/src/lib/database-links.test.ts.
 cach = "cach"
 # A fragment of "secret-" asserted absent from serialized output in
-# apps/temps-cli/src/commands/notifications/index.test.ts.
+# apps/webcasa-cli/src/commands/notifications/index.test.ts.
 ecret = "ecret"
 # IIFE = immediately invoked function expression (web/AGENTS.md); typos
 # "corrects" the plural to "IFEs".

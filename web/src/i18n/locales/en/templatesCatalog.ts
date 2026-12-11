@@ -35,7 +35,7 @@ export const enTemplatesCatalog = {
   'templateConfig.validation.repositoryNameRequired':
     'Repository name is required',
   'templateConfig.validation.providedVariableBlocked':
-    'Temps provides this variable automatically at deployment',
+    'Web.Casa provides this variable automatically at deployment',
 
   // TemplateConfigurator.tsx - repository preview
   'templateConfig.repoPreview.label': 'Repository will be created at:',
@@ -75,7 +75,7 @@ export const enTemplatesCatalog = {
   'templateConfig.toast.waitProvidedVars':
     'Wait for the provided environment variables to load.',
   'templateConfig.toast.removeManagedVar':
-    'Remove the environment variable managed by Temps.',
+    'Remove the environment variable managed by Web.Casa.',
   'templateConfig.toast.missingRequiredDatabases':
     'Select {{databases}} before creating this service.',
   'templateConfig.toast.reviewHighlightedFields':
@@ -94,7 +94,7 @@ export const enTemplatesCatalog = {
   // TemplateConfigurator.tsx - image runtime section
   'templateConfig.runtime.instantDeployTitle':
     'Deploys instantly from a prebuilt image',
-  'templateConfig.runtime.pullsPrefix': 'Temps pulls',
+  'templateConfig.runtime.pullsPrefix': 'Web.Casa pulls',
   'templateConfig.runtime.pullsSuffix': 'with no build step or Git account.',
   'templateConfig.runtime.configure': 'Configure',
   'templateConfig.runtime.defaultsTitle': 'Runtime defaults',
@@ -126,7 +126,7 @@ export const enTemplatesCatalog = {
   'templateConfig.git.publicSourceTitle':
     "Deploy from the template's public source",
   'templateConfig.git.publicSourceDescPrefix':
-    'No Git account needed — Temps deploys directly from the template repository. Want your own copy to push to?',
+    'No Git account needed — Web.Casa deploys directly from the template repository. Want your own copy to push to?',
   'templateConfig.git.connectProviderLink': 'Connect a Git provider',
   'templateConfig.git.publicSourceDescSuffix': 'to fork it instead.',
   'templateConfig.git.providerLabel': 'Git provider',
@@ -163,7 +163,7 @@ export const enTemplatesCatalog = {
   'templateConfig.databases.retry': 'Retry',
   'templateConfig.databases.requiredTitle': 'Required for this template',
   'templateConfig.databases.requiredDescription':
-    'Select a compatible database or create one here. Temps will attach it and inject its connection variables.',
+    'Select a compatible database or create one here. Web.Casa will attach it and inject its connection variables.',
   'templateConfig.databases.badgeSelected': 'Selected',
   'templateConfig.databases.badgeRequired': 'Required',
   'templateConfig.databases.linkedAutomatically':

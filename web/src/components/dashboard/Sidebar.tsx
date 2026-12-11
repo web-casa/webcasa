@@ -4,7 +4,7 @@
 import {
   useConsoleExtensions,
   type ConsoleNavItem,
-} from '@temps-sdk/console-kit'
+} from '@webcasa/console-kit'
 import {
   Sidebar,
   SidebarContent,
@@ -22,16 +22,18 @@ import {
   BadgeCheck,
   ChevronsUpDown,
   Check,
-  LayoutGrid,
   LogOut,
   Monitor,
   Moon,
-  Search,
-  Settings,
   Sun,
 } from 'lucide-react'
 
 import { WebCasaMark } from '@/components/brand/WebCasaMark'
+import { createSolarNavIcon, SolarIcon } from '@/components/icons/SolarIcon'
+
+const SettingsSolarIcon = createSolarNavIcon('settings')
+const OverviewSolarIcon = createSolarNavIcon('widget')
+const ChecklistSolarIcon = createSolarNavIcon('checklist')
 import { LanguageMenuSub } from '@/components/i18n/LanguageSwitcher'
 import { useAuth } from '@/contexts/AuthContext'
 import { useI18n } from '@/i18n'
@@ -147,7 +149,7 @@ function NavCommandTrigger() {
               onClick={triggerCommand}
               className="justify-center text-muted-foreground hover:text-foreground"
             >
-              <Search />
+              <SolarIcon name="search" size={17} />
             </SidebarMenuButton>
           </SidebarMenuItem>
         </SidebarMenu>
@@ -159,13 +161,13 @@ function NavCommandTrigger() {
       <button
         type="button"
         onClick={triggerCommand}
-        className="flex min-h-8 w-full items-center gap-2 rounded-md border border-sidebar-border bg-white/[0.04] px-2.5 py-1 text-sm text-muted-foreground transition-colors hover:border-sidebar-ring/50 hover:bg-sidebar-accent/70 hover:text-foreground"
+        className="flex min-h-8.5 w-full items-center gap-2 rounded-[9px] border border-sidebar-border bg-sidebar-accent px-2.5 py-1.5 text-sm text-muted-foreground shadow-2xs transition-colors hover:border-sidebar-ring/45 hover:text-foreground"
       >
-        <Search className="size-3.5 shrink-0" />
-        <span className="min-w-0 flex-1 truncate text-left">
+        <SolarIcon name="search" size={15} className="text-sidebar-primary" />
+        <span className="min-w-0 flex-1 truncate text-left text-[13px]">
           {t('nav.findPlaceholder')}
         </span>
-        <kbd className="shrink-0 rounded border border-sidebar-border bg-white/[0.06] px-1.5 py-0.5 font-mono text-[10px] tabular-nums text-sidebar-foreground/80">
+        <kbd className="shrink-0 rounded-[5px] border border-sidebar-border bg-muted px-1.5 py-0.5 font-mono text-[10px] tabular-nums text-muted-foreground">
           ⌘K
         </kbd>
       </button>
@@ -226,17 +228,12 @@ export default function AppSidebar() {
                 )}
               >
                 {logoIcon ?? (
-                  <WebCasaMark
-                    className={cn(
-                      'size-8 border-white/15 bg-white/[0.08] shadow-none',
-                      compact && 'size-7'
-                    )}
-                  />
+                  <WebCasaMark className={cn('size-8', compact && 'size-7')} />
                 )}
               </div>
               {!compact && (
                 <div className="grid min-w-0 flex-1 text-left text-sm leading-tight">
-                  <span className="flex items-center gap-1.5 truncate font-semibold tracking-tight text-sidebar-foreground">
+                  <span className="flex items-center gap-1.5 truncate text-[16px] font-semibold tracking-[-0.02em] text-sidebar-foreground">
                     {logoText ?? 'Web.Casa'}
                     {logoBadge}
                   </span>
@@ -366,7 +363,9 @@ function NavSection({
               >
                 <Link to={item.url} onClick={() => setOpenMobile(false)}>
                   <item.icon />
-                  {!compact && <span className="min-w-0 flex-1 truncate">{title}</span>}
+                  {!compact && (
+                    <span className="min-w-0 flex-1 truncate">{title}</span>
+                  )}
                   {!compact && item.detail && (
                     <span className="ml-auto shrink-0 text-xs tabular-nums text-muted-foreground">
                       {item.detail}
@@ -651,8 +650,11 @@ function DefaultNav({ pluginItems }: NavProps) {
                   'wc-nav-active bg-sidebar-accent text-sidebar-accent-foreground'
               )}
             >
-              <Link to={SETTINGS_OVERVIEW_URL} onClick={() => setOpenMobile(false)}>
-                <Settings />
+              <Link
+                to={SETTINGS_OVERVIEW_URL}
+                onClick={() => setOpenMobile(false)}
+              >
+                <SettingsSolarIcon />
                 {!compact && <span>{t('nav.settings')}</span>}
               </Link>
             </SidebarMenuButton>
@@ -666,7 +668,7 @@ function DefaultNav({ pluginItems }: NavProps) {
 const SETTINGS_OVERVIEW_ITEM = {
   title: 'Overview',
   url: SETTINGS_OVERVIEW_URL,
-  icon: LayoutGrid,
+  icon: OverviewSolarIcon,
 }
 
 function SettingsNav({ onBack }: { onBack: () => void }) {
@@ -702,7 +704,7 @@ function SettingsNav({ onBack }: { onBack: () => void }) {
                 SETTINGS_OVERVIEW_ITEM,
                 {
                   ...setup,
-                  icon: BadgeCheck,
+                  icon: ChecklistSolarIcon,
                   activeWhen: (path) => path === setup.url,
                 },
               ]

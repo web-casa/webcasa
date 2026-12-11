@@ -48,7 +48,7 @@ export const enServicesRestore = {
   // Step 1: Storage source
   'serviceRestore.step1.title': 'Storage source',
   'serviceRestore.step1.description':
-    'Pick the S3-compatible source that holds the backup. Backups from previous Temps instances appear here too.',
+    'Pick the S3-compatible source that holds the backup. Backups from previous Web.Casa instances appear here too.',
   'serviceRestore.step1.loadingAria': 'Loading storage sources',
   'serviceRestore.step1.sourcesRefused':
     'Your role cannot choose a storage source. The backups of this database are listed below.',
@@ -82,7 +82,7 @@ export const enServicesRestore = {
   'serviceRestore.step2.legacySnapshotsTitle':
     'Some WAL-G backups need a new scan',
   'serviceRestore.step2.legacySnapshotsDescription':
-    'These entries identify only a shared repository. Update the destination Temps server and refresh this list to select an individual snapshot.',
+    'These entries identify only a shared repository. Update the destination Web.Casa server and refresh this list to select an individual snapshot.',
   'serviceRestore.step2.selectSourceHint':
     'Select a storage source to list its backups.',
   'serviceRestore.step2.addSourceHint':
@@ -307,7 +307,7 @@ export const enServicesRestore = {
   'restoreTracking.phases.lastConfirmedTag': '(last confirmed)',
   'restoreTracking.outcomeUnknown.title': "The restore's outcome is unknown",
   'restoreTracking.outcomeUnknown.description':
-    'Temps cannot reach the worker node running this restore, so it keeps the database held until the node answers.',
+    'Web.Casa cannot reach the worker node running this restore, so it keeps the database held until the node answers.',
   'restoreTracking.interrupted.beforeTitle': 'Before you restore again',
   'restoreTracking.interrupted.beforeDescription':
     'Check that the database is healthy and holds the data you expect. A partial restore may have left it inconsistent.',
@@ -316,7 +316,7 @@ export const enServicesRestore = {
   'restoreTracking.interrupted.confirmedCheck':
     "I checked the database's health and data",
   'restoreTracking.interrupted.fallbackMessage':
-    'This restore was interrupted when Temps restarted during {{phase}}. The database may be partially restored. Check its health and data before retrying.',
+    'This restore was interrupted when Web.Casa restarted during {{phase}}. The database may be partially restored. Check its health and data before retrying.',
   'restoreTracking.outcome.failedTitle': 'Restore failed',
   'restoreTracking.outcome.failedFallback':
     'Restore run {{runId}} failed without an error message.',

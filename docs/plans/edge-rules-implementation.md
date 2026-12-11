@@ -138,7 +138,7 @@ Independent security fix to today's attack mode, and a prerequisite for the
   - Audit entries carrying the before/after rule.
   - Registered in `ApiDoc`.
 - **Clients:**
-  - Regenerate `apps/temps-cli/openapi.json` (`bun run spec:update`).
+  - Regenerate `apps/webcasa-cli/openapi.json` (`bun run spec:update`).
   - Regenerate both generated clients.
 - **Console:**
   - Swap `store.ts` from `localStorage` to the generated client. The hooks keep
@@ -192,7 +192,7 @@ Independent security fix to today's attack mode, and a prerequisite for the
 
 ### PR 5: CLI, MCP tools, skills (ADR §9.1)
 
-- **CLI** `apps/temps-cli/src/commands/edge-rules/`:
+- **CLI** `apps/webcasa-cli/src/commands/edge-rules/`:
   - Commands: `list`, `get`, `create`, `update`, `delete`, `move`, `enable`,
     `disable`, `enforce`, `log-only`, `test`, `export`, `apply`.
   - Flag shortcuts for simple rules. `--file` for anything nested.
@@ -207,10 +207,10 @@ Independent security fix to today's attack mode, and a prerequisite for the
     `set_edge_rule_mode`.
   - Proposals carry the plain-words description and the before/after.
   - Add `edge-rules` to the `networking` categories in
-    `apps/temps-cli/src/commands/mcp/groups.ts`.
+    `apps/webcasa-cli/src/commands/mcp/groups.ts`.
 - **Skills:**
-  - `skills/temps-cli/SKILL.md`: the commands.
-  - `skills/temps/SKILL.md` and `skills/temps-best-practices/SKILL.md`: recipes
+  - `skills/webcasa-cli/SKILL.md`: the commands.
+  - `skills/webcasa/SKILL.md` and `skills/webcasa-best-practices/SKILL.md`: recipes
     for blocking probes, restricting a path to an office network, and debugging
     a blocked request.
 - **Parity test:** a test enumerates the edge-rule API operations from the

@@ -27,12 +27,12 @@ class ReleaseTests(unittest.TestCase):
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)
         (self.root / '.github/releases').mkdir(parents=True)
-        self.catalog = {'cli': {'kind': 'npm', 'path': 'cli', 'name': '@temps-sdk/cli'},
+        self.catalog = {'cli': {'kind': 'npm', 'path': 'cli', 'name': '@webcasa/cli'},
                         'python': {'kind': 'pypi', 'path': 'python', 'name': 'temps-workflows'},
                         'go': {'kind': 'go', 'path': 'sdks/go/workflows', 'name': 'github.com/gotempsh/temps/sdks/go/workflows'}}
         self.write('.github/releases/packages.json', self.catalog)
         self.write('.github/releases/prepared.json', {})
-        self.write('cli/package.json', {'name': '@temps-sdk/cli', 'version': '1.2.3'})
+        self.write('cli/package.json', {'name': '@webcasa/cli', 'version': '1.2.3'})
         (self.root / 'python').mkdir()
         (self.root / 'python/pyproject.toml').write_text('[project]\nname="temps-workflows"\nversion="1.2.3b1"\n')
         (self.root / 'sdks/go/workflows').mkdir(parents=True)
@@ -60,7 +60,7 @@ class ReleaseTests(unittest.TestCase):
         self.assertEqual(release.plan('v9.0.1', self.root), [])
 
     def test_package_tags_and_manifest_mismatch(self):
-        self.assertEqual(release.plan('sdk/cli/v1.2.3', self.root)[0]['name'], '@temps-sdk/cli')
+        self.assertEqual(release.plan('sdk/cli/v1.2.3', self.root)[0]['name'], '@webcasa/cli')
         for tag in ('sdk/cli/v1.2.4', 'sdk/missing/v1.2.3', 'main', 'v1.2.3;echo bad', 'sdk/cli/v01.2.3'):
             with self.assertRaises(ValueError, msg=tag):
                 release.plan(tag, self.root)
@@ -84,11 +84,11 @@ class ReleaseTests(unittest.TestCase):
                 release.channel(version)
 
     def test_stable_workspace_dependency_cannot_be_beta(self):
-        self.catalog['core'] = {'kind': 'npm', 'path': 'core', 'name': '@temps-sdk/core'}
+        self.catalog['core'] = {'kind': 'npm', 'path': 'core', 'name': '@webcasa/core'}
         self.write('.github/releases/packages.json', self.catalog)
-        self.write('core/package.json', {'name': '@temps-sdk/core', 'version': '1.0.0-beta.1'})
-        self.write('cli/package.json', {'name': '@temps-sdk/cli', 'version': '1.2.3',
-                                        'dependencies': {'@temps-sdk/core': 'workspace:*'}})
+        self.write('core/package.json', {'name': '@webcasa/core', 'version': '1.0.0-beta.1'})
+        self.write('cli/package.json', {'name': '@webcasa/cli', 'version': '1.2.3',
+                                        'dependencies': {'@webcasa/core': 'workspace:*'}})
         with self.assertRaises(ValueError):
             release.plan('sdk/cli/v1.2.3', self.root)
 
@@ -223,8 +223,8 @@ class ReleaseTests(unittest.TestCase):
     def test_cli_is_available_for_main_release_selection(self):
         catalog = release.read_json(release.ROOT / '.github/releases/packages.json')
         self.assertEqual(catalog['cli'], {
-            'kind': 'npm', 'path': 'apps/temps-cli', 'name': '@temps-sdk/cli',
-            'stamped': ['skills/temps-cli/references/COMMANDS.md'],
+            'kind': 'npm', 'path': 'apps/webcasa-cli', 'name': '@webcasa/cli',
+            'stamped': ['skills/webcasa-cli/references/COMMANDS.md'],
             'channel_pinned': ['README*.md', 'skills/**/*.md', 'skills/**/*.json', 'web/src/lib/ai-onboarding.ts'],
             # 0.1.38 and 0.2.0-beta.1 shipped before SDKs followed the server version.
             'versioning': 'until-server-passes'})
@@ -234,8 +234,8 @@ class ReleaseTests(unittest.TestCase):
         package = next(p for p in release.catalog_packages() if p['key'] == 'cli')
         self.assertEqual(release.plan(package['tag']), [package])
         # The generated command reference names the current CLI version, so `prepare` can move it.
-        reference = (release.ROOT / 'skills/temps-cli/references/COMMANDS.md').read_text()
-        self.assertIn(f"`@temps-sdk/cli@{package['version']}`", reference)
+        reference = (release.ROOT / 'skills/webcasa-cli/references/COMMANDS.md').read_text()
+        self.assertIn(f"`@webcasa/cli@{package['version']}`", reference)
 
     def test_the_console_names_an_installable_cli_and_follows_its_channel(self):
         # A server release is public before its CLI is approved on npm, so the
@@ -247,12 +247,12 @@ class ReleaseTests(unittest.TestCase):
         self.assertNotIn(pin, package.get('stamped', []))
         tag = sdk_prepare.DIST_TAGS[release.channel(package['version'], package['kind'])]
         text = (release.ROOT / pin).read_text()
-        self.assertEqual(re.findall(r'@temps-sdk/cli@[0-9A-Za-z][0-9A-Za-z.+-]*', text), [f'@temps-sdk/cli@{tag}'])
+        self.assertEqual(re.findall(r'@webcasa/cli@[0-9A-Za-z][0-9A-Za-z.+-]*', text), [f'@webcasa/cli@{tag}'])
         edits = sdk_prepare.Edits(release.ROOT)
         stable = '1.0.0' if tag == 'beta' else '9.0.0-beta.1'
         moved = 'latest' if tag == 'beta' else 'beta'
         sdk_prepare.set_channel_pins(edits, package, stable)
-        self.assertIn(f"const TEMPS_CLI_PACKAGE = '@temps-sdk/cli@{moved}'", edits.files[pin])
+        self.assertIn(f"const TEMPS_CLI_PACKAGE = '@webcasa/cli@{moved}'", edits.files[pin])
 
     def test_every_readme_runs_the_cli_from_its_channel(self):
         # An exact version goes stale: `0.1.38` stayed in the READMEs after the
@@ -268,10 +268,10 @@ class ReleaseTests(unittest.TestCase):
         self.assertIn('README.md', readmes)
         for readme in readmes:
             with self.subTest(readme=readme):
-                pins = re.findall(r'@temps-sdk/cli@[0-9A-Za-z][0-9A-Za-z.+-]*',
+                pins = re.findall(r'@webcasa/cli@[0-9A-Za-z][0-9A-Za-z.+-]*',
                                   (release.ROOT / readme).read_text(encoding='utf-8'))
-                self.assertEqual(set(pins), {f'@temps-sdk/cli@{tag}'})
-                self.assertIn(f'@temps-sdk/cli@{moved} login', edits.files[readme])
+                self.assertEqual(set(pins), {f'@webcasa/cli@{tag}'})
+                self.assertIn(f'@webcasa/cli@{moved} login', edits.files[readme])
 
     def test_npm_archive_checks_manifest_dependencies_and_entrypoints(self):
         package = dict(self.catalog['cli'], key='cli', version='1.2.3')
@@ -289,7 +289,7 @@ class ReleaseTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             release.check_npm_archive(archive(), package)
         data['main'] = './dist/index.js'
-        data['dependencies'] = {'@temps-sdk/analytics-core': 'workspace:*'}
+        data['dependencies'] = {'@webcasa/analytics-core': 'workspace:*'}
         with self.assertRaises(ValueError):
             release.check_npm_archive(archive(), package)
         del data['dependencies']
@@ -379,7 +379,7 @@ class ReleaseTests(unittest.TestCase):
             command.assert_not_called()
 
     def npm_packages(self, *keys):
-        return [dict(key=key, name=f'@temps-sdk/{key}', kind='npm', version='1.3.0-beta.1', channel='beta')
+        return [dict(key=key, name=f'@webcasa/{key}', kind='npm', version='1.3.0-beta.1', channel='beta')
                 for key in keys]
 
     def test_npm_versions_are_staged_for_approval_never_published_directly(self):
@@ -404,7 +404,7 @@ class ReleaseTests(unittest.TestCase):
         verify.assert_not_called()
         log = out.getvalue()
         self.assertIn('staged on npm, waiting for approval', log)
-        self.assertIn('@temps-sdk/analytics-core@1.3.0-beta.1, @temps-sdk/react-analytics@1.3.0-beta.1', log)
+        self.assertIn('@webcasa/analytics-core@1.3.0-beta.1, @webcasa/react-analytics@1.3.0-beta.1', log)
 
     def test_npm_without_stage_support_uploads_nothing(self):
         for version in ('11.15.0', '10.9.2', 'not-a-version'):
@@ -445,7 +445,7 @@ class ReleaseTests(unittest.TestCase):
         with patch.object(release, 'pending_files', side_effect=lambda p, d, *_: [d / 'package.tgz']), \
                 patch.object(release, 'guard_npm_channel'), patch.object(release, 'run', side_effect=command), \
                 redirect_stdout(io.StringIO()):
-            with self.assertRaisesRegex(ValueError, r'refused to stage @temps-sdk/kv@1\.3\.0-beta\.1\..*already exists'):
+            with self.assertRaisesRegex(ValueError, r'refused to stage @webcasa/kv@1\.3\.0-beta\.1\..*already exists'):
                 release.publish(packages, self.root, 'npm')
         self.assertEqual([Path(a).parent.name for a in staged], ['blob', 'plugin'])
 
@@ -462,11 +462,11 @@ class ReleaseTests(unittest.TestCase):
         with patch.object(release, 'pending_files', side_effect=lambda p, d, *_: [d / 'package.tgz']), \
                 patch.object(release, 'guard_npm_channel'), patch.object(release, 'run', side_effect=command), \
                 redirect_stdout(out):
-            with self.assertRaisesRegex(ValueError, 'refused to stage @temps-sdk/analytics-core'):
+            with self.assertRaisesRegex(ValueError, 'refused to stage @webcasa/analytics-core'):
                 release.publish(packages, self.root, 'npm')
         self.assertRegex(out.getvalue(), r'in this order so dependencies are public first: '
-                                         r'@temps-sdk/analytics-core@1\.3\.0-beta\.1 \(npm refused to stage it in this run\), '
-                                         r'@temps-sdk/react-analytics@1\.3\.0-beta\.1\. '
+                                         r'@webcasa/analytics-core@1\.3\.0-beta\.1 \(npm refused to stage it in this run\), '
+                                         r'@webcasa/react-analytics@1\.3\.0-beta\.1\. '
                                          r'Before approving anything listed after a refused version')
 
     def test_package_tags_wait_until_npm_versions_are_approved(self):
@@ -502,7 +502,7 @@ class ReleaseTests(unittest.TestCase):
 
     def test_unselected_workspace_dependency_must_already_be_published(self):
         package = dict(self.catalog['cli'], key='cli', version='1.2.3')
-        core = {'name': '@temps-sdk/core', 'kind': 'npm', 'version': '1.0.0'}
+        core = {'name': '@webcasa/core', 'kind': 'npm', 'version': '1.0.0'}
         with patch.object(release, 'catalog_packages', return_value=[package, core]), patch.object(release, 'manifest', return_value={'dependencies': {core['name']: 'workspace:*'}}):
             with self.assertRaisesRegex(ValueError, 'prepare unpublished dependency'):
                 release.check_dependencies([package], 'npm', lambda _: None)
@@ -623,7 +623,7 @@ class ReleaseTests(unittest.TestCase):
 
 
     def test_libraries_tags_plan_their_own_prepared_selection(self):
-        self.write('cli/package.json', {'name': '@temps-sdk/cli', 'version': '9.0.0-beta.4'})
+        self.write('cli/package.json', {'name': '@webcasa/cli', 'version': '9.0.0-beta.4'})
         self.write('.github/releases/prepared.json', {'libraries/v9.0.0-beta.4': {'cli': '9.0.0-beta.4'}})
         selected = release.plan('libraries/v9.0.0-beta.4', self.root)
         self.assertEqual([(p['key'], p['version'], p['channel']) for p in selected], [('cli', '9.0.0-beta.4', 'beta')])
@@ -636,7 +636,7 @@ class ReleaseTests(unittest.TestCase):
             with self.subTest(tag=tag), self.assertRaises(ValueError):
                 release.plan(tag, self.root)
         # Only betas: a stable version cannot ride on a reserved beta number.
-        self.write('cli/package.json', {'name': '@temps-sdk/cli', 'version': '9.0.0'})
+        self.write('cli/package.json', {'name': '@webcasa/cli', 'version': '9.0.0'})
         self.write('.github/releases/prepared.json', {'libraries/v9.0.0-beta.4': {'cli': '9.0.0'}})
         with self.assertRaisesRegex(ValueError, 'channels disagree'):
             release.plan('libraries/v9.0.0-beta.4', self.root)
@@ -782,7 +782,7 @@ class PrepareTests(unittest.TestCase):
         against any server tag; server-versioned tests pass `versioning='server'`.
         """
         extra['versioning'] = versioning
-        name = name or {'crate': key, 'go': 'github.com/gotempsh/temps/sdks/go/' + key}.get(kind, '@temps-sdk/' + key)
+        name = name or {'crate': key, 'go': 'github.com/gotempsh/temps/sdks/go/' + key}.get(kind, '@webcasa/' + key)
         path = path or {'npm': f'sdks/node/packages/{key}', 'crate': f'crates/{key}',
                         'pypi': f'sdks/{key}', 'go': f'sdks/go/{key}'}[kind]
         self.catalog[key] = dict(kind=kind, path=path, name=name, **extra)
@@ -893,7 +893,7 @@ class PrepareTests(unittest.TestCase):
         self.assertEqual([c['subject'] for c in report[0]['commits']], ['feat(kv)!: drop the v1 client'])
 
     def test_a_server_version_already_published_or_passed_fails_closed(self):
-        for published, message in [({'0.1.0-beta.64'}, r'@temps-sdk/kv 0\.1\.0-beta\.64 is already published'),
+        for published, message in [({'0.1.0-beta.64'}, r'@webcasa/kv 0\.1\.0-beta\.64 is already published'),
                                    ({'0.1.38'}, r'0\.1\.38 is already published or tagged, above the server version; '
                                                 r'set "versioning": "until-server-passes"')]:
             with self.subTest(published=published):
@@ -905,7 +905,7 @@ class PrepareTests(unittest.TestCase):
                 self.assertEqual(self.version('kv'), '0.0.4')
 
     def test_a_package_ahead_of_the_server_keeps_its_own_line_until_the_server_passes_it(self):
-        self.write('skills/cli/SKILL.md', 'Run `bunx @temps-sdk/cli@beta --help`.\n')
+        self.write('skills/cli/SKILL.md', 'Run `bunx @webcasa/cli@beta --help`.\n')
         self.add('cli', 'npm', '0.2.0-beta.1', published={'0.1.38', '0.2.0-beta.1'},
                  versioning='until-server-passes', channel_pinned=['skills/**/*.md'])
         self.add('kv', 'npm', '0.0.4', published={'0.0.4'}, versioning='server')
@@ -949,7 +949,7 @@ class PrepareTests(unittest.TestCase):
         self.assertEqual(self.selection('v0.3.0'), {'cli': '0.3.0'})
         self.setUp()
         self.add('kv', 'npm', '0.0.4', published={'0.0.4', '0.3.0-canary.1'}, versioning='server')
-        with self.assertRaisesRegex(ValueError, r'@temps-sdk/kv 0\.2\.0-beta\.1: 0\.3\.0-canary\.1 is already '
+        with self.assertRaisesRegex(ValueError, r'@webcasa/kv 0\.2\.0-beta\.1: 0\.3\.0-canary\.1 is already '
                                                 r'published or tagged, above the server version'):
             self.prepare('v0.2.0-beta.1')
 
@@ -978,7 +978,7 @@ class PrepareTests(unittest.TestCase):
         self.assertEqual(self.selection('v0.2.0-beta.1'), {})
         self.assertEqual(self.selection('v0.3.0'), {'cli': '0.3.0'})
         self.release_tag('cli', 'next')
-        with self.assertRaisesRegex(ValueError, r"@temps-sdk/cli: cannot order package tag 'next' against 0\.3\.1"):
+        with self.assertRaisesRegex(ValueError, r"@webcasa/cli: cannot order package tag 'next' against 0\.3\.1"):
             self.prepare('v0.3.1')
 
     def test_a_registry_version_differing_only_in_build_metadata_is_taken(self):
@@ -991,16 +991,16 @@ class PrepareTests(unittest.TestCase):
     def test_an_older_tag_is_verified_without_a_later_release_prepare_cannot_parse(self):
         self.add('kv', 'npm', '0.0.4', published={'0.0.4'}, versioning='server')
         self.prepare_and_tag('v0.1.0-beta.64')
-        self.registry['@temps-sdk/kv'].add('0.1.0-beta.64')
+        self.registry['@webcasa/kv'].add('0.1.0-beta.64')
         self.release_tag('kv', '0.1.0-beta.64')
         # A later release, from a commit after this tag, published a canary.
-        self.registry['@temps-sdk/kv'].add('0.3.0-canary.1')
+        self.registry['@webcasa/kv'].add('0.3.0-canary.1')
         self.release_tag('kv', '0.3.0-canary.1')
         self.history.unreachable.add('sdk/kv/v0.3.0-canary.1')
         self.history.tag('v0.1.0-beta.64')
         self.assertEqual(self.verify('v0.1.0-beta.64'), ([], ['kv']))
         # A canary no release tagged is still above the server version and stops the check.
-        self.registry['@temps-sdk/kv'].add('0.2.0-canary.1')
+        self.registry['@webcasa/kv'].add('0.2.0-canary.1')
         with self.assertRaisesRegex(ValueError, r'0\.2\.0-canary\.1 is already published or tagged, above'):
             self.verify('v0.1.0-beta.64')
 
@@ -1026,13 +1026,13 @@ class PrepareTests(unittest.TestCase):
         self.prepare_and_tag('v0.1.0-beta.64')
         self.assertEqual(self.verify('v0.1.0-beta.64'), ([], []))
         # A re-run after kv was published still verifies against the registry as it was before.
-        self.registry['@temps-sdk/kv'].add('0.1.0-beta.64')
+        self.registry['@webcasa/kv'].add('0.1.0-beta.64')
         self.release_tag('kv', '0.1.0-beta.64')
         self.history.tag('v0.1.0-beta.64')
         self.assertEqual(self.verify('v0.1.0-beta.64'), ([], ['kv']))
 
     def test_a_libraries_only_release_reserves_the_next_server_beta_number(self):
-        self.write('skills/cli/SKILL.md', 'Run `bunx @temps-sdk/cli@beta --help`.\n')
+        self.write('skills/cli/SKILL.md', 'Run `bunx @webcasa/cli@beta --help`.\n')
         self.add('cli', 'npm', '0.2.0-beta.1', published={'0.1.38', '0.2.0-beta.1'},
                  versioning='until-server-passes', channel_pinned=['skills/**/*.md'])
         self.add('kv', 'npm', '0.1.0-beta.63', published={'0.1.0-beta.63'}, versioning='server')
@@ -1058,8 +1058,8 @@ class PrepareTests(unittest.TestCase):
                             {path: self.read(path) for path in ('.github/releases/prepared.json',)})
         self.history.tag('libraries/v0.1.0-beta.64')
         self.assertEqual(self.verify('libraries/v0.1.0-beta.64'), ([], []))
-        self.registry['@temps-sdk/kv'].add('0.1.0-beta.64')
-        self.registry['@temps-sdk/cli'].add('0.2.0-beta.2')
+        self.registry['@webcasa/kv'].add('0.1.0-beta.64')
+        self.registry['@webcasa/cli'].add('0.2.0-beta.2')
         self.release_tag('kv', '0.1.0-beta.64')
         self.release_tag('cli', '0.2.0-beta.2')
         # ...and the server can neither reuse the reserved number nor go behind it.
@@ -1198,7 +1198,7 @@ class PrepareTests(unittest.TestCase):
         self.add('kv', 'npm', '1.2.3', published={'1.2.3', '1.2.4'})
         self.release_tag('kv', '1.2.3')
         self.change('kv', 'fix: patch')
-        with self.assertRaisesRegex(ValueError, r'@temps-sdk/kv 1\.2\.4 is already published'):
+        with self.assertRaisesRegex(ValueError, r'@webcasa/kv 1\.2\.4 is already published'):
             self.prepare()
         self.assertEqual(self.version('kv'), '1.2.3')
 
@@ -1222,7 +1222,7 @@ class PrepareTests(unittest.TestCase):
         self.assertEqual([(e['key'], e['version']) for e in report],
                          [('analytics-core', '0.0.7'), ('temps-plugin-protocol', '1.0.1'),
                           ('react-analytics', '0.0.10'), ('temps-plugin-sdk', '1.0.1')])
-        self.assertEqual(report[2]['reason'], 'dependency @temps-sdk/analytics-core')
+        self.assertEqual(report[2]['reason'], 'dependency @webcasa/analytics-core')
         self.assertEqual(list(json.loads(self.read('.github/releases/prepared.json'))['v9.0.0']),
                          ['analytics-core', 'temps-plugin-protocol', 'react-analytics', 'temps-plugin-sdk'])
         self.assertEqual([p['key'] for p in release.plan('v9.0.0', self.root)],
@@ -1234,9 +1234,9 @@ class PrepareTests(unittest.TestCase):
         self.assertIn('name = "temps-plugin-sdk"\nversion = "1.0.1"\n', lock)
         self.assertIn('name = "serde"\nversion = "1.0.0"\n', lock)
         bun = self.read('sdks/node/bun.lock')
-        self.assertIn('"name": "@temps-sdk/analytics-core",\n      "version": "0.0.7"', bun)
-        self.assertIn('"name": "@temps-sdk/react-analytics",\n      "version": "0.0.10"', bun)
-        self.assertIn('"name": "@temps-sdk/unrelated",\n      "version": "1.0.0"', bun)
+        self.assertIn('"name": "@webcasa/analytics-core",\n      "version": "0.0.7"', bun)
+        self.assertIn('"name": "@webcasa/react-analytics",\n      "version": "0.0.10"', bun)
+        self.assertIn('"name": "@webcasa/unrelated",\n      "version": "1.0.0"', bun)
 
     def test_cascade_is_transitive(self):
         self.add('base', 'npm', '1.0.0', published={'1.0.0'})
@@ -1255,32 +1255,32 @@ class PrepareTests(unittest.TestCase):
         # A hand edit left the core on an unpublished prerelease with nothing releasable since its tag.
         path = 'sdks/node/packages/core/package.json'
         self.history.commit('chore: try a beta', {path: self.write(
-            path, json.dumps({'name': '@temps-sdk/core', 'version': '1.1.0-beta.1'}) + '\n')})
+            path, json.dumps({'name': '@webcasa/core', 'version': '1.1.0-beta.1'}) + '\n')})
         self.change('app', 'fix: app bug')
-        with self.assertRaisesRegex(ValueError, 'app: stable package depends on prerelease sibling @temps-sdk/core'):
+        with self.assertRaisesRegex(ValueError, 'app: stable package depends on prerelease sibling @webcasa/core'):
             self.prepare('v9.0.0')
         self.assertEqual(self.read('.github/releases/prepared.json'), '{}\n')
         # A beta release of app cannot ship against a core version the registry lacks either.
-        with self.assertRaisesRegex(ValueError, 'app: depends on @temps-sdk/core 1.1.0-beta.1, which is neither published'):
+        with self.assertRaisesRegex(ValueError, 'app: depends on @webcasa/core 1.1.0-beta.1, which is neither published'):
             self.prepare('v9.0.0-beta.1')
         self.assertEqual(self.read('.github/releases/prepared.json'), '{}\n')
 
     def test_a_bump_rewrites_the_version_stamped_in_generated_files(self):
         reference = 'skills/cli/COMMANDS.md'
-        self.write(reference, '> Generated from: `@temps-sdk/cli@0.1.38`\n\n`@temps-sdk/cli@0.1.380` is another version.\n')
+        self.write(reference, '> Generated from: `@webcasa/cli@0.1.38`\n\n`@webcasa/cli@0.1.380` is another version.\n')
         self.add('cli', 'npm', '0.1.38', published={'0.1.38'}, stamped=[reference])
         self.change('cli', 'feat: deploy previews')
         _, files = self.prepare('v9.0.0-beta.1')
         self.assertIn(reference, files)
-        self.assertEqual(self.read(reference), '> Generated from: `@temps-sdk/cli@0.1.39-beta.1`\n\n'
-                                               '`@temps-sdk/cli@0.1.380` is another version.\n')
+        self.assertEqual(self.read(reference), '> Generated from: `@webcasa/cli@0.1.39-beta.1`\n\n'
+                                               '`@webcasa/cli@0.1.380` is another version.\n')
 
     def test_a_stale_version_stamp_fails_before_anything_is_written(self):
         reference = 'skills/cli/COMMANDS.md'
-        self.write(reference, '> Generated from: `@temps-sdk/cli@0.1.37`\n')
+        self.write(reference, '> Generated from: `@webcasa/cli@0.1.37`\n')
         self.add('cli', 'npm', '0.1.38', published={'0.1.38'}, stamped=[reference])
         self.change('cli', 'feat: deploy previews')
-        with self.assertRaisesRegex(ValueError, r'COMMANDS\.md: expected 1 @temps-sdk/cli@0\.1\.38 stamp, found 0'):
+        with self.assertRaisesRegex(ValueError, r'COMMANDS\.md: expected 1 @webcasa/cli@0\.1\.38 stamp, found 0'):
             self.prepare('v9.0.0-beta.1')
         self.assertEqual(self.read('.github/releases/prepared.json'), '{}\n')
         self.assertEqual(self.version('cli'), '0.1.38')
@@ -1288,12 +1288,12 @@ class PrepareTests(unittest.TestCase):
     CHANNEL_PINS = ['skills/**/*.md', 'skills/**/*.json']
 
     def test_a_beta_bump_moves_the_skills_cli_channel_to_beta(self):
-        skill = ('Run `bunx @temps-sdk/cli@latest --help`, or npx @temps-sdk/cli@latest.\n'
-                 '`@temps-sdk/cli@latest-preview` and `@temps-sdk/node-sdk@latest` are other specifiers.\n')
+        skill = ('Run `bunx @webcasa/cli@latest --help`, or npx @webcasa/cli@latest.\n'
+                 '`@webcasa/cli@latest-preview` and `@webcasa/node-sdk@latest` are other specifiers.\n')
         self.write('skills/cli/SKILL.md', skill)
-        self.write('skills/cli/evals/evals.json', '{"expect": "Uses @temps-sdk/cli@latest"}\n')
+        self.write('skills/cli/evals/evals.json', '{"expect": "Uses @webcasa/cli@latest"}\n')
         self.write('skills/other/SKILL.md', 'No CLI here.\n')
-        self.write('docs/upgrade.md', 'Upgrade with `bunx @temps-sdk/cli@latest`.\n')
+        self.write('docs/upgrade.md', 'Upgrade with `bunx @webcasa/cli@latest`.\n')
         self.add('cli', 'npm', '0.1.38', published={'0.1.38'}, channel_pinned=self.CHANNEL_PINS)
         self.change('cli', 'feat!: replace the MCP tools')
         _, files = self.prepare('v9.0.0-beta.1')
@@ -1302,22 +1302,22 @@ class PrepareTests(unittest.TestCase):
         self.assertIn('skills/cli/evals/evals.json', files)
         self.assertNotIn('skills/other/SKILL.md', files)
         self.assertEqual(self.read('skills/cli/SKILL.md'), skill.replace(
-            'cli@latest --help`, or npx @temps-sdk/cli@latest.', 'cli@beta --help`, or npx @temps-sdk/cli@beta.'))
-        self.assertEqual(self.read('skills/cli/evals/evals.json'), '{"expect": "Uses @temps-sdk/cli@beta"}\n')
+            'cli@latest --help`, or npx @webcasa/cli@latest.', 'cli@beta --help`, or npx @webcasa/cli@beta.'))
+        self.assertEqual(self.read('skills/cli/evals/evals.json'), '{"expect": "Uses @webcasa/cli@beta"}\n')
         # Only the globbed skill files move; release notes elsewhere keep what they say.
-        self.assertEqual(self.read('docs/upgrade.md'), 'Upgrade with `bunx @temps-sdk/cli@latest`.\n')
+        self.assertEqual(self.read('docs/upgrade.md'), 'Upgrade with `bunx @webcasa/cli@latest`.\n')
 
     def test_a_stable_release_moves_the_skills_cli_channel_back_to_latest(self):
-        self.write('skills/cli/SKILL.md', 'Run `bunx @temps-sdk/cli@beta --help`.\n')
+        self.write('skills/cli/SKILL.md', 'Run `bunx @webcasa/cli@beta --help`.\n')
         self.add('cli', 'npm', '0.2.0-beta.1', published={'0.1.38', '0.2.0-beta.1'},
                  channel_pinned=self.CHANNEL_PINS)
         self.change('cli', 'fix: retry logins')
         self.prepare('v9.0.0')
         self.assertEqual(self.version('cli'), '0.2.0')
-        self.assertEqual(self.read('skills/cli/SKILL.md'), 'Run `bunx @temps-sdk/cli@latest --help`.\n')
+        self.assertEqual(self.read('skills/cli/SKILL.md'), 'Run `bunx @webcasa/cli@latest --help`.\n')
 
     def test_a_bump_within_a_channel_leaves_the_pins_alone(self):
-        self.write('skills/cli/SKILL.md', 'Run `bunx @temps-sdk/cli@beta --help`.\n')
+        self.write('skills/cli/SKILL.md', 'Run `bunx @webcasa/cli@beta --help`.\n')
         self.add('cli', 'npm', '0.2.0-beta.1', published={'0.2.0-beta.1'}, channel_pinned=self.CHANNEL_PINS)
         self.change('cli', 'fix: retry logins')
         _, files = self.prepare('v9.0.0-beta.1')
@@ -1325,11 +1325,11 @@ class PrepareTests(unittest.TestCase):
         self.assertNotIn('skills/cli/SKILL.md', files)
 
     def test_a_channel_change_without_pins_fails_before_anything_is_written(self):
-        self.write('skills/cli/SKILL.md', 'Run `bunx @temps-sdk/cli@beta --help`.\n')
+        self.write('skills/cli/SKILL.md', 'Run `bunx @webcasa/cli@beta --help`.\n')
         self.add('cli', 'npm', '0.1.38', published={'0.1.38'}, channel_pinned=self.CHANNEL_PINS)
         self.change('cli', 'feat: deploy previews')
         with self.assertRaisesRegex(ValueError, r'cli: no file matching skills/\*\*/\*\.md, skills/\*\*/\*\.json '
-                                                r'pins @temps-sdk/cli@latest'):
+                                                r'pins @webcasa/cli@latest'):
             self.prepare('v9.0.0-beta.1')
         self.assertEqual(self.read('.github/releases/prepared.json'), '{}\n')
         self.assertEqual(self.version('cli'), '0.1.38')
@@ -1416,7 +1416,7 @@ class PrepareTests(unittest.TestCase):
         for key, requirement in [('react-analytics', 'workspace:^0.0.6'), ('vue-analytics', 'workspace:*')]:
             path = f'sdks/node/packages/{key}/package.json'
             data = json.loads(self.read(path))
-            data['dependencies'] = {'@temps-sdk/analytics-core': requirement}
+            data['dependencies'] = {'@webcasa/analytics-core': requirement}
             self.write(path, json.dumps(data, indent=2) + '\n')
         self.write_bun_lock()
         for key in ('analytics-core', 'react-analytics', 'vue-analytics'):
@@ -1425,14 +1425,14 @@ class PrepareTests(unittest.TestCase):
         self.assertEqual(self.selection(), {'analytics-core': '0.0.7', 'react-analytics': '0.0.10', 'vue-analytics': '0.0.7'})
         react = json.loads(self.read('sdks/node/packages/react-analytics/package.json'))
         vue = json.loads(self.read('sdks/node/packages/vue-analytics/package.json'))
-        self.assertEqual(react['dependencies'], {'@temps-sdk/analytics-core': 'workspace:^0.0.7'})
-        self.assertEqual(vue['dependencies'], {'@temps-sdk/analytics-core': 'workspace:*'})
+        self.assertEqual(react['dependencies'], {'@webcasa/analytics-core': 'workspace:^0.0.7'})
+        self.assertEqual(vue['dependencies'], {'@webcasa/analytics-core': 'workspace:*'})
         # bun.lock records each dependent's range; it stays equal to the manifest, as
         # a fresh `bun install` would write it, and the new versions are recorded.
         before = self.read('sdks/node/bun.lock')
         self.write_bun_lock()
         self.assertEqual(self.read('sdks/node/bun.lock'), before)
-        self.assertIn('"@temps-sdk/analytics-core": "workspace:^0.0.7",', before)
+        self.assertIn('"@webcasa/analytics-core": "workspace:^0.0.7",', before)
         self.assertNotIn('workspace:^0.0.6', before)
 
     def test_dependent_bun_lock_ranges_follow_a_kept_manual_bump(self):
@@ -1440,7 +1440,7 @@ class PrepareTests(unittest.TestCase):
         self.add('react-analytics', 'npm', '0.0.9', published={'0.0.9'})
         path = 'sdks/node/packages/react-analytics/package.json'
         data = json.loads(self.read(path))
-        data['dependencies'] = {'@temps-sdk/analytics-core': 'workspace:^0.0.6'}
+        data['dependencies'] = {'@webcasa/analytics-core': 'workspace:^0.0.6'}
         self.write(path, json.dumps(data, indent=2) + '\n')
         for key in ('analytics-core', 'react-analytics'):
             self.release_tag(key, self.version(key))
@@ -1450,11 +1450,11 @@ class PrepareTests(unittest.TestCase):
         self.write_bun_lock()
         self.change('analytics-core', 'fix: event')
         self.assertEqual(self.selection(), {'analytics-core': '0.1.0', 'react-analytics': '0.0.10'})
-        self.assertEqual(json.loads(self.read(path))['dependencies'], {'@temps-sdk/analytics-core': 'workspace:^0.1.0'})
+        self.assertEqual(json.loads(self.read(path))['dependencies'], {'@webcasa/analytics-core': 'workspace:^0.1.0'})
         lock = self.read('sdks/node/bun.lock')
         self.write_bun_lock()
         self.assertEqual(self.read('sdks/node/bun.lock'), lock)
-        self.assertIn('"@temps-sdk/analytics-core": "workspace:^0.1.0",', lock)
+        self.assertIn('"@webcasa/analytics-core": "workspace:^0.1.0",', lock)
 
     def test_go_version_qualified_replace_applies_only_to_its_version(self):
         self.add('go-core', 'go', '1.0.0', published={'1.0.0'})
@@ -1543,7 +1543,7 @@ class PrepareTests(unittest.TestCase):
         self.add('analytics-core', 'npm', '0.0.6', published={'0.0.6'})
         self.release_tag('analytics-core', '0.0.6')
         manifest = self.root / 'sdks/node/packages/analytics-core/package.json'
-        original = b'{\r\n  "name": "@temps-sdk/analytics-core",\r\n  "version": "0.0.6"\r\n}\r\n'
+        original = b'{\r\n  "name": "@webcasa/analytics-core",\r\n  "version": "0.0.6"\r\n}\r\n'
         manifest.write_bytes(original)
         self.change('analytics-core', 'fix: event')
         with patch.object(release, 'validate', side_effect=ValueError('validation failed')), \
@@ -1606,7 +1606,7 @@ class PrepareTests(unittest.TestCase):
         self.prepare_and_tag()
         # A re-run after analytics-core was published and tagged still re-derives the
         # whole selection, as if this release had published nothing yet.
-        self.registry['@temps-sdk/analytics-core'].add('0.0.7')
+        self.registry['@webcasa/analytics-core'].add('0.0.7')
         self.release_tag('analytics-core', '0.0.7')
         self.history.tag('v9.0.0')  # the package tag moved HEAD's ref map; keep the server tag at HEAD
         self.assertEqual(self.verify(), ([], ['analytics-core']))
@@ -1622,10 +1622,10 @@ class PrepareTests(unittest.TestCase):
         self.release_tag('analytics-core', '0.0.6')
         self.change('analytics-core', 'fix: event')
         self.prepare_and_tag()
-        self.registry['@temps-sdk/analytics-core'].add('0.0.7')
+        self.registry['@webcasa/analytics-core'].add('0.0.7')
         self.release_tag('analytics-core', '0.0.7')
         # A later server release published 0.0.8 from a commit after this tag.
-        self.registry['@temps-sdk/analytics-core'].add('0.0.8')
+        self.registry['@webcasa/analytics-core'].add('0.0.8')
         self.release_tag('analytics-core', '0.0.8')
         self.history.unreachable.add('sdk/analytics-core/v0.0.8')
         self.assertEqual(self.verify(), ([], ['analytics-core']))
@@ -1676,9 +1676,9 @@ class PrepareTests(unittest.TestCase):
         self.assertEqual(self.selection(), {'python-workflows': '1.1.0'})
 
     def test_declared_sources_count_as_package_changes(self):
-        self.add('api', 'npm', '1.0.0', published={'1.0.0'}, sources=['apps/temps-cli/openapi.json'])
+        self.add('api', 'npm', '1.0.0', published={'1.0.0'}, sources=['apps/webcasa-cli/openapi.json'])
         self.release_tag('api', '1.0.0')
-        self.history.commit('feat(flags): new endpoint', ['apps/temps-cli/openapi.json'])
+        self.history.commit('feat(flags): new endpoint', ['apps/webcasa-cli/openapi.json'])
         self.assertEqual(self.selection(), {'api': '1.1.0'})
 
     def test_manual_unpublished_bump_ahead_of_the_commits_is_kept(self):
@@ -1686,7 +1686,7 @@ class PrepareTests(unittest.TestCase):
         self.release_tag('kv', '1.2.3')
         path = 'sdks/node/packages/kv/package.json'
         self.history.commit('chore(kv): prepare 2.0', {path: self.write(
-            path, json.dumps({'name': '@temps-sdk/kv', 'version': '2.0.0'}) + '\n')})
+            path, json.dumps({'name': '@webcasa/kv', 'version': '2.0.0'}) + '\n')})
         self.write_bun_lock()
         self.change('kv', 'fix: patch')
         self.assertEqual(self.selection(), {'kv': '2.0.0'})
@@ -1725,8 +1725,8 @@ class PrepareTests(unittest.TestCase):
                 return kwargs['parse'](io.BytesIO(b'v1.0.0\nv1.1.0-beta.1\n'))
             return pages.get(url)
         versions = sdk_prepare.published_versions
-        self.assertEqual(versions({'kind': 'npm', 'name': '@temps-sdk/kv'}, fetch), {'1.0.0', '1.0.1'})
-        self.assertEqual(versions({'kind': 'npm', 'name': '@temps-sdk/new'}, fetch), set())
+        self.assertEqual(versions({'kind': 'npm', 'name': '@webcasa/kv'}, fetch), {'1.0.0', '1.0.1'})
+        self.assertEqual(versions({'kind': 'npm', 'name': '@webcasa/new'}, fetch), set())
         self.assertEqual(versions({'kind': 'pypi', 'name': 'temps-sample'}, fetch), {'1.0.0b1'})
         self.assertEqual(versions({'kind': 'crate', 'name': 'temps-sample'}, fetch), {'1.0.0', '0.9.0'})
         self.assertEqual(versions({'kind': 'go', 'name': 'github.com/Example/mod'}, fetch), {'1.0.0', '1.1.0-beta.1'})
@@ -1737,7 +1737,7 @@ class PrepareTests(unittest.TestCase):
         self.change('kv', 'fix(kv): thanks @someone for `scan`')
         report, _ = self.prepare('v9.0.0-beta.1')
         text = sdk_prepare.summary('v9.0.0-beta.1', report)
-        self.assertIn('| `@temps-sdk/kv` | npm | `1.0.0` | `1.0.1-beta.1` | 1 commit (patch) |', text)
+        self.assertIn('| `@webcasa/kv` | npm | `1.0.0` | `1.0.1-beta.1` | 1 commit (patch) |', text)
         self.assertIn("`fix(kv): thanks @someone for 'scan'`", text)
         self.assertIn('nothing to prepare', sdk_prepare.summary('v9.0.0', []))
 
@@ -1794,9 +1794,9 @@ class GitHistoryTests(unittest.TestCase):
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name)
         self.git('init', '-q', '-b', 'main')
-        self.catalog = {'kv': {'kind': 'npm', 'path': 'sdks/node/packages/kv', 'name': '@temps-sdk/kv'}}
+        self.catalog = {'kv': {'kind': 'npm', 'path': 'sdks/node/packages/kv', 'name': '@webcasa/kv'}}
         self.commit('.github/releases/packages.json', json.dumps(self.catalog), 'chore: catalog')
-        self.commit('sdks/node/packages/kv/package.json', '{"name": "@temps-sdk/kv", "version": "1.0.0"}', 'chore: add kv')
+        self.commit('sdks/node/packages/kv/package.json', '{"name": "@webcasa/kv", "version": "1.0.0"}', 'chore: add kv')
         self.git('switch', '-q', '-c', 'release/v9.0.0')
         self.commit('Cargo.toml', 'version = "9.0.0"\n', 'chore: bump version to v9.0.0')
         self.git('switch', '-q', 'main')
@@ -1869,8 +1869,8 @@ class GitHistoryTests(unittest.TestCase):
     def test_packages_and_release_metadata_added_only_on_the_branch_are_found(self):
         history = self.release_branch_repo()
         self.git('switch', '-q', 'release/v9.0.0')
-        catalog = dict(self.catalog, blob={'kind': 'npm', 'path': 'sdks/node/packages/blob', 'name': '@temps-sdk/blob'})
-        self.commit('sdks/node/packages/blob/package.json', '{"name": "@temps-sdk/blob", "version": "0.1.0"}', 'feat(blob): add')
+        catalog = dict(self.catalog, blob={'kind': 'npm', 'path': 'sdks/node/packages/blob', 'name': '@webcasa/blob'})
+        self.commit('sdks/node/packages/blob/package.json', '{"name": "@webcasa/blob", "version": "0.1.0"}', 'feat(blob): add')
         self.commit('.github/releases/packages.json', json.dumps(catalog), 'chore: catalog blob')
         self.assertEqual(self.branch_changes(history), [
             ('blob', ['sdks/node/packages/blob/package.json']),
@@ -1941,7 +1941,7 @@ case "$2" in
   check-release-tag) [ "${STUB_CHECK:-0}" = 0 ] || { echo "error: taken" >&2; exit 1; } ;;
   plan) if [ -n "${STUB_PLAN:-}" ]; then echo "$STUB_PLAN"; else echo '[{"key": "cli"}]'; fi ;;
   prepare) exit "${STUB_PREPARE:-0}" ;;
-  notes) echo "| @temps-sdk/cli | 0.2.0-beta.2 |" ;;
+  notes) echo "| @webcasa/cli | 0.2.0-beta.2 |" ;;
   *) echo "unexpected stub call: $*" >&2; exit 9 ;;
 esac
 """

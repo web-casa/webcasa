@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2024-2026 Temps Contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-import { PageHeader, SaveRow, SettingsSection } from '@temps-sdk/ds'
+import { PageHeader, SaveRow, SettingsSection } from '@webcasa/ds'
 import { SettingsFormSkeleton } from '@/components/settings/SettingsFormSkeleton'
 import { SettingsLoadFailure } from '@/components/settings/SettingsLoadFailure'
 import { RateLimitFields } from '@/components/settings/RateLimitFields'

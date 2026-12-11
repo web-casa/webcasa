@@ -16,8 +16,8 @@ cheap to review; a mixed one is not.
 
 Context: `docs/plans/crates-refactor-plan.md` §4 P2 lists the target files and
 proposed modules; §7 decisions 1 and 2 set the test-file convention and the size
-limits. Typical god files: `crates/temps-providers/src/services.rs`,
-`crates/temps-deployer/src/docker.rs`.
+limits. Typical god files: `crates/webcasa-providers/src/services.rs`,
+`crates/webcasa-deployer/src/docker.rs`.
 
 ## Rules
 
@@ -48,7 +48,7 @@ Real examples:
   `mod debug_ids;` plus `pub use artifacts::{ArtifactAssembly, ...};` in the
   parent, and `debug_ids.rs` holding `impl SourceMapService { pub(super) async fn
   symbolicate_debug_ids(..) }`.
-- `crates/temps-monitoring/src/http_checks/mod.rs` with `automatic.rs`,
+- `crates/webcasa-monitoring/src/http_checks/mod.rs` with `automatic.rs`,
   `secret_history.rs`, `transport.rs`, `variable_history.rs`: `automatic.rs`,
   `secret_history.rs` and `variable_history.rs` start with `use super::*;` and
   add an `impl HttpChecksService` block, sharing `pub(super)` items.

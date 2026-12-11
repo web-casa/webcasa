@@ -46,16 +46,16 @@ The route applies within a few seconds, without a redeploy. The project's **Over
 
 ```bash
 # /api on the domains of "web" is served by "api"
-bunx @temps-sdk/cli project-groups routes add acme-shop web /api api
+bunx @webcasa/cli project-groups routes add acme-shop web /api api
 
 # The same, forwarding /api/users as /users
-bunx @temps-sdk/cli project-groups routes add acme-shop web /api api --strip-prefix
+bunx @webcasa/cli project-groups routes add acme-shop web /api api --strip-prefix
 
 # See each route and how it applies per environment
-bunx @temps-sdk/cli project-groups routes list acme-shop
+bunx @webcasa/cli project-groups routes list acme-shop
 
 # Remove it; web serves /api itself again
-bunx @temps-sdk/cli project-groups routes remove acme-shop web /api
+bunx @webcasa/cli project-groups routes remove acme-shop web /api
 ```
 
 ---

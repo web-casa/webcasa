@@ -20,9 +20,9 @@
  * A value that cannot be carried safely or exactly is left out and the
  * prompt says so (`notes`); nothing is approximated silently.
  *
- * No imports: `apps/temps-cli` loads this module to check every command it
+ * No imports: `apps/webcasa-cli` loads this module to check every command it
  * can emit against the CLI's own definitions
- * (`apps/temps-cli/src/commands/agent-handoff.drift.test.ts`).
+ * (`apps/webcasa-cli/src/commands/agent-handoff.drift.test.ts`).
  */
 
 export interface HandoffProject {
@@ -133,7 +133,7 @@ export type HandoffArg = string | { placeholder: string }
 
 export interface HandoffCommand {
   /**
-   * `cli`: arguments to the Temps CLI, after the `bunx @temps-sdk/cli@<version>`
+   * `cli`: arguments to the Temps CLI, after the `bunx @webcasa/cli@<version>`
    * prefix. `shell`: a complete command of another tool.
    */
   program: 'cli' | 'shell'
@@ -145,7 +145,7 @@ export interface HandoffCommand {
 export interface AgentHandoffInput {
   /** Address of this instance as the agent's machine reaches it. */
   origin: string
-  /** Version or npm dist-tag of `@temps-sdk/cli` the commands run. */
+  /** Version or npm dist-tag of `@webcasa/cli` the commands run. */
   cliVersion: string
   subject: HandoffSubject
   /** What the person wants the agent to do; becomes the last line. */
@@ -268,7 +268,7 @@ function fitsOnOneLine(value: string): boolean {
 }
 
 /** Stands in for an address the console could not determine. */
-export const UNKNOWN_ORIGIN = 'https://<address-of-my-temps-instance>'
+export const UNKNOWN_ORIGIN = 'https://<address-of-my-webcasa-instance>'
 
 /**
  * The instance address in canonical form (`https://host[:port]`), or null
@@ -298,9 +298,11 @@ export function handoffContextName(origin: string): string {
   try {
     const url = new URL(origin)
     const host = url.port ? `${url.hostname}-${url.port}` : url.hostname
-    return host.replace(/[^a-z0-9-]+/gi, '-').replace(/^-+|-+$/g, '') || 'temps'
+    return (
+      host.replace(/[^a-z0-9-]+/gi, '-').replace(/^-+|-+$/g, '') || 'webcasa'
+    )
   } catch {
-    return 'temps'
+    return 'webcasa'
   }
 }
 
@@ -929,14 +931,14 @@ function planSubject(subject: HandoffSubject): SubjectPlan {
 
 /** The sign-in of every prompt. `parsed` is null for an unknown address. */
 export function planConnect(parsed: string | null): ConnectPlan {
-  const context = parsed ? handoffContextName(parsed) : 'temps'
+  const context = parsed ? handoffContextName(parsed) : 'webcasa'
   const address: HandoffArg = parsed ?? {
-    placeholder: 'address-of-my-temps-instance',
+    placeholder: 'address-of-my-webcasa-instance',
   }
   return {
     installSkill: {
       program: 'shell',
-      args: ['bunx', 'skills', 'add', 'gotempsh/temps', '--skill', 'temps'],
+      args: ['bunx', 'skills', 'add', 'web-casa/webcasa', '--skill', 'webcasa'],
     },
     check: cli(['--target-context', context, 'whoami', '--json']),
     startLogin: cli(['login', address, '--context', context, '--no-wait']),
@@ -968,7 +970,7 @@ export function renderConnect(
 export function planAgentHandoff(input: AgentHandoffInput): AgentHandoffPlan {
   const parsed = parseInstanceOrigin(input.origin)
   const origin = parsed ?? UNKNOWN_ORIGIN
-  const context = parsed ? handoffContextName(parsed) : 'temps'
+  const context = parsed ? handoffContextName(parsed) : 'webcasa'
   const subject = planSubject(input.subject)
   const request = singleLine(input.request ?? '', MAX_REQUEST_LENGTH)
   const notes = parsed
@@ -990,7 +992,7 @@ export function planAgentHandoff(input: AgentHandoffInput): AgentHandoffPlan {
     rules: [
       ...subject.rules,
       'Run the commands above as written. If the CLI rejects one as unknown, stop and tell me; do not substitute a different one.',
-      "Before guessing a flag, check the command's --help or the Temps skill's command reference.",
+      "Before guessing a flag, check the command's --help or the Web.Casa skill's command reference.",
     ],
     request: request || DEFAULT_HANDOFF_REQUEST,
   }
@@ -1005,7 +1007,7 @@ export function renderHandoffCommand(
     typeof arg === 'string' ? shellQuote(arg) : `<${arg.placeholder}>`
   )
   return command.program === 'cli'
-    ? ['bunx', `@temps-sdk/cli@${cliVersion}`, ...words].join(' ')
+    ? ['bunx', `@webcasa/cli@${cliVersion}`, ...words].join(' ')
     : words.join(' ')
 }
 
@@ -1024,7 +1026,7 @@ export function renderAgentHandoffPrompt(
   const run = (command: HandoffCommand) =>
     `${INDENT}${renderHandoffCommand(command, cliVersion)}`
   const lines = [
-    'I am handing you something I am looking at in my Temps console.',
+    'I am handing you something I am looking at in my Web.Casa console.',
     '',
     `Instance:   ${plan.origin}`,
     `Looking at: ${plan.lookingAt}`,
@@ -1033,7 +1035,7 @@ export function renderAgentHandoffPrompt(
     '',
     '1. Connect. Skip any step that is already done.',
     ...renderConnect(plan.connect, plan.origin, cliVersion),
-    `${INDENT}Optional: the Temps skill has the command reference. The commands below work without it.`,
+    `${INDENT}Optional: the Web.Casa skill has the command reference. The commands below work without it.`,
     run(plan.connect.installSkill),
     '',
     '2. Read what I am looking at.',
@@ -1075,19 +1077,19 @@ export function subjectLabel(subject: HandoffSubject): string {
 
 /** Which of the built-in assistant's own tools read each kind of subject. */
 const ASSISTANT_TOOL_HINT: Record<HandoffSubjectKind, string> = {
-  sandbox: 'Inspect it with the temps CLI: `sandbox show <id>`.',
+  sandbox: 'Inspect it with the webcasa CLI: `sandbox show <id>`.',
   trace:
-    'If they say "this trace"/"this span"/"these logs", they mean this one. You can pull details with the temps CLI: `traces get_trace --trace_id <id>` and `telemetry-logs query_logs --trace_id <id>`.',
+    'If they say "this trace"/"this span"/"these logs", they mean this one. You can pull details with the webcasa CLI: `traces get_trace --trace_id <id>` and `telemetry-logs query_logs --trace_id <id>`.',
   error_group:
-    'Fetch details via the temps CLI: `error-tracking get_error_group --group_id` and `list_error_events --group_id`.',
+    'Fetch details via the webcasa CLI: `error-tracking get_error_group --group_id` and `list_error_events --group_id`.',
   runtime_logs:
-    'Search the same lines with the temps CLI: `logs search` with the same project, window and filters.',
+    'Search the same lines with the webcasa CLI: `logs search` with the same project, window and filters.',
   session_replay:
-    'Read it with the temps CLI: `session-replay show <visitor-id> <session-id>`.',
+    'Read it with the webcasa CLI: `session-replay show <visitor-id> <session-id>`.',
   deployment:
-    'Fetch details via the temps CLI: `deployments get_deployment`, `get_deployment_jobs`, `get_deployment_job_logs`.',
+    'Fetch details via the webcasa CLI: `deployments get_deployment`, `get_deployment_jobs`, `get_deployment_job_logs`.',
   proxy_log:
-    'Read it with the temps CLI: `proxy-logs by-request --request-id <id>`, or `proxy-logs show --id <id>` for a numeric ID.',
+    'Read it with the webcasa CLI: `proxy-logs by-request --request-id <id>`, or `proxy-logs show --id <id>` for a numeric ID.',
 }
 
 /**
@@ -1100,7 +1102,7 @@ export function describeSubjectForAssistant(
   details: string[] = []
 ): string {
   return [
-    `The user is viewing ${planSubject(subject).lookingAt} in the Temps console.`,
+    `The user is viewing ${planSubject(subject).lookingAt} in the Web.Casa console.`,
     ...details.map((detail) => singleLine(detail, 400)).filter(Boolean),
     ASSISTANT_TOOL_HINT[subject.kind],
   ].join('\n')

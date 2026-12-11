@@ -44,17 +44,17 @@ describe('MCP apps', () => {
 
   test('the CLI command matches the access chosen and carries no key', () => {
     expect(mcpAddCommand('cursor', ORIGIN, 'changes')).toBe(
-      'bunx @temps-sdk/cli mcp add cursor --url http://localhost:3014 --write -y'
+      'bunx @webcasa/cli mcp add cursor --url http://localhost:3014 --write -y'
     )
     expect(mcpAddCommand('zed', ORIGIN, 'read')).toBe(
-      'bunx @temps-sdk/cli mcp add zed --url http://localhost:3014 -y'
+      'bunx @webcasa/cli mcp add zed --url http://localhost:3014 -y'
     )
     expect(mcpAddCommand('vscode', ORIGIN, 'changes')).not.toContain('tk_')
   })
 
   test('with a folder to deploy from, the app runs Temps locally with write access', () => {
     expect(mcpAddCommand('zed', ORIGIN, 'read', '~/code')).toBe(
-      'bunx @temps-sdk/cli mcp add zed --url http://localhost:3014 --write --deploy-folder ~/code -y'
+      'bunx @webcasa/cli mcp add zed --url http://localhost:3014 --write --deploy-folder ~/code -y'
     )
   })
 

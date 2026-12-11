@@ -26,7 +26,6 @@ import {
   AlertTriangle,
   CheckCircle2,
   ChevronRight,
-  Inbox,
   Info,
   Loader2,
   RefreshCw,
@@ -35,6 +34,7 @@ import {
   Terminal,
   XCircle,
 } from 'lucide-react'
+import { SolarIcon } from '@/components/icons/SolarIcon'
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router'
 
@@ -157,10 +157,10 @@ export function ActionCenterDrawer() {
         <Button
           variant="outline"
           size="icon"
-          className={`relative ${triggerToneClass}`.trim()}
+          className={`relative rounded-[9px] bg-card shadow-2xs ${triggerToneClass}`.trim()}
           aria-label={triggerAriaLabel}
         >
-          <Inbox className="size-4" />
+          <SolarIcon name="inbox" size={18} />
           {isError ? (
             <span
               className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-amber-500 px-1 text-[10px] font-semibold leading-none text-white ring-2 ring-background"

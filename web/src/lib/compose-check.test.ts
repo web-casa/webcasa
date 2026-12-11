@@ -110,7 +110,7 @@ describe('Compose validation warning', () => {
   test('marks a failure recorded by an older version', () => {
     expect(
       composeValidationWarning({ ...failed, outdated: true })?.title
-    ).toContain('older Temps version')
+    ).toContain('older Web.Casa version')
   })
 })
 

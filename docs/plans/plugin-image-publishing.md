@@ -26,7 +26,7 @@ listing names. Agent Board is the first plugin listed that way.
 | CLI authoring commands | `plugin init` scaffolds a TypeScript project with native `platforms` and no `Dockerfile`; there is no Rust scaffold. `plugin build` compiles native executables. `plugin publish` publishes them as npm packages for review. | Point authors at the image flow, in both SDKs. |
 | Guides | The SDK reference describes adding from an image. The plugin skill's publishing guide covers only the repository flow and sends Rust authors away. | One guide for the three steps. |
 | Agent Board | Rust crate. Service support (`Dockerfile`) exists only locally. No published image. | Publish an image; add catalogue metadata. |
-| Published SDKs | `@temps-sdk/plugin` and the `temps-plugin-sdk` crate are at `0.1.0-beta.65`, cut the day before plugins became services. Neither has the service runtime. | Release `0.1.0-beta.66`. Everything an author installs depends on it. |
+| Published SDKs | `@webcasa/plugin` and the `temps-plugin-sdk` crate are at `0.1.0-beta.65`, cut the day before plugins became services. Neither has the service runtime. | Release `0.1.0-beta.66`. Everything an author installs depends on it. |
 
 ## 3. Changes
 
@@ -38,7 +38,7 @@ Repository: this one.
   no server build. The repository already has this path: run the SDK release
   preparation for that tag, merge the pull request it opens, then tag the
   merge commit with `scripts/release.sh --libraries`.
-- It publishes `@temps-sdk/plugin` and the `temps-plugin-sdk` crate with the
+- It publishes `@webcasa/plugin` and the `temps-plugin-sdk` crate with the
   service runtime, and the CLI as it is on `main` at the tag. The CLI of
   Phase 3 is in it only if Phase 3 has merged by then; otherwise it ships
   with the next libraries release, and until then `temps plugin init` writes
@@ -60,7 +60,7 @@ Repository: `gotempsh/temps-plugin-template`.
 - Bring the branch in line with the SDK as merged. It was written against an
   earlier draft, in which the secret came from the deployment token; the
   merged SDK is given `TEMPS_PLUGIN_SECRET` per deployment.
-- Depend on `@temps-sdk/plugin` `0.1.0-beta.66`, and let the template's own
+- Depend on `@webcasa/plugin` `0.1.0-beta.66`, and let the template's own
   repository release without the "identity customized" check, so it can
   publish its own image.
 - **Built** and pushed to the template's pull request. Its checks stay red
@@ -144,7 +144,7 @@ Repository: this one.
   Pushing a version tag is how a plugin is published. Running the old command
   says so and names the tag workflow, instead of failing as an unknown
   command. `temps plugin build` stays for the local simulator.
-- `skills/temps-plugin/references/publishing.md` becomes the three steps, for
+- `skills/webcasa-plugin/references/publishing.md` becomes the three steps, for
   both SDKs, with the catalogue listing as the optional fourth. The SDK
   reference page links to it. CLI docs are regenerated.
 - No server or console change is needed for the core flow.

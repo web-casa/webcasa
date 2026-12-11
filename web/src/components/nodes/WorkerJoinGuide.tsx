@@ -338,7 +338,7 @@ export function WorkerJoinGuide({
       </Tabs>
 
       <a
-        href="https://temps.sh/docs/multi-node"
+        href="https://web.casa/en/docs/agentless-ssh/overview/"
         target="_blank"
         rel="noopener noreferrer"
         className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"

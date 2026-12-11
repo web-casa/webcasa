@@ -14,12 +14,12 @@ export const enSettingsSecurity = {
   'settingsAuth.emptyTitle': 'No SSO providers configured',
   'settingsAuth.emptyDescription':
     'Connect Okta, Auth0, Keycloak, Azure AD, or any OIDC-compatible IdP.',
-  'settingsAuth.managedByCloudBadge': 'Managed by Temps Cloud',
+  'settingsAuth.managedByCloudBadge': 'Managed by Web.Casa Cloud',
   'settingsAuth.managedByCloudTooltip':
-    'Managed by Temps Cloud. Turn off "Console access through Temps Cloud" on the Temps Cloud settings page to remove it.',
+    'Managed by Web.Casa Cloud. Turn off "Console access through Web.Casa Cloud" on the Web.Casa Cloud settings page to remove it.',
   'settingsAuth.disabledBadge': 'Disabled',
   'settingsAuth.editProviderAria': 'Edit {{name}}',
-  'settingsAuth.managedByCloudAria': '{{name}} is managed by Temps Cloud',
+  'settingsAuth.managedByCloudAria': '{{name}} is managed by Web.Casa Cloud',
   'settingsAuth.disableProviderAria': 'Disable {{name}}',
   'settingsAuth.enableProviderAria': 'Enable {{name}}',
   'settingsAuth.providerActionsAria': 'Provider actions',
@@ -31,7 +31,7 @@ export const enSettingsSecurity = {
   'settingsAuth.toast.deleteFailed': 'Failed to delete SSO provider',
   'settingsAuth.delete.resourceType': 'SSO provider',
   'settingsAuth.delete.consequences':
-    'Users that signed in through it will no longer be able to use SSO. Their Temps accounts stay intact and can fall back to password login.',
+    'Users that signed in through it will no longer be able to use SSO. Their Web.Casa accounts stay intact and can fall back to password login.',
   'settingsAuth.delete.confirmLabel': 'Delete provider',
 
   // OIDC templates, form, create, detail, role mappings
@@ -53,7 +53,7 @@ export const enSettingsSecurity = {
   'settingsOidc.template.azureAd.name': 'Azure AD',
   'settingsOidc.template.azureAd.description':
     'Microsoft Entra ID (Azure AD) OIDC',
-  'settingsOidc.template.tempsCloud.short': 'Temps Cloud',
+  'settingsOidc.template.tempsCloud.short': 'Web.Casa Cloud',
   'settingsOidc.placeholder.oktaName': 'Okta — Production',
   'settingsOidc.placeholder.auth0Name': 'Auth0 — Production',
   'settingsOidc.placeholder.keycloakName': 'Keycloak — Production',
@@ -94,7 +94,7 @@ export const enSettingsSecurity = {
   'settingsOidc.form.section3Title': '3. User access',
   'settingsOidc.form.jitLabel': 'Auto-provision (default)',
   'settingsOidc.form.jitHelp':
-    'Create Temps users automatically on first SSO login.',
+    'Create Web.Casa users automatically on first SSO login.',
   'settingsOidc.form.trustEmailLabelPrefix': 'Trust IdP email without ',
   'settingsOidc.form.trustEmailLabelSuffix': ' claim',
   'settingsOidc.form.trustEmailHelpPrefix':
@@ -105,9 +105,9 @@ export const enSettingsSecurity = {
   'settingsOidc.form.trustEmailRiskPrefix':
     'Security risk: if an attacker can register ',
   'settingsOidc.form.trustEmailRiskSuffix':
-    " at the IdP without verifying it, they can take over the victim's existing Temps account on first SSO login.",
+    " at the IdP without verifying it, they can take over the victim's existing Web.Casa account on first SSO login.",
   'settingsOidc.form.managedByCloudFooter':
-    'This provider is managed by Temps Cloud. Its connection settings can only be changed from Temps Cloud.',
+    'This provider is managed by Web.Casa Cloud. Its connection settings can only be changed from Web.Casa Cloud.',
   'settingsOidc.form.saving': 'Saving...',
 
   'settingsOidc.create.pageTitle': 'Add SSO provider',
@@ -142,7 +142,7 @@ export const enSettingsSecurity = {
   'settingsOidc.detail.connectionTestFailed': 'Connection test failed',
   'settingsOidc.detail.usersTitle': 'Users',
   'settingsOidc.detail.usersDescription':
-    'Temps accounts that have signed in through this provider. Newly provisioned users only appear after their first successful SSO login.',
+    'Web.Casa accounts that have signed in through this provider. Newly provisioned users only appear after their first successful SSO login.',
   'settingsOidc.detail.usersLoadErrorTitle': 'Could not load users',
   'settingsOidc.detail.usersLoadErrorFallback': 'Failed to load users',
   'settingsOidc.detail.usersEmptyTitle': 'No users yet',
@@ -225,30 +225,30 @@ export const enSettingsSecurity = {
   'settingsSecurity.shieldDesc':
     'Blocklists, exploit probes and learned attackers, for every service',
   'settingsSecurity.responsePrivacyTitle': 'Response privacy',
-  'settingsSecurity.exposeBrandingLabel': 'Show Temps branding in responses',
+  'settingsSecurity.exposeBrandingLabel': 'Show Web.Casa branding in responses',
   'settingsSecurity.exposeBrandingHelp':
     'When off, omits proxy-added branding, keeping required protocol names and license notices. Existing policies for application headers still apply.',
   'settingsSecurity.proxyClientIpTitle': 'Proxy client IP',
   'settingsSecurity.proxyClientIpDesc':
-    'Choose when Temps trusts forwarding headers from a local reverse proxy',
+    'Choose when Web.Casa trusts forwarding headers from a local reverse proxy',
   'settingsSecurity.trustLoopbackLabel':
     'Trust forwarded client IP from loopback',
   'settingsSecurity.trustLoopbackHelp':
-    'Enable only when your reverse proxy connects to Temps over loopback and overwrites X-Real-IP and either overwrites X-Forwarded-For with the actual client address or appends it as the final entry. Otherwise, clients may spoof their IP in analytics and IP-based controls. Changes reach proxy processes within a few seconds.',
+    'Enable only when your reverse proxy connects to Web.Casa over loopback and overwrites X-Real-IP and either overwrites X-Forwarded-For with the actual client address or appends it as the final entry. Otherwise, clients may spoof their IP in analytics and IP-based controls. Changes reach proxy processes within a few seconds.',
   'settingsSecurity.trustedProxyCidrsLabel':
     'Trusted proxy addresses and CIDRs',
   'settingsSecurity.trustedProxyCidrsHelp':
-    'One address or range per line, up to 64. Leave empty when clients connect directly. Only list proxies you operate and configure to append or overwrite X-Forwarded-For. Temps walks trusted hops from right to left and ignores addresses before the first untrusted hop. Changes are audited and reach every process within a few seconds.',
+    'One address or range per line, up to 64. Leave empty when clients connect directly. Only list proxies you operate and configure to append or overwrite X-Forwarded-For. Web.Casa walks trusted hops from right to left and ignores addresses before the first untrusted hop. Changes are audited and reach every process within a few seconds.',
   'settingsSecurity.ja4HeaderLabel': 'JA4 fingerprint header (optional)',
   'settingsSecurity.ja4HeaderHelp':
-    'Your reverse proxy ends TLS, so Temps cannot fingerprint the visitor itself. If the proxy computes the visitor\'s JA4 and overwrites a header with it, name that header here; the name must contain "ja4". Temps reads it only from the trusted loopback proxy and removes it before requests reach your apps.',
+    'Your reverse proxy ends TLS, so Web.Casa cannot fingerprint the visitor itself. If the proxy computes the visitor\'s JA4 and overwrites a header with it, name that header here; the name must contain "ja4". Web.Casa reads it only from the trusted loopback proxy and removes it before requests reach your apps.',
   'settingsSecurity.trustedPrivateNetworksTitle': 'Trusted private networks',
   'settingsSecurity.trustedPrivateNetworksDesc':
     'Let webhooks, notifications, uptime checks, AI providers, self-hosted git, OIDC and importers reach services on your private network',
   'settingsSecurity.trustedPrivateNetworksLabel':
     'Networks (one CIDR or IP address per line)',
   'settingsSecurity.trustedPrivateNetworksHelp1':
-    'By default Temps refuses to send requests to private, loopback and CGNAT addresses so a project member cannot use a webhook URL to probe your internal network. List the networks that host services you want to reach, such as an internal webhook receiver, a model server or a Git server. Only private ranges are accepted (10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 127.0.0.0/8, 100.64.0.0/10, fc00::/7, ::1). Cloud metadata endpoints stay blocked.',
+    'By default Web.Casa refuses to send requests to private, loopback and CGNAT addresses so a project member cannot use a webhook URL to probe your internal network. List the networks that host services you want to reach, such as an internal webhook receiver, a model server or a Git server. Only private ranges are accepted (10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 127.0.0.0/8, 100.64.0.0/10, fc00::/7, ::1). Cloud metadata endpoints stay blocked.',
   'settingsSecurity.trustedPrivateNetworksHelp2Prefix':
     'This list applies to every outbound feature at once. Prefer single-address entries (a bare IP, ',
   'settingsSecurity.trustedPrivateNetworksHelp2Mid': ' or ',
@@ -257,7 +257,7 @@ export const enSettingsSecurity = {
   'settingsSecurity.trustedPrivateNetworksWarnTitle':
     'Everyone who can configure a URL gains access',
   'settingsSecurity.trustedPrivateNetworksWarnDesc':
-    'Any project member who can create a webhook, uptime check or AI provider can make Temps send requests into these networks. Keep them narrow, and avoid trusting the network your Temps database or Docker API listens on. Loopback (127.0.0.0/8) reaches the Temps host itself. Changes are audit-logged and reach every Temps process within a few seconds.',
+    'Any project member who can create a webhook, uptime check or AI provider can make Web.Casa send requests into these networks. Keep them narrow, and avoid trusting the network your Web.Casa database or Docker API listens on. Loopback (127.0.0.0/8) reaches the Web.Casa host itself. Changes are audit-logged and reach every Web.Casa process within a few seconds.',
 
   'settingsSecurity.proxyRanges.tooMany':
     'Use at most 64 trusted proxy addresses or ranges.',
@@ -498,7 +498,7 @@ export const enSettingsSecurity = {
   'settingsIpAccess.resource': 'IP access control rules',
   'settingsIpAccess.blockedHeading': 'Blocked IPs ({{count}})',
   'settingsIpAccess.blockedHelp':
-    'IPs that are completely blocked from accessing Temps',
+    'IPs that are completely blocked from accessing Web.Casa',
   'settingsIpAccess.blockedEmpty': 'No blocked IPs configured',
   'settingsIpAccess.allowedHeading': 'Allowed IPs ({{count}})',
   'settingsIpAccess.allowedHelp':
@@ -548,16 +548,16 @@ export const enSettingsSecurity = {
     'Per-deployment URLs redirect (308) to the stable environment URL, which does get a certificate.',
   'settingsTls.toast.savedTitle': 'On-demand TLS saved',
   'settingsTls.toast.savedDesc':
-    'Restart Temps to apply the switch, zone and limits. The deployment URL mode applies right away.',
+    'Restart Web.Casa to apply the switch, zone and limits. The deployment URL mode applies right away.',
   'settingsTls.loadErrorTitle': 'Could not load on-demand TLS settings',
   'settingsTls.loadErrorFallback': 'The settings request failed.',
   'settingsTls.loadErrorPermission':
     'Reading them needs permission to read platform settings.',
   'settingsTls.group.issuanceTitle': 'Issuance',
   'settingsTls.group.issuanceDescOn':
-    'Saved state: on. Changes apply after Temps restarts.',
+    'Saved state: on. Changes apply after Web.Casa restarts.',
   'settingsTls.group.issuanceDescOff':
-    'Saved state: off. Changes apply after Temps restarts.',
+    'Saved state: off. Changes apply after Web.Casa restarts.',
   'settingsTls.enabledLabel': 'Issue certificates on demand',
   'settingsTls.enabledHelp':
     'Only stable hostnames get a certificate: environment URLs and the console. Per-deployment URLs never do.',
@@ -703,9 +703,9 @@ export const enSettingsSecurity = {
   'settingsHealthchecks.validation.timeoutShorterThanInterval':
     'Timeout ({{timeout}}s) must be shorter than the interval ({{interval}}s)',
   'settingsHealthchecks.validation.firstCheckTooLate':
-    'The first check comes {{firstCheck}}s in and may take {{timeout}}s, so it would end after the {{wait}}s Temps waits for a new container to become healthy; it has to start by {{lastStart}}s',
+    'The first check comes {{firstCheck}}s in and may take {{timeout}}s, so it would end after the {{wait}}s Web.Casa waits for a new container to become healthy; it has to start by {{lastStart}}s',
   'settingsHealthchecks.validation.startPeriodGap':
-    'Start period ({{startPeriod}}s), the last check scheduled inside it (starting up to {{startInterval}}s after it ends and taking up to {{timeout}}s) and one interval ({{interval}}s) must leave the next {{timeout}}s check time to finish inside the {{wait}}s Temps waits for a new container to become healthy (by {{lastStart}}s), or the start period must last that long',
+    'Start period ({{startPeriod}}s), the last check scheduled inside it (starting up to {{startInterval}}s after it ends and taking up to {{timeout}}s) and one interval ({{interval}}s) must leave the next {{timeout}}s check time to finish inside the {{wait}}s Web.Casa waits for a new container to become healthy (by {{lastStart}}s), or the start period must last that long',
   'settingsHealthchecks.applyNow.title': 'Recreate {{serviceName}} now?',
   'settingsHealthchecks.applyNow.description':
     '{{serviceName}} restarts briefly while its container is recreated with the new healthcheck. Its data volumes and configuration are kept.',

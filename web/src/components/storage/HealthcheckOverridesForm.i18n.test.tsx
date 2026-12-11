@@ -161,7 +161,7 @@ test('HealthcheckOverridesForm re-translates inherited readiness-wait cross-fiel
 
   await waitFor(() => {
     expect(view.container.textContent).toContain(
-      'The first check comes 25s in and may take 5s, so it would end after the 20s Temps waits for a new container to become healthy; it has to start by 13s'
+      'The first check comes 25s in and may take 5s, so it would end after the 20s Web.Casa waits for a new container to become healthy; it has to start by 13s'
     )
   })
 
@@ -171,7 +171,7 @@ test('HealthcheckOverridesForm re-translates inherited readiness-wait cross-fiel
 
   await waitFor(() => {
     expect(view.container.textContent).toContain(
-      '首次检查将在第 25 秒开始，且可能耗时 5 秒，这会超出 Temps 等待新容器就绪的 20 秒时限；首次检查最晚必须在第 13 秒前启动'
+      '首次检查将在第 25 秒开始，且可能耗时 5 秒，这会超出 Web.Casa 等待新容器就绪的 20 秒时限；首次检查最晚必须在第 13 秒前启动'
     )
   })
   expect(intervalInput.value).toBe('25')
@@ -182,7 +182,7 @@ test('HealthcheckOverridesForm re-translates inherited readiness-wait cross-fiel
 
   await waitFor(() => {
     expect(view.container.textContent).toContain(
-      'The first check comes 25s in and may take 5s, so it would end after the 20s Temps waits for a new container to become healthy; it has to start by 13s'
+      'The first check comes 25s in and may take 5s, so it would end after the 20s Web.Casa waits for a new container to become healthy; it has to start by 13s'
     )
   })
   expect(intervalInput.value).toBe('25')

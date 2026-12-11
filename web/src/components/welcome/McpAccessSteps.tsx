@@ -4,7 +4,7 @@
 import { CopyButton } from '@/components/ui/copy-button'
 import { useI18n } from '@/i18n'
 import type { McpKeyAccess } from '@/lib/mcp-clients'
-import { Button } from '@temps-sdk/ds'
+import { Button } from '@webcasa/ds'
 import { Check } from 'lucide-react'
 import { useMemo } from 'react'
 import { toast } from 'sonner'

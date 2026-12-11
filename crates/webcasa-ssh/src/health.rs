@@ -22,7 +22,7 @@ use std::time::Duration;
 
 use chrono::{DateTime, Utc};
 use serde::Deserialize;
-use temps_deployer::{ContainerInfo, ContainerStats, ContainerStatus, PortMapping, Protocol};
+use webcasa_deployer::{ContainerInfo, ContainerStats, ContainerStatus, PortMapping, Protocol};
 
 use crate::error::SshServerError;
 use crate::policy::{shell_escape_single_quoted, validate_container_ref};

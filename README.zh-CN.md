@@ -16,7 +16,7 @@ Web.Casa 2.0 编译为**单个精简 Rust 二进制（`webcasa`）**，内嵌 We
 
 - **单二进制、零外部控制面数据库** — 控制面完全基于本地嵌入式 Turso（`<data_dir>/data/webcasa.db`）+ WAL 持久化，专为 1–2 vCPU / 2–4 GB 小内存 VPS 打造。
 - **Pingora 高性能反代与自动 HTTPS** — Rust 原生边缘代理，支持路由零停机热重载、自定义域名/泛域名与 Let's Encrypt 自动签发续期。
-- **全站中英双语控制台（`en` / `zh-CN`）与 Olive Studio 离线视觉体系** — 控制台支持全量中英文无缝切换与 100% 本地离线字体，内置跨项目运维 **行动中心（Action Center）**、部署 **还原方案与版本固定（Restore Plan & Pinning）**、新建项目直选 SSH 部署目标与离线 `webcasa.json` 配置自动识别。
+- **全站中英双语控制台（`en` / `zh-CN`）与 Atelier Isometric 离线视觉体系** — 控制台采用与官网及帮助中心一脉相承的 `Edition 01: Atelier Isometric`（暖白绘图纸与钴墨工程制图美学），支持全量中英文无缝切换与 100% 本地离线字体，内置跨项目运维 **行动中心（Action Center）**、部署 **还原方案与版本固定（Restore Plan & Pinning）**、新建项目直选 SSH 部署目标与离线 `webcasa.json` 配置自动识别。
 - **Git / Dockerfile / Docker Compose 部署与托管数据库** — 支持本机或远端多环境发布、按服务隔离的 `/run/secrets`，以及一键拉起托管 PostgreSQL、Redis、MongoDB、MariaDB。
 - **无 Agent SSH 多机部署** — 只要目标 Linux 主机装有 Docker 并开放 SSH，无需安装任何远端守护进程即可纳管：
   - 两阶段 TOFU 主机指纹锁定、SSRF 防护、凭据 AES-256-GCM 静态加密；
@@ -54,7 +54,7 @@ curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/v2/scripts/install
 - `WEBCASA_DATA_DIR` — 数据目录（默认 `/var/lib/webcasa`）
 - `WEBCASA_PROFILE` — `full`（默认）或 `control-plane`（升级时自动保留已有配置）
 - `WEBCASA_CONSOLE_ADDRESS` — 控制台监听地址（默认 `127.0.0.1:3000`，升级时自动保留）
-- `TEMPS_ADMIN_EMAIL` & `TEMPS_ADMIN_PASSWORD_FILE` — 可选首次启动管理员凭据（未传时全新安装自动生成强随机密码并仅打印一次）
+- `WEBCASA_ADMIN_EMAIL` & `WEBCASA_ADMIN_PASSWORD_FILE` — 可选首次启动管理员凭据（兼容旧版 `TEMPS_ADMIN_*`；未传时全新安装自动生成强随机密码并仅打印一次）
 - `WEBCASA_SHA256` — 手动固定校验和，跳过在线下载 `.sha256` 文件
 
 出于安全考虑，控制台默认仅监听 **`127.0.0.1:3000`**（避免公网明文 HTTP 传输管理员凭据）。建议通过 SSH 隧道或 HTTPS 反向代理访问：
@@ -66,7 +66,7 @@ ssh -L 3000:127.0.0.1:3000 root@<服务器IP>
 
 ### 2. 多架构 Docker 镜像（`linux/amd64` & `linux/arm64`）
 
-首次使用空数据卷启动时，需要提供一次性初始化管理员凭据（`TEMPS_ADMIN_EMAIL` + 只读挂载的 `TEMPS_ADMIN_PASSWORD_FILE`，密码须为 8–128 位且包含大小写字母、数字与特殊符号）；首次启动成功后可删除该临时密码文件。
+首次使用空数据卷启动时，需要提供一次性初始化管理员凭据（`WEBCASA_ADMIN_EMAIL` + 只读挂载的 `WEBCASA_ADMIN_PASSWORD_FILE`，密码须为 8–128 位且包含大小写字母、数字与特殊符号）；首次启动成功后可删除该临时密码文件。
 
 **纯控制面模式**（非 root UID 1000，无需挂载 Docker Socket，开箱支持远端无 Agent SSH 单容器与 Docker Compose 部署）：
 
@@ -79,8 +79,8 @@ docker run -d --name webcasa --restart unless-stopped \
   -p 127.0.0.1:3000:3000 -p 8080:8080 \
   -v webcasa_data:/app/data \
   -v /tmp/webcasa-admin-password:/run/secrets/admin-password:ro \
-  -e TEMPS_ADMIN_EMAIL=admin@example.com \
-  -e TEMPS_ADMIN_PASSWORD_FILE=/run/secrets/admin-password \
+  -e WEBCASA_ADMIN_EMAIL=admin@example.com \
+  -e WEBCASA_ADMIN_PASSWORD_FILE=/run/secrets/admin-password \
   ghcr.io/web-casa/webcasa:v2.0.0-beta.1
 ```
 
@@ -93,8 +93,8 @@ docker run -d --name webcasa --restart unless-stopped \
   -v /var/run/docker.sock:/var/run/docker.sock \
   --group-add "$(stat -c '%g' /var/run/docker.sock)" \
   -v /tmp/webcasa-admin-password:/run/secrets/admin-password:ro \
-  -e TEMPS_ADMIN_EMAIL=admin@example.com \
-  -e TEMPS_ADMIN_PASSWORD_FILE=/run/secrets/admin-password \
+  -e WEBCASA_ADMIN_EMAIL=admin@example.com \
+  -e WEBCASA_ADMIN_PASSWORD_FILE=/run/secrets/admin-password \
   ghcr.io/web-casa/webcasa:v2.0.0-beta.1 \
   serve --profile full --console-address 0.0.0.0:3000 --address 0.0.0.0:8080 --data-dir /app/data
 ```
@@ -121,10 +121,10 @@ docker run -d --name webcasa --restart unless-stopped \
 
 ```bash
 # 1. 构建内嵌前端资源
-cd web && bun install --frozen-lockfile && RSBUILD_OUTPUT_PATH=../crates/temps-cli/dist bun run build && cd ..
+cd web && bun install --frozen-lockfile && RSBUILD_OUTPUT_PATH=../crates/webcasa-cli/dist bun run build && cd ..
 
 # 2. 编译精简版 webcasa 二进制
-SKIP_WEB_BUILD=1 cargo build --release --bin webcasa --package temps-cli
+SKIP_WEB_BUILD=1 cargo build --release --bin webcasa --package webcasa-cli
 
 # 3. 验证版本
 ./target/release/webcasa --version

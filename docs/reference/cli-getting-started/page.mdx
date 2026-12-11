@@ -8,7 +8,7 @@ export const metadata = {
 
 # CLI Getting Started
 
-The Temps CLI (`@temps-sdk/cli`) lets you manage projects, deployments, environments, and more directly from your terminal. {{ className: 'lead' }}
+The Temps CLI (`@webcasa/cli`) lets you manage projects, deployments, environments, and more directly from your terminal. {{ className: 'lead' }}
 
 ---
 
@@ -21,11 +21,11 @@ You can run the CLI directly using `bunx` or `npx` without installing it globall
 <CodeGroup title="Run CLI commands">
 
 ```bash {{ title: 'bunx' }}
-bunx @temps-sdk/cli --version
+bunx @webcasa/cli --version
 ```
 
 ```bash {{ title: 'npx' }}
-npx @temps-sdk/cli --version
+npx @webcasa/cli --version
 ```
 
 </CodeGroup>
@@ -35,19 +35,19 @@ npx @temps-sdk/cli --version
 <CodeGroup title="Install globally">
 
 ```bash {{ title: 'bun' }}
-bun add -g @temps-sdk/cli
+bun add -g @webcasa/cli
 ```
 
 ```bash {{ title: 'npm' }}
-npm install -g @temps-sdk/cli
+npm install -g @webcasa/cli
 ```
 
 ```bash {{ title: 'pnpm' }}
-pnpm add -g @temps-sdk/cli
+pnpm add -g @webcasa/cli
 ```
 
 ```bash {{ title: 'yarn' }}
-yarn global add @temps-sdk/cli
+yarn global add @webcasa/cli
 ```
 
 </CodeGroup>
@@ -69,11 +69,11 @@ Before using the CLI, you need to configure it to connect to your Temps instance
 <CodeGroup title="Login to Temps">
 
 ```bash {{ title: 'bunx' }}
-bunx @temps-sdk/cli login https://your-temps-server.com
+bunx @webcasa/cli login https://your-temps-server.com
 ```
 
 ```bash {{ title: 'npx' }}
-npx @temps-sdk/cli login https://your-temps-server.com
+npx @webcasa/cli login https://your-temps-server.com
 ```
 
 ```bash {{ title: 'global' }}
@@ -91,11 +91,11 @@ For a guided setup experience:
 <CodeGroup title="Run configuration wizard">
 
 ```bash {{ title: 'bunx' }}
-bunx @temps-sdk/cli configure
+bunx @webcasa/cli configure
 ```
 
 ```bash {{ title: 'npx' }}
-npx @temps-sdk/cli configure
+npx @webcasa/cli configure
 ```
 
 ```bash {{ title: 'global' }}
@@ -115,11 +115,11 @@ Here's a quick workflow to deploy your first project using the CLI.
 <CodeGroup title="List projects">
 
 ```bash {{ title: 'bunx' }}
-bunx @temps-sdk/cli projects list
+bunx @webcasa/cli projects list
 ```
 
 ```bash {{ title: 'npx' }}
-npx @temps-sdk/cli projects list
+npx @webcasa/cli projects list
 ```
 
 ```bash {{ title: 'global' }}
@@ -133,14 +133,14 @@ temps projects list
 <CodeGroup title="Create a project">
 
 ```bash {{ title: 'bunx' }}
-bunx @temps-sdk/cli projects create \
+bunx @webcasa/cli projects create \
   --name my-app \
   --description "My awesome application" \
   --repo myuser/my-app
 ```
 
 ```bash {{ title: 'npx' }}
-npx @temps-sdk/cli projects create \
+npx @webcasa/cli projects create \
   --name my-app \
   --description "My awesome application" \
   --repo myuser/my-app
@@ -160,11 +160,11 @@ temps projects create \
 <CodeGroup title="Deploy to production">
 
 ```bash {{ title: 'bunx' }}
-bunx @temps-sdk/cli deploy --project my-app --environment production
+bunx @webcasa/cli deploy --project my-app --environment production
 ```
 
 ```bash {{ title: 'npx' }}
-npx @temps-sdk/cli deploy --project my-app --environment production
+npx @webcasa/cli deploy --project my-app --environment production
 ```
 
 ```bash {{ title: 'global' }}
@@ -178,11 +178,11 @@ temps deploy --project my-app --environment production
 <CodeGroup title="Stream logs">
 
 ```bash {{ title: 'bunx' }}
-bunx @temps-sdk/cli deployments logs --project my-app --follow
+bunx @webcasa/cli deployments logs --project my-app --follow
 ```
 
 ```bash {{ title: 'npx' }}
-npx @temps-sdk/cli deployments logs --project my-app --follow
+npx @webcasa/cli deployments logs --project my-app --follow
 ```
 
 ```bash {{ title: 'global' }}
@@ -203,24 +203,24 @@ This follows the build and deploy steps of the latest deployment. For your runni
 
 ```bash {{ title: 'bunx' }}
 # List all projects
-bunx @temps-sdk/cli projects list
+bunx @webcasa/cli projects list
 
 # Show project details
-bunx @temps-sdk/cli projects show --project my-app
+bunx @webcasa/cli projects show --project my-app
 
 # Delete a project
-bunx @temps-sdk/cli projects delete --project my-app
+bunx @webcasa/cli projects delete --project my-app
 ```
 
 ```bash {{ title: 'npx' }}
 # List all projects
-npx @temps-sdk/cli projects list
+npx @webcasa/cli projects list
 
 # Show project details
-npx @temps-sdk/cli projects show --project my-app
+npx @webcasa/cli projects show --project my-app
 
 # Delete a project
-npx @temps-sdk/cli projects delete --project my-app
+npx @webcasa/cli projects delete --project my-app
 ```
 
 ```bash {{ title: 'global' }}
@@ -244,32 +244,32 @@ Pass secret values with `--value-file <path>` or `--value-stdin` rather than on 
 
 ```bash {{ title: 'bunx' }}
 # List environment variables
-bunx @temps-sdk/cli environments vars list --project my-app
+bunx @webcasa/cli environments vars list --project my-app
 
 # Set an environment variable (prompts for the value)
-bunx @temps-sdk/cli environments vars set --project my-app DATABASE_URL --environments production
+bunx @webcasa/cli environments vars set --project my-app DATABASE_URL --environments production
 
 # Store a secret from a file, or pipe it from a password manager
-bunx @temps-sdk/cli environments vars set --project my-app DB_PASSWORD --secret --value-file ./db-password.txt --environments production
-op read --no-newline op://vault/db/password | bunx @temps-sdk/cli environments vars set --project my-app DB_PASSWORD --secret --value-stdin --environments production
+bunx @webcasa/cli environments vars set --project my-app DB_PASSWORD --secret --value-file ./db-password.txt --environments production
+op read --no-newline op://vault/db/password | bunx @webcasa/cli environments vars set --project my-app DB_PASSWORD --secret --value-stdin --environments production
 
 # Import from .env file
-bunx @temps-sdk/cli environments vars import --project my-app .env --environments production
+bunx @webcasa/cli environments vars import --project my-app .env --environments production
 ```
 
 ```bash {{ title: 'npx' }}
 # List environment variables
-npx @temps-sdk/cli environments vars list --project my-app
+npx @webcasa/cli environments vars list --project my-app
 
 # Set an environment variable (prompts for the value)
-npx @temps-sdk/cli environments vars set --project my-app DATABASE_URL --environments production
+npx @webcasa/cli environments vars set --project my-app DATABASE_URL --environments production
 
 # Store a secret from a file, or pipe it from a password manager
-npx @temps-sdk/cli environments vars set --project my-app DB_PASSWORD --secret --value-file ./db-password.txt --environments production
-op read --no-newline op://vault/db/password | npx @temps-sdk/cli environments vars set --project my-app DB_PASSWORD --secret --value-stdin --environments production
+npx @webcasa/cli environments vars set --project my-app DB_PASSWORD --secret --value-file ./db-password.txt --environments production
+op read --no-newline op://vault/db/password | npx @webcasa/cli environments vars set --project my-app DB_PASSWORD --secret --value-stdin --environments production
 
 # Import from .env file
-npx @temps-sdk/cli environments vars import --project my-app .env --environments production
+npx @webcasa/cli environments vars import --project my-app .env --environments production
 ```
 
 ```bash {{ title: 'global' }}
@@ -295,24 +295,24 @@ temps environments vars import --project my-app .env --environments production
 
 ```bash {{ title: 'bunx' }}
 # List domains
-bunx @temps-sdk/cli domains list
+bunx @webcasa/cli domains list
 
 # Add a custom domain
-bunx @temps-sdk/cli domains add --domain app.example.com
+bunx @webcasa/cli domains add --domain app.example.com
 
 # Verify domain and get SSL certificate
-bunx @temps-sdk/cli domains verify --domain app.example.com
+bunx @webcasa/cli domains verify --domain app.example.com
 ```
 
 ```bash {{ title: 'npx' }}
 # List domains
-npx @temps-sdk/cli domains list
+npx @webcasa/cli domains list
 
 # Add a custom domain
-npx @temps-sdk/cli domains add --domain app.example.com
+npx @webcasa/cli domains add --domain app.example.com
 
 # Verify domain and get SSL certificate
-npx @temps-sdk/cli domains verify --domain app.example.com
+npx @webcasa/cli domains verify --domain app.example.com
 ```
 
 ```bash {{ title: 'global' }}
@@ -372,11 +372,11 @@ Most commands support `--json` flag for scripting and automation:
 <CodeGroup title="JSON output">
 
 ```bash {{ title: 'bunx' }}
-bunx @temps-sdk/cli projects list --json | jq '.[] | .name'
+bunx @webcasa/cli projects list --json | jq '.[] | .name'
 ```
 
 ```bash {{ title: 'npx' }}
-npx @temps-sdk/cli projects list --json | jq '.[] | .name'
+npx @webcasa/cli projects list --json | jq '.[] | .name'
 ```
 
 ```bash {{ title: 'global' }}
@@ -399,11 +399,11 @@ View your current configuration:
 <CodeGroup title="Show configuration">
 
 ```bash {{ title: 'bunx' }}
-bunx @temps-sdk/cli configure show
+bunx @webcasa/cli configure show
 ```
 
 ```bash {{ title: 'npx' }}
-npx @temps-sdk/cli configure show
+npx @webcasa/cli configure show
 ```
 
 ```bash {{ title: 'global' }}

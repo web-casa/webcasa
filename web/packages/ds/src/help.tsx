@@ -3,7 +3,7 @@
 
 import { useId, type ReactNode } from 'react'
 import { CircleHelp, ChevronRight, type LucideIcon } from 'lucide-react'
-import { Popover, PopoverContent, PopoverTrigger } from '@temps-sdk/ui'
+import { Popover, PopoverContent, PopoverTrigger } from '@webcasa/ui'
 import { Button } from './button'
 
 /** Optional context only. Validation and consequences must stay visible. */

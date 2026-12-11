@@ -83,7 +83,7 @@ export const zhCNNodesWorkloads = {
   'nodesWorkloads.sandboxes.evictionReport.failedHeading':
     '无法销毁以下 {{count}} 个沙箱：',
   'nodesWorkloads.sandboxes.evictionReport.unconfirmedDescription':
-    '节点未确认已移除 {{count}} 个已销毁沙箱对应的容器。它们可能仍在节点上运行，且 Temps 不再对其进行追踪。如果节点恢复上线，请在节点上执行以下命令将其清理；如果节点已永久下线，请直接移除该节点。',
+    '节点未确认已移除 {{count}} 个已销毁沙箱对应的容器。它们可能仍在节点上运行，且 Web.Casa 不再对其进行追踪。如果节点恢复上线，请在节点上执行以下命令将其清理；如果节点已永久下线，请直接移除该节点。',
   'nodesWorkloads.sandboxes.evictionReport.copyCleanupCommand':
     '复制移除 {{sandboxId}} 的清理命令',
   'nodesWorkloads.sandboxes.evictionReport.destroyedLabel': '已销毁：',
@@ -91,13 +91,13 @@ export const zhCNNodesWorkloads = {
   'nodesWorkloads.sandboxes.error.workerNodeRequired':
     '该控制平面不运行本地工作负载。请添加工作节点以运行构建、部署和托管服务。',
   'nodesWorkloads.sandboxes.error.notFound':
-    '当前服务器不支持列出节点上的沙箱。请更新控制平面上的 Temps 后刷新此页面。',
+    '当前服务器不支持列出节点上的沙箱。请更新控制平面上的 Web.Casa 后刷新此页面。',
   'nodesWorkloads.sandboxes.error.unauthorized':
     '你的会话已过期，请重新登录后再查看此节点上的沙箱。',
   'nodesWorkloads.sandboxes.error.forbidden':
     '你无权查看此节点上的沙箱，请联系管理员。',
   'nodesWorkloads.sandboxes.error.serverError':
-    '服务器列出此节点上的沙箱时发生错误。请稍后重试；若持续失败，请检查 Temps 服务端日志。',
+    '服务器列出此节点上的沙箱时发生错误。请稍后重试；若持续失败，请检查 Web.Casa 服务端日志。',
   'nodesWorkloads.sandboxes.error.networkError':
     '无法连接服务器以获取此节点上的沙箱列表。请检查网络连接后重试。',
 
@@ -108,7 +108,7 @@ export const zhCNNodesWorkloads = {
     '服务器拒绝了此更改。',
   'nodesWorkloads.workloadSettings.resources.title': '调度资源',
   'nodesWorkloads.workloadSettings.resources.description':
-    '控制调度是否必须满足预留容量约束，以及 Temps 为操作系统与自身保留的资源量。',
+    '控制调度是否必须满足预留容量约束，以及 Web.Casa 为操作系统与自身保留的资源量。',
   'nodesWorkloads.workloadSettings.resources.loadErrorTitle':
     '无法加载调度资源',
   'nodesWorkloads.workloadSettings.resources.updateErrorTitle':

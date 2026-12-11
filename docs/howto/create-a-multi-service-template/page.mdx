@@ -122,7 +122,7 @@ Each entry under `services` becomes one service. Its fields:
 Check the file offline before loading it. The CLI applies the same rules as the server and lists every problem:
 
 ```bash
-bunx @temps-sdk/cli templates validate ./shop.yaml
+bunx @webcasa/cli templates validate ./shop.yaml
 ```
 
 ---
@@ -147,10 +147,10 @@ With the CLI:
 
 ```bash
 # Into a new project named "Shop" (the default for several services)
-bunx @temps-sdk/cli templates create shop --project "Shop"
+bunx @webcasa/cli templates create shop --project "Shop"
 
 # Into an existing project, linking an existing database and passing a value
-bunx @temps-sdk/cli templates create shop --into acme-shop \
+bunx @webcasa/cli templates create shop --into acme-shop \
   --database postgres=12 \
   --env backend:SMTP_HOST=smtp.example.com
 ```
@@ -158,6 +158,6 @@ bunx @temps-sdk/cli templates create shop --into acme-shop \
 The CLI prints the creation's id and follows it until it finishes. If it stops, or a step fails, continue it instead of starting again:
 
 ```bash
-bunx @temps-sdk/cli instantiations show 42 --wait
-bunx @temps-sdk/cli instantiations retry 42
+bunx @webcasa/cli instantiations show 42 --wait
+bunx @webcasa/cli instantiations retry 42
 ```

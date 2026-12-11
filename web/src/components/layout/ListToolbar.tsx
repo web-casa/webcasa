@@ -5,7 +5,7 @@ import type { ReactNode } from 'react'
 import { Search, X } from 'lucide-react'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
-import { useUrlBoundText } from '@temps-sdk/ds'
+import { useUrlBoundText } from '@webcasa/ds'
 import { useI18n } from '@/i18n'
 
 /** Legacy console list controls: search first, view context second. */

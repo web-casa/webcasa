@@ -78,7 +78,7 @@ a file or an environment variable:
   network.
 - `PUT /settings/private-ingress` and `DELETE /settings/private-ingress`,
   `SettingsWrite`, audit-logged as `PRIVATE_INGRESS_UPDATED` with the before
-  and after values. `bunx @temps-sdk/cli ingress private --listen
+  and after values. `bunx @webcasa/cli ingress private --listen
   <tailscale|IP> [--admit <CIDR>…] [--tailscale-serve]` calls it from the CLI (the API client; the server
   binary's `temps agent ingress` configures a worker).
 - `listen` accepts the same addresses ADR 064 D5 allows a worker: an address

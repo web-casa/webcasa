@@ -124,7 +124,7 @@ export const zhCNProjectEdgeRules = {
   'projectEdgeRules.fields.bot_class.label': '机器人分类',
   'projectEdgeRules.fields.bot_class.subject': '机器人分类',
   'projectEdgeRules.fields.bot_class.hint':
-    '由 Temps 爬虫与 AI 智能体识别引擎判定。',
+    '由 Web.Casa 爬虫与 AI 智能体识别引擎判定。',
 
   // Actions
   'projectEdgeRules.actions.block.label': '拦截',
@@ -212,7 +212,7 @@ export const zhCNProjectEdgeRules = {
 
   // Non-blocking rule warnings
   'projectEdgeRules.warnings.spoofableHeader':
-    '{{header}} 由客户端发送且容易伪造。请改用由 Temps 通过受信任代理解析的“客户端 IP”字段。',
+    '{{header}} 由客户端发送且容易伪造。请改用由 Web.Casa 通过受信任代理解析的“客户端 IP”字段。',
   'projectEdgeRules.warnings.allowCaseInsensitivePath':
     '在放行规则中忽略路径大小写会扩大放行范围：/ADMIN 和 /Admin 也会被放行。',
   'projectEdgeRules.warnings.blockCaseSensitivePath':
@@ -259,7 +259,7 @@ export const zhCNProjectEdgeRules = {
   'projectEdgeRules.page.protectionPrefix': '在 IP 访问限制之后、其余',
   'projectEdgeRules.page.protectionLink': '安全防护',
   'projectEdgeRules.page.protectionSuffix':
-    '功能之前生效。证书校验、Temps 质询页面与密码验证表单将始终跳过边缘规则。',
+    '功能之前生效。证书校验、Web.Casa 质询页面与密码验证表单将始终跳过边缘规则。',
   'projectEdgeRules.delete.consequences':
     '原本命中该规则的请求将交由其余规则处理；若无其他规则匹配，则会直接到达您的应用。',
   'projectEdgeRules.empty.title': '暂无边缘规则',

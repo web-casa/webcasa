@@ -26,7 +26,7 @@ import {
   formatBytes,
   type ArchivingState,
 } from '@/lib/wal-health'
-import { Callout } from '@temps-sdk/ds'
+import { Callout } from '@webcasa/ds'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { Loader2 } from 'lucide-react'
 import { Link, useLocation } from 'react-router'

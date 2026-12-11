@@ -63,16 +63,16 @@ The import runs on the server, one step at a time. You can click **Keep running 
 
 ```bash
 # 1. Point the project at the repository and branch
-bunx @temps-sdk/cli project-groups repo set acme-shop --connection 3 --repo acme/shop --branch main
+bunx @webcasa/cli project-groups repo set acme-shop --connection 3 --repo acme/shop --branch main
 #    or a public repository, without a connection:
-bunx @temps-sdk/cli project-groups repo set acme-shop --repo https://github.com/acme/shop --branch main
+bunx @webcasa/cli project-groups repo set acme-shop --repo https://github.com/acme/shop --branch main
 
 # 2. See what would be created
-bunx @temps-sdk/cli project-groups import acme-shop --dry-run
+bunx @webcasa/cli project-groups import acme-shop --dry-run
 
 # 3. Import every app that has no service yet (or only some, with --path)
-bunx @temps-sdk/cli project-groups import acme-shop
-bunx @temps-sdk/cli project-groups import acme-shop --path apps/web --path apps/api
+bunx @webcasa/cli project-groups import acme-shop
+bunx @webcasa/cli project-groups import acme-shop --path apps/web --path apps/api
 ```
 
 `repo set` exits with a non-zero status when any service could not be updated, and lists which ones, so scripts can stop there.
@@ -85,13 +85,13 @@ An import is recorded with an id and resumes from the step that failed; steps th
 
 ```bash
 # Imports and template creations you started, newest first
-bunx @temps-sdk/cli instantiations list --group acme-shop
+bunx @webcasa/cli instantiations list --group acme-shop
 
 # Follow one until it finishes
-bunx @temps-sdk/cli instantiations show 42 --wait
+bunx @webcasa/cli instantiations show 42 --wait
 
 # Continue from the step that failed
-bunx @temps-sdk/cli instantiations retry 42
+bunx @webcasa/cli instantiations retry 42
 ```
 
 The CLI prints the id when the import starts. If it stops waiting (after 30 minutes by default, or `--timeout` minutes), the import keeps running on the server and the CLI tells you the command to follow it.
@@ -105,7 +105,7 @@ The CLI prints the id when the import starts. If it stops waiting (after 30 minu
 - **Disconnect repository** removes the project's repository; services keep their current settings.
 
 ```bash
-bunx @temps-sdk/cli project-groups unfollow acme-shop worker
-bunx @temps-sdk/cli project-groups follow acme-shop worker
-bunx @temps-sdk/cli project-groups repo unset acme-shop
+bunx @webcasa/cli project-groups unfollow acme-shop worker
+bunx @webcasa/cli project-groups follow acme-shop worker
+bunx @webcasa/cli project-groups repo unset acme-shop
 ```

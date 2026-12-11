@@ -35,7 +35,7 @@ import {
   fmtRelativeTime,
   type DetailFact,
   type StatusTone,
-} from '@temps-sdk/ds'
+} from '@webcasa/ds'
 import { ArrowLeft, Check, Key, Shield, Trash2, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { useI18n, type TranslateFn } from '@/i18n'

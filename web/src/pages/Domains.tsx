@@ -13,7 +13,7 @@ import { useKeyboardShortcut } from '@/hooks/useKeyboardShortcut'
 import { usePageTitle } from '@/hooks/usePageTitle'
 import { useDebounce } from '@/hooks/useDebounce'
 import { useEffect } from 'react'
-import { useComposedSearchParams } from '@temps-sdk/ds'
+import { useComposedSearchParams } from '@webcasa/ds'
 
 const PAGE_SIZE = 20
 

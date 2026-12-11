@@ -1,0 +1,155 @@
+# SPDX-FileCopyrightText: 2024-2026 Temps Contributors
+# SPDX-License-Identifier: MIT OR Apache-2.0
+
+[package]
+name = "webcasa-cli"
+version.workspace = true
+edition.workspace = true
+description = "The webcasa binary: single-binary control plane and CLI dispatch for serve, proxy, agent, join, migrate, backup and admin commands, also usable as a library"
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+homepage.workspace = true
+
+[[bin]]
+name = "webcasa"
+path = "src/main.rs"
+
+# Expose a library target so out-of-tree binaries (e.g. the EE-bundled
+# `temps` in temps-ee/apps/webcasa-cli) can call into the CLI dispatch
+# without duplicating subcommand wiring. See ADR 0001 §"Extension points".
+[lib]
+name = "webcasa_cli"
+path = "src/lib.rs"
+
+[features]
+default = []
+# Embed the network policy eBPF programs (needs nightly Rust with rust-src
+# and bpf-linker at build time). Without it nodes enforce with nftables.
+ebpf = []
+
+[dependencies]
+webcasa-docker-util = { path = "../webcasa-docker-util" }
+webcasa-schema = { path = "../webcasa-schema" }
+# All library crates
+webcasa-ai-api-tools = { path = "../webcasa-ai-api-tools" }
+webcasa-file-store = { path = "../webcasa-file-store" }
+webcasa-audit = { path = "../webcasa-audit" }
+webcasa-auth = { path = "../webcasa-auth" }
+webcasa-backup = { path = "../webcasa-backup" }
+webcasa-config = { path = "../webcasa-config" }
+webcasa-config-handlers = { path = "../webcasa-config-handlers" }
+# `temps backfill cloud-telemetry` loads the instance's own Cloud link state
+# (ADR-040) out of process, so it needs the client directly rather than the
+# plugin that normally owns it inside `temps serve`.
+webcasa-core = { path = "../webcasa-core" }
+webcasa-presets = { path = "../webcasa-presets" }
+webcasa-database = { path = "../webcasa-database" }
+webcasa-deployer = { path = "../webcasa-deployer" }
+webcasa-deployments = { path = "../webcasa-deployments" }
+webcasa-dns = { path = "../webcasa-dns" }
+webcasa-network = { path = "../webcasa-network", features = ["control_plane"] }
+webcasa-domains = { path = "../webcasa-domains" }
+webcasa-entities = { path = "../webcasa-entities" }
+webcasa-environments = { path = "../webcasa-environments" }
+webcasa-git = { path = "../webcasa-git" }
+webcasa-import = { path = "../webcasa-import" }
+webcasa-infra = { path = "../webcasa-infra" }
+webcasa-deployment-logs = { path = "../webcasa-deployment-logs" }
+webcasa-mcp-server = { path = "../webcasa-mcp-server" }
+webcasa-metrics = { path = "../webcasa-metrics" }
+webcasa-monitoring = { path = "../webcasa-monitoring" }
+webcasa-notifications = { path = "../webcasa-notifications" }
+webcasa-projects = { path = "../webcasa-projects" }
+webcasa-providers = { path = "../webcasa-providers" }
+webcasa-proxy = { path = "../webcasa-proxy" }
+webcasa-workload = { path = "../webcasa-workload" }
+webcasa-workload-activator = { path = "../webcasa-workload-activator" }
+webcasa-workload-plane = { path = "../webcasa-workload-plane" }
+webcasa-routes = { path = "../webcasa-routes" }
+webcasa-queue = { path = "../webcasa-queue" }
+webcasa-teams = { path = "../webcasa-teams" }
+webcasa-project-groups = { path = "../webcasa-project-groups" }
+webcasa-webhooks = { path = "../webcasa-webhooks" }
+webcasa-ssh = { path = "../webcasa-ssh" }
+webcasa-mcp = { path = "../webcasa-mcp" }
+tokio-util = { workspace = true }
+
+# CLI and runtime dependencies - reference from crates workspace
+clap = { workspace = true }
+colored = { workspace = true }
+chrono = { workspace = true }
+argon2 = { workspace = true }
+tokio = { workspace = true }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }
+opentelemetry = { workspace = true }
+opentelemetry_sdk = { workspace = true }
+opentelemetry-otlp = { workspace = true }
+tracing-opentelemetry = { workspace = true }
+# Blocking HTTPS client handed to the OTLP/HTTP exporter. Must be the same
+# reqwest major opentelemetry-http uses (0.13), not the workspace 0.12.
+reqwest-otlp = { workspace = true }
+anyhow = { workspace = true }
+yaml_serde = { workspace = true }
+dirs = { workspace = true }
+gethostname = { workspace = true }
+rand = { workspace = true }
+hex = { workspace = true }
+bollard = { workspace = true }
+futures = { workspace = true }
+axum = { workspace = true }
+utoipa = { workspace = true }
+utoipa-swagger-ui = { workspace = true }
+async-trait = { workspace = true }
+sea-orm = { workspace = true }
+sysinfo = { workspace = true }
+include_dir = { workspace = true }
+ipnet = { workspace = true }
+mime_guess = { workspace = true }
+thiserror = { workspace = true }
+sigstore-verify = { workspace = true }
+aws-sdk-s3 = { workspace = true }
+url = { workspace = true }
+urlencoding = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+flate2 = { workspace = true }
+indicatif = { workspace = true }
+tar = { workspace = true }
+reqwest = { workspace = true }
+rustls = { workspace = true }
+rustls-pemfile = { workspace = true }
+tokio-rustls = { workspace = true }
+hyper = { workspace = true }
+hyper-util = { workspace = true, features = ["default", "http1", "http2", "server-auto"] }
+tower = { workspace = true }
+sha2 = { workspace = true }
+x509-parser = { workspace = true }
+glob = { workspace = true }
+uuid = { workspace = true }
+bytes = { workspace = true }
+base64 = { workspace = true }
+x25519-dalek = { workspace = true }
+http-body-util = { workspace = true }
+libc = { workspace = true }
+tempfile = { workspace = true }
+
+[target.'cfg(not(target_env = "msvc"))'.dependencies]
+tikv-jemallocator = { workspace = true }
+
+[dev-dependencies]
+webcasa-test-utils = { path = "../webcasa-test-utils" }
+# In-memory span exporter for the OpenTelemetry layer tests.
+opentelemetry_sdk = { workspace = true, features = ["testing"] }
+# Only for `tests/plugin_sdk_conformance.rs`: proves the SDK's hand-written
+# endpoint table still matches the handlers this crate assembles into the API.
+# Builds a throwaway Sigstore instance (CA, CT log, Rekor) for the release
+# signature tests, so they need neither network nor third-party bundles.
+rcgen = { workspace = true }
+
+[build-dependencies]
+chrono = { workspace = true }
+
+[lints]
+workspace = true

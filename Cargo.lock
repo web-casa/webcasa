@@ -9831,2075 +9831,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "temps-ai-api-tools"
-version = "2.0.0-beta.1"
-dependencies = [
- "arc-swap",
- "async-trait",
- "axum",
- "chrono",
- "http 1.5.0",
- "http-body-util",
- "matchit 0.9.2",
- "regex",
- "serde",
- "serde_json",
- "temps-authz",
- "temps-core",
- "temps-entities",
- "thiserror 2.0.21",
- "tokio",
- "tower",
- "tracing",
- "urlencoding",
- "utoipa",
- "uuid",
-]
-
-[[package]]
-name = "temps-alarms"
-version = "2.0.0-beta.1"
-dependencies = [
- "async-trait",
- "axum",
- "chrono",
- "maplit",
- "sea-orm",
- "serde",
- "serde_json",
- "temps-core",
- "temps-entities",
- "temps-metrics",
- "temps-test-utils",
- "thiserror 2.0.21",
- "tokio",
- "tracing",
- "uuid",
-]
-
-[[package]]
-name = "temps-audit"
-version = "2.0.0-beta.1"
-dependencies = [
- "anyhow",
- "axum",
- "chrono",
- "sea-orm",
- "serde",
- "serde_json",
- "temps-authz",
- "temps-core",
- "temps-database",
- "temps-entities",
- "temps-schema",
- "temps-test-utils",
- "thiserror 2.0.21",
- "tokio",
- "tracing",
- "utoipa",
-]
-
-[[package]]
-name = "temps-auth"
-version = "2.0.0-beta.1"
-dependencies = [
- "argon2",
- "async-trait",
- "axum",
- "axum-macros",
- "base32",
- "base64 0.23.1",
- "chrono",
- "cookie",
- "hex",
- "image",
- "openidconnect",
- "qrcode",
- "rand 0.10.4",
- "reqwest 0.12.28",
- "rsa 0.9.10",
- "sea-orm",
- "serde",
- "serde_json",
- "sha2 0.11.1",
- "temps-authz",
- "temps-config",
- "temps-core",
- "temps-database",
- "temps-entities",
- "temps-test-utils",
- "thiserror 2.0.21",
- "tokio",
- "totp-rs",
- "tower",
- "tracing",
- "urlencoding",
- "utoipa",
- "uuid",
-]
-
-[[package]]
-name = "temps-authz"
-version = "2.0.0-beta.1"
-dependencies = [
- "async-trait",
- "axum",
- "chrono",
- "serde",
- "temps-core",
- "temps-entities",
- "tokio",
- "tracing",
- "utoipa",
- "walkdir",
-]
-
-[[package]]
-name = "temps-backup"
-version = "2.0.0-beta.1"
-dependencies = [
- "anyhow",
- "async-trait",
- "aws-sdk-s3",
- "aws-smithy-http-client",
- "aws-smithy-runtime-api",
- "axum",
- "base64 0.23.1",
- "bollard",
- "bytes",
- "chrono",
- "cron",
- "flate2",
- "futures",
- "hex",
- "md5",
- "pem 4.0.0",
- "sea-orm",
- "sea-orm-migration",
- "serde",
- "serde_json",
- "sha2 0.11.1",
- "sqlx 0.8.6",
- "tar",
- "tempfile",
- "temps-alarms",
- "temps-auth",
- "temps-config",
- "temps-core",
- "temps-database",
- "temps-deployment-logs",
- "temps-docker-util",
- "temps-entities",
- "temps-migrations",
- "temps-providers",
- "temps-test-utils",
- "temps-workload",
- "temps-workload-docker",
- "temps-workload-env",
- "temps-workload-plane",
- "temps-workload-volumes",
- "testcontainers",
- "thiserror 2.0.21",
- "tokio",
- "tokio-util",
- "tower",
- "tracing",
- "tracing-subscriber",
- "url",
- "urlencoding",
- "utoipa",
- "uuid",
- "webpki-root-certs",
- "yaml_serde",
-]
-
-[[package]]
-name = "temps-cli"
-version = "2.0.0-beta.1"
-dependencies = [
- "anyhow",
- "argon2",
- "async-trait",
- "aws-sdk-s3",
- "axum",
- "base64 0.23.1",
- "bollard",
- "bytes",
- "chrono",
- "clap",
- "colored",
- "dirs",
- "flate2",
- "futures",
- "gethostname",
- "glob",
- "hex",
- "http-body-util",
- "hyper",
- "hyper-util",
- "include_dir",
- "indicatif",
- "ipnet",
- "libc",
- "mime_guess",
- "opentelemetry",
- "opentelemetry-otlp",
- "opentelemetry_sdk",
- "rand 0.10.4",
- "rcgen",
- "reqwest 0.12.28",
- "reqwest 0.13.4",
- "rustls",
- "rustls-pemfile",
- "sea-orm",
- "serde",
- "serde_json",
- "sha2 0.11.1",
- "sigstore-verify",
- "sysinfo",
- "tar",
- "tempfile",
- "temps-ai-api-tools",
- "temps-audit",
- "temps-auth",
- "temps-backup",
- "temps-config",
- "temps-config-handlers",
- "temps-core",
- "temps-database",
- "temps-deployer",
- "temps-deployment-logs",
- "temps-deployments",
- "temps-dns",
- "temps-docker-util",
- "temps-domains",
- "temps-entities",
- "temps-environments",
- "temps-file-store",
- "temps-git",
- "temps-import",
- "temps-infra",
- "temps-mcp-server",
- "temps-metrics",
- "temps-monitoring",
- "temps-network",
- "temps-notifications",
- "temps-presets",
- "temps-project-groups",
- "temps-projects",
- "temps-providers",
- "temps-proxy",
- "temps-queue",
- "temps-routes",
- "temps-schema",
- "temps-teams",
- "temps-test-utils",
- "temps-webhooks",
- "temps-workload",
- "temps-workload-activator",
- "temps-workload-plane",
- "thiserror 2.0.21",
- "tikv-jemallocator",
- "tokio",
- "tokio-rustls",
- "tokio-util",
- "tower",
- "tracing",
- "tracing-opentelemetry",
- "tracing-subscriber",
- "url",
- "urlencoding",
- "utoipa",
- "utoipa-swagger-ui",
- "uuid",
- "webcasa-mcp",
- "webcasa-ssh",
- "x25519-dalek",
- "x509-parser",
- "yaml_serde",
-]
-
-[[package]]
-name = "temps-config"
-version = "2.0.0-beta.1"
-dependencies = [
- "anyhow",
- "chrono",
- "dirs",
- "hex",
- "rand 0.10.4",
- "reqwest 0.12.28",
- "rustls",
- "rustls-pemfile",
- "sea-orm",
- "serde",
- "serde_derive",
- "serde_json",
- "sha2 0.11.1",
- "sysinfo",
- "tempfile",
- "temps-core",
- "temps-database",
- "temps-entities",
- "temps-test-utils",
- "thiserror 2.0.21",
- "tokio",
- "tracing",
- "url",
- "utoipa",
- "uuid",
- "x509-parser",
- "yaml_serde",
-]
-
-[[package]]
-name = "temps-config-handlers"
-version = "2.0.0-beta.1"
-dependencies = [
- "async-trait",
- "axum",
- "chrono",
- "hex",
- "rand 0.10.4",
- "sea-orm",
- "serde",
- "serde_json",
- "serde_path_to_error",
- "temps-auth",
- "temps-config",
- "temps-core",
- "temps-entities",
- "temps-test-utils",
- "tokio",
- "tower",
- "tracing",
- "url",
- "utoipa",
-]
-
-[[package]]
-name = "temps-core"
-version = "2.0.0-beta.1"
-dependencies = [
- "aes-gcm 0.11.1",
- "anyhow",
- "arc-swap",
- "argon2",
- "async-trait",
- "axum",
- "base64 0.23.1",
- "bollard",
- "bytes",
- "chrono",
- "cookie",
- "ed25519-dalek",
- "futures-util",
- "hex",
- "hkdf 0.13.0",
- "hmac 0.13.0",
- "ipnet",
- "jsonwebtoken 12.0.0",
- "libc",
- "once_cell",
- "rand 0.10.4",
- "rcgen",
- "rsa 0.9.10",
- "rustls",
- "serde",
- "serde_json",
- "sha2 0.11.1",
- "subtle",
- "tempfile",
- "thiserror 2.0.21",
- "time",
- "tokio",
- "tower",
- "tower-http 0.7.1",
- "tracing",
- "url",
- "utoipa",
- "uuid",
- "x25519-dalek",
- "x509-parser",
- "yaml_serde",
- "zeroize",
-]
-
-[[package]]
-name = "temps-credential-checks"
-version = "2.0.0-beta.1"
-dependencies = [
- "async-trait",
- "base64 0.23.1",
- "chrono",
- "rcgen",
- "regex",
- "serde",
- "serde_json",
- "sha1 0.11.0",
- "sha2 0.11.1",
- "thiserror 2.0.21",
- "tokio",
- "toml",
- "utoipa",
- "x509-parser",
- "yaml_serde",
-]
-
-[[package]]
-name = "temps-database"
-version = "2.0.0-beta.1"
-dependencies = [
- "anyhow",
- "chrono",
- "dashmap 6.2.1",
- "log",
- "sea-orm",
- "serde",
- "serde_json",
- "tempfile",
- "temps-core",
- "thiserror 2.0.21",
- "tokio",
- "tracing",
- "tracing-subscriber",
- "turso",
-]
-
-[[package]]
-name = "temps-deployer"
-version = "2.0.0-beta.1"
-dependencies = [
- "arc-swap",
- "async-trait",
- "aws-sdk-s3",
- "bollard",
- "bytes",
- "chrono",
- "flate2",
- "futures",
- "futures-util",
- "globset",
- "http 1.5.0",
- "hyper-util",
- "ipnet",
- "nix 0.32.0",
- "num_cpus",
- "regex",
- "reqwest 0.12.28",
- "rustls",
- "sea-orm",
- "serde",
- "serde_json",
- "serial_test",
- "shlex 2.0.1",
- "sysinfo",
- "tar",
- "tempfile",
- "temps-config",
- "temps-core",
- "temps-docker-util",
- "temps-entities",
- "temps-file-store",
- "temps-network",
- "temps-node-dns",
- "temps-presets",
- "temps-routes",
- "temps-runtime-health",
- "temps-test-utils",
- "temps-workload",
- "temps-workload-docker",
- "testcontainers",
- "thiserror 2.0.21",
- "tokio",
- "tokio-rustls",
- "tokio-util",
- "tonic",
- "tower",
- "tracing",
- "urlencoding",
- "utoipa",
- "uuid",
- "yaml_serde",
-]
-
-[[package]]
-name = "temps-deployment-logs"
-version = "2.0.0-beta.1"
-dependencies = [
- "async-stream",
- "async-trait",
- "aws-sdk-s3",
- "bollard",
- "chrono",
- "futures",
- "hex",
- "serde",
- "serde_json",
- "tempfile",
- "temps-config",
- "temps-core",
- "temps-file-store",
- "thiserror 2.0.21",
- "tokio",
- "tracing",
- "utoipa",
-]
-
-[[package]]
-name = "temps-deployments"
-version = "2.0.0-beta.1"
-dependencies = [
- "anyhow",
- "async-trait",
- "axum",
- "bollard",
- "bytes",
- "chrono",
- "cron",
- "env_logger",
- "flate2",
- "futures",
- "futures-util",
- "hex",
- "http-body-util",
- "libc",
- "mockall",
- "octocrab",
- "rand 0.10.4",
- "regex",
- "reqwest 0.12.28",
- "rustls",
- "rustls-pemfile",
- "sea-orm",
- "sea-orm-migration",
- "serde",
- "serde_json",
- "serial_test",
- "sha2 0.11.1",
- "tar",
- "tempfile",
- "temps-auth",
- "temps-config",
- "temps-core",
- "temps-database",
- "temps-deployer",
- "temps-deployment-logs",
- "temps-dns",
- "temps-docker-housekeeping",
- "temps-docker-util",
- "temps-entities",
- "temps-file-store",
- "temps-git",
- "temps-metrics",
- "temps-migrations",
- "temps-monitoring",
- "temps-nodes",
- "temps-presets",
- "temps-providers",
- "temps-queue",
- "temps-runtime-health",
- "temps-test-utils",
- "temps-traefik-discovery",
- "temps-workload",
- "temps-workload-docker",
- "temps-workload-env",
- "temps-workload-plane",
- "temps-workload-volumes",
- "thiserror 2.0.21",
- "tokio",
- "tokio-test",
- "tokio-tungstenite 0.30.0",
- "tower",
- "tracing",
- "tracing-subscriber",
- "url",
- "urlencoding",
- "utoipa",
- "uuid",
- "webcasa-ssh",
- "yaml_serde",
- "zip",
-]
-
-[[package]]
-name = "temps-dns"
-version = "2.0.0-beta.1"
-dependencies = [
- "async-trait",
- "axum",
- "base64 0.23.1",
- "chrono",
- "cloudflare 0.14.0",
- "futures",
- "hex",
- "hickory-proto",
- "hickory-resolver",
- "hmac 0.13.0",
- "quick-xml",
- "reqwest 0.12.28",
- "rsa 0.9.10",
- "sea-orm",
- "sea-orm-migration",
- "serde",
- "serde_json",
- "serial_test",
- "sha2 0.10.9",
- "sha2 0.11.1",
- "temps-authz",
- "temps-config",
- "temps-core",
- "temps-database",
- "temps-entities",
- "temps-metrics",
- "temps-migrations",
- "temps-node-dns",
- "temps-projects",
- "temps-test-utils",
- "temps-workload",
- "testcontainers",
- "thiserror 2.0.21",
- "tokio",
- "tower",
- "tracing",
- "urlencoding",
- "utoipa",
- "uuid",
- "wiremock",
-]
-
-[[package]]
-name = "temps-docker-housekeeping"
-version = "2.0.0-beta.1"
-dependencies = [
- "async-trait",
- "axum",
- "bollard",
- "bytes",
- "chrono",
- "futures-util",
- "http-body-util",
- "hyper",
- "hyper-util",
- "reqwest 0.12.28",
- "sea-orm",
- "serde",
- "serde_json",
- "tar",
- "tempfile",
- "temps-auth",
- "temps-config",
- "temps-core",
- "temps-database",
- "temps-docker-util",
- "temps-entities",
- "temps-file-store",
- "temps-test-utils",
- "thiserror 2.0.21",
- "tokio",
- "tower",
- "tracing",
- "utoipa",
- "uuid",
-]
-
-[[package]]
-name = "temps-docker-util"
-version = "2.0.0-beta.1"
-dependencies = [
- "bollard",
- "bytes",
- "futures",
- "http 1.5.0",
- "http-body-util",
- "percent-encoding",
- "serde",
- "serde_json",
- "tar",
- "tempfile",
- "thiserror 2.0.21",
- "time",
- "tokio",
- "tokio-util",
- "uuid",
-]
-
-[[package]]
-name = "temps-domains"
-version = "2.0.0-beta.1"
-dependencies = [
- "anyhow",
- "async-trait",
- "axum",
- "bollard",
- "bytes",
- "chrono",
- "cloudflare 0.14.1",
- "futures-util",
- "hickory-resolver",
- "http-body-util",
- "hyper",
- "hyper-rustls",
- "hyper-util",
- "instant-acme",
- "rcgen",
- "reqwest 0.12.28",
- "rustls",
- "rustls-native-certs",
- "rustls-pemfile",
- "rustls-pki-types",
- "sea-orm",
- "serde",
- "serde_json",
- "serial_test",
- "tar",
- "temps-audit",
- "temps-auth",
- "temps-config",
- "temps-core",
- "temps-database",
- "temps-dns",
- "temps-entities",
- "temps-monitoring",
- "temps-notifications",
- "temps-test-utils",
- "testcontainers",
- "thiserror 2.0.21",
- "time",
- "tokio",
- "tokio-util",
- "tower",
- "tracing",
- "utoipa",
- "uuid",
- "wiremock",
- "x509-parser",
-]
-
-[[package]]
-name = "temps-entities"
-version = "2.0.0-beta.1"
-dependencies = [
- "chrono",
- "sea-orm",
- "serde",
- "serde_json",
- "temps-core",
- "temps-workload",
- "temps-workload-ingress",
- "thiserror 2.0.21",
- "utoipa",
-]
-
-[[package]]
-name = "temps-environments"
-version = "2.0.0-beta.1"
-dependencies = [
- "argon2",
- "axum",
- "base64 0.23.1",
- "chrono",
- "http 1.5.0",
- "rand 0.10.4",
- "sea-orm",
- "serde",
- "serde_json",
- "slug",
- "temps-auth",
- "temps-config",
- "temps-core",
- "temps-database",
- "temps-entities",
- "temps-shield",
- "temps-test-utils",
- "temps-workload-ingress",
- "thiserror 2.0.21",
- "tokio",
- "tower",
- "tracing",
- "url",
- "utoipa",
-]
-
-[[package]]
-name = "temps-file-store"
-version = "2.0.0-beta.1"
-dependencies = [
- "async-trait",
- "aws-sdk-s3",
- "bytes",
- "hex",
- "moka",
- "serial_test",
- "sha2 0.11.1",
- "tempfile",
- "thiserror 2.0.21",
- "tokio",
- "tracing",
- "uuid",
-]
-
-[[package]]
-name = "temps-git"
-version = "2.0.0-beta.1"
-dependencies = [
- "async-trait",
- "axum",
- "base64 0.23.1",
- "bollard",
- "bytes",
- "chrono",
- "flate2",
- "futures",
- "futures-util",
- "git2",
- "hex",
- "hmac 0.13.0",
- "http-body-util",
- "jsonwebtoken 12.0.0",
- "mockito",
- "nix 0.32.0",
- "octocrab",
- "rand 0.10.4",
- "regex",
- "reqwest 0.12.28",
- "russh",
- "rustls",
- "sea-orm",
- "serde",
- "serde_json",
- "sha2 0.11.1",
- "subtle",
- "tar",
- "tempfile",
- "temps-alarms",
- "temps-auth",
- "temps-config",
- "temps-core",
- "temps-database",
- "temps-entities",
- "temps-presets",
- "temps-test-utils",
- "thiserror 2.0.21",
- "tokio",
- "tower",
- "tracing",
- "url",
- "urlencoding",
- "utoipa",
- "uuid",
-]
-
-[[package]]
-name = "temps-import"
-version = "2.0.0-beta.1"
-dependencies = [
- "axum",
- "bollard",
- "chrono",
- "futures-util",
- "percent-encoding",
- "reqwest 0.12.28",
- "sea-orm",
- "serde",
- "serde_json",
- "tempfile",
- "temps-authz",
- "temps-config",
- "temps-core",
- "temps-database",
- "temps-deployer",
- "temps-deployment-logs",
- "temps-deployments",
- "temps-docker-util",
- "temps-entities",
- "temps-environments",
- "temps-git",
- "temps-import-caprover",
- "temps-import-coolify",
- "temps-import-docker",
- "temps-import-dokploy",
- "temps-import-kamal",
- "temps-import-kubernetes",
- "temps-import-portainer",
- "temps-import-types",
- "temps-projects",
- "temps-providers",
- "temps-test-utils",
- "thiserror 2.0.21",
- "tokio",
- "tracing",
- "url",
- "utoipa",
- "uuid",
-]
-
-[[package]]
-name = "temps-import-caprover"
-version = "2.0.0-beta.1"
-dependencies = [
- "async-trait",
- "chrono",
- "reqwest 0.12.28",
- "sea-orm",
- "serde",
- "serde_json",
- "temps-core",
- "temps-entities",
- "temps-import-types",
- "temps-presets",
- "temps-projects",
- "thiserror 2.0.21",
- "tokio",
- "tracing",
- "url",
-]
-
-[[package]]
-name = "temps-import-coolify"
-version = "2.0.0-beta.1"
-dependencies = [
- "async-trait",
- "chrono",
- "reqwest 0.12.28",
- "sea-orm",
- "serde",
- "serde_json",
- "temps-core",
- "temps-entities",
- "temps-import-types",
- "temps-presets",
- "temps-projects",
- "thiserror 2.0.21",
- "tokio",
- "tracing",
- "url",
-]
-
-[[package]]
-name = "temps-import-docker"
-version = "2.0.0-beta.1"
-dependencies = [
- "async-trait",
- "bollard",
- "chrono",
- "sea-orm",
- "serde_json",
- "temps-core",
- "temps-database",
- "temps-entities",
- "temps-import-types",
- "temps-presets",
- "temps-projects",
- "temps-test-utils",
- "tokio",
- "tracing",
-]
-
-[[package]]
-name = "temps-import-dokploy"
-version = "2.0.0-beta.1"
-dependencies = [
- "async-trait",
- "chrono",
- "futures-util",
- "reqwest 0.12.28",
- "sea-orm",
- "serde",
- "serde_json",
- "temps-core",
- "temps-entities",
- "temps-import-types",
- "temps-presets",
- "temps-projects",
- "thiserror 2.0.21",
- "tokio",
- "tracing",
- "url",
-]
-
-[[package]]
-name = "temps-import-kamal"
-version = "2.0.0-beta.1"
-dependencies = [
- "async-trait",
- "chrono",
- "sea-orm",
- "serde",
- "serde_json",
- "temps-entities",
- "temps-import-types",
- "temps-presets",
- "temps-projects",
- "thiserror 2.0.21",
- "tokio",
- "tracing",
- "yaml_serde",
-]
-
-[[package]]
-name = "temps-import-kubernetes"
-version = "2.0.0-beta.1"
-dependencies = [
- "async-trait",
- "base64 0.23.1",
- "chrono",
- "reqwest 0.12.28",
- "sea-orm",
- "serde",
- "serde_json",
- "temps-core",
- "temps-entities",
- "temps-import-types",
- "temps-presets",
- "temps-projects",
- "thiserror 2.0.21",
- "tokio",
- "tracing",
- "url",
- "yaml_serde",
-]
-
-[[package]]
-name = "temps-import-portainer"
-version = "2.0.0-beta.1"
-dependencies = [
- "async-trait",
- "chrono",
- "reqwest 0.12.28",
- "sea-orm",
- "serde",
- "serde_json",
- "temps-core",
- "temps-entities",
- "temps-import-types",
- "temps-presets",
- "temps-projects",
- "thiserror 2.0.21",
- "tokio",
- "tracing",
- "url",
-]
-
-[[package]]
-name = "temps-import-types"
-version = "2.0.0-beta.1"
-dependencies = [
- "async-trait",
- "chrono",
- "sea-orm",
- "serde",
- "serde_json",
- "thiserror 2.0.21",
- "utoipa",
-]
-
-[[package]]
-name = "temps-infra"
-version = "2.0.0-beta.1"
-dependencies = [
- "anyhow",
- "async-trait",
- "axum",
- "bollard",
- "chrono",
- "hickory-resolver",
- "if-addrs",
- "parking_lot 0.13.0",
- "reqwest 0.12.28",
- "sea-orm",
- "serde",
- "serde_json",
- "sysinfo",
- "temps-authz",
- "temps-config",
- "temps-core",
- "temps-entities",
- "thiserror 2.0.21",
- "tokio",
- "tower",
- "tracing",
- "utoipa",
-]
-
-[[package]]
-name = "temps-mcp-server"
-version = "2.0.0-beta.1"
-dependencies = [
- "arc-swap",
- "async-trait",
- "axum",
- "chrono",
- "sea-orm",
- "serde",
- "serde_json",
- "temps-ai-api-tools",
- "temps-authz",
- "temps-config",
- "temps-core",
- "temps-entities",
- "thiserror 2.0.21",
- "tokio",
- "tracing",
- "utoipa",
- "uuid",
-]
-
-[[package]]
-name = "temps-metrics"
-version = "2.0.0-beta.1"
-dependencies = [
- "async-trait",
- "aws-config",
- "aws-credential-types",
- "aws-sdk-s3",
- "aws-smithy-http-client",
- "chrono",
- "libc",
- "mongodb",
- "pem 4.0.0",
- "redis",
- "reqwest 0.12.28",
- "sea-orm",
- "serde",
- "serde_json",
- "sysinfo",
- "tempfile",
- "temps-config",
- "temps-core",
- "temps-database",
- "temps-entities",
- "testcontainers",
- "thiserror 2.0.21",
- "tokio",
- "tokio-postgres",
- "tracing",
- "webpki-root-certs",
-]
-
-[[package]]
-name = "temps-migrations"
-version = "2.0.0-beta.1"
-dependencies = [
- "anyhow",
- "sea-orm",
- "sea-orm-migration",
- "tempfile",
- "temps-database",
- "temps-entities",
- "tokio",
- "tracing",
-]
-
-[[package]]
-name = "temps-monitoring"
-version = "2.0.0-beta.1"
-dependencies = [
- "anyhow",
- "async-trait",
- "axum",
- "base64 0.23.1",
- "chrono",
- "chrono-tz",
- "croner",
- "futures",
- "maplit",
- "rcgen",
- "reqwest 0.12.28",
- "sea-orm",
- "sea-orm-migration",
- "serde",
- "serde_json",
- "tempfile",
- "temps-alarms",
- "temps-authz",
- "temps-config",
- "temps-core",
- "temps-credential-checks",
- "temps-database",
- "temps-deployer",
- "temps-entities",
- "temps-metrics",
- "temps-migrations",
- "temps-test-utils",
- "thiserror 2.0.21",
- "tokio",
- "tower",
- "tracing",
- "utoipa",
- "uuid",
-]
-
-[[package]]
-name = "temps-network"
-version = "2.0.0-beta.1"
-dependencies = [
- "async-trait",
- "base64 0.23.1",
- "bollard",
- "chrono",
- "futures",
- "hex",
- "ipnet",
- "libc",
- "netlink-packet-core",
- "netlink-packet-route",
- "nix 0.32.0",
- "rtnetlink",
- "sea-orm",
- "sea-orm-migration",
- "serde",
- "serde_json",
- "sha2 0.11.1",
- "tempfile",
- "temps-entities",
- "temps-migrations",
- "testcontainers",
- "thiserror 2.0.21",
- "tokio",
- "tracing",
- "uuid",
-]
-
-[[package]]
-name = "temps-node-dns"
-version = "2.0.0-beta.1"
-dependencies = [
- "arc-swap",
- "async-trait",
- "hickory-proto",
- "hickory-resolver",
- "hickory-server",
- "reqwest 0.12.28",
- "serde",
- "serde_json",
- "tempfile",
- "temps-core",
- "temps-workload",
- "thiserror 2.0.21",
- "tokio",
- "tracing",
- "uuid",
- "wiremock",
-]
-
-[[package]]
-name = "temps-nodes"
-version = "2.0.0-beta.1"
-dependencies = [
- "async-trait",
- "axum",
- "base64 0.23.1",
- "bollard",
- "bytes",
- "chrono",
- "futures",
- "futures-util",
- "hex",
- "hickory-proto",
- "ipnet",
- "mockall",
- "rand 0.10.4",
- "reqwest 0.12.28",
- "russh",
- "sea-orm",
- "sea-orm-migration",
- "serde",
- "serde_json",
- "sha2 0.11.1",
- "sysinfo",
- "tempfile",
- "temps-auth",
- "temps-config",
- "temps-core",
- "temps-database",
- "temps-deployer",
- "temps-dns",
- "temps-entities",
- "temps-metrics",
- "temps-migrations",
- "temps-monitoring",
- "temps-network",
- "temps-node-dns",
- "temps-test-utils",
- "temps-workload",
- "temps-workload-plane",
- "thiserror 2.0.21",
- "tokio",
- "tokio-util",
- "tower",
- "tracing",
- "tracing-subscriber",
- "urlencoding",
- "utoipa",
- "uuid",
- "zeroize",
-]
-
-[[package]]
-name = "temps-notifications"
-version = "2.0.0-beta.1"
-dependencies = [
- "async-trait",
- "axum",
- "chrono",
- "lettre",
- "reqwest 0.12.28",
- "sea-orm",
- "sea-orm-migration",
- "serde",
- "serde_json",
- "temps-authz",
- "temps-core",
- "temps-entities",
- "temps-migrations",
- "temps-test-utils",
- "testcontainers",
- "thiserror 2.0.21",
- "tokio",
- "tower",
- "tracing",
- "utoipa",
- "uuid",
- "wiremock",
-]
-
-[[package]]
-name = "temps-presets"
-version = "2.0.0-beta.1"
-dependencies = [
- "anyhow",
- "async-trait",
- "autopack-core",
- "autopack-dockerfile",
- "autopack-providers",
- "include_dir",
- "once_cell",
- "picomatch-rs",
- "regex",
- "semver",
- "serde",
- "serde_json",
- "tempfile",
- "temps-core",
- "temps-entities",
- "testcontainers",
- "thiserror 2.0.21",
- "tokio",
- "toml",
- "tracing",
- "url",
- "utoipa",
- "yaml_serde",
-]
-
-[[package]]
-name = "temps-project-groups"
-version = "2.0.0-beta.1"
-dependencies = [
- "async-trait",
- "axum",
- "bollard",
- "chrono",
- "sea-orm",
- "serde",
- "serde_json",
- "temps-auth",
- "temps-authz",
- "temps-config",
- "temps-core",
- "temps-database",
- "temps-entities",
- "temps-environments",
- "temps-git",
- "temps-presets",
- "temps-projects",
- "temps-providers",
- "temps-test-utils",
- "thiserror 2.0.21",
- "tokio",
- "tracing",
- "utoipa",
- "uuid",
- "yaml_serde",
-]
-
-[[package]]
-name = "temps-projects"
-version = "2.0.0-beta.1"
-dependencies = [
- "axum",
- "base64 0.23.1",
- "bollard",
- "chrono",
- "hex",
- "http 1.5.0",
- "mockito",
- "rand 0.10.4",
- "sea-orm",
- "serde",
- "serde_json",
- "tempfile",
- "temps-auth",
- "temps-config",
- "temps-core",
- "temps-database",
- "temps-entities",
- "temps-environments",
- "temps-git",
- "temps-migrations",
- "temps-presets",
- "temps-providers",
- "temps-shield",
- "temps-test-utils",
- "temps-workload",
- "thiserror 2.0.21",
- "tokio",
- "tower",
- "tracing",
- "url",
- "utoipa",
- "zip",
-]
-
-[[package]]
-name = "temps-providers"
-version = "2.0.0-beta.1"
-dependencies = [
- "anyhow",
- "async-trait",
- "aws-sdk-s3",
- "axum",
- "bollard",
- "bytes",
- "chrono",
- "flate2",
- "futures",
- "hex",
- "hmac 0.13.0",
- "http 1.5.0",
- "hyper",
- "mongodb",
- "rand 0.10.4",
- "redis",
- "regex",
- "reqwest 0.12.28",
- "sea-orm",
- "serde",
- "serde_json",
- "sha2 0.11.1",
- "sqlx 0.8.6",
- "tempfile",
- "temps-alarms",
- "temps-auth",
- "temps-config",
- "temps-core",
- "temps-database",
- "temps-deployment-logs",
- "temps-dns",
- "temps-docker-util",
- "temps-entities",
- "temps-metrics",
- "temps-migrations",
- "temps-network",
- "temps-node-dns",
- "temps-providers-core",
- "temps-providers-mariadb",
- "temps-providers-mongodb",
- "temps-providers-postgres",
- "temps-providers-redis",
- "temps-service-protocol",
- "temps-test-utils",
- "temps-workload-docker",
- "testcontainers",
- "thiserror 2.0.21",
- "tokio",
- "tokio-postgres",
- "tokio-util",
- "tower",
- "tracing",
- "tracing-subscriber",
- "urlencoding",
- "utoipa",
- "uuid",
-]
-
-[[package]]
-name = "temps-providers-core"
-version = "2.0.0-beta.1"
-dependencies = [
- "anyhow",
- "async-trait",
- "aws-sdk-s3",
- "axum",
- "bollard",
- "bytes",
- "chrono",
- "downcast-rs",
- "flate2",
- "futures",
- "hex",
- "hmac 0.13.0",
- "mongodb",
- "percent-encoding",
- "rand 0.10.4",
- "redis",
- "regex",
- "sea-orm",
- "serde",
- "serde_json",
- "sha2 0.11.1",
- "sqlx 0.8.6",
- "tar",
- "tempfile",
- "temps-core",
- "temps-database",
- "temps-docker-util",
- "temps-entities",
- "temps-service-protocol",
- "temps-test-utils",
- "temps-workload",
- "temps-workload-docker",
- "temps-workload-plane",
- "testcontainers",
- "thiserror 2.0.21",
- "tokio",
- "tokio-util",
- "tracing",
- "utoipa",
- "uuid",
-]
-
-[[package]]
-name = "temps-providers-mariadb"
-version = "2.0.0-beta.1"
-dependencies = [
- "anyhow",
- "async-trait",
- "aws-sdk-s3",
- "bollard",
- "bytes",
- "chrono",
- "flate2",
- "futures",
- "rand 0.10.4",
- "schemars 1.2.3",
- "sea-orm",
- "serde",
- "serde_json",
- "sqlx 0.8.6",
- "tempfile",
- "temps-core",
- "temps-database",
- "temps-docker-util",
- "temps-entities",
- "temps-providers-core",
- "temps-providers-postgres",
- "testcontainers",
- "tokio",
- "tracing",
- "urlencoding",
- "utoipa",
- "uuid",
-]
-
-[[package]]
-name = "temps-providers-mongodb"
-version = "2.0.0-beta.1"
-dependencies = [
- "anyhow",
- "async-trait",
- "aws-sdk-s3",
- "base64 0.23.1",
- "bollard",
- "bson 3.1.0",
- "chrono",
- "futures",
- "mongodb",
- "rand 0.10.4",
- "schemars 1.2.3",
- "sea-orm",
- "serde",
- "serde_json",
- "tar",
- "tempfile",
- "temps-core",
- "temps-database",
- "temps-entities",
- "temps-providers-core",
- "testcontainers",
- "tokio",
- "tracing",
- "urlencoding",
- "uuid",
-]
-
-[[package]]
-name = "temps-providers-postgres"
-version = "2.0.0-beta.1"
-dependencies = [
- "anyhow",
- "async-trait",
- "aws-sdk-s3",
- "axum",
- "base64 0.23.1",
- "bollard",
- "chrono",
- "flate2",
- "futures",
- "futures-util",
- "hmac 0.13.0",
- "rand 0.10.4",
- "rustls",
- "schemars 1.2.3",
- "sea-orm",
- "serde",
- "serde_json",
- "sha2 0.11.1",
- "sqlx 0.8.6",
- "stringprep",
- "tar",
- "tempfile",
- "temps-core",
- "temps-database",
- "temps-deployment-logs",
- "temps-docker-util",
- "temps-entities",
- "temps-providers-core",
- "testcontainers",
- "thiserror 2.0.21",
- "tokio",
- "tokio-postgres",
- "tokio-postgres-rustls",
- "tokio-util",
- "tracing",
- "urlencoding",
- "utoipa",
- "uuid",
- "webpki-roots 1.0.12",
-]
-
-[[package]]
-name = "temps-providers-redis"
-version = "2.0.0-beta.1"
-dependencies = [
- "anyhow",
- "async-trait",
- "aws-sdk-s3",
- "axum",
- "bollard",
- "chrono",
- "flate2",
- "futures",
- "http 1.5.0",
- "rand 0.10.4",
- "redis",
- "schemars 1.2.3",
- "sea-orm",
- "serde",
- "serde_json",
- "tar",
- "tempfile",
- "temps-core",
- "temps-database",
- "temps-entities",
- "temps-providers-core",
- "testcontainers",
- "tokio",
- "tracing",
- "urlencoding",
- "uuid",
-]
-
-[[package]]
-name = "temps-proxy"
-version = "2.0.0-beta.1"
-dependencies = [
- "anyhow",
- "arc-swap",
- "argon2",
- "async-trait",
- "axum",
- "bytes",
- "chrono",
- "cookie",
- "dashmap 6.2.1",
- "futures",
- "hex",
- "hmac 0.13.0",
- "htmd",
- "http-body-util",
- "hyper",
- "ipnetwork",
- "moka",
- "once_cell",
- "parking_lot 0.13.0",
- "pingora",
- "pingora-core",
- "pingora-http",
- "pingora-openssl",
- "pingora-proxy",
- "rand 0.10.4",
- "rcgen",
- "regex",
- "reqwest 0.12.28",
- "rustls",
- "rustls-pemfile",
- "scraper",
- "sea-orm",
- "serde",
- "serde_json",
- "sha2 0.11.1",
- "temp-dir",
- "temps-authz",
- "temps-config",
- "temps-config-handlers",
- "temps-core",
- "temps-database",
- "temps-entities",
- "temps-file-store",
- "temps-metrics",
- "temps-presets",
- "temps-routes",
- "temps-shield",
- "temps-test-utils",
- "temps-workload-activator",
- "temps-workload-ingress",
- "testcontainers",
- "thiserror 2.0.21",
- "tokio",
- "tower",
- "tracing",
- "url",
- "utoipa",
- "uuid",
- "woothee",
-]
-
-[[package]]
-name = "temps-queue"
-version = "2.0.0-beta.1"
-dependencies = [
- "sea-orm",
- "serde_json",
- "temps-core",
- "temps-test-utils",
- "thiserror 2.0.21",
- "tokio",
- "tracing",
- "utoipa",
- "uuid",
-]
-
-[[package]]
-name = "temps-routes"
-version = "2.0.0-beta.1"
-dependencies = [
- "anyhow",
- "arc-swap",
- "axum",
- "base64 0.23.1",
- "chrono",
- "flate2",
- "futures",
- "hex",
- "ipnetwork",
- "parking_lot 0.13.0",
- "reqwest 0.12.28",
- "rustls-pemfile",
- "sea-orm",
- "serde",
- "serde_json",
- "sha2 0.11.1",
- "temps-config",
- "temps-core",
- "temps-database",
- "temps-entities",
- "temps-shield",
- "temps-test-utils",
- "temps-workload-ingress",
- "thiserror 2.0.21",
- "tokio",
- "tracing",
- "x509-parser",
-]
-
-[[package]]
-name = "temps-runtime-health"
-version = "2.0.0-beta.1"
-dependencies = [
- "async-trait",
- "bollard",
- "futures",
- "nix 0.32.0",
- "parking_lot 0.13.0",
- "serde",
- "serde_json",
- "tempfile",
- "testcontainers",
- "thiserror 2.0.21",
- "tokio",
- "utoipa",
- "uuid",
-]
-
-[[package]]
-name = "temps-schema"
-version = "2.0.0-beta.1"
-dependencies = [
- "anyhow",
- "sea-orm",
- "sea-orm-migration",
- "tempfile",
- "temps-core",
- "temps-database",
- "temps-migrations",
- "thiserror 2.0.21",
- "tokio",
- "tracing",
-]
-
-[[package]]
-name = "temps-service-protocol"
-version = "2.0.0-beta.1"
-dependencies = [
- "async-trait",
- "bollard",
- "chrono",
- "futures",
- "serde",
- "serde_json",
- "thiserror 2.0.21",
- "tokio",
- "utoipa",
-]
-
-[[package]]
-name = "temps-shield"
-version = "2.0.0-beta.1"
-dependencies = [
- "arc-swap",
- "async-trait",
- "base64 0.23.1",
- "hickory-resolver",
- "hmac 0.13.0",
- "moka",
- "postcard",
- "rand 0.10.4",
- "reqwest 0.12.28",
- "serde",
- "serde_json",
- "sha2 0.11.1",
- "tempfile",
- "temps-shield",
- "temps-signatures",
- "thiserror 2.0.21",
- "tokio",
- "tracing",
- "utoipa",
- "zstd",
-]
-
-[[package]]
-name = "temps-signatures"
-version = "2.0.0-beta.1"
-
-[[package]]
-name = "temps-teams"
-version = "2.0.0-beta.1"
-dependencies = [
- "async-trait",
- "axum",
- "chrono",
- "moka",
- "sea-orm",
- "serde",
- "serde_json",
- "temps-auth",
- "temps-core",
- "temps-entities",
- "thiserror 2.0.21",
- "tokio",
- "tower",
- "tracing",
- "utoipa",
-]
-
-[[package]]
-name = "temps-test-utils"
-version = "2.0.0-beta.1"
-dependencies = [
- "anyhow",
- "bollard",
- "sea-orm",
- "sea-orm-migration",
- "tempfile",
- "temps-database",
- "temps-migrations",
- "thiserror 2.0.21",
- "tokio",
-]
-
-[[package]]
-name = "temps-traefik-discovery"
-version = "2.0.0-beta.1"
-dependencies = [
- "async-trait",
- "axum",
- "base64 0.23.1",
- "chrono",
- "p256 0.14.0",
- "rcgen",
- "rsa 0.9.10",
- "rustls",
- "rustls-pemfile",
- "rustls-pki-types",
- "sea-orm",
- "serde",
- "serde_json",
- "temps-auth",
- "temps-core",
- "temps-deployer",
- "temps-entities",
- "temps-test-utils",
- "testcontainers",
- "thiserror 2.0.21",
- "tokio",
- "tracing",
- "utoipa",
- "x509-parser",
-]
-
-[[package]]
-name = "temps-webhooks"
-version = "2.0.0-beta.1"
-dependencies = [
- "axum",
- "chrono",
- "hex",
- "hmac 0.13.0",
- "reqwest 0.12.28",
- "sea-orm",
- "serde",
- "serde_json",
- "sha2 0.11.1",
- "temps-authz",
- "temps-core",
- "temps-entities",
- "temps-queue",
- "thiserror 2.0.21",
- "tokio",
- "tracing",
- "url",
- "utoipa",
- "uuid",
-]
-
-[[package]]
-name = "temps-workload"
-version = "2.0.0-beta.1"
-dependencies = [
- "async-trait",
- "bytes",
- "chrono",
- "futures",
- "serde",
- "serde_json",
- "thiserror 2.0.21",
- "tokio",
- "utoipa",
-]
-
-[[package]]
-name = "temps-workload-activator"
-version = "2.0.0-beta.1"
-dependencies = [
- "arc-swap",
- "async-trait",
- "thiserror 2.0.21",
- "tokio",
- "tracing",
-]
-
-[[package]]
-name = "temps-workload-docker"
-version = "2.0.0-beta.1"
-dependencies = [
- "async-trait",
- "bollard",
- "chrono",
- "futures",
- "serde",
- "serde_json",
- "tempfile",
- "temps-docker-util",
- "temps-workload",
- "temps-workload-volumes",
- "tokio",
- "tracing",
-]
-
-[[package]]
-name = "temps-workload-env"
-version = "2.0.0-beta.1"
-dependencies = [
- "async-trait",
- "temps-workload",
- "thiserror 2.0.21",
- "tokio",
-]
-
-[[package]]
-name = "temps-workload-ingress"
-version = "2.0.0-beta.1"
-dependencies = [
- "base64 0.23.1",
- "hmac 0.13.0",
- "serde",
- "serde_json",
- "sha2 0.11.1",
- "thiserror 2.0.21",
-]
-
-[[package]]
-name = "temps-workload-plane"
-version = "2.0.0-beta.1"
-dependencies = [
- "async-trait",
- "bollard",
- "bytes",
- "chrono",
- "futures",
- "sea-orm",
- "serde",
- "serde_json",
- "temps-core",
- "temps-entities",
- "temps-migrations",
- "temps-test-utils",
- "temps-workload",
- "temps-workload-docker",
- "temps-workload-env",
- "temps-workload-volumes",
- "thiserror 2.0.21",
- "tokio",
- "tracing",
- "uuid",
-]
-
-[[package]]
-name = "temps-workload-volumes"
-version = "2.0.0-beta.1"
-dependencies = [
- "async-trait",
- "serde",
- "serde_json",
- "temps-workload",
- "thiserror 2.0.21",
- "tokio",
-]
-
-[[package]]
 name = "tendril"
 version = "0.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -13298,6 +11229,1098 @@ dependencies = [
 ]
 
 [[package]]
+name = "webcasa-ai-api-tools"
+version = "2.0.0-beta.1"
+dependencies = [
+ "arc-swap",
+ "async-trait",
+ "axum",
+ "chrono",
+ "http 1.5.0",
+ "http-body-util",
+ "matchit 0.9.2",
+ "regex",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "tokio",
+ "tower",
+ "tracing",
+ "urlencoding",
+ "utoipa",
+ "uuid",
+ "webcasa-authz",
+ "webcasa-core",
+ "webcasa-entities",
+]
+
+[[package]]
+name = "webcasa-alarms"
+version = "2.0.0-beta.1"
+dependencies = [
+ "async-trait",
+ "axum",
+ "chrono",
+ "maplit",
+ "sea-orm",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+ "uuid",
+ "webcasa-core",
+ "webcasa-entities",
+ "webcasa-metrics",
+ "webcasa-test-utils",
+]
+
+[[package]]
+name = "webcasa-audit"
+version = "2.0.0-beta.1"
+dependencies = [
+ "anyhow",
+ "axum",
+ "chrono",
+ "sea-orm",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+ "utoipa",
+ "webcasa-authz",
+ "webcasa-core",
+ "webcasa-database",
+ "webcasa-entities",
+ "webcasa-schema",
+ "webcasa-test-utils",
+]
+
+[[package]]
+name = "webcasa-auth"
+version = "2.0.0-beta.1"
+dependencies = [
+ "argon2",
+ "async-trait",
+ "axum",
+ "axum-macros",
+ "base32",
+ "base64 0.23.1",
+ "chrono",
+ "cookie",
+ "hex",
+ "image",
+ "openidconnect",
+ "qrcode",
+ "rand 0.10.4",
+ "reqwest 0.12.28",
+ "rsa 0.9.10",
+ "sea-orm",
+ "serde",
+ "serde_json",
+ "sha2 0.11.1",
+ "thiserror 2.0.21",
+ "tokio",
+ "totp-rs",
+ "tower",
+ "tracing",
+ "urlencoding",
+ "utoipa",
+ "uuid",
+ "webcasa-authz",
+ "webcasa-config",
+ "webcasa-core",
+ "webcasa-database",
+ "webcasa-entities",
+ "webcasa-test-utils",
+]
+
+[[package]]
+name = "webcasa-authz"
+version = "2.0.0-beta.1"
+dependencies = [
+ "async-trait",
+ "axum",
+ "chrono",
+ "serde",
+ "tokio",
+ "tracing",
+ "utoipa",
+ "walkdir",
+ "webcasa-core",
+ "webcasa-entities",
+]
+
+[[package]]
+name = "webcasa-backup"
+version = "2.0.0-beta.1"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "aws-sdk-s3",
+ "aws-smithy-http-client",
+ "aws-smithy-runtime-api",
+ "axum",
+ "base64 0.23.1",
+ "bollard",
+ "bytes",
+ "chrono",
+ "cron",
+ "flate2",
+ "futures",
+ "hex",
+ "md5",
+ "pem 4.0.0",
+ "sea-orm",
+ "sea-orm-migration",
+ "serde",
+ "serde_json",
+ "sha2 0.11.1",
+ "sqlx 0.8.6",
+ "tar",
+ "tempfile",
+ "testcontainers",
+ "thiserror 2.0.21",
+ "tokio",
+ "tokio-util",
+ "tower",
+ "tracing",
+ "tracing-subscriber",
+ "url",
+ "urlencoding",
+ "utoipa",
+ "uuid",
+ "webcasa-alarms",
+ "webcasa-auth",
+ "webcasa-config",
+ "webcasa-core",
+ "webcasa-database",
+ "webcasa-deployment-logs",
+ "webcasa-docker-util",
+ "webcasa-entities",
+ "webcasa-migrations",
+ "webcasa-providers",
+ "webcasa-test-utils",
+ "webcasa-workload",
+ "webcasa-workload-docker",
+ "webcasa-workload-env",
+ "webcasa-workload-plane",
+ "webcasa-workload-volumes",
+ "webpki-root-certs",
+ "yaml_serde",
+]
+
+[[package]]
+name = "webcasa-cli"
+version = "2.0.0-beta.1"
+dependencies = [
+ "anyhow",
+ "argon2",
+ "async-trait",
+ "aws-sdk-s3",
+ "axum",
+ "base64 0.23.1",
+ "bollard",
+ "bytes",
+ "chrono",
+ "clap",
+ "colored",
+ "dirs",
+ "flate2",
+ "futures",
+ "gethostname",
+ "glob",
+ "hex",
+ "http-body-util",
+ "hyper",
+ "hyper-util",
+ "include_dir",
+ "indicatif",
+ "ipnet",
+ "libc",
+ "mime_guess",
+ "opentelemetry",
+ "opentelemetry-otlp",
+ "opentelemetry_sdk",
+ "rand 0.10.4",
+ "rcgen",
+ "reqwest 0.12.28",
+ "reqwest 0.13.4",
+ "rustls",
+ "rustls-pemfile",
+ "sea-orm",
+ "serde",
+ "serde_json",
+ "sha2 0.11.1",
+ "sigstore-verify",
+ "sysinfo",
+ "tar",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tikv-jemallocator",
+ "tokio",
+ "tokio-rustls",
+ "tokio-util",
+ "tower",
+ "tracing",
+ "tracing-opentelemetry",
+ "tracing-subscriber",
+ "url",
+ "urlencoding",
+ "utoipa",
+ "utoipa-swagger-ui",
+ "uuid",
+ "webcasa-ai-api-tools",
+ "webcasa-audit",
+ "webcasa-auth",
+ "webcasa-backup",
+ "webcasa-config",
+ "webcasa-config-handlers",
+ "webcasa-core",
+ "webcasa-database",
+ "webcasa-deployer",
+ "webcasa-deployment-logs",
+ "webcasa-deployments",
+ "webcasa-dns",
+ "webcasa-docker-util",
+ "webcasa-domains",
+ "webcasa-entities",
+ "webcasa-environments",
+ "webcasa-file-store",
+ "webcasa-git",
+ "webcasa-import",
+ "webcasa-infra",
+ "webcasa-mcp",
+ "webcasa-mcp-server",
+ "webcasa-metrics",
+ "webcasa-monitoring",
+ "webcasa-network",
+ "webcasa-notifications",
+ "webcasa-presets",
+ "webcasa-project-groups",
+ "webcasa-projects",
+ "webcasa-providers",
+ "webcasa-proxy",
+ "webcasa-queue",
+ "webcasa-routes",
+ "webcasa-schema",
+ "webcasa-ssh",
+ "webcasa-teams",
+ "webcasa-test-utils",
+ "webcasa-webhooks",
+ "webcasa-workload",
+ "webcasa-workload-activator",
+ "webcasa-workload-plane",
+ "x25519-dalek",
+ "x509-parser",
+ "yaml_serde",
+]
+
+[[package]]
+name = "webcasa-config"
+version = "2.0.0-beta.1"
+dependencies = [
+ "anyhow",
+ "chrono",
+ "dirs",
+ "hex",
+ "rand 0.10.4",
+ "reqwest 0.12.28",
+ "rustls",
+ "rustls-pemfile",
+ "sea-orm",
+ "serde",
+ "serde_derive",
+ "serde_json",
+ "sha2 0.11.1",
+ "sysinfo",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+ "url",
+ "utoipa",
+ "uuid",
+ "webcasa-core",
+ "webcasa-database",
+ "webcasa-entities",
+ "webcasa-test-utils",
+ "x509-parser",
+ "yaml_serde",
+]
+
+[[package]]
+name = "webcasa-config-handlers"
+version = "2.0.0-beta.1"
+dependencies = [
+ "async-trait",
+ "axum",
+ "chrono",
+ "hex",
+ "rand 0.10.4",
+ "sea-orm",
+ "serde",
+ "serde_json",
+ "serde_path_to_error",
+ "tokio",
+ "tower",
+ "tracing",
+ "url",
+ "utoipa",
+ "webcasa-auth",
+ "webcasa-config",
+ "webcasa-core",
+ "webcasa-entities",
+ "webcasa-test-utils",
+]
+
+[[package]]
+name = "webcasa-core"
+version = "2.0.0-beta.1"
+dependencies = [
+ "aes-gcm 0.11.1",
+ "anyhow",
+ "arc-swap",
+ "argon2",
+ "async-trait",
+ "axum",
+ "base64 0.23.1",
+ "bollard",
+ "bytes",
+ "chrono",
+ "cookie",
+ "ed25519-dalek",
+ "futures-util",
+ "hex",
+ "hkdf 0.13.0",
+ "hmac 0.13.0",
+ "ipnet",
+ "jsonwebtoken 12.0.0",
+ "libc",
+ "once_cell",
+ "rand 0.10.4",
+ "rcgen",
+ "rsa 0.9.10",
+ "rustls",
+ "serde",
+ "serde_json",
+ "sha2 0.11.1",
+ "subtle",
+ "tempfile",
+ "thiserror 2.0.21",
+ "time",
+ "tokio",
+ "tower",
+ "tower-http 0.7.1",
+ "tracing",
+ "url",
+ "utoipa",
+ "uuid",
+ "x25519-dalek",
+ "x509-parser",
+ "yaml_serde",
+ "zeroize",
+]
+
+[[package]]
+name = "webcasa-credential-checks"
+version = "2.0.0-beta.1"
+dependencies = [
+ "async-trait",
+ "base64 0.23.1",
+ "chrono",
+ "rcgen",
+ "regex",
+ "serde",
+ "serde_json",
+ "sha1 0.11.0",
+ "sha2 0.11.1",
+ "thiserror 2.0.21",
+ "tokio",
+ "toml",
+ "utoipa",
+ "x509-parser",
+ "yaml_serde",
+]
+
+[[package]]
+name = "webcasa-database"
+version = "2.0.0-beta.1"
+dependencies = [
+ "anyhow",
+ "chrono",
+ "dashmap 6.2.1",
+ "log",
+ "sea-orm",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+ "tracing-subscriber",
+ "turso",
+ "webcasa-core",
+]
+
+[[package]]
+name = "webcasa-deployer"
+version = "2.0.0-beta.1"
+dependencies = [
+ "arc-swap",
+ "async-trait",
+ "aws-sdk-s3",
+ "bollard",
+ "bytes",
+ "chrono",
+ "flate2",
+ "futures",
+ "futures-util",
+ "globset",
+ "http 1.5.0",
+ "hyper-util",
+ "ipnet",
+ "nix 0.32.0",
+ "num_cpus",
+ "regex",
+ "reqwest 0.12.28",
+ "rustls",
+ "sea-orm",
+ "serde",
+ "serde_json",
+ "serial_test",
+ "shlex 2.0.1",
+ "sysinfo",
+ "tar",
+ "tempfile",
+ "testcontainers",
+ "thiserror 2.0.21",
+ "tokio",
+ "tokio-rustls",
+ "tokio-util",
+ "tonic",
+ "tower",
+ "tracing",
+ "urlencoding",
+ "utoipa",
+ "uuid",
+ "webcasa-config",
+ "webcasa-core",
+ "webcasa-docker-util",
+ "webcasa-entities",
+ "webcasa-file-store",
+ "webcasa-network",
+ "webcasa-node-dns",
+ "webcasa-presets",
+ "webcasa-routes",
+ "webcasa-runtime-health",
+ "webcasa-test-utils",
+ "webcasa-workload",
+ "webcasa-workload-docker",
+ "yaml_serde",
+]
+
+[[package]]
+name = "webcasa-deployment-logs"
+version = "2.0.0-beta.1"
+dependencies = [
+ "async-stream",
+ "async-trait",
+ "aws-sdk-s3",
+ "bollard",
+ "chrono",
+ "futures",
+ "hex",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+ "utoipa",
+ "webcasa-config",
+ "webcasa-core",
+ "webcasa-file-store",
+]
+
+[[package]]
+name = "webcasa-deployments"
+version = "2.0.0-beta.1"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "axum",
+ "bollard",
+ "bytes",
+ "chrono",
+ "cron",
+ "env_logger",
+ "flate2",
+ "futures",
+ "futures-util",
+ "hex",
+ "http-body-util",
+ "libc",
+ "mockall",
+ "octocrab",
+ "rand 0.10.4",
+ "regex",
+ "reqwest 0.12.28",
+ "rustls",
+ "rustls-pemfile",
+ "sea-orm",
+ "sea-orm-migration",
+ "serde",
+ "serde_json",
+ "serial_test",
+ "sha2 0.11.1",
+ "tar",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tokio-test",
+ "tokio-tungstenite 0.30.0",
+ "tower",
+ "tracing",
+ "tracing-subscriber",
+ "url",
+ "urlencoding",
+ "utoipa",
+ "uuid",
+ "webcasa-auth",
+ "webcasa-config",
+ "webcasa-core",
+ "webcasa-database",
+ "webcasa-deployer",
+ "webcasa-deployment-logs",
+ "webcasa-dns",
+ "webcasa-docker-housekeeping",
+ "webcasa-docker-util",
+ "webcasa-entities",
+ "webcasa-file-store",
+ "webcasa-git",
+ "webcasa-metrics",
+ "webcasa-migrations",
+ "webcasa-monitoring",
+ "webcasa-nodes",
+ "webcasa-presets",
+ "webcasa-providers",
+ "webcasa-queue",
+ "webcasa-runtime-health",
+ "webcasa-ssh",
+ "webcasa-test-utils",
+ "webcasa-traefik-discovery",
+ "webcasa-workload",
+ "webcasa-workload-docker",
+ "webcasa-workload-env",
+ "webcasa-workload-plane",
+ "webcasa-workload-volumes",
+ "yaml_serde",
+ "zip",
+]
+
+[[package]]
+name = "webcasa-dns"
+version = "2.0.0-beta.1"
+dependencies = [
+ "async-trait",
+ "axum",
+ "base64 0.23.1",
+ "chrono",
+ "cloudflare 0.14.0",
+ "futures",
+ "hex",
+ "hickory-proto",
+ "hickory-resolver",
+ "hmac 0.13.0",
+ "quick-xml",
+ "reqwest 0.12.28",
+ "rsa 0.9.10",
+ "sea-orm",
+ "sea-orm-migration",
+ "serde",
+ "serde_json",
+ "serial_test",
+ "sha2 0.10.9",
+ "sha2 0.11.1",
+ "testcontainers",
+ "thiserror 2.0.21",
+ "tokio",
+ "tower",
+ "tracing",
+ "urlencoding",
+ "utoipa",
+ "uuid",
+ "webcasa-authz",
+ "webcasa-config",
+ "webcasa-core",
+ "webcasa-database",
+ "webcasa-entities",
+ "webcasa-metrics",
+ "webcasa-migrations",
+ "webcasa-node-dns",
+ "webcasa-projects",
+ "webcasa-test-utils",
+ "webcasa-workload",
+ "wiremock",
+]
+
+[[package]]
+name = "webcasa-docker-housekeeping"
+version = "2.0.0-beta.1"
+dependencies = [
+ "async-trait",
+ "axum",
+ "bollard",
+ "bytes",
+ "chrono",
+ "futures-util",
+ "http-body-util",
+ "hyper",
+ "hyper-util",
+ "reqwest 0.12.28",
+ "sea-orm",
+ "serde",
+ "serde_json",
+ "tar",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tower",
+ "tracing",
+ "utoipa",
+ "uuid",
+ "webcasa-auth",
+ "webcasa-config",
+ "webcasa-core",
+ "webcasa-database",
+ "webcasa-docker-util",
+ "webcasa-entities",
+ "webcasa-file-store",
+ "webcasa-test-utils",
+]
+
+[[package]]
+name = "webcasa-docker-util"
+version = "2.0.0-beta.1"
+dependencies = [
+ "bollard",
+ "bytes",
+ "futures",
+ "http 1.5.0",
+ "http-body-util",
+ "percent-encoding",
+ "serde",
+ "serde_json",
+ "tar",
+ "tempfile",
+ "thiserror 2.0.21",
+ "time",
+ "tokio",
+ "tokio-util",
+ "uuid",
+]
+
+[[package]]
+name = "webcasa-domains"
+version = "2.0.0-beta.1"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "axum",
+ "bollard",
+ "bytes",
+ "chrono",
+ "cloudflare 0.14.1",
+ "futures-util",
+ "hickory-resolver",
+ "http-body-util",
+ "hyper",
+ "hyper-rustls",
+ "hyper-util",
+ "instant-acme",
+ "rcgen",
+ "reqwest 0.12.28",
+ "rustls",
+ "rustls-native-certs",
+ "rustls-pemfile",
+ "rustls-pki-types",
+ "sea-orm",
+ "serde",
+ "serde_json",
+ "serial_test",
+ "tar",
+ "testcontainers",
+ "thiserror 2.0.21",
+ "time",
+ "tokio",
+ "tokio-util",
+ "tower",
+ "tracing",
+ "utoipa",
+ "uuid",
+ "webcasa-audit",
+ "webcasa-auth",
+ "webcasa-config",
+ "webcasa-core",
+ "webcasa-database",
+ "webcasa-dns",
+ "webcasa-entities",
+ "webcasa-monitoring",
+ "webcasa-notifications",
+ "webcasa-test-utils",
+ "wiremock",
+ "x509-parser",
+]
+
+[[package]]
+name = "webcasa-entities"
+version = "2.0.0-beta.1"
+dependencies = [
+ "chrono",
+ "sea-orm",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "utoipa",
+ "webcasa-core",
+ "webcasa-workload",
+ "webcasa-workload-ingress",
+]
+
+[[package]]
+name = "webcasa-environments"
+version = "2.0.0-beta.1"
+dependencies = [
+ "argon2",
+ "axum",
+ "base64 0.23.1",
+ "chrono",
+ "http 1.5.0",
+ "rand 0.10.4",
+ "sea-orm",
+ "serde",
+ "serde_json",
+ "slug",
+ "thiserror 2.0.21",
+ "tokio",
+ "tower",
+ "tracing",
+ "url",
+ "utoipa",
+ "webcasa-auth",
+ "webcasa-config",
+ "webcasa-core",
+ "webcasa-database",
+ "webcasa-entities",
+ "webcasa-shield",
+ "webcasa-test-utils",
+ "webcasa-workload-ingress",
+]
+
+[[package]]
+name = "webcasa-file-store"
+version = "2.0.0-beta.1"
+dependencies = [
+ "async-trait",
+ "aws-sdk-s3",
+ "bytes",
+ "hex",
+ "moka",
+ "serial_test",
+ "sha2 0.11.1",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+ "uuid",
+]
+
+[[package]]
+name = "webcasa-git"
+version = "2.0.0-beta.1"
+dependencies = [
+ "async-trait",
+ "axum",
+ "base64 0.23.1",
+ "bollard",
+ "bytes",
+ "chrono",
+ "flate2",
+ "futures",
+ "futures-util",
+ "git2",
+ "hex",
+ "hmac 0.13.0",
+ "http-body-util",
+ "jsonwebtoken 12.0.0",
+ "mockito",
+ "nix 0.32.0",
+ "octocrab",
+ "rand 0.10.4",
+ "regex",
+ "reqwest 0.12.28",
+ "russh",
+ "rustls",
+ "sea-orm",
+ "serde",
+ "serde_json",
+ "sha2 0.11.1",
+ "subtle",
+ "tar",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tower",
+ "tracing",
+ "url",
+ "urlencoding",
+ "utoipa",
+ "uuid",
+ "webcasa-alarms",
+ "webcasa-auth",
+ "webcasa-config",
+ "webcasa-core",
+ "webcasa-database",
+ "webcasa-entities",
+ "webcasa-presets",
+ "webcasa-test-utils",
+]
+
+[[package]]
+name = "webcasa-import"
+version = "2.0.0-beta.1"
+dependencies = [
+ "axum",
+ "bollard",
+ "chrono",
+ "futures-util",
+ "percent-encoding",
+ "reqwest 0.12.28",
+ "sea-orm",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+ "url",
+ "utoipa",
+ "uuid",
+ "webcasa-authz",
+ "webcasa-config",
+ "webcasa-core",
+ "webcasa-database",
+ "webcasa-deployer",
+ "webcasa-deployment-logs",
+ "webcasa-deployments",
+ "webcasa-docker-util",
+ "webcasa-entities",
+ "webcasa-environments",
+ "webcasa-git",
+ "webcasa-import-caprover",
+ "webcasa-import-coolify",
+ "webcasa-import-docker",
+ "webcasa-import-dokploy",
+ "webcasa-import-kamal",
+ "webcasa-import-kubernetes",
+ "webcasa-import-portainer",
+ "webcasa-import-types",
+ "webcasa-projects",
+ "webcasa-providers",
+ "webcasa-test-utils",
+]
+
+[[package]]
+name = "webcasa-import-caprover"
+version = "2.0.0-beta.1"
+dependencies = [
+ "async-trait",
+ "chrono",
+ "reqwest 0.12.28",
+ "sea-orm",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+ "url",
+ "webcasa-core",
+ "webcasa-entities",
+ "webcasa-import-types",
+ "webcasa-presets",
+ "webcasa-projects",
+]
+
+[[package]]
+name = "webcasa-import-coolify"
+version = "2.0.0-beta.1"
+dependencies = [
+ "async-trait",
+ "chrono",
+ "reqwest 0.12.28",
+ "sea-orm",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+ "url",
+ "webcasa-core",
+ "webcasa-entities",
+ "webcasa-import-types",
+ "webcasa-presets",
+ "webcasa-projects",
+]
+
+[[package]]
+name = "webcasa-import-docker"
+version = "2.0.0-beta.1"
+dependencies = [
+ "async-trait",
+ "bollard",
+ "chrono",
+ "sea-orm",
+ "serde_json",
+ "tokio",
+ "tracing",
+ "webcasa-core",
+ "webcasa-database",
+ "webcasa-entities",
+ "webcasa-import-types",
+ "webcasa-presets",
+ "webcasa-projects",
+ "webcasa-test-utils",
+]
+
+[[package]]
+name = "webcasa-import-dokploy"
+version = "2.0.0-beta.1"
+dependencies = [
+ "async-trait",
+ "chrono",
+ "futures-util",
+ "reqwest 0.12.28",
+ "sea-orm",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+ "url",
+ "webcasa-core",
+ "webcasa-entities",
+ "webcasa-import-types",
+ "webcasa-presets",
+ "webcasa-projects",
+]
+
+[[package]]
+name = "webcasa-import-kamal"
+version = "2.0.0-beta.1"
+dependencies = [
+ "async-trait",
+ "chrono",
+ "sea-orm",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+ "webcasa-entities",
+ "webcasa-import-types",
+ "webcasa-presets",
+ "webcasa-projects",
+ "yaml_serde",
+]
+
+[[package]]
+name = "webcasa-import-kubernetes"
+version = "2.0.0-beta.1"
+dependencies = [
+ "async-trait",
+ "base64 0.23.1",
+ "chrono",
+ "reqwest 0.12.28",
+ "sea-orm",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+ "url",
+ "webcasa-core",
+ "webcasa-entities",
+ "webcasa-import-types",
+ "webcasa-presets",
+ "webcasa-projects",
+ "yaml_serde",
+]
+
+[[package]]
+name = "webcasa-import-portainer"
+version = "2.0.0-beta.1"
+dependencies = [
+ "async-trait",
+ "chrono",
+ "reqwest 0.12.28",
+ "sea-orm",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+ "url",
+ "webcasa-core",
+ "webcasa-entities",
+ "webcasa-import-types",
+ "webcasa-presets",
+ "webcasa-projects",
+]
+
+[[package]]
+name = "webcasa-import-types"
+version = "2.0.0-beta.1"
+dependencies = [
+ "async-trait",
+ "chrono",
+ "sea-orm",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "utoipa",
+]
+
+[[package]]
+name = "webcasa-infra"
+version = "2.0.0-beta.1"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "axum",
+ "bollard",
+ "chrono",
+ "hickory-resolver",
+ "if-addrs",
+ "parking_lot 0.13.0",
+ "reqwest 0.12.28",
+ "sea-orm",
+ "serde",
+ "serde_json",
+ "sysinfo",
+ "thiserror 2.0.21",
+ "tokio",
+ "tower",
+ "tracing",
+ "utoipa",
+ "webcasa-authz",
+ "webcasa-config",
+ "webcasa-core",
+ "webcasa-entities",
+]
+
+[[package]]
 name = "webcasa-mcp"
 version = "2.0.0-beta.1"
 dependencies = [
@@ -13313,25 +12336,807 @@ dependencies = [
  "serde_json",
  "sha2 0.11.1",
  "tempfile",
- "temps-auth",
- "temps-authz",
- "temps-config",
- "temps-core",
- "temps-database",
- "temps-deployment-logs",
- "temps-entities",
- "temps-mcp-server",
- "temps-migrations",
- "temps-network",
  "thiserror 2.0.21",
  "tokio",
  "tower",
  "tracing",
  "url",
  "utoipa",
+ "webcasa-auth",
+ "webcasa-authz",
+ "webcasa-config",
+ "webcasa-core",
+ "webcasa-database",
+ "webcasa-deployment-logs",
+ "webcasa-entities",
+ "webcasa-mcp-server",
+ "webcasa-migrations",
+ "webcasa-network",
  "webcasa-ssh",
  "zeroize",
 ]
+
+[[package]]
+name = "webcasa-mcp-server"
+version = "2.0.0-beta.1"
+dependencies = [
+ "arc-swap",
+ "async-trait",
+ "axum",
+ "chrono",
+ "sea-orm",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+ "utoipa",
+ "uuid",
+ "webcasa-ai-api-tools",
+ "webcasa-authz",
+ "webcasa-config",
+ "webcasa-core",
+ "webcasa-entities",
+]
+
+[[package]]
+name = "webcasa-metrics"
+version = "2.0.0-beta.1"
+dependencies = [
+ "async-trait",
+ "aws-config",
+ "aws-credential-types",
+ "aws-sdk-s3",
+ "aws-smithy-http-client",
+ "chrono",
+ "libc",
+ "mongodb",
+ "pem 4.0.0",
+ "redis",
+ "reqwest 0.12.28",
+ "sea-orm",
+ "serde",
+ "serde_json",
+ "sysinfo",
+ "tempfile",
+ "testcontainers",
+ "thiserror 2.0.21",
+ "tokio",
+ "tokio-postgres",
+ "tracing",
+ "webcasa-config",
+ "webcasa-core",
+ "webcasa-database",
+ "webcasa-entities",
+ "webpki-root-certs",
+]
+
+[[package]]
+name = "webcasa-migrations"
+version = "2.0.0-beta.1"
+dependencies = [
+ "anyhow",
+ "sea-orm",
+ "sea-orm-migration",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "webcasa-database",
+ "webcasa-entities",
+]
+
+[[package]]
+name = "webcasa-monitoring"
+version = "2.0.0-beta.1"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "axum",
+ "base64 0.23.1",
+ "chrono",
+ "chrono-tz",
+ "croner",
+ "futures",
+ "maplit",
+ "rcgen",
+ "reqwest 0.12.28",
+ "sea-orm",
+ "sea-orm-migration",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tower",
+ "tracing",
+ "utoipa",
+ "uuid",
+ "webcasa-alarms",
+ "webcasa-authz",
+ "webcasa-config",
+ "webcasa-core",
+ "webcasa-credential-checks",
+ "webcasa-database",
+ "webcasa-deployer",
+ "webcasa-entities",
+ "webcasa-metrics",
+ "webcasa-migrations",
+ "webcasa-test-utils",
+]
+
+[[package]]
+name = "webcasa-network"
+version = "2.0.0-beta.1"
+dependencies = [
+ "async-trait",
+ "base64 0.23.1",
+ "bollard",
+ "chrono",
+ "futures",
+ "hex",
+ "ipnet",
+ "libc",
+ "netlink-packet-core",
+ "netlink-packet-route",
+ "nix 0.32.0",
+ "rtnetlink",
+ "sea-orm",
+ "sea-orm-migration",
+ "serde",
+ "serde_json",
+ "sha2 0.11.1",
+ "tempfile",
+ "testcontainers",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+ "uuid",
+ "webcasa-entities",
+ "webcasa-migrations",
+]
+
+[[package]]
+name = "webcasa-node-dns"
+version = "2.0.0-beta.1"
+dependencies = [
+ "arc-swap",
+ "async-trait",
+ "hickory-proto",
+ "hickory-resolver",
+ "hickory-server",
+ "reqwest 0.12.28",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+ "uuid",
+ "webcasa-core",
+ "webcasa-workload",
+ "wiremock",
+]
+
+[[package]]
+name = "webcasa-nodes"
+version = "2.0.0-beta.1"
+dependencies = [
+ "async-trait",
+ "axum",
+ "base64 0.23.1",
+ "bollard",
+ "bytes",
+ "chrono",
+ "futures",
+ "futures-util",
+ "hex",
+ "hickory-proto",
+ "ipnet",
+ "mockall",
+ "rand 0.10.4",
+ "reqwest 0.12.28",
+ "russh",
+ "sea-orm",
+ "sea-orm-migration",
+ "serde",
+ "serde_json",
+ "sha2 0.11.1",
+ "sysinfo",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tokio-util",
+ "tower",
+ "tracing",
+ "tracing-subscriber",
+ "urlencoding",
+ "utoipa",
+ "uuid",
+ "webcasa-auth",
+ "webcasa-config",
+ "webcasa-core",
+ "webcasa-database",
+ "webcasa-deployer",
+ "webcasa-dns",
+ "webcasa-entities",
+ "webcasa-metrics",
+ "webcasa-migrations",
+ "webcasa-monitoring",
+ "webcasa-network",
+ "webcasa-node-dns",
+ "webcasa-test-utils",
+ "webcasa-workload",
+ "webcasa-workload-plane",
+ "zeroize",
+]
+
+[[package]]
+name = "webcasa-notifications"
+version = "2.0.0-beta.1"
+dependencies = [
+ "async-trait",
+ "axum",
+ "chrono",
+ "lettre",
+ "reqwest 0.12.28",
+ "sea-orm",
+ "sea-orm-migration",
+ "serde",
+ "serde_json",
+ "testcontainers",
+ "thiserror 2.0.21",
+ "tokio",
+ "tower",
+ "tracing",
+ "utoipa",
+ "uuid",
+ "webcasa-authz",
+ "webcasa-core",
+ "webcasa-entities",
+ "webcasa-migrations",
+ "webcasa-test-utils",
+ "wiremock",
+]
+
+[[package]]
+name = "webcasa-presets"
+version = "2.0.0-beta.1"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "autopack-core",
+ "autopack-dockerfile",
+ "autopack-providers",
+ "include_dir",
+ "once_cell",
+ "picomatch-rs",
+ "regex",
+ "semver",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "testcontainers",
+ "thiserror 2.0.21",
+ "tokio",
+ "toml",
+ "tracing",
+ "url",
+ "utoipa",
+ "webcasa-core",
+ "webcasa-entities",
+ "yaml_serde",
+]
+
+[[package]]
+name = "webcasa-project-groups"
+version = "2.0.0-beta.1"
+dependencies = [
+ "async-trait",
+ "axum",
+ "bollard",
+ "chrono",
+ "sea-orm",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+ "utoipa",
+ "uuid",
+ "webcasa-auth",
+ "webcasa-authz",
+ "webcasa-config",
+ "webcasa-core",
+ "webcasa-database",
+ "webcasa-entities",
+ "webcasa-environments",
+ "webcasa-git",
+ "webcasa-presets",
+ "webcasa-projects",
+ "webcasa-providers",
+ "webcasa-test-utils",
+ "yaml_serde",
+]
+
+[[package]]
+name = "webcasa-projects"
+version = "2.0.0-beta.1"
+dependencies = [
+ "axum",
+ "base64 0.23.1",
+ "bollard",
+ "chrono",
+ "hex",
+ "http 1.5.0",
+ "mockito",
+ "rand 0.10.4",
+ "sea-orm",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tower",
+ "tracing",
+ "url",
+ "utoipa",
+ "webcasa-auth",
+ "webcasa-config",
+ "webcasa-core",
+ "webcasa-database",
+ "webcasa-entities",
+ "webcasa-environments",
+ "webcasa-git",
+ "webcasa-migrations",
+ "webcasa-presets",
+ "webcasa-providers",
+ "webcasa-shield",
+ "webcasa-test-utils",
+ "webcasa-workload",
+ "zip",
+]
+
+[[package]]
+name = "webcasa-providers"
+version = "2.0.0-beta.1"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "aws-sdk-s3",
+ "axum",
+ "bollard",
+ "bytes",
+ "chrono",
+ "flate2",
+ "futures",
+ "hex",
+ "hmac 0.13.0",
+ "http 1.5.0",
+ "hyper",
+ "mongodb",
+ "rand 0.10.4",
+ "redis",
+ "regex",
+ "reqwest 0.12.28",
+ "sea-orm",
+ "serde",
+ "serde_json",
+ "sha2 0.11.1",
+ "sqlx 0.8.6",
+ "tempfile",
+ "testcontainers",
+ "thiserror 2.0.21",
+ "tokio",
+ "tokio-postgres",
+ "tokio-util",
+ "tower",
+ "tracing",
+ "tracing-subscriber",
+ "urlencoding",
+ "utoipa",
+ "uuid",
+ "webcasa-alarms",
+ "webcasa-auth",
+ "webcasa-config",
+ "webcasa-core",
+ "webcasa-database",
+ "webcasa-deployment-logs",
+ "webcasa-dns",
+ "webcasa-docker-util",
+ "webcasa-entities",
+ "webcasa-metrics",
+ "webcasa-migrations",
+ "webcasa-network",
+ "webcasa-node-dns",
+ "webcasa-providers-core",
+ "webcasa-providers-mariadb",
+ "webcasa-providers-mongodb",
+ "webcasa-providers-postgres",
+ "webcasa-providers-redis",
+ "webcasa-service-protocol",
+ "webcasa-test-utils",
+ "webcasa-workload-docker",
+]
+
+[[package]]
+name = "webcasa-providers-core"
+version = "2.0.0-beta.1"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "aws-sdk-s3",
+ "axum",
+ "bollard",
+ "bytes",
+ "chrono",
+ "downcast-rs",
+ "flate2",
+ "futures",
+ "hex",
+ "hmac 0.13.0",
+ "mongodb",
+ "percent-encoding",
+ "rand 0.10.4",
+ "redis",
+ "regex",
+ "sea-orm",
+ "serde",
+ "serde_json",
+ "sha2 0.11.1",
+ "sqlx 0.8.6",
+ "tar",
+ "tempfile",
+ "testcontainers",
+ "thiserror 2.0.21",
+ "tokio",
+ "tokio-util",
+ "tracing",
+ "utoipa",
+ "uuid",
+ "webcasa-core",
+ "webcasa-database",
+ "webcasa-docker-util",
+ "webcasa-entities",
+ "webcasa-service-protocol",
+ "webcasa-test-utils",
+ "webcasa-workload",
+ "webcasa-workload-docker",
+ "webcasa-workload-plane",
+]
+
+[[package]]
+name = "webcasa-providers-mariadb"
+version = "2.0.0-beta.1"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "aws-sdk-s3",
+ "bollard",
+ "bytes",
+ "chrono",
+ "flate2",
+ "futures",
+ "rand 0.10.4",
+ "schemars 1.2.3",
+ "sea-orm",
+ "serde",
+ "serde_json",
+ "sqlx 0.8.6",
+ "tempfile",
+ "testcontainers",
+ "tokio",
+ "tracing",
+ "urlencoding",
+ "utoipa",
+ "uuid",
+ "webcasa-core",
+ "webcasa-database",
+ "webcasa-docker-util",
+ "webcasa-entities",
+ "webcasa-providers-core",
+ "webcasa-providers-postgres",
+]
+
+[[package]]
+name = "webcasa-providers-mongodb"
+version = "2.0.0-beta.1"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "aws-sdk-s3",
+ "base64 0.23.1",
+ "bollard",
+ "bson 3.1.0",
+ "chrono",
+ "futures",
+ "mongodb",
+ "rand 0.10.4",
+ "schemars 1.2.3",
+ "sea-orm",
+ "serde",
+ "serde_json",
+ "tar",
+ "tempfile",
+ "testcontainers",
+ "tokio",
+ "tracing",
+ "urlencoding",
+ "uuid",
+ "webcasa-core",
+ "webcasa-database",
+ "webcasa-entities",
+ "webcasa-providers-core",
+]
+
+[[package]]
+name = "webcasa-providers-postgres"
+version = "2.0.0-beta.1"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "aws-sdk-s3",
+ "axum",
+ "base64 0.23.1",
+ "bollard",
+ "chrono",
+ "flate2",
+ "futures",
+ "futures-util",
+ "hmac 0.13.0",
+ "rand 0.10.4",
+ "rustls",
+ "schemars 1.2.3",
+ "sea-orm",
+ "serde",
+ "serde_json",
+ "sha2 0.11.1",
+ "sqlx 0.8.6",
+ "stringprep",
+ "tar",
+ "tempfile",
+ "testcontainers",
+ "thiserror 2.0.21",
+ "tokio",
+ "tokio-postgres",
+ "tokio-postgres-rustls",
+ "tokio-util",
+ "tracing",
+ "urlencoding",
+ "utoipa",
+ "uuid",
+ "webcasa-core",
+ "webcasa-database",
+ "webcasa-deployment-logs",
+ "webcasa-docker-util",
+ "webcasa-entities",
+ "webcasa-providers-core",
+ "webpki-roots 1.0.12",
+]
+
+[[package]]
+name = "webcasa-providers-redis"
+version = "2.0.0-beta.1"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "aws-sdk-s3",
+ "axum",
+ "bollard",
+ "chrono",
+ "flate2",
+ "futures",
+ "http 1.5.0",
+ "rand 0.10.4",
+ "redis",
+ "schemars 1.2.3",
+ "sea-orm",
+ "serde",
+ "serde_json",
+ "tar",
+ "tempfile",
+ "testcontainers",
+ "tokio",
+ "tracing",
+ "urlencoding",
+ "uuid",
+ "webcasa-core",
+ "webcasa-database",
+ "webcasa-entities",
+ "webcasa-providers-core",
+]
+
+[[package]]
+name = "webcasa-proxy"
+version = "2.0.0-beta.1"
+dependencies = [
+ "anyhow",
+ "arc-swap",
+ "argon2",
+ "async-trait",
+ "axum",
+ "bytes",
+ "chrono",
+ "cookie",
+ "dashmap 6.2.1",
+ "futures",
+ "hex",
+ "hmac 0.13.0",
+ "htmd",
+ "http-body-util",
+ "hyper",
+ "ipnetwork",
+ "moka",
+ "once_cell",
+ "parking_lot 0.13.0",
+ "pingora",
+ "pingora-core",
+ "pingora-http",
+ "pingora-openssl",
+ "pingora-proxy",
+ "rand 0.10.4",
+ "rcgen",
+ "regex",
+ "reqwest 0.12.28",
+ "rustls",
+ "rustls-pemfile",
+ "scraper",
+ "sea-orm",
+ "serde",
+ "serde_json",
+ "sha2 0.11.1",
+ "temp-dir",
+ "testcontainers",
+ "thiserror 2.0.21",
+ "tokio",
+ "tower",
+ "tracing",
+ "url",
+ "utoipa",
+ "uuid",
+ "webcasa-authz",
+ "webcasa-config",
+ "webcasa-config-handlers",
+ "webcasa-core",
+ "webcasa-database",
+ "webcasa-entities",
+ "webcasa-file-store",
+ "webcasa-metrics",
+ "webcasa-presets",
+ "webcasa-routes",
+ "webcasa-shield",
+ "webcasa-test-utils",
+ "webcasa-workload-activator",
+ "webcasa-workload-ingress",
+ "woothee",
+]
+
+[[package]]
+name = "webcasa-queue"
+version = "2.0.0-beta.1"
+dependencies = [
+ "sea-orm",
+ "serde_json",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+ "utoipa",
+ "uuid",
+ "webcasa-core",
+ "webcasa-test-utils",
+]
+
+[[package]]
+name = "webcasa-routes"
+version = "2.0.0-beta.1"
+dependencies = [
+ "anyhow",
+ "arc-swap",
+ "axum",
+ "base64 0.23.1",
+ "chrono",
+ "flate2",
+ "futures",
+ "hex",
+ "ipnetwork",
+ "parking_lot 0.13.0",
+ "reqwest 0.12.28",
+ "rustls-pemfile",
+ "sea-orm",
+ "serde",
+ "serde_json",
+ "sha2 0.11.1",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+ "webcasa-config",
+ "webcasa-core",
+ "webcasa-database",
+ "webcasa-entities",
+ "webcasa-shield",
+ "webcasa-test-utils",
+ "webcasa-workload-ingress",
+ "x509-parser",
+]
+
+[[package]]
+name = "webcasa-runtime-health"
+version = "2.0.0-beta.1"
+dependencies = [
+ "async-trait",
+ "bollard",
+ "futures",
+ "nix 0.32.0",
+ "parking_lot 0.13.0",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "testcontainers",
+ "thiserror 2.0.21",
+ "tokio",
+ "utoipa",
+ "uuid",
+]
+
+[[package]]
+name = "webcasa-schema"
+version = "2.0.0-beta.1"
+dependencies = [
+ "anyhow",
+ "sea-orm",
+ "sea-orm-migration",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+ "webcasa-core",
+ "webcasa-database",
+ "webcasa-migrations",
+]
+
+[[package]]
+name = "webcasa-service-protocol"
+version = "2.0.0-beta.1"
+dependencies = [
+ "async-trait",
+ "bollard",
+ "chrono",
+ "futures",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "tokio",
+ "utoipa",
+]
+
+[[package]]
+name = "webcasa-shield"
+version = "2.0.0-beta.1"
+dependencies = [
+ "arc-swap",
+ "async-trait",
+ "base64 0.23.1",
+ "hickory-resolver",
+ "hmac 0.13.0",
+ "moka",
+ "postcard",
+ "rand 0.10.4",
+ "reqwest 0.12.28",
+ "serde",
+ "serde_json",
+ "sha2 0.11.1",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+ "utoipa",
+ "webcasa-shield",
+ "webcasa-signatures",
+ "zstd",
+]
+
+[[package]]
+name = "webcasa-signatures"
+version = "2.0.0-beta.1"
 
 [[package]]
 name = "webcasa-ssh"
@@ -13352,22 +13157,217 @@ dependencies = [
  "sha2 0.11.1",
  "tar",
  "tempfile",
- "temps-auth",
- "temps-authz",
- "temps-core",
- "temps-database",
- "temps-deployer",
- "temps-entities",
- "temps-migrations",
- "temps-network",
  "thiserror 2.0.21",
  "tokio",
  "tower",
  "tracing",
  "utoipa",
  "uuid",
+ "webcasa-auth",
+ "webcasa-authz",
+ "webcasa-core",
+ "webcasa-database",
+ "webcasa-deployer",
+ "webcasa-entities",
+ "webcasa-migrations",
+ "webcasa-network",
  "yaml_serde",
  "zeroize",
+]
+
+[[package]]
+name = "webcasa-teams"
+version = "2.0.0-beta.1"
+dependencies = [
+ "async-trait",
+ "axum",
+ "chrono",
+ "moka",
+ "sea-orm",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "tokio",
+ "tower",
+ "tracing",
+ "utoipa",
+ "webcasa-auth",
+ "webcasa-core",
+ "webcasa-entities",
+]
+
+[[package]]
+name = "webcasa-test-utils"
+version = "2.0.0-beta.1"
+dependencies = [
+ "anyhow",
+ "bollard",
+ "sea-orm",
+ "sea-orm-migration",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "webcasa-database",
+ "webcasa-migrations",
+]
+
+[[package]]
+name = "webcasa-traefik-discovery"
+version = "2.0.0-beta.1"
+dependencies = [
+ "async-trait",
+ "axum",
+ "base64 0.23.1",
+ "chrono",
+ "p256 0.14.0",
+ "rcgen",
+ "rsa 0.9.10",
+ "rustls",
+ "rustls-pemfile",
+ "rustls-pki-types",
+ "sea-orm",
+ "serde",
+ "serde_json",
+ "testcontainers",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+ "utoipa",
+ "webcasa-auth",
+ "webcasa-core",
+ "webcasa-deployer",
+ "webcasa-entities",
+ "webcasa-test-utils",
+ "x509-parser",
+]
+
+[[package]]
+name = "webcasa-webhooks"
+version = "2.0.0-beta.1"
+dependencies = [
+ "axum",
+ "chrono",
+ "hex",
+ "hmac 0.13.0",
+ "reqwest 0.12.28",
+ "sea-orm",
+ "serde",
+ "serde_json",
+ "sha2 0.11.1",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+ "url",
+ "utoipa",
+ "uuid",
+ "webcasa-authz",
+ "webcasa-core",
+ "webcasa-entities",
+ "webcasa-queue",
+]
+
+[[package]]
+name = "webcasa-workload"
+version = "2.0.0-beta.1"
+dependencies = [
+ "async-trait",
+ "bytes",
+ "chrono",
+ "futures",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "tokio",
+ "utoipa",
+]
+
+[[package]]
+name = "webcasa-workload-activator"
+version = "2.0.0-beta.1"
+dependencies = [
+ "arc-swap",
+ "async-trait",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
+name = "webcasa-workload-docker"
+version = "2.0.0-beta.1"
+dependencies = [
+ "async-trait",
+ "bollard",
+ "chrono",
+ "futures",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "webcasa-docker-util",
+ "webcasa-workload",
+ "webcasa-workload-volumes",
+]
+
+[[package]]
+name = "webcasa-workload-env"
+version = "2.0.0-beta.1"
+dependencies = [
+ "async-trait",
+ "thiserror 2.0.21",
+ "tokio",
+ "webcasa-workload",
+]
+
+[[package]]
+name = "webcasa-workload-ingress"
+version = "2.0.0-beta.1"
+dependencies = [
+ "base64 0.23.1",
+ "hmac 0.13.0",
+ "serde",
+ "serde_json",
+ "sha2 0.11.1",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "webcasa-workload-plane"
+version = "2.0.0-beta.1"
+dependencies = [
+ "async-trait",
+ "bollard",
+ "bytes",
+ "chrono",
+ "futures",
+ "sea-orm",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+ "uuid",
+ "webcasa-core",
+ "webcasa-entities",
+ "webcasa-migrations",
+ "webcasa-test-utils",
+ "webcasa-workload",
+ "webcasa-workload-docker",
+ "webcasa-workload-env",
+ "webcasa-workload-volumes",
+]
+
+[[package]]
+name = "webcasa-workload-volumes"
+version = "2.0.0-beta.1"
+dependencies = [
+ "async-trait",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "tokio",
+ "webcasa-workload",
 ]
 
 [[package]]

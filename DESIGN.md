@@ -6,9 +6,9 @@ and shared layouts. The separate "operator ink" prototype app has been
 retired; it is not an alternative design direction and never was one worth
 resurrecting.
 
-`web/packages/ds` (`@temps-sdk/ds`) is a real, maintained package — the
+`web/packages/ds` (`@webcasa/ds`) is a real, maintained package — the
 codification of these same conventions into reusable page/record/list/
-settings templates, built on `@temps-sdk/ui`. See its
+settings templates, built on `@webcasa/ui`. See its
 `docs/design-system-handoff.md` and `docs/RULES.md`. It is not yet a mandate
 to migrate `web/src` screen by screen — that migration is tracked as numbered
 follow-ups in the handoff doc, not assumed to have happened. New work that
@@ -109,7 +109,7 @@ in a narrower column.
   icons off code-language switchers, compact metric pickers beside a chart,
   strips that show brand logos, and strips where each tab is a record.
 - Every group of settings is saved the same way: `SaveRow` from
-  `@temps-sdk/ds`, a rule with a hint on the left and Save on the right,
+  `@webcasa/ds`, a rule with a hint on the left and Save on the right,
   always mounted and disabled until something changed. A page saved as one
   form uses one sticky `SaveRow`; a group that saves on its own ends in one
   (a console `Card` on a settings surface renders its `CardFooter` as the same
@@ -312,7 +312,7 @@ Their facts, checks, forms, and history fill the parent content width. A detail
 layout reserves an aside column only when an aside is actually present; never
 cap the whole page with `max-w-*`. Paragraphs may have a reading-width limit.
 
-Enforcement: `@temps-sdk/ds` exports `RecordLink` and `RecordRow`; `DataTable`
+Enforcement: `@webcasa/ds` exports `RecordLink` and `RecordRow`; `DataTable`
 and `Ledger` render every row as a `RecordRow`, so a `RecordLink` in a column is
 all a row needs, and they expose no other row-click navigation. The sandbox `/ledger` and the environment
 variables table are reference implementations. Existing screens are migrated
@@ -530,7 +530,7 @@ and full content width. Environment-variable details are the reference example.
 ### Canonical tabs: underline navigation
 
 Use the shared `Tabs`, `TabsList`, `TabsTrigger`, and `TabsContent` exported by
-`@temps-sdk/ds` (and `@temps-sdk/ui`) for peer page views. The default is a
+`@webcasa/ds` (and `@webcasa/ui`) for peer page views. The default is a
 transparent, full-width strip with a bottom divider and an underline on the
 active tab. No pill container, selected-card background, shadow, or page-local
 styling overrides. Labels keep a constant font weight. Lead each label with a
@@ -559,7 +559,7 @@ page and environment-variable detail page are reference implementations.
 
 ### Credential provider logos
 
-Use `CredentialProviderMark` from `@temps-sdk/ds` for credential identity in
+Use `CredentialProviderMark` from `@webcasa/ds` for credential identity in
 check rows, per-variable check summaries, and provider template choices. The
 shared registry covers every provider returned by the credential preset API.
 The searchable per-variable catalog displays the provider name, logo, automatic

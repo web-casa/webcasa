@@ -602,14 +602,14 @@ key your upload the same way.
 # Upload every source file under the repo, keyed by the release.
 # file_path is each file's path relative to the root — exactly how a
 # -trimpath Go binary (and most native SDKs) report frame filenames.
-bunx @temps-sdk/cli errors source-files upload \
+bunx @webcasa/cli errors source-files upload \
   --project-id 42 \
   --release "$CI_COMMIT_SHA" \
   --dir .
 ```
 
 ```bash {{ title: 'Single file' }}
-bunx @temps-sdk/cli errors source-files upload \
+bunx @webcasa/cli errors source-files upload \
   --project-id 42 \
   --release "$CI_COMMIT_SHA" \
   --file internal/gateway/middleware.go \
@@ -617,8 +617,8 @@ bunx @temps-sdk/cli errors source-files upload \
 ```
 
 ```bash {{ title: 'List / delete' }}
-bunx @temps-sdk/cli errors source-files list   --project-id 42 --release "$CI_COMMIT_SHA"
-bunx @temps-sdk/cli errors source-files delete --project-id 42 --release "$CI_COMMIT_SHA"
+bunx @webcasa/cli errors source-files list   --project-id 42 --release "$CI_COMMIT_SHA"
+bunx @webcasa/cli errors source-files delete --project-id 42 --release "$CI_COMMIT_SHA"
 ```
 </CodeGroup>
 

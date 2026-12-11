@@ -10,7 +10,7 @@ use std::sync::Arc;
 use chrono::{DateTime, Utc};
 use sea_orm::{ConnectionTrait, DatabaseBackend, DatabaseConnection, Statement, Value};
 use serde::{Deserialize, Serialize};
-use temps_core::EncryptionService;
+use webcasa_core::EncryptionService;
 use utoipa::ToSchema;
 use zeroize::Zeroizing;
 
@@ -1040,13 +1040,13 @@ mod tests {
 
     async fn setup_memory_service() -> (TempDir, Arc<DatabaseConnection>, OpsMemoryService) {
         let dir = TempDir::new().expect("tempdir");
-        let url = temps_database::default_database_url(dir.path());
+        let url = webcasa_database::default_database_url(dir.path());
         let db = Arc::new(
-            temps_database::connect_pooled(&url)
+            webcasa_database::connect_pooled(&url)
                 .await
                 .expect("connect turso"),
         );
-        temps_migrations::Migrator::up(db.as_ref(), None)
+        webcasa_migrations::Migrator::up(db.as_ref(), None)
             .await
             .expect("migrations");
         let enc = Arc::new(

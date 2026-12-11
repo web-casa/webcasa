@@ -61,8 +61,8 @@ Builds use a Node.js 22 image, and the app runs on Node.js 22 (Alpine). The Node
 <AgentPath
   title="Deploy your Next.js app"
   instruction="Deploy the Next.js app in my current directory to my Temps instance as a project named my-app."
-  command="bunx @temps-sdk/cli up --name my-app"
-  verify="bunx @temps-sdk/cli deployments list --project my-app"
+  command="bunx @webcasa/cli up --name my-app"
+  verify="bunx @webcasa/cli deployments list --project my-app"
   dashboard={[
     "Go to Projects then New Project in the dashboard.",
     "Connect your GitHub, GitLab, Bitbucket, or Gitea repository.",
@@ -106,8 +106,8 @@ Temps automates the build, TLS, port binding, zero-downtime deploys and rollback
 <AgentPath
   title="Roll back a deployment"
   instruction="Roll back the production environment of my-app to the previous working deployment."
-  command="bunx @temps-sdk/cli rollback --project my-app -e production"
-  verify="bunx @temps-sdk/cli deployments list --project my-app"
+  command="bunx @webcasa/cli rollback --project my-app -e production"
+  verify="bunx @webcasa/cli deployments list --project my-app"
   dashboard={[
     "Open your project in the dashboard and go to the Deployments tab.",
     "Find a previous successful deployment and choose Rollback to this.",
@@ -136,8 +136,8 @@ Temps automates the build, TLS, port binding, zero-downtime deploys and rollback
 <AgentPath
   title="Set an environment variable"
   instruction="Set DATABASE_URL to postgres://user:pass@host:5432/db for the production environment of my-app."
-  command={'bunx @temps-sdk/cli environments vars set DATABASE_URL "postgres://user:pass@host:5432/db" -p my-app -e production'}
-  verify="bunx @temps-sdk/cli environments vars list -p my-app -e production"
+  command={'bunx @webcasa/cli environments vars set DATABASE_URL "postgres://user:pass@host:5432/db" -p my-app -e production'}
+  verify="bunx @webcasa/cli environments vars list -p my-app -e production"
   dashboard={[
     "Open your project and go to Settings then Environment Variables.",
     "Add the variable name and value, e.g. DATABASE_URL.",
@@ -169,8 +169,8 @@ Variables are applied when a deployment starts, so changing one doesn't affect t
 <AgentPath
   title="Redeploy after a runtime variable change"
   instruction="Trigger a fresh production deployment of my-app so a runtime environment variable change takes effect."
-  command="bunx @temps-sdk/cli deploy --project my-app -e production"
-  verify="bunx @temps-sdk/cli deployments list --project my-app"
+  command="bunx @webcasa/cli deploy --project my-app -e production"
+  verify="bunx @webcasa/cli deployments list --project my-app"
   dashboard={[
     "Open your project in the dashboard and go to the Deployments tab.",
     "Trigger a new deployment for the target environment (production).",

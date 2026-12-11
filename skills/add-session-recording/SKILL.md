@@ -6,9 +6,9 @@ description: |
 
 # Add Session Recording
 
-Implement privacy-aware session recording with `@temps-sdk/react-analytics` (rrweb under the hood).
+Implement privacy-aware session recording with `@webcasa/react-analytics` (rrweb under the hood).
 
-> **Verified against `@temps-sdk/react-analytics@0.0.9`.** A prior version of
+> **Verified against `@webcasa/react-analytics@0.0.9`.** A prior version of
 > this skill documented `<SessionRecordingProvider enabled maskAllInputs
 > blockClass sampling>` and `startRecording`/`stopRecording`/`isRecording` —
 > **none of those exist**. Use the API described in this skill. If a maintainer
@@ -20,7 +20,7 @@ Implement privacy-aware session recording with `@temps-sdk/react-analytics` (rrw
 ## Installation
 
 ```bash
-npm install --ignore-scripts --save-exact @temps-sdk/react-analytics@0.0.9
+npm install --ignore-scripts --save-exact @webcasa/react-analytics@0.0.9
 ```
 
 Before running the install, explain that it changes the application's
@@ -37,7 +37,7 @@ Recording is driven by the **main `TempsAnalyticsProvider`** via `enableSessionR
 
 ```tsx
 // app/layout.tsx (Next App Router) — provider ships its own 'use client', layout stays a Server Component.
-import { TempsAnalyticsProvider } from '@temps-sdk/react-analytics';
+import { TempsAnalyticsProvider } from '@webcasa/react-analytics';
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
@@ -87,7 +87,7 @@ function useSessionRecordingControl(defaultEnabled?: boolean): {
 
 ```tsx
 'use client';
-import { SessionRecordingProvider, useSessionRecordingControl } from '@temps-sdk/react-analytics';
+import { SessionRecordingProvider, useSessionRecordingControl } from '@webcasa/react-analytics';
 
 export function RecordingRoot({ children }: { children: React.ReactNode }) {
   return (
@@ -131,7 +131,7 @@ Masking/blocking uses the CSS classes configured in `sessionRecordingConfig` (de
 
 ```tsx
 'use client';
-import { useSessionRecordingControl } from '@temps-sdk/react-analytics';
+import { useSessionRecordingControl } from '@webcasa/react-analytics';
 import { useState, useEffect } from 'react';
 
 function ConsentBanner() {

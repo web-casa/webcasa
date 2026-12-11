@@ -74,7 +74,7 @@ The following are in scope:
 - The reverse proxy (Pingora-based)
 - Authentication and authorization systems
 - API endpoints
-- SDKs (`@temps-sdk/*`)
+- SDKs (`@webcasa/*`)
 
 The following are out of scope:
 

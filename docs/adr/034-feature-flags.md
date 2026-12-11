@@ -180,8 +180,8 @@ OpenAPI). `temps-flags` should be a sibling and nothing more exotic.
 - **R4.1 Console UI** under the project: list, create, edit value, edit rules,
   archive. Compact list by default. Show `last_evaluated_at` and current rollout
   % inline so stale flags are visible without drilling in.
-- **R4.2 CLI parity is mandatory** (CLAUDE.md): `apps/temps-cli/src/commands/flags/`
-  in the `@temps-sdk/cli` TypeScript client — **not** a Rust subcommand.
+- **R4.2 CLI parity is mandatory** (CLAUDE.md): `apps/webcasa-cli/src/commands/flags/`
+  in the `@webcasa/cli` TypeScript client — **not** a Rust subcommand.
   Minimum: `list`, `get`, `set`, `rules add|rm|list`, `archive`, all with
   `--environment` and `--json`.
 - **R4.3 REST API** with OpenAPI, feeding the generated SDKs (`sdks/node`,
@@ -569,13 +569,13 @@ So the flags SDK needs **no configuration at all** — add a `flags:read`
 permission to the injected token and `flags.init()` works with zero arguments,
 already scoped to the right project and environment.
 
-**The flags client lives inside the existing `@temps-sdk/node-sdk` package, not
+**The flags client lives inside the existing `@webcasa/node-sdk` package, not
 a separate library.** A separate package would have to duplicate this same
 deployment-token bootstrap, and it is a few hundred lines of caching, not a
 product.
 
 ```js
-import { flags } from '@temps-sdk/node-sdk'
+import { flags } from '@webcasa/node-sdk'
 
 await flags.init()   // reads TEMPS_API_URL + TEMPS_API_TOKEN from the environment
 
@@ -617,7 +617,7 @@ DELETE /projects/{id}/flags/{key}                          # archive, not hard d
 PUT    /projects/{id}/flags/{key}/environments/{env_id}    # value + enabled
 ```
 
-CLI parity in `apps/temps-cli/src/commands/flags/` — TypeScript, not a Rust
+CLI parity in `apps/webcasa-cli/src/commands/flags/` — TypeScript, not a Rust
 subcommand (CLAUDE.md):
 
 ```
@@ -663,7 +663,7 @@ Deviations from the design above, all deliberate:
   to `DeploymentTokenPermission::FlagsRead`; `FlagsWrite`/`FlagsDelete`
   deliberately do not. A credential baked into a container must not be able to
   flip a production flag.
-- **The `@temps-sdk/node-sdk` generated client was not regenerated.** Its
+- **The `@webcasa/node-sdk` generated client was not regenerated.** Its
   checked-in spec is 242 paths stale; regenerating it here would bury this
   change in unrelated churn. `FlagsClient` is hand-written anyway — ETag caching
   and background refresh are not things a generated CRUD wrapper does.

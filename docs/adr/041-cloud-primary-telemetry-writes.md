@@ -623,8 +623,8 @@ populate.
   `configured` / `reason` / `setup_path`) rather than adding a parallel one, so
   the client can distinguish "not built" from "not set up" without inferring
   from errors.
-- **CLI parity.** Per CLAUDE.md, API-client commands go in `apps/temps-cli`
-  (`@temps-sdk/cli`), never as Rust subcommands: `temps cloud telemetry
+- **CLI parity.** Per CLAUDE.md, API-client commands go in `apps/webcasa-cli`
+  (`@webcasa/cli`), never as Rust subcommands: `temps cloud telemetry
   write-mode [get|set]` and `temps cloud telemetry status`. `temps backfill
   cloud-telemetry` correctly stays a Rust subcommand — it is a server-lifecycle
   operation over local data, not an API client call.
@@ -950,7 +950,7 @@ ADR's §1 gate depends on all of it.
   aggregate view and decommission guidance; the Traces backlog/gap banner; the
   disconnect confirmation stating both halves of the loss. Regenerate
   `web/src/api/client/`.
-- `apps/temps-cli` — `temps cloud telemetry write-mode [get|set]` and
+- `apps/webcasa-cli` — `temps cloud telemetry write-mode [get|set]` and
   `temps cloud telemetry status`, via `bun run spec:update && bun run
   generate:api`.
 

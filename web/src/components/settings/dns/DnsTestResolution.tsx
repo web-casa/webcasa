@@ -3,7 +3,7 @@
 
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation } from '@tanstack/react-query'
-import { Button, Callout, Status, useUrlState } from '@temps-sdk/ds'
+import { Button, Callout, Status, useUrlState } from '@webcasa/ds'
 import {
   Table,
   TableBody,
@@ -11,7 +11,7 @@ import {
   TableHead,
   TableHeader,
   TableRow,
-} from '@temps-sdk/ui'
+} from '@webcasa/ui'
 import { Search } from 'lucide-react'
 import { useEffect, useMemo, useRef } from 'react'
 import { useForm } from 'react-hook-form'

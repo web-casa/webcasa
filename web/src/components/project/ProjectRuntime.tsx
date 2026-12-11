@@ -16,7 +16,7 @@ import { Button } from '@/components/ui/button'
 import { useI18n } from '@/i18n'
 import { FileText, Radio, Rocket, ScrollText } from 'lucide-react'
 import { useNavigate, useParams } from 'react-router'
-import { useUrlState } from '@temps-sdk/ds'
+import { useUrlState } from '@webcasa/ds'
 import { cn } from '@/lib/utils'
 
 interface ProjectRuntimeProps {

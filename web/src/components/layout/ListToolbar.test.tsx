@@ -3,7 +3,7 @@
 
 import { afterEach, expect, test } from 'bun:test'
 import { MemoryRouter, useLocation } from 'react-router'
-import { useUrlState } from '@temps-sdk/ds'
+import { useUrlState } from '@webcasa/ds'
 import { ListToolbar } from './ListToolbar'
 
 import {

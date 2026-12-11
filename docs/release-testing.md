@@ -7,7 +7,7 @@ forward or revert the offending PR.
 
 Conventions used below:
 
-- `temps` = the server binary; `cli` = `bunx @temps-sdk/cli`
+- `temps` = the server binary; `cli` = `bunx @webcasa/cli`
 - "fresh staging" = disposable single-node control plane, no projects or services;
   add run-owned workers only for explicitly multi-node scenarios
 - "sample app" = a generic owned test repository with an HTTP health endpoint
@@ -396,7 +396,7 @@ test the supported WireGuard setup: an operator-run tunnel plus direct mode.
   - The worker's `vxlan-temps0` uses `wg0` and an MTU of at most the `wg0` MTU minus 50
   - Deployments scheduled on this worker land there and answer through the control plane's proxy
 - **Automated**: `bun run src/index.ts multinode-join-scenario --topology wireguard`
-  in `apps/temps-e2e` runs all of the above with nodes that share no network
+  in `apps/webcasa-e2e` runs all of the above with nodes that share no network
   (`docs/howto/test-multi-node-wireguard/page.mdx`).
 
 ### 4.3 Cross-node deployment scheduling
@@ -494,7 +494,7 @@ test the supported WireGuard setup: an operator-run tunnel plus direct mode.
 - **Pass**:
   - Image pull + start < 60s on a warm host, < 3 min on cold
   - Terminal attaches and `whoami` returns `temps`
-  - `bunx @temps-sdk/cli projects list` works without sourcing `~/.env`
+  - `bunx @webcasa/cli projects list` works without sourcing `~/.env`
   - `~/.temps/.contexts.json` and `~/.config/temps-cli-nodejs/config.json` are present
 
 ### 6.2 Workspace bind-mount permissions
@@ -552,7 +552,7 @@ test the supported WireGuard setup: an operator-run tunnel plus direct mode.
 
 ### 7.4 Web Vitals
 
-- **Setup**: Deployed React app with `@temps-sdk/react-analytics` initialized.
+- **Setup**: Deployed React app with `@webcasa/react-analytics` initialized.
 - **Steps**: Load a page in a real browser.
 - **Pass**:
   - `/analytics/performance` shows entries for LCP, FID, CLS, INP within 60s
@@ -1063,7 +1063,7 @@ releases:
 and `.github/releases/prepared.json` (explicit upcoming server-tag selections).
 The catalog covers Node/TypeScript libraries, the Python plugin and workflow
 SDKs, Go workflows, the Rust protocol/plugin/workflow crates, and the TypeScript
-CLI (`cli` / `@temps-sdk/cli`). The CLI uses the same prepared-version selection,
+CLI (`cli` / `@webcasa/cli`). The CLI uses the same prepared-version selection,
 OIDC publisher, verification, retries, and package tags as the npm SDKs.
 
 ### Preparing SDK releases for a server tag
@@ -1103,8 +1103,8 @@ and registry contents produce the same files, and a second run changes nothing.
   package the registry has never seen is a first release of its manifest
   version.
 - **Changes.** Non-merge commits since the baseline that touched the package
-  path or a declared `sources` entry in `packages.json` (`@temps-sdk/api` is
-  generated from `apps/temps-cli/openapi.json`; `build` runs its `generate`
+  path or a declared `sources` entry in `packages.json` (`@webcasa/api` is
+  generated from `apps/webcasa-cli/openapi.json`; `build` runs its `generate`
   script before testing and packing, as its `prepublishOnly` would, so it ships
   the client for the tag's spec). A catalog package nested inside
   another's path (`sdks/python/workflows` in `sdks/python`) counts only for the
@@ -1125,10 +1125,10 @@ and registry contents produce the same files, and a second run changes nothing.
   exact pins (the plugin SDK's `=` requirement on the protocol).
 - **Stamped files.** A catalog entry's `stamped` list names committed files
   generated from the package that record `<name>@<version>`, such as the CLI
-  command reference `skills/temps-cli/references/COMMANDS.md`. A bump rewrites
+  command reference `skills/webcasa-cli/references/COMMANDS.md`. A bump rewrites
   that stamp; a stamp that no longer matches the manifest stops preparation.
 - **Channel pins.** A catalog entry's `channel_pinned` globs name files that run
-  the package by dist-tag, such as `bunx @temps-sdk/cli@latest` in the skills
+  the package by dist-tag, such as `bunx @webcasa/cli@latest` in the skills
   and the READMEs.
   When a bump changes the channel (a stable version to a beta, or back), every
   `<name>@latest` moves to `<name>@beta` or the reverse, so the documented
@@ -1276,7 +1276,7 @@ still waiting. That failure is expected. Then:
    from a terminal logged in to an account with publish rights:
 
    ```sh
-   npm stage list @temps-sdk/analytics-core   # find the stage id
+   npm stage list @webcasa/analytics-core   # find the stage id
    npm stage approve <stage-id>               # asks for 2FA
    ```
 
@@ -1340,12 +1340,12 @@ The workflows cannot do these steps: they need registry accounts, 2FA and
 repository admin rights. Do them before the first server tag whose prepared
 selection publishes to that registry. A read-only check on 2026-11-19 found:
 
-- **Never published** (no package on the registry): `@temps-sdk/sandbox`,
-  `@temps-sdk/workflows`, `@temps-sdk/api`; PyPI `temps-plugin-sdk` and
+- **Never published** (no package on the registry): `@webcasa/sandbox`,
+  `@webcasa/workflows`, `@webcasa/api`; PyPI `temps-plugin-sdk` and
   `temps-workflows`; crates `temps-plugin-protocol`, `temps-plugin-sdk` and
   `temps-workflows-sdk`.
 - **Published, but none of their latest versions carries npm provenance**, so
-  none was published by trusted publishing: `@temps-sdk/analytics-browser`,
+  none was published by trusted publishing: `@webcasa/analytics-browser`,
   `analytics-core`, `blob`, `kv`, `node-sdk`, `plugin`, `react-analytics`,
   `svelte-analytics`, `vue-analytics` and `cli`. Publisher configuration is
   private, so check each package's settings.
@@ -1406,7 +1406,7 @@ curl -s -o /dev/null -w '%{http_code}\n' -A 'temps-sdk-release' https://crates.i
    that. From a terminal, the same entry is:
 
    ```sh
-   npm trust github @temps-sdk/<package> --file release.yml --repo gotempsh/temps \
+   npm trust github @webcasa/<package> --file release.yml --repo gotempsh/temps \
      --env sdk --allow-stage-publish --yes
    ```
 
@@ -1415,8 +1415,8 @@ curl -s -o /dev/null -w '%{http_code}\n' -A 'temps-sdk-release' https://crates.i
    otherwise pick the current folder's `package.json`):
 
    ```sh
-   npm trust list @temps-sdk/<package> --json
-   npm trust revoke @temps-sdk/<package> --id <id>
+   npm trust list @webcasa/<package> --json
+   npm trust revoke @webcasa/<package> --id <id>
    ```
 
    Entries added on npmjs.com sit alongside the CLI's, so check that only the

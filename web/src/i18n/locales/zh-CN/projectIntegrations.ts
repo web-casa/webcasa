@@ -282,7 +282,7 @@ export const zhCNProjectIntegrations = {
   'projectChecks.detect.localNote': '识别在本地执行，未向外发送凭据。',
   'projectChecks.field.type': '类型',
   'projectChecks.field.template': '模板',
-  'projectChecks.customTemplateLabel': '自定义 HTTP / Temps',
+  'projectChecks.customTemplateLabel': '自定义 HTTP / Web.Casa',
   'projectChecks.field.name': '名称',
   'projectChecks.field.endpoint': '端点',
   'projectChecks.field.endpointHelp':

@@ -1,7 +1,7 @@
 {
-  "name": "@temps-sdk/ui",
+  "name": "@webcasa/ui",
   "version": "1.0.0",
-  "description": "Re-exports OSS UI primitives from temps/web/src — single source of truth for OSS and EE.",
+  "description": "Re-exports OSS UI primitives from temps/web/src \u2014 single source of truth for OSS and EE.",
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
@@ -10,5 +10,6 @@
   "peerDependencies": {
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
-  }
+  },
+  "private": true
 }

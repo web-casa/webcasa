@@ -67,7 +67,7 @@ describe('ForceJoinOption', () => {
     const shown = text(
       render(<ForceJoinOption checked={false} onChange={() => {}} />)
     )
-    expect(shown).toContain('already a worker of another Temps cluster')
+    expect(shown).toContain('already a worker of another Web.Casa cluster')
     expect(shown).toContain('stops on such a machine (or')
     expect(shown).toContain('cannot verify) and changes nothing')
     expect(shown).not.toContain('The old cluster loses this worker')

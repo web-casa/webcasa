@@ -3,7 +3,7 @@
 
 import { useEffect, useMemo } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Callout, PageHeader, SettingsGroup } from '@temps-sdk/ds'
+import { Callout, PageHeader, SettingsGroup } from '@webcasa/ds'
 import { toast } from 'sonner'
 import {
   getHealthcheckDefaultsOptions,

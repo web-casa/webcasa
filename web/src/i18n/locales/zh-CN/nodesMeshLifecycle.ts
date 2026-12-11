@@ -107,7 +107,7 @@ export const zhCNNodesMeshLifecycle = {
     '：容器地址段，每个节点分配一个 /{{prefixLen}} 子网。',
   'nodesMesh.addressRanges.computePlain': '：容器地址段。',
   'nodesMesh.addressRanges.noOverlap':
-    '这两个地址段绝不会重叠：Temps 会拒绝任何与私有网络重叠的容器地址段。',
+    '这两个地址段绝不会重叠：Web.Casa 会拒绝任何与私有网络重叠的容器地址段。',
 
   // node-workload.ts & NodeStateStreamStatus.tsx
   'nodesLifecycle.stateStream.lagMs': '{{value}} 毫秒',
@@ -121,7 +121,7 @@ export const zhCNNodesMeshLifecycle = {
     '可见性水位落后 {{lag}}：一个长时间未关闭的事务正阻塞变更下发到节点。',
   'nodesLifecycle.stateStream.ready': '就绪',
   'nodesLifecycle.stateStream.readyDetail':
-    '自 Temps 上次启动以来，尚无节点请求变更。',
+    '自 Web.Casa 上次启动以来，尚无节点请求变更。',
   'nodesLifecycle.stateStream.streaming': '正在同步',
   'nodesLifecycle.stateStream.streamingDetail': '节点正在实时获取变更。',
   'nodesLifecycle.stateStream.label': '节点状态更新',
@@ -133,7 +133,7 @@ export const zhCNNodesMeshLifecycle = {
     '变更等待较早数据库写入完成的时间。超过 {{seconds}} 秒将显示告警。',
   'nodesLifecycle.stateStream.metricRequests': '请求次数',
   'nodesLifecycle.stateStream.metricRequestsHelp':
-    '自 Temps 上次启动以来，节点请求变更的总次数。',
+    '自 Web.Casa 上次启动以来，节点请求变更的总次数。',
   'nodesLifecycle.stateStream.metricFullRefreshes': '全量刷新',
   'nodesLifecycle.stateStream.metricFullRefreshesHelp':
     '节点获取完整快照而非增量变更的次数：首次连接、长时间离线重连或发生超大变更时会触发全量刷新。',
@@ -176,11 +176,11 @@ export const zhCNNodesMeshLifecycle = {
   'nodesLifecycle.remove.consequencesServingNoEnvs':
     '该节点已停止发送心跳，排空操作无法迁移线上部署仍运行在其上的 {{count}} 个容器。如果该主机仍存在，请启动其代理后再执行排空；如果该主机已永久下线，可选择强制移除：这些容器将被记录为孤立容器，且在其他节点上没有副本的环境将在重新部署前停止提供服务。',
   'nodesLifecycle.remove.consequencesUnremovedPrefix':
-    'Temps 无法确认其调度到该节点上的 {{count}} 个容器已被清理，因此未移除节点：',
+    'Web.Casa 无法确认其调度到该节点上的 {{count}} 个容器已被清理，因此未移除节点：',
   'nodesLifecycle.remove.consequencesUnremovedSuffix':
     '。请在该节点上启动代理后重试，或在主机上运行 docker rm -f 手动清理。如果该主机已永久下线，可选择强制移除节点：这些容器将被记录为孤立容器，之后不再对其进行操作。',
   'nodesLifecycle.remove.consequencesDefault':
-    'Temps 会清理其留在该节点上的容器，并将其从所有包含该节点的环境目标节点列表中移除。该节点必须未托管沙箱且未运行部署容器；若仍有运行中的工作负载，请先执行排空。',
+    'Web.Casa 会清理其留在该节点上的容器，并将其从所有包含该节点的环境目标节点列表中移除。该节点必须未托管沙箱且未运行部署容器；若仍有运行中的工作负载，请先执行排空。',
   'nodesLifecycle.remove.toastErrorTitle': '无法移除节点',
   'nodesLifecycle.remove.showSandboxes': '查看沙箱',
   'nodesLifecycle.remove.toastRemovedTitle': '节点已移除',
@@ -212,7 +212,7 @@ export const zhCNNodesMeshLifecycle = {
     '现有的 {{count}} 个已注册工作节点将无法继续通过认证，需使用新的加入命令重新注册。',
   'nodesLifecycle.rotateCa.meshDescPrefix': '私有网络将使用',
   'nodesLifecycle.rotateCa.meshDescSuffix':
-    '，该地址段本身没有问题。但当前集群 CA 创建时 Temps 尚未记录工作节点证书包含的地址，且这些证书不会被吊销，因此 Temps 无法证明其中不包含该网段。新的 CA 将从完整记录开始。{{cost}}',
+    '，该地址段本身没有问题。但当前集群 CA 创建时 Web.Casa 尚未记录工作节点证书包含的地址，且这些证书不会被吊销，因此 Web.Casa 无法证明其中不包含该网段。新的 CA 将从完整记录开始。{{cost}}',
   'nodesLifecycle.rotateCa.button': '轮换集群 CA',
   'nodesLifecycle.rotateCa.meshDialogDescription':
     '{{cost}} 尚未使用的加入命令将失效。完成后，再开启私有网络。',

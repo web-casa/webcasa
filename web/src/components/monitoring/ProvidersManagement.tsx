@@ -16,7 +16,7 @@ import { revealNotificationProviderConfig } from '@/api/client/sdk.gen'
 import { NotificationProviderResponse } from '@/api/client/types.gen'
 import { Button } from '@/components/ui/button'
 import { CreateActionButton } from '@/components/ui/create-action-button'
-import { fmtDateTime, fmtRelativeTime } from '@temps-sdk/ds'
+import { fmtDateTime, fmtRelativeTime } from '@webcasa/ds'
 import {
   Dialog,
   DialogContent,

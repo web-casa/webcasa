@@ -26,7 +26,7 @@ import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { getApiKeyPermissionsOptions } from '@/api/client/@tanstack/react-query.gen'
 import type { ApiKeyResponse } from '@/api/client'
-import { DataTable, type DataTableColumn } from '@temps-sdk/ds'
+import { DataTable, type DataTableColumn } from '@webcasa/ds'
 import { ReadFailure } from '@/components/ui/read-failure'
 import { useI18n, type TranslateFn } from '@/i18n'
 

@@ -778,14 +778,14 @@ Every `utoipa::path` for a `{host}` route declares `params(...)`; a missing path
 parameter generates an SDK function typed `never` and silently breaks the CLI,
 which the existing test suite already asserts against.
 
-**CLI parity** in `apps/temps-cli` (`@temps-sdk/cli`), never as Rust
+**CLI parity** in `apps/webcasa-cli` (`@webcasa/cli`), never as Rust
 subcommands, extending the existing `traefik-discovery` command group:
 
 ```
-bunx @temps-sdk/cli traefik-discovery tls request <host> --challenge http-01|dns-01
-bunx @temps-sdk/cli traefik-discovery tls import --acme-json ./acme.json \
+bunx @webcasa/cli traefik-discovery tls request <host> --challenge http-01|dns-01
+bunx @webcasa/cli traefik-discovery tls import --acme-json ./acme.json \
       [--host <h>]... --renewal http-01|dns-01 [--dry-run]
-bunx @temps-sdk/cli traefik-discovery tls revoke <host>
+bunx @webcasa/cli traefik-discovery tls revoke <host>
 ```
 
 `--dry-run` prints the per-host verdict table and is the documented first step.

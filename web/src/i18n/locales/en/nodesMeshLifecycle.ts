@@ -109,7 +109,7 @@ export const enNodesMeshLifecycle = {
     ': container addresses, a /{{prefixLen}} per node.',
   'nodesMesh.addressRanges.computePlain': ': container addresses.',
   'nodesMesh.addressRanges.noOverlap':
-    'The two ranges never overlap: Temps refuses a container range that overlaps the private network.',
+    'The two ranges never overlap: Web.Casa refuses a container range that overlaps the private network.',
 
   // node-workload.ts & NodeStateStreamStatus.tsx
   'nodesLifecycle.stateStream.lagMs': '{{value}} ms',
@@ -123,7 +123,7 @@ export const enNodesMeshLifecycle = {
     'The visibility watermark is {{lag}} behind: an old open transaction is holding changes back from nodes.',
   'nodesLifecycle.stateStream.ready': 'Ready',
   'nodesLifecycle.stateStream.readyDetail':
-    'No node has asked for changes since Temps last started.',
+    'No node has asked for changes since Web.Casa last started.',
   'nodesLifecycle.stateStream.streaming': 'Streaming',
   'nodesLifecycle.stateStream.streamingDetail':
     'Nodes are picking up changes as they happen.',
@@ -136,7 +136,7 @@ export const enNodesMeshLifecycle = {
     'How long changes wait on an older database write to finish. A warning shows from {{seconds}} s.',
   'nodesLifecycle.stateStream.metricRequests': 'Requests',
   'nodesLifecycle.stateStream.metricRequestsHelp':
-    'Times nodes asked for changes since Temps last started.',
+    'Times nodes asked for changes since Web.Casa last started.',
   'nodesLifecycle.stateStream.metricFullRefreshes': 'Full refreshes',
   'nodesLifecycle.stateStream.metricFullRefreshesHelp':
     'Times a node got everything rather than what changed: on first connecting, after a long time away, or after a very large change.',
@@ -183,11 +183,11 @@ export const enNodesMeshLifecycle = {
   'nodesLifecycle.remove.consequencesServingNoEnvs':
     'This node stopped sending heartbeats, so a drain cannot move the {{count}} container(s) live deployments still have on it. If the host still exists, start its agent and drain it instead. If it is gone for good, remove it anyway: those containers are recorded as orphaned, and any of these environments with no replicas on another node stops serving until you redeploy it.',
   'nodesLifecycle.remove.consequencesUnremovedPrefix':
-    'Temps could not confirm that {{count}} container(s) it placed on this node are gone, so the node was not removed: ',
+    'Web.Casa could not confirm that {{count}} container(s) it placed on this node are gone, so the node was not removed: ',
   'nodesLifecycle.remove.consequencesUnremovedSuffix':
     '. Start the agent on the node and try again, or remove them on that host with docker rm -f. If the host is gone for good, remove the node anyway: these containers are then recorded as orphaned and never touched again.',
   'nodesLifecycle.remove.consequencesDefault':
-    'Temps removes the containers it left on the node and takes it out of the target nodes of every environment that lists it. The node must host no sandboxes and run no deployment containers; drain it first if it still does.',
+    'Web.Casa removes the containers it left on the node and takes it out of the target nodes of every environment that lists it. The node must host no sandboxes and run no deployment containers; drain it first if it still does.',
   'nodesLifecycle.remove.toastErrorTitle': 'Could not remove node',
   'nodesLifecycle.remove.showSandboxes': 'Show sandboxes',
   'nodesLifecycle.remove.toastRemovedTitle': 'Node removed',
@@ -219,7 +219,7 @@ export const enNodesMeshLifecycle = {
     'The {{count}} enrolled workers stop authenticating until re-enrolled with a new join command.',
   'nodesLifecycle.rotateCa.meshDescPrefix': 'The private network would use',
   'nodesLifecycle.rotateCa.meshDescSuffix':
-    ', and that range is fine. But this cluster’s CA was created before Temps recorded which addresses its worker certificates name, and those certificates are never revoked, so Temps cannot prove none of them covers the range. A new CA starts with a complete record. {{cost}}',
+    ', and that range is fine. But this cluster’s CA was created before Web.Casa recorded which addresses its worker certificates name, and those certificates are never revoked, so Web.Casa cannot prove none of them covers the range. A new CA starts with a complete record. {{cost}}',
   'nodesLifecycle.rotateCa.button': 'Rotate cluster CA',
   'nodesLifecycle.rotateCa.meshDialogDescription':
     '{{cost}} Outstanding join commands stop working. Afterwards, turn on the private network.',

@@ -434,7 +434,7 @@ correction.
     control plane *to* a developer's machine, so `dev` over tunnels (M2) needs
     new work; it stays an open question.
 11. **Local image upload** exists: the CLI's local-image deploy
-    (`apps/temps-cli/src/commands/deploy/deploy-local-image.ts`), the remote
+    (`apps/webcasa-cli/src/commands/deploy/deploy-local-image.ts`), the remote
     deployment upload handler and the `verify_local_image` job. §17 needs no
     separate deployments feature.
 12. **Hypertables.** The existing hypertables (`otel_*`, `proxy_logs`,

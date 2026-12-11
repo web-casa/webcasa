@@ -1,16 +1,16 @@
-# @temps-sdk/ds — RULES
+# @webcasa/ds — RULES
 
 Imperative digest. If a rule and a screenshot disagree, fix the screenshot.
 
 ## Setup
 
-- Depend on `@temps-sdk/ds` (workspace) and import from it, not from `web/src`
+- Depend on `@webcasa/ds` (workspace) and import from it, not from `web/src`
   directly, for anything the package exports.
 - Never import `.tds` scoping into `:root`. Add the class to the subtree that
   opts in (the sandbox's `<body>` does this). It must never fight the host
   app's own theme.
 - Base primitives (Button, Badge, Input, Card, Table, Command, AlertDialog…)
-  come from `@temps-sdk/ui`. Do not re-import shadcn separately.
+  come from `@webcasa/ui`. Do not re-import shadcn separately.
 
 ## Non-negotiable
 
@@ -367,7 +367,7 @@ and full content width. Environment-variable details are the reference example.
 ### Canonical tabs: underline navigation
 
 Use the shared `Tabs`, `TabsList`, `TabsTrigger`, and `TabsContent` exported by
-`@temps-sdk/ds` (and `@temps-sdk/ui`) for peer page views. The default is a
+`@webcasa/ds` (and `@webcasa/ui`) for peer page views. The default is a
 transparent, full-width strip with a bottom divider and an underline on the
 active tab. No pill container, selected-card background, shadow, or page-local
 styling overrides. Labels keep a constant font weight. Lead each label with a
@@ -410,7 +410,7 @@ page and environment-variable detail page are reference implementations.
 
 ### Credential provider logos
 
-Use `CredentialProviderMark` from `@temps-sdk/ds` for credential identity in
+Use `CredentialProviderMark` from `@webcasa/ds` for credential identity in
 check rows, per-variable check summaries, and provider template choices. The
 shared registry covers every provider returned by the credential preset API.
 The searchable per-variable catalog displays the provider name, logo, automatic

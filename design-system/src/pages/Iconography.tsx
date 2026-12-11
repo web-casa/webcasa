@@ -20,7 +20,7 @@ import {
   Status,
   STATUS_TONES,
   type StatusTone,
-} from '@temps-sdk/ds'
+} from '@webcasa/ds'
 
 const actions = [
   { icon: ArrowLeft, label: 'Back', meaning: 'Return to the previous step' },

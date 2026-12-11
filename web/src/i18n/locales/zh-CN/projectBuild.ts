@@ -31,10 +31,10 @@ export const zhCNProjectBuild = {
   'projectSettings.section.project.title': '服务设置',
   'projectSettings.section.source.title': '来源',
   'projectSettings.section.source.description':
-    '是否由 Temps 运行此应用，以及它的部署来源。',
+    '是否由 Web.Casa 运行此应用，以及它的部署来源。',
   'projectSettings.section.repository.title': '代码仓库',
   'projectSettings.section.repository.description':
-    'Temps 构建所用的 Git 仓库和分支。',
+    'Web.Casa 构建所用的 Git 仓库和分支。',
   'projectSettings.section.build.title': '构建',
   'projectSettings.section.build.description': '如何将代码构建为镜像。',
   'projectSettings.section.deployment.title': '部署',
@@ -82,11 +82,11 @@ export const zhCNProjectBuild = {
     '正在更新源码上下文设置…',
   'projectSettings.general.toast.sourceContextUpdated':
     '错误追踪源码上下文已更新',
-  'projectSettings.general.toast.tempsApiUpdating': '正在更新 Temps API 路由…',
+  'projectSettings.general.toast.tempsApiUpdating': '正在更新 Web.Casa API 路由…',
   'projectSettings.general.toast.tempsApiEnabled':
-    'Temps API 路径现已路由到此服务',
+    'Web.Casa API 路径现已路由到此服务',
   'projectSettings.general.toast.tempsApiDisabled':
-    'Temps API 路径现已路由到此 Temps 实例',
+    'Web.Casa API 路径现已路由到此 Web.Casa 实例',
   'projectSettings.general.toast.deleteFailed': '删除服务失败',
   'projectSettings.general.toast.deleting': '正在删除服务…',
   'projectSettings.general.toast.deleted': '服务已删除',
@@ -107,11 +107,11 @@ export const zhCNProjectBuild = {
   'projectSettings.general.sourceContextLabel': '堆栈追踪中显示源码',
   'projectSettings.general.sourceContextDescription':
     '按发布版本上传源码（通过 CLI 或 API），报错时可展示堆栈帧周围的代码。仅在开启时接收源码上传。',
-  'projectSettings.general.servesOwnTempsApiLabel': '应用自行处理 Temps API',
+  'projectSettings.general.servesOwnTempsApiLabel': '应用自行处理 Web.Casa API',
   'projectSettings.general.servesOwnTempsApiDescStart': '将此服务域名上的',
   'projectSettings.general.servesOwnTempsApiDescMid': '和',
   'projectSettings.general.servesOwnTempsApiDescEnd':
-    '路径转发到应用本身而非 Temps。仅适用于本身就是 Temps 控制台的应用；开启后，Temps 的分析与数据摄取将不再接收其流量。',
+    '路径转发到应用本身而非 Web.Casa。仅适用于本身就是 Web.Casa 控制台的应用；开启后，Web.Casa 的分析与数据摄取将不再接收其流量。',
   'projectSettings.general.dangerZone.title': '危险操作',
   'projectSettings.general.dangerZone.description':
     '永久删除此服务及其中的所有内容。此操作无法撤销。',
@@ -137,21 +137,21 @@ export const zhCNProjectBuild = {
   // HostingCard
   'projectDeploy.hosting.title': '运行位置',
   'projectDeploy.hosting.description':
-    '此应用是由 Temps 托管运行，还是仅用于观测。',
-  'projectDeploy.hosting.hostedLabel': '由 Temps 运行',
+    '此应用是由 Web.Casa 托管运行，还是仅用于观测。',
+  'projectDeploy.hosting.hostedLabel': '由 Web.Casa 运行',
   'projectDeploy.hosting.hostedDescription':
-    'Temps 根据下方来源构建并部署该应用。',
+    'Web.Casa 根据下方来源构建并部署该应用。',
   'projectDeploy.hosting.externalLabel': '在其他平台运行',
   'projectDeploy.hosting.externalDescription':
-    '应用托管在 Temps 之外（如 Vercel、Netlify、VPS）。Temps 仅接收其分析、错误与链路数据，不会执行部署，并将其标记为外部服务。',
-  'projectDeploy.hosting.toastExternal': '{{name}} 已标记为在 Temps 外部运行',
-  'projectDeploy.hosting.toastHosted': 'Temps 现已恢复对 {{name}} 的部署',
+    '应用托管在 Web.Casa 之外（如 Vercel、Netlify、VPS）。Web.Casa 仅接收其分析、错误与链路数据，不会执行部署，并将其标记为外部服务。',
+  'projectDeploy.hosting.toastExternal': '{{name}} 已标记为在 Web.Casa 外部运行',
+  'projectDeploy.hosting.toastHosted': 'Web.Casa 现已恢复对 {{name}} 的部署',
   'projectDeploy.hosting.toastError': '无法更改运行位置',
   'projectDeploy.hosting.externalHintBefore':
-    '运行中的部署会继续运行，Temps 将拒绝新的部署。你可以前往',
+    '运行中的部署会继续运行，Web.Casa 将拒绝新的部署。你可以前往',
   'projectDeploy.hosting.analyticsLink': '分析',
   'projectDeploy.hosting.externalHintAfter': '获取摄取密钥以发送其分析数据。',
-  'projectDeploy.hosting.hostedHint': '保存后 Temps 即可重新部署此应用。',
+  'projectDeploy.hosting.hostedHint': '保存后 Web.Casa 即可重新部署此应用。',
 
   // DeploymentSourceCard
   'projectDeploy.source.title': '部署来源',
@@ -193,7 +193,7 @@ export const zhCNProjectBuild = {
 
   // BuildConfigurationCard & project-directory.ts
   'projectBuild.config.title': '构建配置',
-  'projectBuild.config.description': 'Temps 构建所使用的框架以及代码所在路径。',
+  'projectBuild.config.description': 'Web.Casa 构建所使用的框架以及代码所在路径。',
   'projectBuild.config.frameworkLabel': '框架',
   'projectBuild.config.noneSelected': '未选择',
   'projectBuild.config.changeButton': '更改',
@@ -273,7 +273,7 @@ export const zhCNProjectBuild = {
   'projectBuild.template.toastSaved': '服务运行时已保存，将在下次部署时生效',
   'projectBuild.template.detailsUnavailableTitle': '服务模板详情不可用',
   'projectBuild.template.detailsUnavailableDesc':
-    'Temps 无法读取此服务已保存的模板版本。你仍可编辑当前运行时配置，但在问题解决前无法升级或重置为模板默认值。',
+    'Web.Casa 无法读取此服务已保存的模板版本。你仍可编辑当前运行时配置，但在问题解决前无法升级或重置为模板默认值。',
   'projectBuild.template.runtimeTitle': '{{name}} 运行时',
   'projectBuild.template.badge': '服务模板',
   'projectBuild.template.runtimeDesc':
@@ -283,7 +283,7 @@ export const zhCNProjectBuild = {
   'projectBuild.template.definitionUnavailableNotice':
     '已保存的模板定义当前不可用。你仍可编辑并保存此服务已存储的运行时配置，仅无法重置为模板默认值。',
   'projectBuild.template.directPullNotice':
-    'Temps 会直接拉取此镜像，无需源码构建。新的镜像版本将在你下次部署时生效；在新部署就绪前，现有容器会保持运行。',
+    'Web.Casa 会直接拉取此镜像，无需源码构建。新的镜像版本将在你下次部署时生效；在新部署就绪前，现有容器会保持运行。',
   'projectBuild.template.imageLabel': '容器镜像',
   'projectBuild.template.imageDesc': '请固定版本号或摘要，以确保部署可复现。',
   'projectBuild.template.commandLabel': '容器命令',
@@ -379,7 +379,7 @@ export const zhCNProjectBuild = {
   'projectBuild.identical.activity.summary': '过去 30 天：{{summary}}。',
   'projectBuild.identical.mode.parallel.label': '每次部署均独立构建',
   'projectBuild.identical.mode.parallel.description':
-    '每次部署都会独立构建镜像，可与其他构建并行执行。这是 Temps 的默认构建方式。',
+    '每次部署都会独立构建镜像，可与其他构建并行执行。这是 Web.Casa 的默认构建方式。',
   'projectBuild.identical.mode.parallel.example':
     '3 个项目在相同提交上构建同一仓库与路径时，会同时运行 3 次构建。',
   'projectBuild.identical.mode.queue.label': '相同构建排队执行',
@@ -444,7 +444,7 @@ export const zhCNProjectBuild = {
   'projectDeploy.defaults.resourcesHint': '留空字段将使用平台默认值。',
   'projectDeploy.defaults.portHealthTitle': '端口与健康检查',
   'projectDeploy.defaults.portHealthDesc':
-    '应用监听的端口，以及 Temps 在切入流量前判定新部署已就绪的方式。',
+    '应用监听的端口，以及 Web.Casa 在切入流量前判定新部署已就绪的方式。',
   'projectDeploy.defaults.portLabel': '端口',
   'projectDeploy.defaults.portPlaceholder': '例如：3000',
   'projectDeploy.defaults.portDesc':
@@ -516,9 +516,9 @@ export const zhCNProjectBuild = {
     '请输入 0 到 {{max}} 之间的整数，或留空以使用平台默认值',
   'projectLogBudget.title': '日志摄取',
   'projectLogBudget.descriptionProject':
-    '每个容器每秒允许写入的日志行数和 KiB 上限，超出部分将被 Temps 丢弃并记录一条 "temps: dropped N log lines" 提示。可为日志量确实较大的项目调高配额，或调低以防止单个高噪声项目占满日志存储。',
+    '每个容器每秒允许写入的日志行数和 KiB 上限，超出部分将被 Web.Casa 丢弃并记录一条 "temps: dropped N log lines" 提示。可为日志量确实较大的项目调高配额，或调低以防止单个高噪声项目占满日志存储。',
   'projectLogBudget.descriptionService':
-    '每个容器每秒允许写入的日志行数和 KiB 上限，超出部分将被 Temps 丢弃并记录一条 "temps: dropped N log lines" 提示。可为日志量确实较大的服务调高配额，或调低以防止单个高噪声服务占满日志存储。',
+    '每个容器每秒允许写入的日志行数和 KiB 上限，超出部分将被 Web.Casa 丢弃并记录一条 "temps: dropped N log lines" 提示。可为日志量确实较大的服务调高配额，或调低以防止单个高噪声服务占满日志存储。',
   'projectLogBudget.linesLabel': '每秒行数',
   'projectLogBudget.kibLabel': '每秒 KiB',
   'projectLogBudget.unitLines': '行/秒',

@@ -85,7 +85,7 @@ Each tier's count is on top of the tiers above it. Starting tree: 1,137 crates o
 - `headless_chrome` retires RUSTSEC-2026-0367, 0368 and 0369, and one of the paths behind the zstd exceptions.
 - `prost-build` should also retire the `protoc` CI install, once confirmed nothing else needs it.
 
-**One JS outlier:** `promptfoo`, a dev tool in `apps/temps-e2e`, accounts for about 827 of that lockfile's 866 entries. It is not something to rebuild, but running it through `bunx` at a pinned version, or moving it to its own lockfile, would keep those packages out of routine installs.
+**One JS outlier:** `promptfoo`, a dev tool in `apps/webcasa-e2e`, accounts for about 827 of that lockfile's 866 entries. It is not something to rebuild, but running it through `bunx` at a pinned version, or moving it to its own lockfile, would keep those packages out of routine installs.
 
 ## The `shlex` question
 
@@ -113,7 +113,7 @@ A rewrite protects against one package. These cover all 1,137:
 |---|---|---|
 | No delay on new releases | No `minimumReleaseAge` in `web/bunfig.toml`, no `cooldown` in `.github/dependabot.yml` | Wait a few days before adopting a release. The [September 2025 chalk and debug takeover](https://cycode.com/?p=10541) was reported live for only about 2.5 hours. |
 | Lockfile not enforced in builds | `cargo build` without `--locked` at `release.yml:277` and `392` among others, and `Dockerfile:120`; `bun install` without `--frozen-lockfile` at `Dockerfile:100` and `106` | Add the flags, so a lockfile mismatch fails the build |
-| Only `web/` is audited for JS | `dependency-scan.yml` covers `web/bun.lock` only | Also scan `apps/temps-cli`, `sdks/node` and `telemetry-api` |
+| Only `web/` is audited for JS | `dependency-scan.yml` covers `web/bun.lock` only | Also scan `apps/webcasa-cli`, `sdks/node` and `telemetry-api` |
 | Git dependency pinned by tag | `autopack-*` uses tag `v0.1.6` | Pin to a full SHA, like `temps-agent-runtime`. `Cargo.lock` protects this only if `--locked` is enforced. |
 
 ## Scorecard: Rust
@@ -453,7 +453,7 @@ A rewrite protects against one package. These cover all 1,137:
 | 1 | `xterm` | ≈1 | runtime | Keep | Terminal emulator. |
 | 1 | `happy-dom` | ≈0 | dev | Keep | Test DOM. |
 | 1 | `tailwindcss` | ≈0 | runtime | Keep | Build toolchain. |
-| n/a | `@temps-sdk/react-analytics` | ≈3 | runtime | First-party | Published from this repository. |
+| n/a | `@webcasa/react-analytics` | ≈3 | runtime | First-party | Published from this repository. |
 
 ### CLI, SDKs and tooling
 

@@ -235,7 +235,7 @@ describe('Phase 4C-2 Slice 4 i18n live switching', () => {
     expect(view.container.textContent).toContain('查看日志')
     expect(view.container.textContent).toContain('使用全新数据卷重建')
     expect(view.container.textContent).toContain(
-      'Temps 未修改或删除此服务的容器及数据卷。'
+      'Web.Casa 未修改或删除此服务的容器及数据卷。'
     )
     expect(view.container.textContent).toContain(
       'level=error msg="failed to format volume /data"'

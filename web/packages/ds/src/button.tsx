@@ -3,7 +3,7 @@
 
 import { forwardRef } from 'react'
 import { Loader2 } from 'lucide-react'
-import { Button as BaseButton, type ButtonProps as BaseButtonProps } from '@temps-sdk/ui'
+import { Button as BaseButton, type ButtonProps as BaseButtonProps } from '@webcasa/ui'
 import { cn } from './lib/cn'
 
 export interface ButtonProps extends BaseButtonProps {

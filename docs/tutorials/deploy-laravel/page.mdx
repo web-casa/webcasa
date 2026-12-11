@@ -120,7 +120,7 @@ server {
 3. Enter a name (e.g., `my-laravel-app`)
 
 ```bash
-bunx @temps-sdk/cli projects create -n "my-laravel-app" -d "Laravel application"
+bunx @webcasa/cli projects create -n "my-laravel-app" -d "Laravel application"
 ```
 
 ---
@@ -129,9 +129,9 @@ bunx @temps-sdk/cli projects create -n "my-laravel-app" -d "Laravel application"
 
 ```bash
 # Create the database, find its ID, then link it to the project
-bunx @temps-sdk/cli services create -t postgres -n "laravel-db" -y
-bunx @temps-sdk/cli services list
-bunx @temps-sdk/cli services link --id <service-id> -p my-laravel-app
+bunx @webcasa/cli services create -t postgres -n "laravel-db" -y
+bunx @webcasa/cli services list
+bunx @webcasa/cli services link --id <service-id> -p my-laravel-app
 ```
 
 Once linked, the `DATABASE_URL` environment variable is injected into the project.
@@ -141,9 +141,9 @@ Once linked, the `DATABASE_URL` environment variable is injected into the projec
 If your Laravel app is already configured for MySQL, create a MariaDB service instead of PostgreSQL:
 
 ```bash
-bunx @temps-sdk/cli services create -t mariadb -n "laravel-db" -y
-bunx @temps-sdk/cli services list
-bunx @temps-sdk/cli services link --id <service-id> -p my-laravel-app
+bunx @webcasa/cli services create -t mariadb -n "laravel-db" -y
+bunx @webcasa/cli services list
+bunx @webcasa/cli services link --id <service-id> -p my-laravel-app
 ```
 
 Set `DB_CONNECTION=mysql`. Temps injects a MySQL-compatible `DATABASE_URL` plus `MYSQL_*` and `MARIADB_*` variables for the linked MariaDB service.
@@ -176,7 +176,7 @@ RUN apk add --no-cache nginx && \
 ## Step 4: Connect your repository {{ anchor: true, id: 'connect-repo' }}
 
 ```bash
-bunx @temps-sdk/cli projects git -p my-laravel-app --owner yourorg --repo my-laravel-app --branch main -y
+bunx @webcasa/cli projects git -p my-laravel-app --owner yourorg --repo my-laravel-app --branch main -y
 ```
 
 ---
@@ -197,7 +197,7 @@ bunx @temps-sdk/cli projects git -p my-laravel-app --owner yourorg --repo my-lar
 ## Step 6: Deploy {{ anchor: true, id: 'deploy' }}
 
 ```bash
-bunx @temps-sdk/cli deploy my-laravel-app -b main -e production -y
+bunx @webcasa/cli deploy my-laravel-app -b main -e production -y
 ```
 
 ---
@@ -207,8 +207,8 @@ bunx @temps-sdk/cli deploy my-laravel-app -b main -e production -y
 Temps does not have a remote "run one command" CLI action yet, so migrations are run directly against the container over SSH. Find the container name, then run the migration:
 
 ```bash
-bunx @temps-sdk/cli projects show -p my-laravel-app --json   # note the numeric "id"
-bunx @temps-sdk/cli containers list -p <project-id>           # note the container_name
+bunx @webcasa/cli projects show -p my-laravel-app --json   # note the numeric "id"
+bunx @webcasa/cli containers list -p <project-id>           # note the container_name
 ssh your-server 'docker exec <container_name> php artisan migrate --force'
 ```
 

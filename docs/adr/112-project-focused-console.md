@@ -117,7 +117,7 @@ list.
   same public API a user would, with the viewer's permissions. A shared view
   shows a viewer only what they may read.
 - `params` is validated by the kind's schema, published in OpenAPI.
-- Plugins register kinds through `@temps-sdk/console-kit`, next to the
+- Plugins register kinds through `@webcasa/console-kit`, next to the
   existing `navItems` / `settingsNavItems`. A kind declares its params schema,
   its default size and an empty state.
 

@@ -1,0 +1,43 @@
+# SPDX-FileCopyrightText: 2024-2026 Temps Contributors
+# SPDX-License-Identifier: MIT OR Apache-2.0
+
+[package]
+name = "webcasa-environments"
+version.workspace = true
+edition.workspace = true
+description = "Project environments: environment CRUD, environment variables and secrets, ingress and login settings, and Shield mode"
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+homepage.workspace = true
+
+[dependencies]
+webcasa-auth = { path = "../webcasa-auth" }
+webcasa-config = { path = "../webcasa-config" }
+webcasa-core = { path = "../webcasa-core" }
+rand = { workspace = true }
+base64 = { workspace = true }
+webcasa-database = { path = "../webcasa-database" }
+webcasa-entities = { path = "../webcasa-entities" }
+webcasa-workload-ingress = { path = "../webcasa-workload-ingress" }
+webcasa-shield = { path = "../webcasa-shield", features = ["utoipa"] }
+serde = { workspace = true }
+tokio = { workspace = true }
+tracing = { workspace = true }
+sea-orm = { workspace = true }
+utoipa = { workspace = true, features = ["chrono"] }
+serde_json = { workspace = true }
+chrono = { workspace = true }
+thiserror = { workspace = true }
+axum = { workspace = true }
+http = { workspace = true }
+slug = { workspace = true }
+url = { workspace = true }
+argon2 = { workspace = true }
+
+[dev-dependencies]
+webcasa-test-utils = { path = "../webcasa-test-utils" }
+tower = { workspace = true }
+
+[lints]
+workspace = true

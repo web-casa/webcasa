@@ -292,7 +292,7 @@ export const enGitDeliveryDetail = {
   'gitConnectionsList.action.deleteConnection': 'Delete connection',
   'gitConnectionsList.delete.resourceType': 'git connection',
   'gitConnectionsList.delete.consequences':
-    'All repositories associated with this connection are removed from Temps. Projects that still deploy from it block the deletion.',
+    'All repositories associated with this connection are removed from Web.Casa. Projects that still deploy from it block the deletion.',
 
   // DeliveryProfiles, DeliveryProfileDetail & DeliveryProviderChoice
   'deliveryProfiles.title': 'Delivery profiles',
@@ -355,7 +355,7 @@ export const enGitDeliveryDetail = {
   'deliveryProfiles.dialog.deliveryLabel': 'Delivery',
   'deliveryProfiles.dialog.requirementsTitle': '{{name}} requirements',
   'deliveryProfiles.dialog.bunnyDescription':
-    'Deliver a hostname such as app.example.com through Bunny CDN. Use an active Pull Zone whose origin points to the Temps edge target and has Add Host Header enabled. Its API key is encrypted at rest and never shown again. DNS is configured separately; a Bunny DNS connection is optional.',
+    'Deliver a hostname such as app.example.com through Bunny CDN. Use an active Pull Zone whose origin points to the Web.Casa edge target and has Add Host Header enabled. Its API key is encrypted at rest and never shown again. DNS is configured separately; a Bunny DNS connection is optional.',
   'deliveryProfiles.dialog.pullZoneIdLabel': 'Pull Zone ID',
   'deliveryProfiles.dialog.bunnyApiKeyLabel': 'Bunny API key',
   'deliveryProfiles.dialog.bunnyApiKeyPlaceholder':
@@ -387,7 +387,7 @@ export const enGitDeliveryDetail = {
   'deliveryProfiles.detail.notFoundById':
     'No delivery profile has ID {{id}}. It may have been deleted.',
   'deliveryProfiles.detail.invalidId': '"{{id}}" is not a delivery profile ID.',
-  'deliveryProfiles.detail.directToTempsOrigin': 'Direct to Temps origin',
+  'deliveryProfiles.detail.directToTempsOrigin': 'Direct to Web.Casa origin',
   'deliveryProfiles.detail.factCreated': 'Created',
   'deliveryProfiles.detail.factProfileId': 'Profile ID',
   'deliveryProfiles.detail.description':

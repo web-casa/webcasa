@@ -7,7 +7,7 @@ import {
   buildClaudeExtension,
   extensionCanConnect,
 } from '@/lib/claude-extension/extension'
-import { Button, Callout } from '@temps-sdk/ds'
+import { Button, Callout } from '@webcasa/ds'
 import { useMutation } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { McpAccessFooter, McpKeyStep, McpServerStep } from './McpAccessSteps'

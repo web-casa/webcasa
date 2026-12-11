@@ -20,7 +20,7 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { useI18n } from '@/i18n'
-import { Callout } from '@temps-sdk/ds'
+import { Callout } from '@webcasa/ds'
 import { McpAccessFooter, McpKeyStep, McpServerStep } from './McpAccessSteps'
 import { formatMcpSetupBlocker, useMcpAccess } from './useMcpAccess'
 

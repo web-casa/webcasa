@@ -136,7 +136,7 @@ export const enShieldReachability = {
   'envShield.tokens.createButton': 'Create token',
   'envShield.tokens.title': 'Bypass tokens',
   'envShield.tokens.description':
-    'Monitors, CI and API clients that send a token in the X-Temps-Shield-Token header are never challenged.',
+    'Monitors, CI and API clients that send a token in the X-WebCasa-Shield-Token header are never challenged.',
   'envShield.tokens.resource': 'Bypass tokens',
   'envShield.tokens.loadingAria': 'Loading bypass tokens',
   'envShield.tokens.emptyTitle': 'No bypass tokens yet',
@@ -202,7 +202,7 @@ export const enShieldReachability = {
   'reachability.audience.privateNetwork': 'Private: {{network}} only',
   'reachability.audience.signedIn': 'Signed-in people',
   'reachability.audience.tailnetUsers': 'Listed tailnet users',
-  'reachability.audience.unsupported': 'Set by a newer Temps',
+  'reachability.audience.unsupported': 'Set by a newer Web.Casa',
   'reachability.wayIn.none': 'No way in yet',
   'reachability.wayIn.direct': 'Direct',
   'reachability.wayIn.newTunnel': 'A new tunnel',
@@ -250,7 +250,7 @@ export const enShieldReachability = {
   'reachability.delivery.dnsManual':
     'You add one DNS record; the plan shows exactly which',
   'reachability.delivery.dnsManaged':
-    'Temps writes the DNS record with your DNS provider',
+    'Web.Casa writes the DNS record with your DNS provider',
   'reachability.delivery.dnsTunnel':
     'The tunnel publishes the DNS record in Cloudflare',
   'reachability.delivery.dnsTailscale':

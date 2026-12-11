@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2024-2026 Temps Contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-import { PageNamedByChromeContext, PageTitleLevelContext } from '@temps-sdk/ds'
+import { PageNamedByChromeContext, PageTitleLevelContext } from '@webcasa/ds'
 import type { ReactNode } from 'react'
 import type { ProjectResponse } from '@/api/client'
 import {

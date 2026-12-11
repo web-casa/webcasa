@@ -33,7 +33,7 @@ Let AI agents deploy, monitor, and manage your Temps infrastructure through natu
 
 ## Overview {{ anchor: true, id: 'overview' }}
 
-The Temps MCP server (`@temps-sdk/mcp`) exposes your entire Temps platform to AI assistants that support the [Model Context Protocol](https://modelcontextprotocol.io/). This means tools like Claude Code, Claude Desktop, Cursor, Windsurf, OpenAI Codex, and others can directly interact with your deployments, services, monitoring, and more.
+The Temps MCP server (`@webcasa/mcp`) exposes your entire Temps platform to AI assistants that support the [Model Context Protocol](https://modelcontextprotocol.io/). This means tools like Claude Code, Claude Desktop, Cursor, Windsurf, OpenAI Codex, and others can directly interact with your deployments, services, monitoring, and more.
 
 <Row>
   <Col>
@@ -56,7 +56,7 @@ The Temps MCP server (`@temps-sdk/mcp`) exposes your entire Temps platform to AI
 
 ## Installation {{ anchor: true, id: 'installation' }}
 
-The MCP server is published as `@temps-sdk/mcp` on npm. You don't need to install it globally — all configurations below use `npx` or `bunx` to run it on demand.
+The MCP server is published as `@webcasa/mcp` on npm. You don't need to install it globally — all configurations below use `npx` or `bunx` to run it on demand.
 
 ### Prerequisites
 
@@ -66,7 +66,7 @@ Before configuring any AI tool, you need:
 2. **An API key** — generate one from the Temps dashboard under **Settings > API Keys**, or via the CLI:
 
 ```bash
-bunx @temps-sdk/cli apikeys create --name "mcp-server" --role admin
+bunx @webcasa/cli apikeys create --name "mcp-server" --role admin
 ```
 
 <Note>
@@ -87,7 +87,7 @@ The MCP server exposes 224 tools by default. To reduce context size and improve 
   "mcpServers": {
     "temps": {
       "command": "npx",
-      "args": ["@temps-sdk/mcp", "--tools", "deployments,analytics,projects"],
+      "args": ["@webcasa/mcp", "--tools", "deployments,analytics,projects"],
       "env": {
         "TEMPS_API_URL": "https://temps.example.com",
         "TEMPS_API_KEY": "tk_..."
@@ -104,7 +104,7 @@ The MCP server exposes 224 tools by default. To reduce context size and improve 
   "mcpServers": {
     "temps": {
       "command": "npx",
-      "args": ["@temps-sdk/mcp"],
+      "args": ["@webcasa/mcp"],
       "env": {
         "TEMPS_API_URL": "https://temps.example.com",
         "TEMPS_API_KEY": "tk_...",
@@ -170,7 +170,7 @@ Create a `.mcp.json` file in your project root:
   "mcpServers": {
     "temps": {
       "command": "npx",
-      "args": ["@temps-sdk/mcp"],
+      "args": ["@webcasa/mcp"],
       "env": {
         "TEMPS_API_URL": "https://temps.example.com",
         "TEMPS_API_KEY": "your-api-key"
@@ -189,7 +189,7 @@ Add to `~/.claude.json` to make Temps available in all projects:
   "mcpServers": {
     "temps": {
       "command": "npx",
-      "args": ["@temps-sdk/mcp"],
+      "args": ["@webcasa/mcp"],
       "env": {
         "TEMPS_API_URL": "https://temps.example.com",
         "TEMPS_API_KEY": "your-api-key"
@@ -230,7 +230,7 @@ Edit your Claude Desktop config file:
   "mcpServers": {
     "temps": {
       "command": "npx",
-      "args": ["@temps-sdk/mcp"],
+      "args": ["@webcasa/mcp"],
       "env": {
         "TEMPS_API_URL": "https://temps.example.com",
         "TEMPS_API_KEY": "your-api-key"
@@ -257,7 +257,7 @@ Edit `~/.config/opencode/config.json` (or the config path shown by `opencode con
   "mcpServers": {
     "temps": {
       "command": "npx",
-      "args": ["@temps-sdk/mcp"],
+      "args": ["@webcasa/mcp"],
       "env": {
         "TEMPS_API_URL": "https://temps.example.com",
         "TEMPS_API_KEY": "your-api-key"
@@ -281,7 +281,7 @@ Edit `~/.config/opencode/config.json` (or the config path shown by `opencode con
 4. Fill in:
    - **Name**: `temps`
    - **Command**: `npx`
-   - **Args**: `@temps-sdk/mcp`
+   - **Args**: `@webcasa/mcp`
 
 Alternatively, add to `.cursor/mcp.json` in your project root:
 
@@ -290,7 +290,7 @@ Alternatively, add to `.cursor/mcp.json` in your project root:
   "mcpServers": {
     "temps": {
       "command": "npx",
-      "args": ["@temps-sdk/mcp"],
+      "args": ["@webcasa/mcp"],
       "env": {
         "TEMPS_API_URL": "https://temps.example.com",
         "TEMPS_API_KEY": "your-api-key"
@@ -315,7 +315,7 @@ Edit `~/.codeium/windsurf/mcp_config.json`:
   "mcpServers": {
     "temps": {
       "command": "npx",
-      "args": ["@temps-sdk/mcp"],
+      "args": ["@webcasa/mcp"],
       "env": {
         "TEMPS_API_URL": "https://temps.example.com",
         "TEMPS_API_KEY": "your-api-key"
@@ -342,7 +342,7 @@ Add to your Codex config (typically `~/.codex/config.json` or the project-level 
   "mcpServers": {
     "temps": {
       "command": "npx",
-      "args": ["@temps-sdk/mcp"],
+      "args": ["@webcasa/mcp"],
       "env": {
         "TEMPS_API_URL": "https://temps.example.com",
         "TEMPS_API_KEY": "your-api-key"
@@ -370,7 +370,7 @@ Add to your Codex config (typically `~/.codex/config.json` or the project-level 
   "mcpServers": {
     "temps": {
       "command": "npx",
-      "args": ["@temps-sdk/mcp"],
+      "args": ["@webcasa/mcp"],
       "env": {
         "TEMPS_API_URL": "https://temps.example.com",
         "TEMPS_API_KEY": "your-api-key"
@@ -462,7 +462,7 @@ The MCP server requires two environment variables:
 
 <CodeGroup>
 ```bash {{ title: 'CLI' }}
-bunx @temps-sdk/cli apikeys create --name "mcp-server" --role admin
+bunx @webcasa/cli apikeys create --name "mcp-server" --role admin
 ```
 
 ```bash {{ title: 'Dashboard' }}
@@ -502,7 +502,7 @@ A step-by-step guide to add Temps analytics to your React application. Supports 
 | `framework`  | string | Yes      | One of: `nextjs-app`, `nextjs-pages`, `vite`, `cra`, `remix` |
 | `project_id` | number | No       | Your Temps project ID                                        |
 
-When you use this prompt, the AI assistant will walk you through installing `@temps-sdk/react-analytics`, setting up the provider, and configuring features like custom events, session replay, engagement tracking, and Web Vitals.
+When you use this prompt, the AI assistant will walk you through installing `@webcasa/react-analytics`, setting up the provider, and configuring features like custom events, session replay, engagement tracking, and Web Vitals.
 
 ---
 
@@ -518,7 +518,7 @@ When you use this prompt, the AI assistant will walk you through installing `@te
 
 ### CLI documentation package name
 
-CLI documentation corrected from `@temps/cli` to `@temps-sdk/cli` and bare `temps` commands to `bunx @temps-sdk/cli`.
+CLI documentation corrected from `@temps/cli` to `@webcasa/cli` and bare `temps` commands to `bunx @webcasa/cli`.
 
 ---
 

@@ -18,30 +18,32 @@
  */
 
 import {
-  Activity,
-  BellRing,
-  Bot,
-  Cloud,
-  Cpu,
-  Database,
-  DatabaseBackup,
-  Folder,
-  FolderGit2,
-  Globe,
   ListChecks,
-  Network,
-  Plug,
   Send,
-  Server,
-  ShieldCheck,
   SlidersHorizontal,
-  Terminal,
   ToggleRight,
-  Truck,
   Waypoints,
   type LucideIcon,
 } from 'lucide-react'
-import type { PageWidth } from '@temps-sdk/ds'
+import type { PageWidth } from '@webcasa/ds'
+import { createSolarNavIcon } from '@/components/icons/SolarIcon'
+
+const ProjectsSolarIcon = createSolarNavIcon('projects')
+const BellSolarIcon = createSolarNavIcon('bell')
+const ServersSolarIcon = createSolarNavIcon('servers')
+const ServerSquareSolarIcon = createSolarNavIcon('serverSquare')
+const TerminalSolarIcon = createSolarNavIcon('terminal')
+const BinarySolarIcon = createSolarNavIcon('binary')
+const DatabaseSolarIcon = createSolarNavIcon('database')
+const BackupsSolarIcon = createSolarNavIcon('cloudStorage')
+const GlobeSolarIcon = createSolarNavIcon('globe')
+const ShieldCheckSolarIcon = createSolarNavIcon('shieldCheck')
+const CloudUploadSolarIcon = createSolarNavIcon('cloudUpload')
+const RouteSolarIcon = createSolarNavIcon('route')
+const GitSolarIcon = createSolarNavIcon('codeSquare')
+const PulseSolarIcon = createSolarNavIcon('pulse')
+const McpSolarIcon = createSolarNavIcon('mcp')
+const StarsSolarIcon = createSolarNavIcon('stars')
 
 /** The Alerts area opens on what is firing. */
 export const ALERTS_URL = '/monitoring/alarms'
@@ -91,7 +93,7 @@ export interface ServerNavArea {
 export const SERVER_HOME: ServerNavArea = {
   id: 'projects',
   title: 'Projects',
-  icon: Folder,
+  icon: ProjectsSolarIcon,
   url: '/projects',
   description: 'Deploy and operate applications.',
   keywords: ['apps', 'deployments', 'sites', 'services'],
@@ -106,7 +108,7 @@ export const SERVER_VIEWS: ServerNavArea[] = [
   {
     id: 'alerts',
     title: 'Alerts',
-    icon: BellRing,
+    icon: BellSolarIcon,
     url: ALERTS_URL,
     description: 'What is firing, the rules behind it and where it is sent.',
     keywords: ['monitoring', 'alarms', 'health', 'notifications'],
@@ -114,7 +116,7 @@ export const SERVER_VIEWS: ServerNavArea[] = [
     prefixes: ['/monitoring', NOTIFICATION_CHANNELS_URL],
     except: ['/monitoring/server'],
     tabs: [
-      { title: 'Alarms', icon: BellRing, url: ALERTS_URL },
+      { title: 'Alarms', icon: BellSolarIcon, url: ALERTS_URL },
       { title: 'Rules', icon: ListChecks, url: '/monitoring/rules' },
       { title: 'Events', icon: ToggleRight, url: '/monitoring/alerts' },
       { title: 'Channels', icon: Send, url: NOTIFICATION_CHANNELS_URL },
@@ -130,7 +132,7 @@ export const SERVER_VIEWS: ServerNavArea[] = [
 const SERVER_NODES: ServerNavArea = {
   id: 'servers',
   title: 'Nodes',
-  icon: Server,
+  icon: ServersSolarIcon,
   url: '/settings/nodes',
   description: 'The machines that build and run your services.',
   add: { label: 'Add server', href: '/settings/nodes' },
@@ -146,12 +148,12 @@ const SERVER_NODES: ServerNavArea = {
   tabs: [
     {
       title: 'Nodes',
-      icon: Network,
+      icon: ServerSquareSolarIcon,
       url: '/settings/nodes',
       featureKey: 'multi-node-worker-join',
     },
-    { title: 'SSH Servers', icon: Terminal, url: '/servers/ssh' },
-    { title: 'This server', icon: Cpu, url: '/monitoring/server' },
+    { title: 'SSH Servers', icon: TerminalSolarIcon, url: '/servers/ssh' },
+    { title: 'This server', icon: BinarySolarIcon, url: '/monitoring/server' },
   ],
 }
 
@@ -166,29 +168,38 @@ export const SERVER_ENTITIES: ServerNavArea[] = [
   {
     id: 'databases',
     title: 'Databases',
-    icon: Database,
+    icon: DatabaseSolarIcon,
     url: '/storage',
-    description: 'Managed databases (Postgres, MariaDB, MongoDB, Redis) and backups.',
+    description:
+      'Managed databases (Postgres, MariaDB, MongoDB, Redis) and backups.',
     keywords: ['postgres', 'mariadb', 'mongodb', 'redis', 'storage', 'restore'],
     add: { label: 'Add database', href: '/storage/create' },
     tabs: [
-      { title: 'Databases', icon: Database, url: '/storage' },
-      { title: 'Backups', icon: DatabaseBackup, url: '/backups' },
+      { title: 'Databases', icon: DatabaseSolarIcon, url: '/storage' },
+      { title: 'Backups', icon: BackupsSolarIcon, url: '/backups' },
     ],
   },
   {
     id: 'domains',
     title: 'Domains',
-    icon: Globe,
+    icon: GlobeSolarIcon,
     url: '/domains',
     description: 'Hostnames, their certificates and how they are served.',
     keywords: ['hostname', 'dns', 'tls', 'ssl', 'https', 'cdn'],
     add: { label: 'Add domain', href: '/domains/add' },
     tabs: [
-      { title: 'Domains', icon: Globe, url: '/domains' },
-      { title: 'Certificates', icon: ShieldCheck, url: '/certificates' },
-      { title: 'DNS providers', icon: Cloud, url: '/dns-providers' },
-      { title: 'Delivery', icon: Truck, url: '/delivery-profiles' },
+      { title: 'Domains', icon: GlobeSolarIcon, url: '/domains' },
+      {
+        title: 'Certificates',
+        icon: ShieldCheckSolarIcon,
+        url: '/certificates',
+      },
+      {
+        title: 'DNS providers',
+        icon: CloudUploadSolarIcon,
+        url: '/dns-providers',
+      },
+      { title: 'Delivery', icon: RouteSolarIcon, url: '/delivery-profiles' },
     ],
   },
 ]
@@ -199,7 +210,7 @@ export const SERVER_ENTITIES: ServerNavArea[] = [
  */
 export const SERVER_PAGE = {
   title: 'Server',
-  icon: Server,
+  icon: ServersSolarIcon,
   url: SERVER_NODES.url,
 } as const
 
@@ -215,7 +226,7 @@ export const SETTINGS_AREA_GROUPS: { label: string; areas: ServerNavArea[] }[] =
         {
           id: 'git',
           title: 'Git',
-          icon: FolderGit2,
+          icon: GitSolarIcon,
           url: '/git-providers',
           description: 'The source providers services deploy from.',
           keywords: ['github', 'gitlab', 'providers', 'source', 'repository'],
@@ -223,12 +234,12 @@ export const SETTINGS_AREA_GROUPS: { label: string; areas: ServerNavArea[] }[] =
         {
           id: 'proxy',
           title: 'Proxy',
-          icon: Activity,
+          icon: PulseSolarIcon,
           url: '/proxy',
           description: 'Traffic through the reverse proxy, request by request.',
           keywords: ['traffic', 'requests', 'http', 'proxy logs'],
           tabs: [
-            { title: 'Traffic', icon: Activity, url: '/proxy' },
+            { title: 'Traffic', icon: PulseSolarIcon, url: '/proxy' },
             { title: 'Requests', icon: Waypoints, url: '/proxy-logs' },
           ],
         },
@@ -240,7 +251,7 @@ export const SETTINGS_AREA_GROUPS: { label: string; areas: ServerNavArea[] }[] =
         {
           id: 'connect',
           title: 'Connect',
-          icon: Plug,
+          icon: McpSolarIcon,
           url: '/setup/ai',
           description: 'Let your own coding agent operate this server via MCP.',
           keywords: [
@@ -255,10 +266,15 @@ export const SETTINGS_AREA_GROUPS: { label: string; areas: ServerNavArea[] }[] =
             'harness',
           ],
           tabs: [
-            { title: 'Agent', icon: Plug, url: '/setup/ai', width: 'form' },
+            {
+              title: 'Agent',
+              icon: StarsSolarIcon,
+              url: '/setup/ai',
+              width: 'form',
+            },
             {
               title: 'MCP server',
-              icon: Bot,
+              icon: McpSolarIcon,
               url: '/settings/mcp-server',
               width: 'form',
             },

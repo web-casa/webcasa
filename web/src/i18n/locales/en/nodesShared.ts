@@ -71,7 +71,7 @@ export const enNodesShared = {
   'nodesShared.ingress.status.needsAttentionLabel': 'Needs attention',
   'nodesShared.ingress.status.waitingForWorkerLabel': 'Waiting for worker',
   'nodesShared.ingress.status.waitingForWorkerDescription':
-    'This worker has not reported ingress support yet. Choose where it listens below; a worker on an older Temps needs an upgrade first.',
+    'This worker has not reported ingress support yet. Choose where it listens below; a worker on an older Web.Casa needs an upgrade first.',
   'nodesShared.ingress.status.startingLabel': 'Starting',
   'nodesShared.ingress.status.startingDescription':
     'Waiting for the worker to start its public listeners and apply configuration.',

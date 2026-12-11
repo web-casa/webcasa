@@ -48,7 +48,7 @@ describe('certificatesEmptyStateCopy', () => {
   test('disabled says it is off and links to the switch', () => {
     const copy = certificatesEmptyStateCopy('disabled')
     expect(copy.title).toBe('On-demand TLS is turned off')
-    expect(copy.description).toContain('after Temps restarts')
+    expect(copy.description).toContain('after Web.Casa restarts')
     expect(copy.action).toEqual({
       label: 'Turn on on-demand TLS',
       href: ON_DEMAND_TLS_SETTINGS_PATH,

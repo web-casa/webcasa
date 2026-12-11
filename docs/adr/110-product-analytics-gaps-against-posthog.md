@@ -268,10 +268,10 @@ wrong about the code:
   event (`flag_key`, `variant`, `reason`) per flag and variant per page
   through the existing ingest path. No new event stream, which answers this
   ADR's second open question. Server-side SDKs do not emit exposures yet.
-- **Browser SDK.** `FeatureFlags` in `@temps-sdk/analytics-core` (lazy: no
+- **Browser SDK.** `FeatureFlags` in `@webcasa/analytics-core` (lazy: no
   request until the first read; synchronous reads; never throws; bootstrap
   values for SSR) and `useFlag`/`useFlagVariant`/`useFeatureFlags` in
-  `@temps-sdk/react-analytics`. Flags work when analytics is disabled for
+  `@webcasa/react-analytics`. Flags work when analytics is disabled for
   localhost; only the provider's `disabled` turns them off.
 - **The Node SDK evaluator mirrors the Rust one**, with the same locked
   vectors. One deliberate difference: JavaScript has no linear-time regex

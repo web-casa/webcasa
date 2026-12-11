@@ -78,7 +78,7 @@ import {
   useUrlState,
   type DetailFact,
   type StatusTone,
-} from '@temps-sdk/ds'
+} from '@webcasa/ds'
 import { coverageSummary } from '@/lib/backup-coverage'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {

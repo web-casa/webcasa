@@ -9,11 +9,11 @@ afterEach(cleanup)
 
 const supplied = 'https://plane.console.example.com'
 
-test('a value Temps Cloud supplied says so', () => {
+test('a value Web.Casa Cloud supplied says so', () => {
   const view = render(
     <CloudSuppliedUrlNote current={supplied} supplied={supplied} />
   )
-  expect(view.getByText(/Managed by Temps Cloud/)).toBeTruthy()
+  expect(view.getByText(/Managed by Web.Casa Cloud/)).toBeTruthy()
 })
 
 test("the operator's own value says what the Cloud one is", () => {

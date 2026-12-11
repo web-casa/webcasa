@@ -59,7 +59,7 @@ export const zhCNProxyOpsDetail = {
 
   // Proxy metrics page
   'proxyMetrics.title': '代理',
-  'proxyMetrics.description': 'Temps 代理的热路径流量与延迟指标',
+  'proxyMetrics.description': 'Web.Casa 代理的热路径流量与延迟指标',
   'proxyMetrics.windowTooWide':
     '自定义时间范围超过了 {{maxDays}} 天上限。请缩小时间窗口，或按每次 {{maxDays}} 天分段查询更早的数据。',
   'proxyMetrics.windowTooWideFiltered':
@@ -161,7 +161,7 @@ export const zhCNProxyOpsDetail = {
   'proxyMetrics.traffic.pageOf': '第 {{page}} / {{totalPages}} 页',
   'proxyMetrics.fdSection.title': '套接字与文件描述符',
   'proxyMetrics.fdSection.descriptionPrefix':
-    '套接字本质上是文件描述符，描述符耗尽会导致代理停止接受新连接。仅在 Linux 主机上采集。Temps 会对此自动告警——',
+    '套接字本质上是文件描述符，描述符耗尽会导致代理停止接受新连接。仅在 Linux 主机上采集。Web.Casa 会对此自动告警——',
   'proxyMetrics.fdSection.linkText': '在监控设置中调整阈值',
   'proxyMetrics.fdSection.descriptionSuffix': '。',
   'proxyMetrics.fdSection.empty':

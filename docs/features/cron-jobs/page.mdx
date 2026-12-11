@@ -326,7 +326,7 @@ async def cleanup_cron(authorization: str = Header(None)):
 
 ## Start a Durable Workflow on a Schedule {{ anchor: true, id: 'workflow-crons' }}
 
-Instead of calling an endpoint, a cron can start a run of a durable workflow defined with a Temps workflows SDK (`@temps-sdk/workflows`). The run survives restarts and deploys and retries its own steps, so the cron does not need to.
+Instead of calling an endpoint, a cron can start a run of a durable workflow defined with a Temps workflows SDK (`@webcasa/workflows`). The run survives restarts and deploys and retries its own steps, so the cron does not need to.
 
 ```yaml
 # .temps.yaml

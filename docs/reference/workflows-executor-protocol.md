@@ -113,7 +113,7 @@ Token `typ: "manifest"`. Response (at most 1 MiB, within 10 s):
 ```json
 {
   "protocol_version": 1,
-  "sdk": "@temps-sdk/workflows/0.1.0",
+  "sdk": "@webcasa/workflows/0.1.0",
   "workflows": [
     { "name": "send-invoice", "version": "3", "concurrency": 5 }
   ]
@@ -534,7 +534,7 @@ Before the SDK is published, build and pack `sdks/node/packages/workflows`,
 then use `init --sdk-package <npm-pack-tarball>`. The tarball is copied into
 the new project and referenced locally, so development does not require a
 registry release. Without that option, the scaffold requires the published
-`@temps-sdk/workflows@0.1.0` package.
+`@webcasa/workflows@0.1.0` package.
 
 
 ### Public ingress protection

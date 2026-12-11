@@ -33,7 +33,7 @@ import { serviceLogAvailability } from '@/lib/service-log-availability'
 import { formatSearchedBackTo, logPagingState } from '@/lib/log-search-paging'
 import { isVerifiedNotFound } from '@/lib/read-failure'
 import { useI18n, type TranslateFn, type TranslationKey } from '@/i18n'
-import { PageState } from '@temps-sdk/ds'
+import { PageState } from '@webcasa/ds'
 import { useQuery } from '@tanstack/react-query'
 import {
   ArrowLeft,
@@ -48,7 +48,7 @@ import {
 import type { DateRange } from 'react-day-picker'
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router'
-import { useUrlSearchText } from '@temps-sdk/ds'
+import { useUrlSearchText } from '@webcasa/ds'
 
 /** Tailwind classes per normalized level — mirrors the deployment log viewer. */
 const LEVEL_CLASS: Record<LogLevel, string> = {

@@ -37,7 +37,7 @@ import {
   useUrlState,
   type DataTableColumn,
   type StatusTone,
-} from '@temps-sdk/ds'
+} from '@webcasa/ds'
 import { useQuery } from '@tanstack/react-query'
 import { format } from 'date-fns'
 import {

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 import { Sparkles } from 'lucide-react'
-import { PageContainer, PageHeader, PageState } from '@temps-sdk/ds'
+import { PageContainer, PageHeader, PageState } from '@webcasa/ds'
 
 /**
  * Reference screen for `PageState`'s `not-set-up` variant — the CLAUDE.md

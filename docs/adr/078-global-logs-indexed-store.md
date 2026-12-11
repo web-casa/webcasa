@@ -397,7 +397,7 @@ bloom filters, no budget retuning, no page_size plumbing goes into
 - **Follow mode** becomes a forward keyset poll from the newest cursor rather
   than the current blind 5 s refetch of page 1.
 - **CLI parity** (project rule): the new facets endpoint and the reshaped
-  search get commands in `apps/temps-cli` (`@temps-sdk/cli`) in the same phase
+  search get commands in `apps/webcasa-cli` (`@webcasa/cli`) in the same phase
   that ships the endpoint, never deferred.
 
 ---
@@ -646,8 +646,8 @@ they become the cold tier.
 - **Affected frontend:** `web/src/pages/observability/GlobalLogs.tsx`,
   `web/src/components/observability/LogExplorer.tsx`,
   `web/src/components/observability/LogQueryInput.tsx`.
-- **CLI:** new/changed endpoints get parity commands in `apps/temps-cli`
-  (`@temps-sdk/cli`) in the same phase.
+- **CLI:** new/changed endpoints get parity commands in `apps/webcasa-cli`
+  (`@webcasa/cli`) in the same phase.
 - **Migration needed:** yes — Postgres (new hypertable), ClickHouse (new
   table), plus a data backfill from `log_chunks`.
 - **Breaking changes:** yes, at Phase 3 — `scan_limit_reached` is deprecated

@@ -41,7 +41,7 @@ cleanup, resource limits, migrations) and a pre-PR checklist.
 - **Leave the project in a non-compilable state.**
 - **Use `#[tokio::main]` when integrating with pingora.**
 - **Log in plain text.** Use structured logging (JSONL for deployment logs).
-- **Overwrite `apps/temps-cli/openapi.json` with the raw server response.** Use `bun run spec:update` ([OpenAPI clients](#openapi-clients)).
+- **Overwrite `apps/webcasa-cli/openapi.json` with the raw server response.** Use `bun run spec:update` ([OpenAPI clients](#openapi-clients)).
 - **Create markdown documentation files** unless explicitly asked.
 - **Mark Docker tests `#[ignore]`.** They skip at runtime when Docker is missing. `#[ignore = "reason"]` is allowed only on a test a dedicated CI job runs with `--ignored`, or a known-broken/manual test whose reason starts with `known broken:` / `manual:` and says what is wrong. A bare `#[ignore]` fails CI (`scripts/rule_drift.py`).
 - **Write error types with generic messages.** Include IDs, names and the operation.
@@ -212,9 +212,9 @@ status and body, and the Problem Details shape of errors. Real patterns:
 - service tests on Sea-ORM `MockDatabase`: `crates/temps-flags/src/services/flag_service.rs`;
 - handler guard tests: `mod tests` in `crates/temps-flags/src/handlers/handler.rs`;
   401s and audit assertions through the router with `oneshot`:
-  `crates/temps-nodes/src/handlers/wireguard_mesh.rs`;
+  `crates/webcasa-nodes/src/handlers/wireguard_mesh.rs`;
 - trait-based mocks or `mockall` for external services; `TestDatabase`
-  (`crates/temps-test-utils/src/lib.rs`) for real-database tests, one
+  (`crates/webcasa-test-utils/src/lib.rs`) for real-database tests, one
   isolated schema per test, cleaned up on drop;
 - Docker tests check `docker.ping()` and return early with a message when Docker
   is unavailable.
@@ -279,31 +279,31 @@ change.
 | Client | Source of truth | Refresh with |
 |---|---|---|
 | `web/src/api/client/` | the live server | `cd web && bun run openapi-ts` |
-| `apps/temps-cli/src/api/` | the committed `apps/temps-cli/openapi.json` | `cd apps/temps-cli && bun run spec:update && bun run generate:api` |
+| `apps/webcasa-cli/src/api/` | the committed `apps/webcasa-cli/openapi.json` | `cd apps/webcasa-cli && bun run spec:update && bun run generate:api` |
 
 After any change to handlers, request/response shapes, schemas or routes:
 restart `temps serve` ([`start-temps`](./.agents/skills/start-temps/SKILL.md)),
 refresh both clients, and commit the regenerated files so reviewers see the API
 delta. TypeScript errors like "has no exported member" mean a stale SDK. CLI docs
 regenerate with `bun run scripts/generate-docs.ts --output docs/CLI.md` and
-`--format mdx --output docs/CLI.mdx` in `apps/temps-cli`.
+`--format mdx --output docs/CLI.mdx` in `apps/webcasa-cli`.
 
-- `apps/temps-cli/openapi.json` stays canonical: keys sorted recursively,
+- `apps/webcasa-cli/openapi.json` stays canonical: keys sorted recursively,
   two-space indent, trailing newline. Only `bun run spec:update` writes it; the
   server serves it minified with unstable key order, so `curl ... >
   openapi.json` reports ~92,000 deletions. `bun run spec:check` verifies it
   offline (pre-commit hook and the **OpenAPI Spec Format** job); `--fix` only
   reformats, it never fetches. Against a non-default server:
   `TEMPS_API_KEY=tk_... bun run spec:update --url <server>/api/api-docs/openapi.json`. Sanity check: `git diff --numstat --
-  apps/temps-cli/openapi.json` shows hundreds of lines, never tens of thousands.
+  apps/webcasa-cli/openapi.json` shows hundreds of lines, never tens of thousands.
 - Conflicts in either client are build output. Never hand-merge them: take one
-  side (`git checkout --ours -- web/src/api/client apps/temps-cli/src/api
-  apps/temps-cli/openapi.json`), regenerate from a server built off the merged
-  source, then typecheck both `web/` and `apps/temps-cli/`.
+  side (`git checkout --ours -- web/src/api/client apps/webcasa-cli/src/api
+  apps/webcasa-cli/openapi.json`), regenerate from a server built off the merged
+  source, then typecheck both `web/` and `apps/webcasa-cli/`.
 - Never add a plugin-only route or schema (served by a plugin crate outside this
-  repository) to `apps/temps-cli/openapi.json`. For CLI parity hand-write local
+  repository) to `apps/webcasa-cli/openapi.json`. For CLI parity hand-write local
   request/response interfaces and call the shared `client` directly (pattern:
-  `apps/temps-cli/src/commands/otel-forward/index.ts`).
+  `apps/webcasa-cli/src/commands/otel-forward/index.ts`).
 
 ## Build, lint and CI
 

@@ -40,7 +40,7 @@ import {
 } from '@/lib/github-app-manifest'
 import { openExternal } from '@/lib/open-external'
 import { isGitHubApp } from '@/lib/provider'
-import { Button as AsyncButton, Callout, Status } from '@temps-sdk/ds'
+import { Button as AsyncButton, Callout, Status } from '@webcasa/ds'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   AlertCircle,

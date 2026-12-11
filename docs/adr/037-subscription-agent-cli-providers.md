@@ -630,7 +630,7 @@ autofixer provider settings page.
    transient failures in `AgentError::AiCliFailed` variants so
    `DispatchingAiService` can choose fallback (transient, rate limit) vs.
    operator-intervention required (auth failure).
-4. `temps-cli` parity: `bunx @temps-sdk/cli ai provider status` showing
+4. `temps-cli` parity: `bunx @webcasa/cli ai provider status` showing
    configured provider, availability, fallback state, and last error.
 5. ~~Evaluate device-code-based auth for operators without SSH access to the
    Temps host~~ — done, see [Console sign-in](#console-sign-in-2026-10-13). The

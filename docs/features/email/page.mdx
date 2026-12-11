@@ -61,7 +61,7 @@ A deployed app can send email with its `TEMPS_API_TOKEN` deployment token instea
 Authorize a project under **Email → Domains → *(your domain)* → Authorized projects**, or with the CLI:
 
 ```bash
-bunx @temps-sdk/cli email-domains authorize-project --id <domain-id> --project-id <project-id>
+bunx @webcasa/cli email-domains authorize-project --id <domain-id> --project-id <project-id>
 ```
 
 Deployment-token sends also require an `Idempotency-Key` header, so ordinary request retries resume the original send. If the provider accepts a message but the response is lost, Temps marks it **Delivery unknown** and stops automatic retries for manual review; it never claims that an ambiguous delivery is safe to repeat. See [CLI reference](/docs/cli) for the full `email-domains` command set and this page's [deployment-token section](#deployment-tokens) for the authorization contract.

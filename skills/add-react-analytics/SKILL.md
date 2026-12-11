@@ -6,9 +6,9 @@ description: |
 
 # Add React Analytics
 
-Integrate the `@temps-sdk/react-analytics` SDK into a React application.
+Integrate the `@webcasa/react-analytics` SDK into a React application.
 
-> **Verified against `@temps-sdk/react-analytics@0.0.9`.** A prior version of
+> **Verified against `@webcasa/react-analytics@0.0.9`.** A prior version of
 > this skill documented props and hooks that do not exist
 > (`autoTrack={{...}}`, `debug`, `useAnalytics()` as the accessor, `reset`,
 > `getVisitorId`) and broke integrations. Use the API described in this skill.
@@ -20,7 +20,7 @@ Integrate the `@temps-sdk/react-analytics` SDK into a React application.
 ## Installation
 
 ```bash
-npm install --ignore-scripts --save-exact @temps-sdk/react-analytics@0.0.9
+npm install --ignore-scripts --save-exact @webcasa/react-analytics@0.0.9
 ```
 
 Before running the install, explain that it changes the application's
@@ -43,7 +43,7 @@ The SDK POSTs to `${basePath}/event`, `${basePath}/speed`, `${basePath}/heartbea
 - **App deployed on Temps → no `basePath` is required.** The SDK default is `/api/_temps`, and the Temps proxy treats `/api/_temps/*` as a public ingest path: it bypasses the auth gate from any host and routes to the platform's analytics handlers. **No app-side route handler is needed.**
 - **App NOT on Temps** (Vercel, Netlify, static hosting, anywhere else) → there is no Host-based route-table entry for Temps to resolve a project from, so pointing `basePath` at an absolute Temps URL is not enough by itself; the request also needs a project-scoped **analytics ingest key** (`pa_...`) so the server can identify which project the event belongs to.
   1. Set `basePath` to the **absolute** URL of the Temps instance's ingest endpoint, e.g. `basePath="https://your-temps-instance.example.com/api/_temps"`.
-  2. Mint a key in the Console (Project → Analytics → Setup → "Not hosted on Temps") or with `bunx @temps-sdk/cli analytics keys create -p <project-slug-or-id>`, and pass it as `ingestKey="pa_..."`.
+  2. Mint a key in the Console (Project → Analytics → Setup → "Not hosted on Temps") or with `bunx @webcasa/cli analytics keys create -p <project-slug-or-id>`, and pass it as `ingestKey="pa_..."`.
   3. The key is **not a secret** — it's designed to ship in client-side JS, same as a Sentry DSN public key.
   > **Requires an SDK version with `ingestKey` support.** Check the installed package's exported prop types before using this pattern; if `ingestKey` is missing, either upgrade or fall back to a same-origin proxy route that forwards to Temps with the project resolved server-side.
 
@@ -57,7 +57,7 @@ The package's built-in default basePath is `/api/_temps`. Set `basePath` only wh
 
 ```tsx
 // app/layout.tsx — stays a Server Component; the provider carries its own 'use client'.
-import { TempsAnalyticsProvider } from '@temps-sdk/react-analytics';
+import { TempsAnalyticsProvider } from '@webcasa/react-analytics';
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
@@ -76,7 +76,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
 
 ```tsx
 // pages/_app.tsx
-import { TempsAnalyticsProvider } from '@temps-sdk/react-analytics';
+import { TempsAnalyticsProvider } from '@webcasa/react-analytics';
 import type { AppProps } from 'next/app';
 
 export default function App({ Component, pageProps }: AppProps) {
@@ -92,7 +92,7 @@ export default function App({ Component, pageProps }: AppProps) {
 
 ```tsx
 // src/main.tsx
-import { TempsAnalyticsProvider } from '@temps-sdk/react-analytics';
+import { TempsAnalyticsProvider } from '@webcasa/react-analytics';
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <TempsAnalyticsProvider basePath="/api/_temps">
@@ -105,7 +105,7 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
 
 ```tsx
 // app/root.tsx
-import { TempsAnalyticsProvider } from '@temps-sdk/react-analytics';
+import { TempsAnalyticsProvider } from '@webcasa/react-analytics';
 
 export default function App() {
   return (
@@ -166,7 +166,7 @@ Full signatures and examples in [HOOKS_REFERENCE.md](references/HOOKS_REFERENCE.
 
 ```tsx
 'use client';
-import { useTrackEvent } from '@temps-sdk/react-analytics';
+import { useTrackEvent } from '@webcasa/react-analytics';
 
 function SubscribeButton() {
   const trackEvent = useTrackEvent();
@@ -184,7 +184,7 @@ function SubscribeButton() {
 
 ```tsx
 'use client';
-import { useTrackEvent } from '@temps-sdk/react-analytics';
+import { useTrackEvent } from '@webcasa/react-analytics';
 
 const trackEvent = useTrackEvent();
 trackEvent('signed_in', { user_id: user.id, plan: user.plan });

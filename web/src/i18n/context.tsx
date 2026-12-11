@@ -10,7 +10,7 @@ import {
   useState,
   type ReactNode,
 } from 'react'
-import { DsLocaleProvider } from '@temps-sdk/ds'
+import { DsLocaleProvider } from '@webcasa/ds'
 import {
   formatLocalizedDate,
   formatLocalizedNumber,

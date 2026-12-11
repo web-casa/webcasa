@@ -7,7 +7,7 @@
  * with. Everything goes through the generated SDK.
  */
 
-import type { StatusTone } from '@temps-sdk/ds'
+import type { StatusTone } from '@webcasa/ds'
 import { z } from 'zod'
 import { translate, type TranslateFn } from '@/i18n'
 import {

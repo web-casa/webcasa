@@ -258,13 +258,13 @@ export const enBase = {
   'ui.readFailure.explainForbidden':
     'You do not have permission to read this resource. Sign in with an authorized account or ask an administrator for access.',
   'ui.readFailure.explainTransient':
-    'Temps or a proxy in front of it answered HTTP {{status}} ({{reason}}). This is usually temporary: wait a moment, then retry.',
+    'Web.Casa or a proxy in front of it answered HTTP {{status}} ({{reason}}). This is usually temporary: wait a moment, then retry.',
   'ui.readFailure.reasonRateLimit': 'too many requests',
   'ui.readFailure.reasonTimeout': 'request timeout',
   'ui.readFailure.explainClientError':
-    'The request was rejected with HTTP {{status}} by Temps or a proxy in front of it. Retrying the same request will not help.',
+    'The request was rejected with HTTP {{status}} by Web.Casa or a proxy in front of it. Retrying the same request will not help.',
   'ui.readFailure.explainNetwork':
-    'Could not contact Temps or the server could not complete the request. Retry to check its current state.',
+    'Could not contact Web.Casa or the server could not complete the request. Retry to check its current state.',
   'ui.adminOnly.withoutRole':
     'Only administrators can {{action}}. Ask an administrator if you need this access.',
   'ui.adminOnly.withRole':
@@ -487,7 +487,7 @@ export const enBase = {
   'nodes.descriptionShort':
     'Distribute container deployments across multiple servers.',
   'nodes.description':
-    'Distribute container deployments across multiple servers. Worker nodes run the Temps agent and receive containers from the control plane.',
+    'Distribute container deployments across multiple servers. Worker nodes run the Web.Casa agent and receive containers from the control plane.',
 
   // Users, Teams, API Keys, Audit Logs (Stage 4)
   'users.title': 'Users',
@@ -600,7 +600,7 @@ export const enBase = {
   'newService.backToNewService': 'Back to New service',
   'newService.curatedServicesTitle': 'Curated services',
   'newService.curatedServicesDesc':
-    'Reviewed, version-pinned applications that integrate with Temps-managed databases and storage.',
+    'Reviewed, version-pinned applications that integrate with Web.Casa-managed databases and storage.',
   'newService.noGitDesc':
     'Connect GitHub or GitLab to browse your repositories, or paste a public Git URL instead.',
   'newService.connectProvider': 'Connect provider',
@@ -703,7 +703,7 @@ export const enBase = {
   'addDomain.dns01.checkFailed':
     'Could not check whether a DNS provider can write the TXT record',
   'addDomain.dns01.managedBy':
-    'Temps can write the TXT record through {{provider}}',
+    'Web.Casa can write the TXT record through {{provider}}',
   'addDomain.dns01.ambiguous':
     'Multiple DNS providers manage this zone ({{providers}}). Resolve the duplicate zone or add the TXT record manually.',
   'addDomain.dns01.manual': 'You add one TXT record by hand',
@@ -763,10 +763,10 @@ export const enBase = {
   'aiOnboarding.step1.manageKey': 'Manage key',
   'aiOnboarding.step1.createKey': 'Create admin key',
   'aiOnboarding.step1.copyNow': 'Copy this key now. It is shown once.',
-  'aiOnboarding.step2.title': 'Add Temps to your agent',
+  'aiOnboarding.step2.title': 'Add Web.Casa to your agent',
   'aiOnboarding.step2.caption':
     'Run both in the repository where you use your agent. Paste the key when the second one asks.',
-  'aiOnboarding.step2.installSkill': 'Install the Temps skill',
+  'aiOnboarding.step2.installSkill': 'Install the Web.Casa skill',
   'aiOnboarding.step2.connectCli': 'Save this server as a CLI context',
   'aiOnboarding.step2.shellNote':
     'Works in bash and zsh. The key is read without echo and cleared from the shell after login.',

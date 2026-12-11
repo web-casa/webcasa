@@ -11,7 +11,7 @@ import {
   useQueryClient,
   type UseQueryResult,
 } from '@tanstack/react-query'
-import { Callout } from '@temps-sdk/ds'
+import { Callout } from '@webcasa/ds'
 import { HardDrive, Link2, Loader2, Plus, Trash2, Unlink } from 'lucide-react'
 import { toast } from 'sonner'
 import { Badge } from '@/components/ui/badge'

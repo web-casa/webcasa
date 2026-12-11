@@ -9,7 +9,7 @@
  * Like the handoff prompt it carries no credential: the agent's key is
  * created after the person approved the sign-in, and stays out of the chat.
  *
- * Imported relatively: `apps/temps-cli` loads this module to check the
+ * Imported relatively: `apps/webcasa-cli` loads this module to check the
  * commands against its own definitions (`agent-handoff.drift.test.ts`).
  */
 
@@ -72,8 +72,8 @@ const CLIENT = { placeholder: 'your-client' }
 
 /** The server's own rule for a plugin name. */
 const PLUGIN_NAME = /^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$/
-/** Names an app's entries, and Temps's plugin API, have for Temps itself. */
-const RESERVED_NAMES = new Set(['temps', 'plugins'])
+/** Names an app's entries, and Web.Casa's plugin API, have for Web.Casa itself. */
+const RESERVED_NAMES = new Set(['webcasa', 'temps', 'plugins'])
 
 /** Whether a plugin's own endpoint can be added to an app under its name. */
 export function connectsDirectly(name: string): boolean {
@@ -98,9 +98,12 @@ function pluginOf(input: McpConnectInput) {
 
 export function planMcpConnect(input: McpConnectInput): McpConnectPlan {
   const parsed = parseInstanceOrigin(input.origin)
-  const address = parsed ?? { placeholder: 'address-of-my-temps-instance' }
+  const address = parsed ?? { placeholder: 'address-of-my-webcasa-instance' }
   // The account `whoami` answered for, when two are saved for one instance.
-  const as = ['--target-context', parsed ? handoffContextName(parsed) : 'temps']
+  const as = [
+    '--target-context',
+    parsed ? handoffContextName(parsed) : 'webcasa',
+  ]
   const plugin = pluginOf(input)
   const direct = plugin?.route === 'plugin' ? ['--plugin', plugin.name] : []
   return {
@@ -144,7 +147,7 @@ export function buildMcpConnectPrompt(input: McpConnectInput): string {
           '2. See what is configured already.',
           run(plan.status),
           `${INDENT}If it says MCP is disabled on this instance, stop: an administrator turns it on at ${plan.origin}/settings/mcp-server.`,
-          `${INDENT}If the client you run in already has Temps configured, tell me and wait for my yes before you replace it: it may be another instance.`,
+          `${INDENT}If the client you run in already has Web.Casa configured, tell me and wait for my yes before you replace it: it may be another instance.`,
           '',
         ]),
     `${direct ? 2 : 3}. Connect. <${CLIENT.placeholder}> is the client you run in: ${clients.join(', ')}. If it is none of these, stop and tell me.`,
@@ -159,7 +162,7 @@ export function buildMcpConnectPrompt(input: McpConnectInput): string {
     run(plan.remove),
   ]
 
-  const writeHelp = write ? ' and with temps_write' : ''
+  const writeHelp = write ? ' and with webcasa_write' : ''
   const afterwards = direct
     ? [
         `3. Tell me to restart you, and that your tools from ${plugin.name} appear by name afterwards.`,
@@ -167,8 +170,8 @@ export function buildMcpConnectPrompt(input: McpConnectInput): string {
     : [
         '4. Tell me to restart you, and give me this line to paste afterwards:',
         plugin
-          ? `${INDENT}Use the Temps MCP server: run "plugin.${plugin.name} --help" with the temps tool${writeHelp}, then tell me what you can do with ${plugin.name}.`
-          : `${INDENT}Use the Temps MCP server: run "--help" with the temps tool${writeHelp}, then tell me what you can do on Temps.`,
+          ? `${INDENT}Use the Web.Casa MCP server: run "plugin.${plugin.name} --help" with the webcasa tool${writeHelp}, then tell me what you can do with ${plugin.name}.`
+          : `${INDENT}Use the Web.Casa MCP server: run "--help" with the webcasa tool${writeHelp}, then tell me what you can do on Web.Casa.`,
         ...(plugin
           ? [
               `${INDENT}Add that tools marked disabled are allowed by an administrator at ${plan.origin}/plugins/${plugin.name}${write ? '.' : ', and that a plugin with only write tools shows none to a read only connection.'}`,
@@ -179,15 +182,15 @@ export function buildMcpConnectPrompt(input: McpConnectInput): string {
   const rules = write
     ? [
         direct
-          ? `${INDENT}These tools change things at once, without Temps asking first. Ask me before the first change.`
-          : `${INDENT}temps_write only proposes a change. Show me the proposal and wait for my yes before you call confirm_action.`,
+          ? `${INDENT}These tools change things at once, without Web.Casa asking first. Ask me before the first change.`
+          : `${INDENT}webcasa_write only proposes a change. Show me the proposal and wait for my yes before you call confirm_action.`,
       ]
     : []
 
   return [
     plugin
-      ? `Connect yourself to the plugin ${plugin.name} of my Temps instance, so you can use its tools over MCP.`
-      : 'Connect yourself to my Temps instance over MCP.',
+      ? `Connect yourself to the plugin ${plugin.name} of my Web.Casa instance, so you can use its tools over MCP.`
+      : 'Connect yourself to my Web.Casa instance over MCP.',
     '',
     `Instance: ${plan.origin}`,
     `Access:   ${write ? 'read and write' : 'read only'}`,

@@ -22,7 +22,7 @@ Before starting, confirm the following. If any item is missing, stop and resolve
       `export TEMPS_PG_PROD="postgres://temps:***@10.0.0.1:5432/temps"`
 - [ ] An admin API token for the staging temps API. The CLI and curl both read
       one of `TEMPS_TOKEN`, `TEMPS_API_TOKEN`, or `TEMPS_API_KEY` (first non-empty wins —
-      see `apps/temps-cli/src/config/store.ts:236`). Use:
+      see `apps/webcasa-cli/src/config/store.ts:236`). Use:
       `export TEMPS_TOKEN="<staging admin token>"` (re-export for each phase as needed)
 - [ ] An admin API token for prod (used only in Phase J).
 - [ ] Base URL of the staging API. All routes live under `/api` (e.g. `POST /api/backups/...`).
@@ -34,7 +34,7 @@ Before starting, confirm the following. If any item is missing, stop and resolve
 
 ### CLI / local tools
 
-- [ ] `bunx @temps-sdk/cli --version` resolves (CLI installable; not pre-pinned).
+- [ ] `bunx @webcasa/cli --version` resolves (CLI installable; not pre-pinned).
 - [ ] `psql`, `curl`, `jq`, `docker` installed locally and/or on the staging host.
 - [ ] An S3 source already configured in staging with **valid** credentials (used in Phases A–F).
 - [ ] An S3 source configured with **deliberately invalid** credentials, OR willingness to create one mid-test (used in Phase G).
@@ -237,12 +237,12 @@ FROM backups WHERE id = :backup_id;  -- use $BACKUP_ID
 
 **Setup** — ensure a Redis external service exists:
 ```bash
-bunx @temps-sdk/cli services list --project $PROJECT_ID | grep -i redis
+bunx @webcasa/cli services list --project $PROJECT_ID | grep -i redis
 ```
 
 If none, create one:
 ```bash
-bunx @temps-sdk/cli services create \
+bunx @webcasa/cli services create \
     --project $PROJECT_ID \
     --type redis \
     --name redis-test-a4 \
@@ -459,7 +459,7 @@ Use the helper in §"Pre-flight commands":
 
 **Create service:**
 ```bash
-bunx @temps-sdk/cli services create \
+bunx @webcasa/cli services create \
     --project $PROJECT_ID --type redis --name redis-c1 --version 7
 # Capture id from output:
 export SVC_ID=<id>
@@ -467,7 +467,7 @@ export SVC_ID=<id>
 
 **Wait for healthy:**
 ```bash
-bunx @temps-sdk/cli services show $SVC_ID --watch  # Ctrl-C once 'state: running'
+bunx @webcasa/cli services show $SVC_ID --watch  # Ctrl-C once 'state: running'
 ```
 
 **Trigger backup:**
@@ -493,7 +493,7 @@ export BACKUP_ID=$(jq -r .id /tmp/c1-resp.json)
 
 **Create service:**
 ```bash
-bunx @temps-sdk/cli services create \
+bunx @webcasa/cli services create \
     --project $PROJECT_ID --type mongodb --name mongo-c2 --version 7
 export SVC_ID=<id>
 ```
@@ -507,7 +507,7 @@ Wait for healthy, then trigger + poll + verify as in C1.
 
 **Create service:**
 ```bash
-bunx @temps-sdk/cli services create \
+bunx @webcasa/cli services create \
     --project $PROJECT_ID --type postgres --name pg-c3 --version 16
 export SVC_ID=<id>
 ```
@@ -536,7 +536,7 @@ Setup requires two S3 sources: a source-of-truth bucket and a destination. If st
 
 **Create service:**
 ```bash
-bunx @temps-sdk/cli services create \
+bunx @webcasa/cli services create \
     --project $PROJECT_ID --type s3_mirror --name s3mirror-c4 \
     --param source_s3_source_id=<source-id> \
     --param dest_s3_source_id=<dest-id> \
@@ -654,12 +654,12 @@ You need a Postgres database where `pg_dumpall` takes **>5 minutes**. Options:
 
 ```bash
 # Create a postgres service first
-bunx @temps-sdk/cli services create \
+bunx @webcasa/cli services create \
     --project $PROJECT_ID --type postgres --name pg-bigtest --version 16
 export BIG_PG_SVC_ID=<id>
 
 # Wait for healthy, get connection details
-bunx @temps-sdk/cli services show $BIG_PG_SVC_ID
+bunx @webcasa/cli services show $BIG_PG_SVC_ID
 
 # pgbench-populate with scale 1000 (~15 GB)
 # Note: connect via the service's exposed port; the CLI may print a connection string.
@@ -801,7 +801,7 @@ Two ways. Pick one.
 
 **Option G1a — bad S3 credentials.** Create a new S3 source with deliberately wrong access key:
 ```bash
-bunx @temps-sdk/cli backups sources create \
+bunx @webcasa/cli backups sources create \
     --name s3-bad-creds \
     --bucket some-bucket \
     --access-key AKIAINVALIDKEYFORTEST \
@@ -987,7 +987,7 @@ FROM backups WHERE id = :backup_id;
 
 **Do** (Terminal C):
 ```bash
-bunx @temps-sdk/cli backups schedules create \
+bunx @webcasa/cli backups schedules create \
     --service $REDIS_SVC_ID \
     --cron '*/5 * * * *' \
     --name redis-i1-test
@@ -1039,7 +1039,7 @@ ORDER BY created_at DESC;
 
 **Cleanup:**
 ```bash
-bunx @temps-sdk/cli backups schedules delete $SCHED_ID
+bunx @webcasa/cli backups schedules delete $SCHED_ID
 ```
 
 **Phase I sign-off:** scheduled backups still fire and complete via the legacy path. Manual and scheduled paths coexist.

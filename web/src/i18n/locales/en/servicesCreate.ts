@@ -6,7 +6,7 @@ export const enServicesCreate = {
   'serviceShared.errorAlert.defaultTitle': 'Error',
   'serviceShared.errorAlert.retrying': 'Retrying…',
   'serviceShared.errorAlert.tryAgain': 'Try again',
-  'serviceShared.errorAlert.needHelp': 'Need help with Temps?',
+  'serviceShared.errorAlert.needHelp': 'Need help with Web.Casa?',
 
   // service-link-copy
   'serviceShared.linkCopy.database.lead':
@@ -30,13 +30,13 @@ export const enServicesCreate = {
     '(root access keys. Each linked project environment gets its own bucket automatically)',
   'serviceShared.advancedHint.other': '(credentials and connection defaults)',
   'serviceShared.createAndLink.database':
-    'Temps will create the service, link it to this project, and update its application sandbox network as one operation. On its next deployment, the project gets databases according to its configured naming strategy (per environment by default) and the matching runtime variables.',
+    'Web.Casa will create the service, link it to this project, and update its application sandbox network as one operation. On its next deployment, the project gets databases according to its configured naming strategy (per environment by default) and the matching runtime variables.',
   'serviceShared.createAndLink.redis':
-    "Temps will create the service, link it to this project, and update its application sandbox network as one operation. On its next deployment, the project gets a Redis logical database for each of this project's environments and the matching runtime variables.",
+    "Web.Casa will create the service, link it to this project, and update its application sandbox network as one operation. On its next deployment, the project gets a Redis logical database for each of this project's environments and the matching runtime variables.",
   'serviceShared.createAndLink.bucket':
-    "Temps will create the service, link it to this project, and update its application sandbox network as one operation. On its next deployment, the project gets a bucket for each of this project's environments and the matching runtime variables.",
+    "Web.Casa will create the service, link it to this project, and update its application sandbox network as one operation. On its next deployment, the project gets a bucket for each of this project's environments and the matching runtime variables.",
   'serviceShared.createAndLink.other':
-    'Temps will create the service, link it to this project, and update its application sandbox network as one operation. On its next deployment, the project receives the runtime variables for this service.',
+    'Web.Casa will create the service, link it to this project, and update its application sandbox network as one operation. On its next deployment, the project receives the runtime variables for this service.',
 
   // service-kinds
   'serviceShared.kind.deployed': 'App',
@@ -265,7 +265,7 @@ export const enServicesCreate = {
   'serviceCreate.containerName.fieldLabel': 'Container name',
   'serviceCreate.containerName.descPrefix': 'Must start with',
   'serviceCreate.containerName.descMiddle':
-    '. Give each Temps instance that shares this Docker host its own name. Leave empty for the default',
+    '. Give each Web.Casa instance that shares this Docker host its own name. Leave empty for the default',
   'serviceCreate.containerName.descSuffix': '.',
   'serviceCreate.containerName.saving': 'Saving...',
   'serviceCreate.containerName.save': 'Save name',
@@ -278,7 +278,7 @@ export const enServicesCreate = {
   'serviceCreate.containerName.inUseHint':
     'It cannot change while the service exists; delete the service first to pick another name.',
   'serviceCreate.containerName.conflictHint':
-    'If another Temps instance on this Docker host already uses it, enabling {{serviceName}} fails with a conflict. Pick a unique name first.',
+    'If another Web.Casa instance on this Docker host already uses it, enabling {{serviceName}} fails with a conflict. Pick a unique name first.',
 
   // PlatformServices
   'serviceCreate.platform.title': 'Managed database engines',
@@ -325,7 +325,7 @@ export const enServicesCreate = {
   'serviceProvision.descriptionSuffix': '.',
   'serviceProvision.mode.projectEnvironment.title': 'Database per environment',
   'serviceProvision.mode.projectEnvironment.description':
-    'Production and previews stay isolated. This is the existing Temps behavior.',
+    'Production and previews stay isolated. This is the existing Web.Casa behavior.',
   'serviceProvision.mode.project.title': 'Database per service',
   'serviceProvision.mode.project.description':
     'Every environment in this service connects to the same database.',
@@ -337,7 +337,7 @@ export const enServicesCreate = {
   'serviceProvision.customNameError':
     'Use lowercase letters, numbers, and underscores; start with a letter or underscore (63 characters max).',
   'serviceProvision.customNameHint':
-    'Temps reuses this database if it exists, or creates it on the first deployment.',
+    'Web.Casa reuses this database if it exists, or creates it on the first deployment.',
   'serviceProvision.productionDatabase': 'Production database',
   'serviceProvision.linkDatabase': 'Link database',
 

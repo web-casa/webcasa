@@ -36,7 +36,7 @@ import {
   useUrlSearchText,
   useUrlState,
   type DataTableColumn,
-} from '@temps-sdk/ds'
+} from '@webcasa/ds'
 import {
   keepPreviousData,
   useMutation,

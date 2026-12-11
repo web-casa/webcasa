@@ -7,7 +7,7 @@ import { getPreferences } from '@/api/client/sdk.gen'
 import { savePreferences } from './save-preferences'
 import { NotificationPreferencesResponse } from '@/api/client/types.gen'
 import { Button } from '@/components/ui/button'
-import { SettingsGroup } from '@temps-sdk/ds'
+import { SettingsGroup } from '@webcasa/ds'
 import {
   Form,
   FormControl,

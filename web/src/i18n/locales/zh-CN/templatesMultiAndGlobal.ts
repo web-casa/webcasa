@@ -55,7 +55,7 @@ export const zhCNTemplatesMultiAndGlobal = {
     '新建托管数据库或关联已有数据库，其连接环境变量会自动注入到使用它的服务中。',
   'multiTemplate.databases.usedBy': '由 {{services}} 使用',
   'multiTemplate.databases.createTitle': '新建 {{label}} 数据库',
-  'multiTemplate.databases.createDescription': 'Temps 将使用默认配置创建',
+  'multiTemplate.databases.createDescription': 'Web.Casa 将使用默认配置创建',
   'multiTemplate.databases.existingTitle': '关联已有数据库',
   'multiTemplate.databases.existingDescription':
     '共享你已有的 {{label}} 数据库',
@@ -134,7 +134,7 @@ export const zhCNTemplatesMultiAndGlobal = {
     '在设置该邮箱之前，没有通配符证书的环境 URL 将无法签发或续期证书。',
   'globalAlerts.acme.emailAria': "Let's Encrypt 联系邮箱",
   'globalAlerts.acme.save': '保存邮箱',
-  'globalAlerts.reach.validation.required': '请输入此 Temps 实例的地址',
+  'globalAlerts.reach.validation.required': '请输入此 Web.Casa 实例的地址',
   'globalAlerts.reach.validation.scheme': '必须以 http:// 或 https:// 开头',
   'globalAlerts.reach.validation.noHashOrQuery': '不能包含 # 或 ? 字符',
   'globalAlerts.reach.validation.invalidUrl': '必须是有效的 URL',
@@ -142,10 +142,10 @@ export const zhCNTemplatesMultiAndGlobal = {
     '在容器内部，该名称指向容器自身。请使用此主机的域名或局域网地址。',
   'globalAlerts.reach.toastTitle': '已保存外部 URL',
   'globalAlerts.reach.toastDescription':
-    '请重新部署调用 Temps、发送遥测数据或上报错误的应用，使其获取新地址。',
-  'globalAlerts.reach.title': '已部署的应用无法连接到 Temps',
+    '请重新部署调用 Web.Casa、发送遥测数据或上报错误的应用，使其获取新地址。',
+  'globalAlerts.reach.title': '已部署的应用无法连接到 Web.Casa',
   'globalAlerts.reach.description':
-    '它们对 Temps API 的调用、遥测数据和错误报告均无法送达。',
+    '它们对 Web.Casa API 的调用、遥测数据和错误报告均无法送达。',
   'globalAlerts.reach.askAdmin': '请联系管理员修改外部 URL。',
   'globalAlerts.reach.why': '为什么？',
   'globalAlerts.reach.externalUrlAria': '外部 URL',
@@ -175,7 +175,7 @@ export const zhCNTemplatesMultiAndGlobal = {
   // 错误边界与路由查询失败横幅
   'errorBoundary.default.title': '出了点问题',
   'errorBoundary.default.description': '渲染此组件时发生错误。',
-  'errorBoundary.helpPrompt': '需要 Temps 相关的帮助？',
+  'errorBoundary.helpPrompt': '需要 Web.Casa 相关的帮助？',
   'errorBoundary.actions.tryAgain': '重试',
   'errorBoundary.actions.retry': '重试',
   'errorBoundary.actions.backToDashboard': '返回仪表盘',

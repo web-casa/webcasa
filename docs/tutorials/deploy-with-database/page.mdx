@@ -78,8 +78,8 @@ A managed service in Temps is a Docker container that Temps provisions, monitors
 <AgentPath
   title="Create a PostgreSQL service"
   instruction="Create a managed PostgreSQL service named my-app-db on my Temps instance."
-  command="bunx @temps-sdk/cli services create -t postgres -n my-app-db -y"
-  verify="bunx @temps-sdk/cli services list"
+  command="bunx @webcasa/cli services create -t postgres -n my-app-db -y"
+  verify="bunx @webcasa/cli services list"
   dashboard={[
     "In the sidebar, under Data, click Databases, then click Create database.",
     "Select PostgreSQL as the service type.",
@@ -131,8 +131,8 @@ Creating a service does not automatically connect it to any project. You need to
 <AgentPath
   title="Link the service to your project"
   instruction="Link the PostgreSQL service my-app-db to my project my-app so the connection details get injected at deploy time."
-  command="bunx @temps-sdk/cli services link --id <service-id> -p my-app"
-  verify="bunx @temps-sdk/cli services projects --id <service-id>"
+  command="bunx @webcasa/cli services link --id <service-id> -p my-app"
+  verify="bunx @webcasa/cli services projects --id <service-id>"
   dashboard={[
     "Open your project in the dashboard and click Databases in the project sidebar.",
     "Under Link an existing database, find the PostgreSQL service you just created.",
@@ -144,7 +144,7 @@ Creating a service does not automatically connect it to any project. You need to
 />
 
 <Note>
-Find `<service-id>` in the ID column of `bunx @temps-sdk/cli services list`.
+Find `<service-id>` in the ID column of `bunx @webcasa/cli services list`.
 </Note>
 
 1. Open your project in the dashboard
@@ -200,7 +200,7 @@ When a PostgreSQL service is linked to your project, Temps injects these environ
 To see which variables the link provides without deploying, run:
 
 ```bash
-bunx @temps-sdk/cli services env --id <service-id> -p my-app
+bunx @webcasa/cli services env --id <service-id> -p my-app
 ```
 
 It lists the variable names with masked values. The per-environment database name is filled in at deploy time.
@@ -329,13 +329,13 @@ Temps detects the push, builds your application, and deploys it. This time, the 
 <AgentPath
   title="Deploy and verify the connection"
   instruction="Deploy my project my-app to the production environment so the database environment variables are included."
-  command="bunx @temps-sdk/cli deploy my-app -e production"
-  verify="bunx @temps-sdk/cli deployments list -p my-app"
+  command="bunx @webcasa/cli deploy my-app -e production"
+  verify="bunx @webcasa/cli deployments list -p my-app"
   dashboard={[
     "Commit your database connection changes and push -- Temps detects the push, builds, and deploys with the injected database environment variables.",
     {
       text: "After the deployment completes, visit your application's health endpoint (e.g. /api/health) and confirm you see database: connected in the response.",
-      verify: "Run bunx @temps-sdk/cli deployments list -p my-app and confirm the latest deployment finished successfully.",
+      verify: "Run bunx @webcasa/cli deployments list -p my-app and confirm the latest deployment finished successfully.",
     },
   ]}
 />
@@ -408,8 +408,8 @@ The process for adding any managed service is the same. Here is how to add Redis
 <AgentPath
   title="Add a Redis cache service"
   instruction="Create a managed Redis service named my-app-cache on my Temps instance."
-  command="bunx @temps-sdk/cli services create -t redis -n my-app-cache -y"
-  verify="bunx @temps-sdk/cli services list"
+  command="bunx @webcasa/cli services create -t redis -n my-app-cache -y"
+  verify="bunx @webcasa/cli services list"
   dashboard={[
     "Go to Databases in the sidebar and click Create database.",
     "Select Redis.",
@@ -432,8 +432,8 @@ Link it to your project:
 <AgentPath
   title="Link Redis to your project"
   instruction="Link the Redis service my-app-cache to my project my-app so REDIS_URL and related variables are injected on the next deploy."
-  command="bunx @temps-sdk/cli services link --id <redis-service-id> -p my-app"
-  verify="bunx @temps-sdk/cli services projects --id <redis-service-id>"
+  command="bunx @webcasa/cli services link --id <redis-service-id> -p my-app"
+  verify="bunx @webcasa/cli services projects --id <redis-service-id>"
   dashboard={[
     "Open your project's Databases page.",
     "Under Link an existing database, find the Redis service.",
@@ -445,7 +445,7 @@ Link it to your project:
 />
 
 <Note>
-Find `<redis-service-id>` in the ID column of `bunx @temps-sdk/cli services list`.
+Find `<redis-service-id>` in the ID column of `bunx @webcasa/cli services list`.
 </Note>
 
 1. Open your project's **Databases** page

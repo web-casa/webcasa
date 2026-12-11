@@ -11,7 +11,7 @@ export const zhCNDomainsDelivery = {
   'domainDelivery.providerKind.direct': '直连',
   'domainDelivery.ownership.notFound': '未找到',
   'domainDelivery.ownership.unmanaged': '未纳管',
-  'domainDelivery.ownership.owned': '由 Temps 托管',
+  'domainDelivery.ownership.owned': '由 Web.Casa 托管',
   'domainDelivery.ownership.ownedByOther': '由其他项目托管',
   'domainDelivery.ownership.orphaned': '孤立记录',
   'domainDelivery.ownership.blockedByOther': '被其他记录阻塞',
@@ -73,9 +73,9 @@ export const zhCNDomainsDelivery = {
   'domainDelivery.setup.table.colOwnership': '归属状态',
   'domainDelivery.setup.table.proxyEnabled': '已开启',
   'domainDelivery.setup.table.proxyDisabled': '已关闭',
-  'domainDelivery.setup.adopt.title': '此记录当前不由 Temps 托管',
+  'domainDelivery.setup.adopt.title': '此记录当前不由 Web.Casa 托管',
   'domainDelivery.setup.adopt.description':
-    '接管后，Temps 将有权更新其目标地址并管理后续变更。你也可以跳过本次配置，原样保留现有记录。',
+    '接管后，Web.Casa 将有权更新其目标地址并管理后续变更。你也可以跳过本次配置，原样保留现有记录。',
   'domainDelivery.setup.adopt.checkboxPrefix': '接管 {{recordType}} 记录',
   'domainDelivery.setup.adopt.checkboxInZone': '（区域：{{zone}}）',
   'domainDelivery.setup.applyError.title': '配置未能完成',
@@ -99,7 +99,7 @@ export const zhCNDomainsDelivery = {
   'domainDelivery.setup.field.originPlaceholder':
     '服务器的公网 IPv4 或 IPv6 地址',
   'domainDelivery.setup.field.originHelp':
-    '确认托管此项目的 Temps 服务器公网地址。',
+    '确认托管此项目的 Web.Casa 服务器公网地址。',
   'domainDelivery.setup.field.dnsProvider': 'DNS 服务商',
   'domainDelivery.setup.field.dnsProviderPlaceholder': '选择服务商',
   'domainDelivery.setup.field.zone': '托管区域',
@@ -174,16 +174,16 @@ export const zhCNDomainsDelivery = {
   'domainDelivery.bindings.removeDialog.verb': '移除',
   'domainDelivery.bindings.removeDialog.confirmLabel': '移除托管 DNS',
   'domainDelivery.bindings.removeConsequences.base':
-    '此操作会删除由 Temps 托管的 DNS 记录，可能导致流量中断。域名路由和证书会保留在 Temps 中，你可以稍后再删除域名路由。',
+    '此操作会删除由 Web.Casa 托管的 DNS 记录，可能导致流量中断。域名路由和证书会保留在 Web.Casa 中，你可以稍后再删除域名路由。',
   'domainDelivery.bindings.removeConsequences.bunnyOwned':
-    '{{base}} 由于 {{hostname}} 是由 Temps 添加到你的 Bunny Pull Zone 的，它及其边缘证书也会一并从 Pull Zone 解绑。',
+    '{{base}} 由于 {{hostname}} 是由 Web.Casa 添加到你的 Bunny Pull Zone 的，它及其边缘证书也会一并从 Pull Zone 解绑。',
   'domainDelivery.bindings.removeConsequences.bunnyExisting':
-    '{{base}} 在 Temps 配置交付前，{{hostname}} 就已存在于你的 Bunny Pull Zone 中，因此它及其边缘证书会保留原样。如果不再需要，请前往 Bunny 手动移除。',
+    '{{base}} 在 Web.Casa 配置交付前，{{hostname}} 就已存在于你的 Bunny Pull Zone 中，因此它及其边缘证书会保留原样。如果不再需要，请前往 Bunny 手动移除。',
 
   // DNSConfigurationHelper
   'dnsHelper.title': 'DNS 配置',
   'dnsHelper.loadingDescription': '正在加载平台访问信息…',
-  'dnsHelper.cloudflare.title': '将使用 Temps 证书提供服务的域名指向此服务器',
+  'dnsHelper.cloudflare.title': '将使用 Web.Casa 证书提供服务的域名指向此服务器',
   'dnsHelper.cloudflare.description':
     '当前控制台正通过 Cloudflare 访问，因此无法判断公网如何直连此服务器。通过隧道代理的域名无需在此配置记录。',
   'dnsHelper.detectedPublicIp': '检测到的公网 IP',
@@ -233,10 +233,10 @@ export const zhCNDomainsDelivery = {
   'cfTokens.protects.one': '保护 1 个地址',
   'cfTokens.protects.other': '保护 {{count}} 个地址',
   'cfTokens.deleteBlocked.one':
-    '{{protects}}。删除此令牌前，请先将其切换为 Temps 登录，或将其移除。',
+    '{{protects}}。删除此令牌前，请先将其切换为 Web.Casa 登录，或将其移除。',
   'cfTokens.deleteBlocked.other':
-    '{{protects}}。删除此令牌前，请先将它们切换为 Temps 登录，或将它们移除。',
-  'cfTokens.keys.notFetched': '尚未拉取签名密钥：Temps 每小时会自动重试。',
+    '{{protects}}。删除此令牌前，请先将它们切换为 Web.Casa 登录，或将它们移除。',
+  'cfTokens.keys.notFetched': '尚未拉取签名密钥：Web.Casa 每小时会自动重试。',
   'cfTokens.keys.one': '1 个签名密钥',
   'cfTokens.keys.other': '{{count}} 个签名密钥',
   'cfTokens.updated': '更新于',

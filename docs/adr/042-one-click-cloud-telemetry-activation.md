@@ -315,14 +315,14 @@ path param silently generates `never` in the TypeScript SDK.
 
 ### 10. CLI parity
 
-Per the repo rule, all new endpoints get parity in `apps/temps-cli`
-(`@temps-sdk/cli`), never as Rust subcommands:
+Per the repo rule, all new endpoints get parity in `apps/webcasa-cli`
+(`@webcasa/cli`), never as Rust subcommands:
 
 ```
-bunx @temps-sdk/cli cloud-telemetry bulk-switch --all [--from <ts>] [--to <ts>] [--yes] [--watch]
-bunx @temps-sdk/cli cloud-telemetry bulk-switch --project 4 --project 9 --yes
-bunx @temps-sdk/cli cloud-telemetry bulk-status [--watch]
-bunx @temps-sdk/cli cloud-telemetry bulk-cancel <batch_id>
+bunx @webcasa/cli cloud-telemetry bulk-switch --all [--from <ts>] [--to <ts>] [--yes] [--watch]
+bunx @webcasa/cli cloud-telemetry bulk-switch --project 4 --project 9 --yes
+bunx @webcasa/cli cloud-telemetry bulk-status [--watch]
+bunx @webcasa/cli cloud-telemetry bulk-cancel <batch_id>
 ```
 
 `bulk-switch` calls `estimate`, prints the per-project table and the total, and
@@ -462,7 +462,7 @@ and be shipped by the one existing worker.
 
 **Affected crates:** `temps-otel` (worker, services, handlers, entities),
 `temps-cloud-client` (`ship_batch`'s submission handle), `temps-cloud` (enroll
-hook), `temps-entities` + migrations, `web`, `apps/temps-cli`.
+hook), `temps-entities` + migrations, `web`, `apps/webcasa-cli`.
 
 **Migration needed:** yes — two new tables, one nullable column on
 `cloud_telemetry_backfills`. All additive; an instance with no Cloud link is

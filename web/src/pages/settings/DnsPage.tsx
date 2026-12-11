@@ -11,8 +11,8 @@ import {
   TabsList,
   TabsTrigger,
   useUrlState,
-} from '@temps-sdk/ds'
-import { Skeleton } from '@temps-sdk/ui'
+} from '@webcasa/ds'
+import { Skeleton } from '@webcasa/ui'
 import { Bell } from 'lucide-react'
 import { useEffect, type ReactNode } from 'react'
 import { Link } from 'react-router'

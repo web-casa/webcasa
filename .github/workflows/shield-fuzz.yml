@@ -13,8 +13,8 @@ on:
   workflow_dispatch:
   pull_request:
     paths:
-      - "crates/temps-shield/src/ja4.rs"
-      - "crates/temps-shield/fuzz/**"
+      - "crates/webcasa-shield/src/ja4.rs"
+      - "crates/webcasa-shield/fuzz/**"
       - ".github/workflows/shield-fuzz.yml"
 
 concurrency:
@@ -35,7 +35,7 @@ jobs:
       - name: Install cargo-fuzz
         run: cargo install cargo-fuzz --locked
       - name: Seed the corpus with real ClientHellos
-        working-directory: crates/temps-shield
+        working-directory: crates/webcasa-shield
         run: |
           mkdir -p fuzz/corpus/ja4
           grep -v '^#' tests/data/ja4_wireshark.txt | cut -d'|' -f4 | while read -r payload; do
@@ -43,7 +43,7 @@ jobs:
             echo "$payload" | xxd -r -p > "fuzz/corpus/ja4/$(echo "$payload" | sha256sum | cut -c1-16)"
           done
       - name: Fuzz
-        working-directory: crates/temps-shield
+        working-directory: crates/webcasa-shield
         env:
           SECONDS_TO_RUN: ${{ github.event_name == 'pull_request' && '60' || '600' }}
         # `+nightly`: the repository's rust-toolchain.toml pins a stable
@@ -55,4 +55,4 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: ja4-fuzz-artifacts
-          path: crates/temps-shield/fuzz/artifacts
+          path: crates/webcasa-shield/fuzz/artifacts

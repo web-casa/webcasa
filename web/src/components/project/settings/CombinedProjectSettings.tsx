@@ -13,7 +13,7 @@ import {
   Webhook,
 } from 'lucide-react'
 import type { ReactNode } from 'react'
-import { PageHeader, SettingsSurface } from '@temps-sdk/ds'
+import { PageHeader, SettingsSurface } from '@webcasa/ds'
 import type { LucideIcon } from 'lucide-react'
 import type { ProjectResponse } from '@/api/client'
 import { usePageTitle } from '@/hooks/usePageTitle'

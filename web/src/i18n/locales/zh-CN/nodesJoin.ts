@@ -20,7 +20,7 @@ export const zhCNNodesJoin = {
     ' 适用于当前服务器可直接访问其地址的机器（见下方的',
   'nodesJoin.script.os.windowsSuffix': '）。',
   'nodesJoin.script.force.label':
-    '该机器已是其他 Temps 集群的工作节点：迁移至此集群',
+    '该机器已是其他 Web.Casa 集群的工作节点：迁移至此集群',
   'nodesJoin.script.force.descBefore': '未勾选时，',
   'nodesJoin.script.force.descMiddle':
     ' 遇到此类机器（或无法校验其旧集群的机器）会直接中止且不做任何修改。勾选后，命令会附加 ',
@@ -101,7 +101,7 @@ export const zhCNNodesJoin = {
   'nodesJoin.addWorker.privateNetwork.turnOn': '开启私有网络',
   'nodesJoin.addWorker.joinCommand.createErrorTitle': '无法生成加入命令',
   'nodesJoin.addWorker.joinCommand.description':
-    '生成在新机器上执行的命令，将自动安装与当前服务器一致的 Temps 版本、加入本集群并启动代理。',
+    '生成在新机器上执行的命令，将自动安装与当前服务器一致的 Web.Casa 版本、加入本集群并启动代理。',
   'nodesJoin.addWorker.joinCommand.createButton': '生成加入命令',
   'nodesJoin.addWorker.joinCommand.expiresBefore':
     '仅显示一次。可添加一台机器，将于 ',
@@ -129,7 +129,7 @@ export const zhCNNodesJoin = {
 
   // SshEnrollNode.tsx
   'nodesJoin.ssh.introBefore':
-    '当前服务器将通过 SSH 登录该工作节点，按需安装 Temps、完成配对并启动代理。目标机器需要运行 Linux 和 Docker，并向当前服务器开放 UDP ',
+    '当前服务器将通过 SSH 登录该工作节点，按需安装 Web.Casa、完成配对并启动代理。目标机器需要运行 Linux 和 Docker，并向当前服务器开放 UDP ',
   'nodesJoin.ssh.introAfter': ' 端口。凭据仅用于本次操作，绝不会保存。',
   'nodesJoin.ssh.field.serverLabel': '服务器',
   'nodesJoin.ssh.field.serverPlaceholder': '203.0.113.10 或 node.example.com',
@@ -202,7 +202,7 @@ export const zhCNNodesJoin = {
   'nodesJoin.guide.tab.internet': '通过互联网',
   'nodesJoin.guide.private.intro':
     '适用于与当前服务器处于同一 VPC、VLAN 或数据中心内网的机器（例如 Hetzner vSwitch 或 AWS VPC）。',
-  'nodesJoin.guide.step.installTemps': '在工作节点上安装 Temps',
+  'nodesJoin.guide.step.installTemps': '在工作节点上安装 Web.Casa',
   'nodesJoin.guide.step.joinCluster': '加入集群',
   'nodesJoin.guide.step.startAgent': '启动代理',
   'nodesJoin.guide.private.replaceIpBefore': '将 ',
@@ -326,7 +326,7 @@ export const zhCNNodesJoin = {
   'nodesJoin.guide.pair.activeStepTitle': '在 {{name}} 上运行此命令',
   'nodesJoin.guide.pair.expiresPrefix': '过期时间：',
   'nodesJoin.guide.pair.secretNoteBefore':
-    '该命令包含一次性密钥且仅显示这一次。它会先安装 Temps，等待当前服务器通过 ',
+    '该命令包含一次性密钥且仅显示这一次。它会先安装 Web.Casa，等待当前服务器通过 ',
   'nodesJoin.guide.pair.secretNoteAfter':
     ' 连接并建立网格与注册，随后自动启动代理服务。',
   'nodesJoin.guide.pair.pipeNoteBefore': '配对码通过管道传给 ',

@@ -66,7 +66,7 @@ import {
   fmtRelativeTime,
   type DetailFact,
   type StatusTone,
-} from '@temps-sdk/ds'
+} from '@webcasa/ds'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   AlertCircle,
@@ -199,7 +199,7 @@ function Stat({
 
 // Page-local key/value row for the "Details" aside card. Named `FieldRow`
 // (not `Detail`) to avoid colliding with the `Detail` template imported
-// from `@temps-sdk/ds`.
+// from `@webcasa/ds`.
 function FieldRow({
   label,
   children,

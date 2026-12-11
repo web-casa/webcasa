@@ -237,7 +237,7 @@ describe('NodeSandboxesPanel', () => {
     )
     expect(html).not.toContain('Not Found')
     expect(html).toContain('Could not load sandboxes on this node:')
-    expect(html).toContain('Update Temps on the control plane')
+    expect(html).toContain('Update Web.Casa on the control plane')
     expect(html).toContain('Retry')
   })
 
@@ -365,10 +365,10 @@ describe('nodeSandboxesFailure', () => {
 
   test('replaces bare statuses with what to do', () => {
     for (const [status, phrase] of [
-      [404, 'Update Temps on the control plane'],
+      [404, 'Update Web.Casa on the control plane'],
       [401, 'Sign in again'],
       [403, 'Ask an administrator'],
-      [502, 'check the Temps server logs'],
+      [502, 'check the Web.Casa server logs'],
     ] as const) {
       const failure = nodeSandboxesFailure({ title: 'Whatever', status })
       expect(failure.kind).toBe('message')

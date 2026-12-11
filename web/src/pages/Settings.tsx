@@ -3,7 +3,7 @@
 
 import { SettingsLoadFailure } from '@/components/settings/SettingsLoadFailure'
 import { isForbiddenRead } from '@/lib/read-failure'
-import { Button, Disclosure, Field, FormErrors, SaveRow } from '@temps-sdk/ds'
+import { Button, Disclosure, Field, FormErrors, SaveRow } from '@webcasa/ds'
 
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { CloudSuppliedUrlNote } from '@/components/settings/CloudSuppliedUrlNote'

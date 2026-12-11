@@ -34,7 +34,7 @@ export const zhCNTemplatesCatalog = {
   'templateConfig.validation.serviceNameRequired': '请输入服务名称',
   'templateConfig.validation.repositoryNameRequired': '请输入仓库名称',
   'templateConfig.validation.providedVariableBlocked':
-    'Temps 会在部署时自动提供此变量',
+    'Web.Casa 会在部署时自动提供此变量',
 
   // TemplateConfigurator.tsx - repository preview
   'templateConfig.repoPreview.label': '代码仓库将创建于：',
@@ -67,7 +67,7 @@ export const zhCNTemplatesCatalog = {
     '请先重新加载数据库列表，再创建此服务。',
   'templateConfig.toast.waitProvidedVars': '请等待平台内置环境变量加载完成。',
   'templateConfig.toast.removeManagedVar':
-    '请移除由 Temps 自动管理的环境变量。',
+    '请移除由 Web.Casa 自动管理的环境变量。',
   'templateConfig.toast.missingRequiredDatabases':
     '创建此服务前请先选择：{{databases}}。',
   'templateConfig.toast.reviewHighlightedFields':
@@ -85,7 +85,7 @@ export const zhCNTemplatesCatalog = {
 
   // TemplateConfigurator.tsx - image runtime section
   'templateConfig.runtime.instantDeployTitle': '使用预构建镜像即时部署',
-  'templateConfig.runtime.pullsPrefix': 'Temps 将直接拉取',
+  'templateConfig.runtime.pullsPrefix': 'Web.Casa 将直接拉取',
   'templateConfig.runtime.pullsSuffix': '，无需构建步骤或关联 Git 账号。',
   'templateConfig.runtime.configure': '配置',
   'templateConfig.runtime.defaultsTitle': '默认运行时配置',
@@ -117,7 +117,7 @@ export const zhCNTemplatesCatalog = {
   'templateConfig.git.sourceLabel': '部署来源',
   'templateConfig.git.publicSourceTitle': '从模板的公开源码仓库部署',
   'templateConfig.git.publicSourceDescPrefix':
-    '无需关联 Git 账号，Temps 会直接从模板仓库部署。想拥有可自行推送的代码副本？',
+    '无需关联 Git 账号，Web.Casa 会直接从模板仓库部署。想拥有可自行推送的代码副本？',
   'templateConfig.git.connectProviderLink': '关联 Git 提供商',
   'templateConfig.git.publicSourceDescSuffix': '以改为派生（Fork）部署。',
   'templateConfig.git.providerLabel': 'Git 提供商',
@@ -152,7 +152,7 @@ export const zhCNTemplatesCatalog = {
   'templateConfig.databases.retry': '重试',
   'templateConfig.databases.requiredTitle': '此模板必需',
   'templateConfig.databases.requiredDescription':
-    '请选择兼容的数据库或在此直接新建，Temps 会自动关联并注入连接环境变量。',
+    '请选择兼容的数据库或在此直接新建，Web.Casa 会自动关联并注入连接环境变量。',
   'templateConfig.databases.badgeSelected': '已选择',
   'templateConfig.databases.badgeRequired': '必需',
   'templateConfig.databases.linkedAutomatically': '将自动关联 {{names}}。',

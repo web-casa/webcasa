@@ -3,7 +3,7 @@
 
 import { ReachabilityWarningBanner } from '@/components/reachability/ReachabilityWarningBanner'
 import { RootUserBadge } from '@/components/deployments/RootUserBadge'
-import { PageTitle } from '@temps-sdk/ds'
+import { PageTitle } from '@webcasa/ds'
 import {
   getEnvironmentOptions,
   getEnvironmentQueryKey,

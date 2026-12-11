@@ -60,7 +60,7 @@ import {
   listScheduleRunJobsOptions,
 } from '@/lib/schedule-runs'
 import { formatBytes } from '@/lib/utils'
-import { Callout, PageState } from '@temps-sdk/ds'
+import { Callout, PageState } from '@webcasa/ds'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   ArrowLeft,

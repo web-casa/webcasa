@@ -17,7 +17,7 @@ export const metadata = {
 
 ```bash
 # Or use with bunx
-bunx @temps-sdk/cli [command]
+bunx @webcasa/cli [command]
 ```
 
 ## Authentication
@@ -26,10 +26,10 @@ Before using most commands, you need to authenticate:
 
 ```bash
 # Login with API key
-bunx @temps-sdk/cli login
+bunx @webcasa/cli login
 
 # Or configure with wizard
-bunx @temps-sdk/cli configure
+bunx @webcasa/cli configure
 ```
 
 ## Global Options
@@ -4704,10 +4704,10 @@ At least one of `--data`, `--file`, `--set`, or `--unset` is required. Sources m
 **Examples:**
 
 ```bash
-bunx @temps-sdk/cli analytics enrich enc_AbC123 --data '{"user_id":"user_123","email":"ada@example.com"}'
-bunx @temps-sdk/cli analytics enrich 4821 --set plan=pro --set segment=enterprise
-bunx @temps-sdk/cli analytics enrich 4821 --file ./visitor.json
-bunx @temps-sdk/cli analytics enrich enc_AbC123 --unset trial_ends_at --json
+bunx @webcasa/cli analytics enrich enc_AbC123 --data '{"user_id":"user_123","email":"ada@example.com"}'
+bunx @webcasa/cli analytics enrich 4821 --set plan=pro --set segment=enterprise
+bunx @webcasa/cli analytics enrich 4821 --file ./visitor.json
+bunx @webcasa/cli analytics enrich enc_AbC123 --unset trial_ends_at --json
 ```
 
 ## `notification-preferences` (alias: `notif-prefs`)
@@ -5095,55 +5095,55 @@ Upgrade your plan
 
 ```bash
 # Login to Temps
-bunx @temps-sdk/cli login
+bunx @webcasa/cli login
 
 # Create a new project
-bunx @temps-sdk/cli projects create --name my-app
+bunx @webcasa/cli projects create --name my-app
 
 # Deploy to production
-bunx @temps-sdk/cli deploy --project my-app --environment production
+bunx @webcasa/cli deploy --project my-app --environment production
 
 # View deployment build logs
-bunx @temps-sdk/cli deployments logs --project my-app --follow
+bunx @webcasa/cli deployments logs --project my-app --follow
 
 # Stream runtime container logs
-bunx @temps-sdk/cli runtime-logs --project my-app
+bunx @webcasa/cli runtime-logs --project my-app
 
 # List containers
-bunx @temps-sdk/cli containers list --project-id 1 --environment-id 1
+bunx @webcasa/cli containers list --project-id 1 --environment-id 1
 ```
 
 ### Managing Environments
 
 ```bash
 # List environments
-bunx @temps-sdk/cli environments list --project my-app
+bunx @webcasa/cli environments list --project my-app
 
 # Set an environment variable (prompts for the value, so it stays out of shell history)
-bunx @temps-sdk/cli environments vars set --project my-app DATABASE_URL --environments production
+bunx @webcasa/cli environments vars set --project my-app DATABASE_URL --environments production
 
 # Store a secret from a file, or pipe it from a password manager
-bunx @temps-sdk/cli environments vars set --project my-app DB_PASSWORD --secret --value-file ./db-password.txt --environments production
-op read --no-newline op://vault/db/password | bunx @temps-sdk/cli environments vars set --project my-app DB_PASSWORD --secret --value-stdin --environments production
+bunx @webcasa/cli environments vars set --project my-app DB_PASSWORD --secret --value-file ./db-password.txt --environments production
+op read --no-newline op://vault/db/password | bunx @webcasa/cli environments vars set --project my-app DB_PASSWORD --secret --value-stdin --environments production
 
 # View environment variables
-bunx @temps-sdk/cli environments vars list --project my-app
+bunx @webcasa/cli environments vars list --project my-app
 ```
 
 ### Managing Domains
 
 ```bash
 # Request a certificate for a domain
-bunx @temps-sdk/cli domains add --domain app.example.com
+bunx @webcasa/cli domains add --domain app.example.com
 
 # Route the domain to a project environment
-bunx @temps-sdk/cli custom-domains create --project-id 1 --environment-id 1 --domain app.example.com
+bunx @webcasa/cli custom-domains create --project-id 1 --environment-id 1 --domain app.example.com
 
 # List domains
-bunx @temps-sdk/cli domains list
+bunx @webcasa/cli domains list
 
 # Remove a domain
-bunx @temps-sdk/cli domains remove --domain app.example.com
+bunx @webcasa/cli domains remove --domain app.example.com
 ```
 
 ## Environment Variables
@@ -5164,7 +5164,7 @@ Configuration is stored in:
 - **Config file**: `~/.temps/config.json`
 - **Credentials**: `~/.temps/.secrets`
 
-Use `bunx @temps-sdk/cli configure show` to view current configuration.
+Use `bunx @webcasa/cli configure show` to view current configuration.
 
 ## Support
 

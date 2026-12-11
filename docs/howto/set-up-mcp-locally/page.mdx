@@ -1,7 +1,7 @@
 export const metadata = {
   title: 'Install the Temps MCP Server Locally',
   description:
-    'Enable MCP on a local Temps instance and connect Claude Code, Claude Desktop, Codex, Cursor, VS Code, Windsurf, or Zed using the bunx @temps-sdk/cli mcp add wizard.',
+    'Enable MCP on a local Temps instance and connect Claude Code, Claude Desktop, Codex, Cursor, VS Code, Windsurf, or Zed using the bunx @webcasa/cli mcp add wizard.',
   alternates: {
     canonical: '/docs/set-up-mcp-locally',
   },
@@ -22,7 +22,7 @@ export const sections = [
 
 Connect an AI assistant to a local Temps instance using the Model Context Protocol (MCP), so it can list your projects, inspect deployments, and — with your explicit confirmation — trigger new ones. {{ className: 'lead' }}
 
-Temps serves MCP directly from the `temps` binary itself — there's nothing extra to install or update on the server side. The `bunx @temps-sdk/cli mcp add` wizard handles the client side: it writes the right config for whichever AI tool you use.
+Temps serves MCP directly from the `temps` binary itself — there's nothing extra to install or update on the server side. The `bunx @webcasa/cli mcp add` wizard handles the client side: it writes the right config for whichever AI tool you use.
 
 ---
 
@@ -31,7 +31,7 @@ Temps serves MCP directly from the `temps` binary itself — there's nothing ext
 - **A running local Temps instance** you can reach over HTTP, e.g. `http://localhost:8080`.
 - **Admin access** to that instance, to flip the MCP setting on (step 1).
 - **One of the supported AI clients** installed: Claude Code, Claude Desktop, OpenAI Codex, Cursor, VS Code, Windsurf, or Zed.
-- **bun** available to run `bunx @temps-sdk/cli` (or install the CLI globally — see [CLI Getting Started](/docs/cli-getting-started)).
+- **bun** available to run `bunx @webcasa/cli` (or install the CLI globally — see [CLI Getting Started](/docs/cli-getting-started)).
 
 ---
 
@@ -42,7 +42,7 @@ MCP is off by default on every instance, so a fresh install never exposes it unc
 <CodeGroup title="Enable MCP">
 
 ```bash {{ title: 'bunx' }}
-bunx @temps-sdk/cli mcp enable
+bunx @webcasa/cli mcp enable
 ```
 
 </CodeGroup>
@@ -52,7 +52,7 @@ bunx @temps-sdk/cli mcp enable
   and writes the whole thing back — `PUT /api/settings` takes the full object, not
   a partial patch. Masked secrets (like a configured DNS provider key) round-trip
   safely; the server restores them from the database rather than accepting the
-  masked placeholder value. Run `bunx @temps-sdk/cli mcp disable` to turn it back off.
+  masked placeholder value. Run `bunx @webcasa/cli mcp disable` to turn it back off.
   If you're not logged into the CLI yet, this command notices and offers to log
   you in right there — see [Step 2](#step-2-log-in-to-the-cli).
 </Note>
@@ -62,7 +62,7 @@ Confirm it took effect:
 <CodeGroup title="Verify">
 
 ```bash {{ title: 'bunx' }}
-bunx @temps-sdk/cli mcp status
+bunx @webcasa/cli mcp status
 ```
 
 ```bash {{ title: 'curl' }}
@@ -84,7 +84,7 @@ If you'd rather log in explicitly first (for example, to pick a specific `--cont
 <CodeGroup title="Log in">
 
 ```bash {{ title: 'bunx' }}
-bunx @temps-sdk/cli login http://localhost:8080
+bunx @webcasa/cli login http://localhost:8080
 ```
 
 </CodeGroup>
@@ -104,31 +104,31 @@ Either way, this is the same browser-based device flow used everywhere else in t
 <CodeGroup title="Add a client">
 
 ```bash {{ title: 'Claude Code' }}
-bunx @temps-sdk/cli mcp add claude-code
+bunx @webcasa/cli mcp add claude-code
 ```
 
 ```bash {{ title: 'Claude Desktop' }}
-bunx @temps-sdk/cli mcp add claude-desktop
+bunx @webcasa/cli mcp add claude-desktop
 ```
 
 ```bash {{ title: 'Codex' }}
-bunx @temps-sdk/cli mcp add codex
+bunx @webcasa/cli mcp add codex
 ```
 
 ```bash {{ title: 'Cursor' }}
-bunx @temps-sdk/cli mcp add cursor
+bunx @webcasa/cli mcp add cursor
 ```
 
 ```bash {{ title: 'VS Code' }}
-bunx @temps-sdk/cli mcp add vscode
+bunx @webcasa/cli mcp add vscode
 ```
 
 ```bash {{ title: 'Windsurf' }}
-bunx @temps-sdk/cli mcp add windsurf
+bunx @webcasa/cli mcp add windsurf
 ```
 
 ```bash {{ title: 'Zed' }}
-bunx @temps-sdk/cli mcp add zed
+bunx @webcasa/cli mcp add zed
 ```
 
 </CodeGroup>
@@ -150,7 +150,7 @@ Restart the AI client afterward — most only read MCP configuration at startup.
 <CodeGroup title="Check what's configured">
 
 ```bash {{ title: 'Status' }}
-bunx @temps-sdk/cli mcp status
+bunx @webcasa/cli mcp status
 ```
 
 </CodeGroup>
@@ -233,7 +233,7 @@ A few practical guidelines:
   want a safe, always-on read-only connection plus a write-enabled one you only
   use for active deployment work, that's two `mcp add` runs with two keys, not
   one connection you toggle at runtime.
-- **Use `bunx @temps-sdk/cli mcp status`** to see which clients on this machine
+- **Use `bunx @webcasa/cli mcp status`** to see which clients on this machine
   currently have a Temps entry — it doesn't yet show which instance a given
   entry points at, so check the config file directly if you've hand-edited it.
 
@@ -243,11 +243,11 @@ A few practical guidelines:
 
 **`mcp add` reports "this instance does not support MCP".**
 The feature flag is off (see [Step 1](#step-1-enable-the-mcp-server)), or the
-wizard is pointed at the wrong URL — check `bunx @temps-sdk/cli status`.
+wizard is pointed at the wrong URL — check `bunx @webcasa/cli status`.
 
 **Tools don't appear in the AI client after `mcp add`.**
 Restart the client completely, then confirm the config was actually written with
-`bunx @temps-sdk/cli mcp status`. For Claude Code or Codex, also check their own
+`bunx @webcasa/cli mcp status`. For Claude Code or Codex, also check their own
 registry directly (`claude mcp list` / `codex mcp list`).
 
 **A write tool call fails with a permission error even though write mode is on.**

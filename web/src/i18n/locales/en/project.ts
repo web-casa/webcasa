@@ -242,15 +242,15 @@ export const enProject = {
   'cron.instructionsSchedule':
     ' uses the five cron fields: minute, hour, day of month, month, weekday.',
   'cron.instructionsPath':
-    ' is an endpoint of your app; Temps calls it with a POST request.',
+    ' is an endpoint of your app; Web.Casa calls it with a POST request.',
   'cron.instructionsNextDeploy': 'Changes apply on your next deployment.',
   'cron.notScheduled': 'Not scheduled',
   'cron.addDialogTitle': 'Add a cron job',
   'cron.addDialogDescription':
-    'Temps calls your endpoint on the schedule you set.',
+    'Web.Casa calls your endpoint on the schedule you set.',
   'cron.title': 'Cron jobs',
   'cron.descriptionStart':
-    'Endpoints of your app that Temps calls on a schedule, from ',
+    'Endpoints of your app that Web.Casa calls on a schedule, from ',
   'cron.descriptionMiddle': ' in ',
   'cron.howToAdd': 'How to add a job',
   'cron.envLoadErrorTitle': 'Could not load environments',

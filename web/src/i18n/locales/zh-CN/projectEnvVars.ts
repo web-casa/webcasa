@@ -234,7 +234,7 @@ export const zhCNProjectEnvVars = {
   'projectEnvVars.discovered.notConfigured': '未配置',
   'projectEnvVars.discovered.valueMissingLabel': '缺少值',
   'projectEnvVars.discovered.valueMissingDetail':
-    '已在代码仓库中声明，但尚未在 Temps 中配置。',
+    '已在代码仓库中声明，但尚未在 Web.Casa 中配置。',
   'projectEnvVars.discovered.notAddedSrOnly': '未添加',
 
   'projectEnvVars.loadError': '无法加载 {{project}} 的环境变量。',
@@ -463,11 +463,11 @@ export const zhCNProjectEnvVars = {
   'projectProvidedEnv.source.openTelemetry.label': 'OpenTelemetry',
   'projectProvidedEnv.source.openTelemetry.description':
     '链路追踪导出与服务元数据',
-  'projectProvidedEnv.source.temps.label': 'Temps 平台',
+  'projectProvidedEnv.source.temps.label': 'Web.Casa 平台',
   'projectProvidedEnv.source.temps.description': '部署 API 与定时请求鉴权',
-  'projectProvidedEnv.hideAria': '收起由 Temps 自动提供的环境变量',
-  'projectProvidedEnv.showAria': '展开由 Temps 自动提供的环境变量',
-  'projectProvidedEnv.title': '由 Temps 自动提供',
+  'projectProvidedEnv.hideAria': '收起由 Web.Casa 自动提供的环境变量',
+  'projectProvidedEnv.showAria': '展开由 Web.Casa 自动提供的环境变量',
+  'projectProvidedEnv.title': '由 Web.Casa 自动提供',
   'projectProvidedEnv.countOne': '{{count}} 个变量',
   'projectProvidedEnv.countOther': '{{count}} 个变量',
   'projectProvidedEnv.subtitle':
@@ -484,5 +484,5 @@ export const zhCNProjectEnvVars = {
   'projectProvidedEnv.warning.overridable':
     '由 {{provider}} 提供。您设置的值将优先使用。',
   'projectProvidedEnv.warning.nonOverridable':
-    '由 {{provider}} 提供。Temps 会覆盖此值，请移除该项或改用其他变量名。',
+    '由 {{provider}} 提供。Web.Casa 会覆盖此值，请移除该项或改用其他变量名。',
 } as const satisfies Record<keyof typeof enProjectEnvVars, string>

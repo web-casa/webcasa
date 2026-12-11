@@ -186,7 +186,7 @@ export const enOps = {
     'Must belong to a domain enabled for Cloudflare Email Sending',
   'providerForm.telegram.sectionTitle': 'Telegram bot',
   'providerForm.telegram.descriptionPrefix':
-    'Sends each notification as a message from your bot, with its severity, details and a link back to Temps. Create a bot with ',
+    'Sends each notification as a message from your bot, with its severity, details and a link back to Web.Casa. Create a bot with ',
   'providerForm.telegram.descriptionSuffix':
     ', then add it to the group or channel (or start a chat with it) so it is allowed to post there.',
   'providerForm.telegram.botTokenLabel': 'Bot token',
@@ -380,7 +380,7 @@ export const enOps = {
   'proxyLogs.serviceBadge': 'Service {{id}}',
   'proxyLogs.environmentBadge': 'Environment {{id}}',
   'proxyLogs.exactPathBadge': 'Exact path: {{path}}',
-  'proxyLogs.monitorExcludedBadge': 'Temps monitor excluded',
+  'proxyLogs.monitorExcludedBadge': 'Web.Casa monitor excluded',
   'proxyLogs.aiAgentsLabel': 'AI agents:',
   'proxyLogs.allAiTraffic': 'All AI traffic',
   'proxyLogs.clearAi': 'Clear AI',
@@ -428,7 +428,7 @@ export const enOps = {
   'proxyLogs.filter.isBot': 'Is bot',
   'proxyLogs.filter.isAiAgent': 'Is AI agent',
   'proxyLogs.filter.systemRequest': 'System request',
-  'proxyLogs.filter.excludeMonitor': 'Exclude Temps monitor',
+  'proxyLogs.filter.excludeMonitor': 'Exclude Web.Casa monitor',
   'proxyLogs.filter.hasError': 'Has error',
   'proxyLogs.clearAllFilters': 'Clear all filters',
   'proxyLogs.applyFilters': 'Apply filters',
@@ -488,7 +488,7 @@ export const enOps = {
   'addRoute.domainSelectPlaceholder': 'Select a domain',
   'addRoute.domainManualPlaceholder': 'example.com or app.example.com',
   'addRoute.domainReservedNote':
-    'Names Temps generates for your apps (everything under the preview domain) and domains a project already uses cannot be routed here.',
+    'Names Web.Casa generates for your apps (everything under the preview domain) and domains a project already uses cannot be routed here.',
   'addRoute.subdomainLabel': 'Subdomain',
   'addRoute.subdomainPlaceholder': 'subdomain',
   'addRoute.subdomainHelp':
@@ -531,7 +531,7 @@ export const enOps = {
   'domainSelector.loading': 'Loading...',
   'domainSelector.empty': 'No domains found.',
   'domainSelector.reservedTitle':
-    'Reserved by Temps — this is the console or preview domain',
+    'Reserved by Web.Casa — this is the console or preview domain',
   'domainSelector.reservedBadge': 'Reserved',
   'domainSelector.tunnelHeading': 'Through a tunnel (no certificate needed)',
   'domainSelector.tunnelBadge': 'Tunnel {{via}}',
@@ -545,7 +545,7 @@ export const enOps = {
   'addProvider.pageTitle': 'Add notification provider',
   'addProvider.breadcrumbProviders': 'Notification providers',
   'addProvider.description':
-    'Choose a delivery method and configure where Temps sends notifications. Providers apply to all projects on this instance.',
+    'Choose a delivery method and configure where Web.Casa sends notifications. Providers apply to all projects on this instance.',
   'addProvider.stepChoose': 'Choose provider',
   'addProvider.stepConfigure': 'Configure',
   'addProvider.stepReady': 'Ready',

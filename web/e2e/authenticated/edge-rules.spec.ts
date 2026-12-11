@@ -13,7 +13,7 @@ interface SavedRule {
 /**
  * The edge rules page against a real backend: every step in the console is
  * checked against what the API then holds. Live enforcement through the proxy
- * is covered by `apps/temps-e2e`'s `edge-rules-scenario`.
+ * is covered by `apps/webcasa-e2e`'s `edge-rules-scenario`.
  */
 test('edge rules: add an example, test it, enforce, rename, disable and delete', async ({
   page,

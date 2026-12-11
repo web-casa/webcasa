@@ -30,7 +30,7 @@ describe('CloudflareTokenChecklist', () => {
       renderToStaticMarkup(<CloudflareTokenGuide tunnel="required" />),
     ]) {
       expect(html).toContain('Covers every tunnel in this Cloudflare account')
-      expect(html).toContain('use a separate Cloudflare account for Temps')
+      expect(html).toContain('use a separate Cloudflare account for Web.Casa')
       expect(html).toContain('Client IP Address Filtering')
     }
   })

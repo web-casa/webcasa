@@ -22,7 +22,7 @@ export const enDomainsDnsDetail = {
   'hostnameConflicts.title.one': '1 DNS record needs a decision',
   'hostnameConflicts.title.other': '{{count}} DNS records need a decision',
   'hostnameConflicts.description':
-    'Temps never overwrites a DNS record it does not manage. Adopt a record to let Temps take it over and point it at the new value, or skip its hostname to leave the record exactly as it is. All other changes are applied either way.',
+    'Web.Casa never overwrites a DNS record it does not manage. Adopt a record to let Web.Casa take it over and point it at the new value, or skip its hostname to leave the record exactly as it is. All other changes are applied either way.',
   'hostnameConflicts.decisionAria': 'Decision for {{recordType}} {{name}}',
   'hostnameConflicts.adoptLabel': 'Adopt this record and point it at',
   'hostnameConflicts.skipLabel':
@@ -32,7 +32,7 @@ export const enDomainsDnsDetail = {
 
   // Cloudflare token guide
   'cloudflareTokenGuide.tunnelScopeNote':
-    "Covers every tunnel in this Cloudflare account, not only the ones Temps creates: if this token leaks, all of them are exposed. If other tunnels live in this account, use a separate Cloudflare account for Temps. When the control plane has a fixed outgoing IP address, you can also limit the token to it with Cloudflare's optional Client IP Address Filtering.",
+    "Covers every tunnel in this Cloudflare account, not only the ones Web.Casa creates: if this token leaks, all of them are exposed. If other tunnels live in this account, use a separate Cloudflare account for Web.Casa. When the control plane has a fixed outgoing IP address, you can also limit the token to it with Cloudflare's optional Client IP Address Filtering.",
   'cloudflareTokenGuide.checklist.heading': 'The Cloudflare API token needs',
   'cloudflareTokenGuide.checklist.permissionsHeading': 'Permissions',
   'cloudflareTokenGuide.permission.zoneRead': 'to find your domains',
@@ -45,7 +45,7 @@ export const enDomainsDnsDetail = {
   'cloudflareTokenGuide.checklist.accountResourcesDesc':
     ': the one account that holds your domain',
   'cloudflareTokenGuide.checklist.zoneResourcesDesc':
-    ': only the domains Temps manages, not “All zones”',
+    ': only the domains Web.Casa manages, not “All zones”',
   'cloudflareTokenGuide.checklist.createLink': 'Create it in Cloudflare',
   'cloudflareTokenGuide.checklist.linkNoteRequired':
     'The link fills in all three permissions.',
@@ -59,7 +59,7 @@ export const enDomainsDnsDetail = {
   'cloudflareTokenGuide.tokenCheck.reachesMoreThan':
     'Reaches more than {{zone}}.',
   'cloudflareTokenGuide.guide.title':
-    'Create a token with only what Temps needs',
+    'Create a token with only what Web.Casa needs',
   'cloudflareTokenGuide.guide.step1Prefix': 'Open',
   'cloudflareTokenGuide.guide.step1Link': 'the token form in Cloudflare',
   'cloudflareTokenGuide.guide.step1AfterRequired':
@@ -77,16 +77,16 @@ export const enDomainsDnsDetail = {
   'cloudflareTokenGuide.guide.step3Desc':
     ': Include → the one account that holds your domain. The form starts at “All accounts”: change it.',
   'cloudflareTokenGuide.guide.step4Desc':
-    ': Include → Specific zone → each domain Temps manages. The form starts at “All zones”: change it.',
+    ': Include → Specific zone → each domain Web.Casa manages. The form starts at “All zones”: change it.',
   'cloudflareTokenGuide.guide.step5Required':
-    'Leave the expiry empty, or note it: when the token expires, Temps can no longer update DNS records or tunnels.',
+    'Leave the expiry empty, or note it: when the token expires, Web.Casa can no longer update DNS records or tunnels.',
   'cloudflareTokenGuide.guide.step5Optional':
-    'Leave the expiry empty, or note it: when the token expires, Temps can no longer update DNS records.',
+    'Leave the expiry empty, or note it: when the token expires, Web.Casa can no longer update DNS records.',
   'cloudflareTokenGuide.guide.footerPrefix':
     'An existing token can be edited in',
   'cloudflareTokenGuide.guide.footerLink': 'API tokens',
   'cloudflareTokenGuide.guide.footerSuffix':
-    'to add a permission or a zone; it keeps its value, so Temps needs no change.',
+    'to add a permission or a zone; it keeps its value, so Web.Casa needs no change.',
 
   // Domain certificate settings panel
   'domainCertSettings.resource': 'Certificate settings',
@@ -116,7 +116,7 @@ export const enDomainsDnsDetail = {
   'domainCertSettings.field.validationMethodDescWildcard':
     'Wildcard certificates require DNS-01.',
   'domainCertSettings.field.validationMethodDesc':
-    'HTTP-01 requires this hostname to reach Temps on port 80. DNS-01 validates ownership using DNS TXT records.',
+    'HTTP-01 requires this hostname to reach Web.Casa on port 80. DNS-01 validates ownership using DNS TXT records.',
   'domainCertSettings.field.renewalDaysLabel': 'Renew before expiry (days)',
   'domainCertSettings.field.renewalDaysDesc':
     '1–90 days, capped at one third of the certificate lifetime to avoid renewing a fresh certificate; checked daily. DNS-01 needs a configured DNS provider for automatic renewal.',
@@ -234,7 +234,7 @@ export const enDomainsDnsDetail = {
     'Use an account API key with DNS access.',
   'addDnsProvider.field.bunnyAccountLink': 'Open Bunny account settings',
   'addDnsProvider.field.bunnyApiKeyDescSuffix':
-    'to find your key. Temps checks access and encrypts the key before saving. Next, choose an existing DNS zone. CDN Pull Zones are configured separately.',
+    'to find your key. Web.Casa checks access and encrypts the key before saving. Next, choose an existing DNS zone. CDN Pull Zones are configured separately.',
   'addDnsProvider.field.digitaloceanTokenPlaceholder':
     'Enter your DigitalOcean API token',
   'addDnsProvider.field.digitaloceanTokenDesc':
@@ -253,7 +253,7 @@ export const enDomainsDnsDetail = {
     'Value of the api-key setting',
   'addDnsProvider.field.powerdnsApiKeyDescPrefix': 'The',
   'addDnsProvider.field.powerdnsApiKeyDescSuffix':
-    'from your PowerDNS configuration. Temps checks access and encrypts the key before saving.',
+    'from your PowerDNS configuration. Web.Casa checks access and encrypts the key before saving.',
   'addDnsProvider.field.serverId': 'Server ID (optional)',
   'addDnsProvider.field.serverIdDescPrefix': 'Defaults to',
   'addDnsProvider.field.serverIdDescSuffix':
@@ -296,7 +296,7 @@ export const enDomainsDnsDetail = {
   'dnsProviderDetail.lastErrorTitle': 'Last error',
   'dnsProviderDetail.managedZones.title': 'Managed zones',
   'dnsProviderDetail.managedZones.description':
-    'DNS zones Temps can use to manage records for projects',
+    'DNS zones Web.Casa can use to manage records for projects',
   'dnsProviderDetail.managedZones.addZone': 'Add zone',
   'dnsProviderDetail.managedZones.emptyTitle': 'No managed zones yet',
   'dnsProviderDetail.managedZones.emptyDescription':
@@ -312,7 +312,7 @@ export const enDomainsDnsDetail = {
     'Keeps generated addresses one level below this zone so Cloudflare Universal SSL can cover them. Changing this previews the affected routes before applying.',
   'dnsProviderDetail.managedZones.syncDnsRecords': 'Sync DNS records',
   'dnsProviderDetail.managedZones.syncDnsRecordsDesc':
-    'Lets Temps create and update DNS records for generated project addresses in this zone. Existing custom domains are managed separately.',
+    'Lets Web.Casa create and update DNS records for generated project addresses in this zone. Existing custom domains are managed separately.',
   'dnsProviderDetail.managedZones.proxyThroughCloudflare':
     'Proxy through Cloudflare',
   'dnsProviderDetail.managedZones.flatRequiredTitle':
@@ -320,7 +320,7 @@ export const enDomainsDnsDetail = {
   'dnsProviderDetail.managedZones.flatRequiredDesc':
     'Enable Flat hostnames first so Cloudflare Universal SSL covers generated records.',
   'dnsProviderDetail.managedZones.proxiedTlsNote':
-    'Public TLS terminates at Cloudflare; Temps serves a self-signed origin certificate. Cloudflare Full does not authenticate the origin. Full (strict) needs a separately installed valid certificate for the exact hostname or a matching wildcard.',
+    'Public TLS terminates at Cloudflare; Web.Casa serves a self-signed origin certificate. Cloudflare Full does not authenticate the origin. Full (strict) needs a separately installed valid certificate for the exact hostname or a matching wildcard.',
   'dnsProviderDetail.managedZones.verify': 'Verify',
   'dnsProviderDetail.managedZones.verifying': 'Verifying…',
   'dnsProviderDetail.managedZones.removeDomainAria': 'Remove domain',
@@ -603,7 +603,7 @@ export const enDomainsDnsDetail = {
   'domainDetail.reassign.preservedTitle':
     'Certificate and domain history are preserved',
   'domainDetail.reassign.preservedDescription':
-    'Temps changes the route atomically without deleting the domain or its TLS certificate. Existing connections and a cold target environment may still cause a brief interruption, so confirm the destination is ready to serve this hostname.',
+    'Web.Casa changes the route atomically without deleting the domain or its TLS certificate. Existing connections and a cold target environment may still cause a brief interruption, so confirm the destination is ready to serve this hostname.',
   'domainDetail.reassign.confirmPrefix': 'Confirm moving',
   'domainDetail.reassign.confirmTo': 'to',
   'domainDetail.reassign.confirmEnd': '.',

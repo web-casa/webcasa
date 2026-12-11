@@ -8,8 +8,8 @@ import {
   parseRuntimeArguments,
 } from '@/lib/container-runtime-overrides'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { Button, Field, FormErrors, SettingsGroup } from '@temps-sdk/ds'
-import { Textarea } from '@temps-sdk/ui'
+import { Button, Field, FormErrors, SettingsGroup } from '@webcasa/ds'
+import { Textarea } from '@webcasa/ui'
 import { useEffect, useMemo, useRef } from 'react'
 import { useForm } from 'react-hook-form'
 import { toast } from 'sonner'

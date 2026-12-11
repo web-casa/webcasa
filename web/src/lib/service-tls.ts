@@ -6,7 +6,7 @@
  * the service page's TLS card and its tests.
  */
 
-import type { StatusTone } from '@temps-sdk/ds'
+import type { StatusTone } from '@webcasa/ds'
 import type {
   ServerTlsMode,
   ServiceTlsMemberResponse,

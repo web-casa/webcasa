@@ -1,7 +1,7 @@
 export const metadata = {
   title: 'React Analytics SDK',
   description:
-    'API reference for @temps-sdk/react-analytics. Provider configuration, hooks, session recording, engagement tracking, and Web Vitals.',
+    'API reference for @webcasa/react-analytics. Provider configuration, hooks, session recording, engagement tracking, and Web Vitals.',
   alternates: {
     canonical: '/docs/react-analytics-sdk',
   },
@@ -25,7 +25,7 @@ export const sections = [
 
 # React Analytics SDK
 
-API reference for `@temps-sdk/react-analytics`. This package provides analytics, Web Vitals, session replay, and engagement tracking for React applications deployed on Temps. {{ className: 'lead' }}
+API reference for `@webcasa/react-analytics`. This package provides analytics, Web Vitals, session replay, and engagement tracking for React applications deployed on Temps. {{ className: 'lead' }}
 
 ---
 
@@ -34,15 +34,15 @@ API reference for `@temps-sdk/react-analytics`. This package provides analytics,
 <CodeGroup>
 
 ```bash {{ title: 'npm' }}
-npm install @temps-sdk/react-analytics
+npm install @webcasa/react-analytics
 ```
 
 ```bash {{ title: 'bun' }}
-bun add @temps-sdk/react-analytics
+bun add @webcasa/react-analytics
 ```
 
 ```bash {{ title: 'pnpm' }}
-pnpm add @temps-sdk/react-analytics
+pnpm add @webcasa/react-analytics
 ```
 
 </CodeGroup>
@@ -56,7 +56,7 @@ pnpm add @temps-sdk/react-analytics
 The root provider component. Wrap your application with it to enable analytics.
 
 ```tsx
-import { TempsAnalyticsProvider } from '@temps-sdk/react-analytics';
+import { TempsAnalyticsProvider } from '@webcasa/react-analytics';
 
 <TempsAnalyticsProvider basePath="/api/_temps">
   {children}
@@ -117,7 +117,7 @@ import { TempsAnalyticsProvider } from '@temps-sdk/react-analytics';
 The core analytics hook. Returns the full analytics context.
 
 ```tsx
-import { useTempsAnalytics } from '@temps-sdk/react-analytics';
+import { useTempsAnalytics } from '@webcasa/react-analytics';
 
 const { trackEvent, trackPageview, identify, enabled } = useTempsAnalytics();
 ```
@@ -146,7 +146,7 @@ const { trackEvent, trackPageview, identify, enabled } = useTempsAnalytics();
 Convenience hook that returns only the `trackEvent` function.
 
 ```tsx
-import { useTrackEvent } from '@temps-sdk/react-analytics';
+import { useTrackEvent } from '@webcasa/react-analytics';
 
 const track = useTrackEvent();
 track('button_clicked', { id: 'cta-hero' });
@@ -159,7 +159,7 @@ track('button_clicked', { id: 'cta-hero' });
 Returns a function to manually trigger a pageview.
 
 ```tsx
-import { useTrackPageview } from '@temps-sdk/react-analytics';
+import { useTrackPageview } from '@webcasa/react-analytics';
 
 const trackPageview = useTrackPageview();
 useEffect(() => { trackPageview(); }, []);
@@ -172,7 +172,7 @@ useEffect(() => { trackPageview(); }, []);
 Track when users leave a page, including time spent.
 
 ```tsx
-import { usePageLeave } from '@temps-sdk/react-analytics';
+import { usePageLeave } from '@webcasa/react-analytics';
 
 const { triggerPageLeave } = usePageLeave({
   eventName: 'article_leave',
@@ -212,7 +212,7 @@ The event payload automatically includes `time_on_page_ms`, `url`, `referrer`, a
 Tracks Web Vitals performance metrics. Enabled by default through the provider.
 
 ```tsx
-import { useSpeedAnalytics } from '@temps-sdk/react-analytics';
+import { useSpeedAnalytics } from '@webcasa/react-analytics';
 
 useSpeedAnalytics({ basePath: '/api/_temps', disabled: false });
 ```
@@ -237,7 +237,7 @@ Initial metrics (TTFB, FCP, LCP, FID) are batched into a single request. Late me
 Manual engagement tracking for specific pages or components.
 
 ```tsx
-import { useEngagementTracking } from '@temps-sdk/react-analytics';
+import { useEngagementTracking } from '@webcasa/react-analytics';
 
 const { engagementData, isTracking } = useEngagementTracking({
   heartbeatInterval: 15000,
@@ -267,7 +267,7 @@ interface EngagementData {
 Track when elements scroll into view using Intersection Observer.
 
 ```tsx
-import { useScrollVisibility } from '@temps-sdk/react-analytics';
+import { useScrollVisibility } from '@webcasa/react-analytics';
 
 const ref = useScrollVisibility({
   eventName: 'pricing_viewed',
@@ -312,7 +312,7 @@ return <section ref={ref}>Pricing Plans</section>;
 Control session recording programmatically.
 
 ```tsx
-import { useSessionRecording } from '@temps-sdk/react-analytics';
+import { useSessionRecording } from '@webcasa/react-analytics';
 
 const {
   isRecordingEnabled,
@@ -447,5 +447,5 @@ import type {
   WebVitalMetric,
   SpeedMetric,
   JsonValue,
-} from '@temps-sdk/react-analytics';
+} from '@webcasa/react-analytics';
 ```

@@ -13,8 +13,8 @@ use axum::{
     Json, Router,
 };
 use serde::{Deserialize, Serialize};
-use temps_auth::{deny_deployment_token, permission_guard, AuthContext, RequireAuth};
-use temps_core::{
+use webcasa_auth::{deny_deployment_token, permission_guard, AuthContext, RequireAuth};
+use webcasa_core::{
     problemdetails::{self, Problem},
     secret_string::SecretString,
     AuditLogger, AuditOperation, ProjectAccessChecker, RequestMetadata,
@@ -132,9 +132,9 @@ impl AuditOperation for OpsMemoryAuditEvent {
     fn user_agent(&self) -> &str {
         &self.user_agent
     }
-    fn serialize(&self) -> Result<String, temps_core::AuditError> {
+    fn serialize(&self) -> Result<String, webcasa_core::AuditError> {
         serde_json::to_string(self)
-            .map_err(|e| temps_core::AuditError::serialize(&self.operation_type, e))
+            .map_err(|e| webcasa_core::AuditError::serialize(&self.operation_type, e))
     }
 }
 
@@ -536,10 +536,10 @@ mod tests {
     use axum::body::Body;
     use axum::http::{Method, Request};
     use sea_orm_migration::MigratorTrait;
-    use temps_authz::{ApiKeyScope, Permission, Role};
-    use temps_core::{EncryptionService, RequestMetadata};
-    use temps_entities::users;
-    use temps_mcp_server::McpToolExtension;
+    use webcasa_authz::{ApiKeyScope, Permission, Role};
+    use webcasa_core::{EncryptionService, RequestMetadata};
+    use webcasa_entities::users;
+    use webcasa_mcp_server::McpToolExtension;
     use tower::ServiceExt;
     use webcasa_ssh::handlers::{configure_routes as configure_ssh_routes, SshAppState};
     use webcasa_ssh::service::{CreateSshServerInput, SshAuthType, SshServerService};
@@ -556,7 +556,7 @@ mod tests {
         async fn create_audit_log(
             &self,
             _operation: &dyn AuditOperation,
-        ) -> Result<(), temps_core::AuditError> {
+        ) -> Result<(), webcasa_core::AuditError> {
             Ok(())
         }
     }
@@ -618,13 +618,13 @@ mod tests {
         Arc<EncryptionService>,
     ) {
         let dir = tempfile::tempdir().expect("tempdir");
-        let url = temps_database::default_database_url(dir.path());
+        let url = webcasa_database::default_database_url(dir.path());
         let db = Arc::new(
-            temps_database::connect_pooled(&url)
+            webcasa_database::connect_pooled(&url)
                 .await
                 .expect("open turso"),
         );
-        temps_migrations::Migrator::up(db.as_ref(), None)
+        webcasa_migrations::Migrator::up(db.as_ref(), None)
             .await
             .expect("migrations");
         let enc = Arc::new(
@@ -781,7 +781,7 @@ mod tests {
         // ...AND when invoked via MCP extension directly, row-level isolation confines it strictly to project 1.
         let ssh_service = Arc::new(SshServerService::new(db.clone(), enc.clone()));
         let memory_service = Arc::new(OpsMemoryService::new(db.clone(), enc.clone()));
-        let log_service = Arc::new(temps_deployment_logs::LogService::new(
+        let log_service = Arc::new(webcasa_deployment_logs::LogService::new(
             _dir.path().join("logs"),
         ));
         let advisor_service = Arc::new(crate::advisor::OpsAdvisorService::new(
@@ -932,7 +932,7 @@ mod tests {
         let ssh_service = Arc::new(SshServerService::new(db.clone(), enc.clone()));
         let memory_service = Arc::new(OpsMemoryService::new(db.clone(), enc.clone()));
         let audit: Arc<dyn AuditLogger> = Arc::new(NoopAuditLogger);
-        let log_service = Arc::new(temps_deployment_logs::LogService::new(
+        let log_service = Arc::new(webcasa_deployment_logs::LogService::new(
             _dir.path().join("logs"),
         ));
         let advisor_service = Arc::new(crate::advisor::OpsAdvisorService::new(
@@ -1089,7 +1089,7 @@ mod tests {
         let (_dir, db, enc) = setup_test_db().await;
         let ssh_service = Arc::new(SshServerService::new(db.clone(), enc.clone()));
         let memory_service = Arc::new(OpsMemoryService::new(db.clone(), enc.clone()));
-        let log_service = Arc::new(temps_deployment_logs::LogService::new(
+        let log_service = Arc::new(webcasa_deployment_logs::LogService::new(
             _dir.path().join("logs"),
         ));
         let advisor_service = Arc::new(crate::advisor::OpsAdvisorService::new(
@@ -1127,7 +1127,7 @@ mod tests {
                 .await
                 .expect_err("cross-project advisor call must be denied");
             assert!(
-                matches!(err, temps_mcp_server::error::McpError::PermissionDenied { .. }),
+                matches!(err, webcasa_mcp_server::error::McpError::PermissionDenied { .. }),
                 "expected PermissionDenied for {tool}, got {err:?}"
             );
         }
@@ -1160,7 +1160,7 @@ mod tests {
             .expect_err("project-scoped key cannot inspect SSH servers");
         assert!(matches!(
             ssh_denied,
-            temps_mcp_server::error::McpError::PermissionDenied { .. }
+            webcasa_mcp_server::error::McpError::PermissionDenied { .. }
         ));
 
         // Environment-scoped API key (project 1, env 10) MUST be denied on env 20 across all 3 tools.
@@ -1182,7 +1182,7 @@ mod tests {
             assert!(
                 matches!(
                     env_denied,
-                    temps_mcp_server::error::McpError::PermissionDenied { .. }
+                    webcasa_mcp_server::error::McpError::PermissionDenied { .. }
                 ),
                 "expected PermissionDenied for {tool} on env 20, got {env_denied:?}"
             );
@@ -1195,7 +1195,7 @@ mod tests {
             Arc::new(crate::advisor::OpsAdvisorService::new(
                 db.clone(),
                 enc.clone(),
-                Arc::new(temps_deployment_logs::LogService::new(
+                Arc::new(webcasa_deployment_logs::LogService::new(
                     _dir.path().join("logs2"),
                 )),
                 Arc::new(OpsMemoryService::new(db.clone(), enc.clone())),
@@ -1217,7 +1217,7 @@ mod tests {
             .expect_err("missing project_access_checker must fail closed for non-admin");
         assert!(matches!(
             no_checker_denied,
-            temps_mcp_server::error::McpError::PermissionDenied { .. }
+            webcasa_mcp_server::error::McpError::PermissionDenied { .. }
         ));
     }
 }

@@ -1,7 +1,10 @@
 // SPDX-FileCopyrightText: 2024-2026 Temps Contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-import { BookOpen, type LucideIcon } from 'lucide-react'
+import type { LucideIcon } from 'lucide-react'
+import { createSolarNavIcon } from '@/components/icons/SolarIcon'
+
+const CapabilitiesSolarIcon = createSolarNavIcon('book')
 
 export const DISCORD_INVITE_URL = 'https://discord.com/invite/ZunrteG6JX'
 
@@ -21,6 +24,6 @@ export const SIDEBAR_HELP_LINKS: readonly SidebarHelpLink[] = [
     id: 'capabilities',
     label: 'Web.Casa capabilities',
     href: CAPABILITIES_DOCS_URL,
-    icon: BookOpen,
+    icon: CapabilitiesSolarIcon,
   },
 ]

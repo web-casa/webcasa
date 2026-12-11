@@ -3,7 +3,7 @@
 
 import type { CronExecutionInfo } from '@/api/client'
 import type { TranslateFn } from '@/i18n'
-import type { StatusTone } from '@temps-sdk/ds'
+import type { StatusTone } from '@webcasa/ds'
 
 /** How an execution ended: a `job` or `workflow` run by its `state`, an
  * `http` call by its status code. */

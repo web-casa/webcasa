@@ -1,12 +1,12 @@
-# @temps-sdk/ds — handoff
+# @webcasa/ds — handoff
 
 ## What this is
 
-A codification effort, not a redesign: `@temps-sdk/ds` formalizes the page,
+A codification effort, not a redesign: `@webcasa/ds` formalizes the page,
 record, list and settings patterns already implied by `web/src` — Vercel-
 inspired Geist theme, near-black primary, color reserved for state — into one
 reusable package. It replaces the retired "operator ink" package (née
-`@temps-sdk/op`, briefly `@temps-sdk/ds`, PR #915), which invented a new
+`@webcasa/op`, briefly `@webcasa/ds`, PR #915), which invented a new
 visual skin with zero consumers and was deleted at the start of this branch.
 Nothing in this package resurrects its glyph vocabulary, its "ink" skin
 class, or its sandbox.
@@ -17,11 +17,11 @@ Imperative rule digest: `docs/RULES.md`. Why these choices: `docs/brand-guidelin
 ## Setup
 
 ```
-web/package.json          -> "@temps-sdk/ds": "workspace:*"
-web/packages/ds/package.json -> depends on @temps-sdk/ui, peers react/react-dom/react-router
+web/package.json          -> "@webcasa/ds": "workspace:*"
+web/packages/ds/package.json -> depends on @webcasa/ui, peers react/react-dom/react-router
 ```
 
-No build step — mirrors `@temps-sdk/ui`/`@temps-sdk/console-kit`: `exports`
+No build step — mirrors `@webcasa/ui`/`@webcasa/console-kit`: `exports`
 point straight at `src/index.ts`, consumed as TypeScript source through the
 bun workspace and whatever bundler the consumer already uses (rsbuild for
 `web/src`, Vite for the `design-system/` sandbox).
@@ -200,7 +200,7 @@ justify-between"` instead of `PageHeader` (grep
    scope for this phase (decision #5) — no packaging/versioning work done
    toward that.
 8. `DESIGN.md` (repo root) and `.agents/skills/temps-design-system/SKILL.md`
-   were updated to stop calling `@temps-sdk/ds` retired, but still describe
+   were updated to stop calling `@webcasa/ds` retired, but still describe
    the console-wide conventions this package doesn't yet enforce outside its
    own sandbox — reconcile the two documents once migration (follow-ups 1-3)
    is underway.
@@ -323,7 +323,7 @@ justify-between"` instead of `PageHeader` (grep
     `components/dashboard/ProjectCard.tsx` (456 lines) is intentionally
     untouched — only the generic grid layout wrapper around it (`CardGrid`)
     was extracted; the card's own internals stay exactly as they are.
-15. `SetupWizardShell.tsx` is promoted into `@temps-sdk/ds` as `Wizard`
+15. `SetupWizardShell.tsx` is promoted into `@webcasa/ds` as `Wizard`
     (`web/packages/ds/src/wizard.tsx`); its 4 existing importers
     (`ErrorTrackingSetup.tsx`, `ProjectAnalytics.tsx`,
     `AiFirstWorkspace.tsx`, `TracesList.tsx`, plus the
@@ -530,7 +530,7 @@ aside space only when there is an aside. See `RULES.md` and root `DESIGN.md`.
 ### Canonical tabs: underline navigation
 
 Use the shared `Tabs`, `TabsList`, `TabsTrigger`, and `TabsContent` exported by
-`@temps-sdk/ds` (and `@temps-sdk/ui`) for peer page views. The default is a
+`@webcasa/ds` (and `@webcasa/ui`) for peer page views. The default is a
 transparent, full-width strip with a bottom divider and an underline on the
 active tab. No pill container, selected-card background, shadow, or page-local
 styling overrides. Labels keep a constant font weight. Lead each label with a

@@ -5,7 +5,7 @@ import type { HostFacts } from '@/api/client/types.gen'
 import { Skeleton } from '@/components/ui/skeleton'
 import { problemDetail } from '@/lib/api-problem'
 import { useI18n } from '@/i18n'
-import { Button, Callout } from '@temps-sdk/ds'
+import { Button, Callout } from '@webcasa/ds'
 import { hostRows } from './host'
 
 export function HostStep({

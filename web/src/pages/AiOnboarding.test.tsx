@@ -5,7 +5,7 @@ import { afterEach, expect, test } from 'bun:test'
 import { cleanup, render, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router'
-import { PageNamedByChromeContext } from '@temps-sdk/ds'
+import { PageNamedByChromeContext } from '@webcasa/ds'
 import { AuthContext } from '@/contexts/AuthContext-shared'
 import { BreadcrumbProvider } from '@/contexts/BreadcrumbContext'
 import { installBrowserWindow } from '@/test/dom'
@@ -75,7 +75,7 @@ test('without a key: the state, three numbered steps and one way to create the k
     steps.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)
   ).toEqual([
     'Create an admin key',
-    'Add Temps to your agent',
+    'Add Web.Casa to your agent',
     'Check the connection',
   ])
   // The page used to offer the same action twice, in a hero and in a step.
@@ -116,7 +116,7 @@ test('waiting: says so, and offers to remove the key nothing has used', async ()
   ).toBe('/settings/keys/9')
   expect(stepTitles(view.container)).toEqual([
     'Create an admin key, done',
-    'Add Temps to your agent',
+    'Add Web.Casa to your agent',
     'Check the connection',
   ])
 })
@@ -132,18 +132,18 @@ test('connected: every step is done and the credential is named', async () => {
           key_prefix: 'tk_ab',
           kind: 'dedicated_key',
           last_used_at: '2026-01-01T00:00:00Z',
-          name: 'Temps AI harness',
+          name: 'Web.Casa AI harness',
         },
       }),
   })
 
   expect(await view.findByText('Connected')).toBeTruthy()
   expect(view.container.textContent).toContain(
-    'Authenticated with the “Temps AI harness” key'
+    'Authenticated with the “Web.Casa AI harness” key'
   )
   expect(stepTitles(view.container)).toEqual([
     'Create an admin key, done',
-    'Add Temps to your agent, done',
+    'Add Web.Casa to your agent, done',
     'Check the connection, done',
   ])
   expect(view.queryByRole('button', { name: 'Remove pending key' })).toBe(null)
@@ -176,7 +176,7 @@ test('a status that cannot be read is not shown as missing: retry, no create', a
   expect(view.getByRole('button', { name: 'Retry' })).toBeTruthy()
   expect(view.queryByRole('button', { name: 'Create admin key' })).toBe(null)
   // The commands stay: they do not depend on the status.
-  expect(view.container.textContent).toContain('Install the Temps skill')
+  expect(view.container.textContent).toContain('Install the Web.Casa skill')
 })
 
 test('prompts are a flat list, each with its own copy action', async () => {

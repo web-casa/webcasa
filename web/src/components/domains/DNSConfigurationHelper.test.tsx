@@ -74,7 +74,7 @@ test('opened through Cloudflare, domains served directly are still pointed at th
   expect(view.queryByText(/Cloudflare Dashboard/)).toBeNull()
   expect(
     view.getByText(
-      'Point domains served with a Temps certificate at this server'
+      'Point domains served with a Web.Casa certificate at this server'
     )
   ).toBeTruthy()
   expect(view.getByText('203.0.113.10')).toBeTruthy()

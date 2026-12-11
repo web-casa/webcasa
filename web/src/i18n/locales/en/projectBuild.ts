@@ -30,10 +30,10 @@ export const enProjectBuild = {
   'projectSettings.section.project.title': 'Service settings',
   'projectSettings.section.source.title': 'Source',
   'projectSettings.section.source.description':
-    'Whether Temps runs this app, and what it deploys from.',
+    'Whether Web.Casa runs this app, and what it deploys from.',
   'projectSettings.section.repository.title': 'Repository',
   'projectSettings.section.repository.description':
-    'The Git repository and branch Temps builds from.',
+    'The Git repository and branch Web.Casa builds from.',
   'projectSettings.section.build.title': 'Build',
   'projectSettings.section.build.description':
     'How the code is turned into an image.',
@@ -88,11 +88,11 @@ export const enProjectBuild = {
   'projectSettings.general.toast.sourceContextUpdated':
     'Error tracking source context updated',
   'projectSettings.general.toast.tempsApiUpdating':
-    'Updating Temps API routing...',
+    'Updating Web.Casa API routing...',
   'projectSettings.general.toast.tempsApiEnabled':
-    'Temps API paths now reach this service',
+    'Web.Casa API paths now reach this service',
   'projectSettings.general.toast.tempsApiDisabled':
-    'Temps API paths now reach this Temps instance',
+    'Web.Casa API paths now reach this Web.Casa instance',
   'projectSettings.general.toast.deleteFailed': 'Failed to delete service',
   'projectSettings.general.toast.deleting': 'Deleting service...',
   'projectSettings.general.toast.deleted': 'Service deleted',
@@ -114,11 +114,11 @@ export const enProjectBuild = {
   'projectSettings.general.sourceContextDescription':
     'Upload source per release (CLI or API) and errors show the code around each frame. Source is only accepted while this is on.',
   'projectSettings.general.servesOwnTempsApiLabel':
-    'App serves its own Temps API',
+    'App serves its own Web.Casa API',
   'projectSettings.general.servesOwnTempsApiDescStart': 'Send',
   'projectSettings.general.servesOwnTempsApiDescMid': 'and',
   'projectSettings.general.servesOwnTempsApiDescEnd':
-    "on this service's domains to the app instead of Temps. Only for an app that is itself a Temps console; Temps' analytics and ingest then stop receiving its traffic.",
+    "on this service's domains to the app instead of Web.Casa. Only for an app that is itself a Web.Casa console; Web.Casa' analytics and ingest then stop receiving its traffic.",
   'projectSettings.general.dangerZone.title': 'Danger zone',
   'projectSettings.general.dangerZone.description':
     'Permanently delete this service and everything in it. This cannot be undone.',
@@ -146,23 +146,23 @@ export const enProjectBuild = {
   // HostingCard
   'projectDeploy.hosting.title': 'Where it runs',
   'projectDeploy.hosting.description':
-    'Whether Temps hosts this app or only observes it.',
-  'projectDeploy.hosting.hostedLabel': 'Temps runs it',
+    'Whether Web.Casa hosts this app or only observes it.',
+  'projectDeploy.hosting.hostedLabel': 'Web.Casa runs it',
   'projectDeploy.hosting.hostedDescription':
-    'Temps builds and deploys the app from the source below.',
+    'Web.Casa builds and deploys the app from the source below.',
   'projectDeploy.hosting.externalLabel': 'It runs elsewhere',
   'projectDeploy.hosting.externalDescription':
-    'The app is hosted outside Temps (Vercel, Netlify, a VPS). Temps receives its analytics, errors and traces, and never deploys it. It is labelled External.',
+    'The app is hosted outside Web.Casa (Vercel, Netlify, a VPS). Web.Casa receives its analytics, errors and traces, and never deploys it. It is labelled External.',
   'projectDeploy.hosting.toastExternal':
-    '{{name}} is now marked as running outside Temps',
-  'projectDeploy.hosting.toastHosted': 'Temps can deploy {{name}} again',
+    '{{name}} is now marked as running outside Web.Casa',
+  'projectDeploy.hosting.toastHosted': 'Web.Casa can deploy {{name}} again',
   'projectDeploy.hosting.toastError': 'Could not change where it runs',
   'projectDeploy.hosting.externalHintBefore':
-    'Running deployments keep running; Temps refuses new ones. Send its analytics with an ingest key from',
+    'Running deployments keep running; Web.Casa refuses new ones. Send its analytics with an ingest key from',
   'projectDeploy.hosting.analyticsLink': 'Analytics',
   'projectDeploy.hosting.externalHintAfter': '.',
   'projectDeploy.hosting.hostedHint':
-    'Temps can deploy it again once you save.',
+    'Web.Casa can deploy it again once you save.',
 
   // DeploymentSourceCard
   'projectDeploy.source.title': 'Deployment source',
@@ -210,7 +210,7 @@ export const enProjectBuild = {
   // BuildConfigurationCard & project-directory.ts
   'projectBuild.config.title': 'Build configuration',
   'projectBuild.config.description':
-    'The framework Temps builds with, and where it finds your code.',
+    'The framework Web.Casa builds with, and where it finds your code.',
   'projectBuild.config.frameworkLabel': 'Framework',
   'projectBuild.config.noneSelected': 'None selected',
   'projectBuild.config.changeButton': 'Change',
@@ -299,7 +299,7 @@ export const enProjectBuild = {
   'projectBuild.template.detailsUnavailableTitle':
     'Service template details unavailable',
   'projectBuild.template.detailsUnavailableDesc':
-    "Temps could not read this service's saved template release. Its current runtime is still editable, but upgrades and resetting to template defaults are disabled until this is resolved.",
+    "Web.Casa could not read this service's saved template release. Its current runtime is still editable, but upgrades and resetting to template defaults are disabled until this is resolved.",
   'projectBuild.template.runtimeTitle': '{{name}} runtime',
   'projectBuild.template.badge': 'Service template',
   'projectBuild.template.runtimeDesc':
@@ -309,7 +309,7 @@ export const enProjectBuild = {
   'projectBuild.template.definitionUnavailableNotice':
     "The saved template definition is currently unavailable. You can still edit and save this service's stored runtime; only resetting to template defaults is unavailable.",
   'projectBuild.template.directPullNotice':
-    'Temps pulls this image directly; there is no source build. A new image version is applied when you deploy again. Existing containers keep running until that deployment is ready.',
+    'Web.Casa pulls this image directly; there is no source build. A new image version is applied when you deploy again. Existing containers keep running until that deployment is ready.',
   'projectBuild.template.imageLabel': 'Container image',
   'projectBuild.template.imageDesc':
     'Pin a version or digest for repeatable deployments.',
@@ -419,7 +419,7 @@ export const enProjectBuild = {
   'projectBuild.identical.activity.summary': 'Last 30 days: {{summary}}.',
   'projectBuild.identical.mode.parallel.label': 'Build every deployment',
   'projectBuild.identical.mode.parallel.description':
-    'Every deployment builds its own image, at the same time as any other build. This is how Temps has always built.',
+    'Every deployment builds its own image, at the same time as any other build. This is how Web.Casa has always built.',
   'projectBuild.identical.mode.parallel.example':
     '3 projects building the same repository and path at the same commit run 3 builds at once.',
   'projectBuild.identical.mode.queue.label': 'Queue identical builds',
@@ -488,7 +488,7 @@ export const enProjectBuild = {
     'Leave a field empty to use the platform default.',
   'projectDeploy.defaults.portHealthTitle': 'Port and health check',
   'projectDeploy.defaults.portHealthDesc':
-    'Where the app listens, and how Temps decides a new deployment is ready before it takes traffic.',
+    'Where the app listens, and how Web.Casa decides a new deployment is ready before it takes traffic.',
   'projectDeploy.defaults.portLabel': 'Port',
   'projectDeploy.defaults.portPlaceholder': 'e.g., 3000',
   'projectDeploy.defaults.portDesc':
@@ -562,9 +562,9 @@ export const enProjectBuild = {
     'A whole number from 0 to {{max}}, or blank for the platform default',
   'projectLogBudget.title': 'Log ingestion',
   'projectLogBudget.descriptionProject':
-    'How many log lines and KiB per second each container may write before Temps drops the excess and records a "temps: dropped N log lines" notice. Raise it for a project that is legitimately chatty, or lower it to keep one noisy project from filling the log store.',
+    'How many log lines and KiB per second each container may write before Web.Casa drops the excess and records a "temps: dropped N log lines" notice. Raise it for a project that is legitimately chatty, or lower it to keep one noisy project from filling the log store.',
   'projectLogBudget.descriptionService':
-    'How many log lines and KiB per second each container may write before Temps drops the excess and records a "temps: dropped N log lines" notice. Raise it for a service that is legitimately chatty, or lower it to keep one noisy service from filling the log store.',
+    'How many log lines and KiB per second each container may write before Web.Casa drops the excess and records a "temps: dropped N log lines" notice. Raise it for a service that is legitimately chatty, or lower it to keep one noisy service from filling the log store.',
   'projectLogBudget.linesLabel': 'Lines per second',
   'projectLogBudget.kibLabel': 'KiB per second',
   'projectLogBudget.unitLines': 'lines/s',

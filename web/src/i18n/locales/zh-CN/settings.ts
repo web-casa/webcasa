@@ -19,11 +19,11 @@ export const zhCNSettings = {
   'settingsPage.externalUrl.label': '外部访问地址',
   'settingsPage.externalUrl.helpLabel': '关于外部访问地址',
   'settingsPage.externalUrl.helpContent':
-    '当前 Temps 实例的访问地址。已部署的应用会通过 TEMPS_API_URL 获取该地址并向其发送遥测和错误报告，因此它必须可从容器内部访问：请填写本机域名或局域网地址，不要填写 localhost。该地址也用于 OAuth 回调、Webhook 和外部集成。',
+    '当前 Web.Casa 实例的访问地址。已部署的应用会通过 TEMPS_API_URL 获取该地址并向其发送遥测和错误报告，因此它必须可从容器内部访问：请填写本机域名或局域网地址，不要填写 localhost。该地址也用于 OAuth 回调、Webhook 和外部集成。',
   'settingsPage.publicIngress.label': '公网入口 URL',
   'settingsPage.publicIngress.helpLabel': '关于公网入口 URL',
   'settingsPage.publicIngress.helpContent':
-    '供第三方服务回调的地址：邮件打开与点击追踪、Git 提供商 Webhook、SES 投递事件、收入 Webhook 以及错误追踪 DSN。当控制台本身受限（VPN、防火墙、白名单）时配置此项，只需对外暴露这一个主机名，Temps 在该主机名上仅提供回调路由。请使用预览域名以外的主机名（预览域名保留给 Temps 自动生成的域名）。',
+    '供第三方服务回调的地址：邮件打开与点击追踪、Git 提供商 Webhook、SES 投递事件、收入 Webhook 以及错误追踪 DSN。当控制台本身受限（VPN、防火墙、白名单）时配置此项，只需对外暴露这一个主机名，Web.Casa 在该主机名上仅提供回调路由。请使用预览域名以外的主机名（预览域名保留给 Web.Casa 自动生成的域名）。',
   'settingsPage.publicIngress.callbacksSentPrefix': '回调请求当前发送至 ',
   'settingsPage.publicIngress.callbacksFallbackSuffix':
     '（因未设置公网入口 URL，已回退使用外部访问地址）。',
@@ -46,29 +46,29 @@ export const zhCNSettings = {
   'settingsPage.previewDomain.privateHintPrefix':
     ' 如需对外发布，请设置指向此服务器的泛解析域名，或在以下页面启用隧道：',
   'settingsPage.cloudUrl.managed':
-    '由 Temps Cloud 托管。如需改用自定义地址，请保存新的 URL。',
+    '由 Web.Casa Cloud 托管。如需改用自定义地址，请保存新的 URL。',
   'settingsPage.cloudUrl.unset':
-    '尚未设置。Temps Cloud 提供的地址将在下次升级时自动回填，或在 Temps Cloud 重启此控制面时提前回填。',
+    '尚未设置。Web.Casa Cloud 提供的地址将在下次升级时自动回填，或在 Web.Casa Cloud 重启此控制面时提前回填。',
   'settingsPage.cloudUrl.custom':
-    '由您自行配置。Temps Cloud 提供的地址为 {{supplied}}。',
+    '由您自行配置。Web.Casa Cloud 提供的地址为 {{supplied}}。',
   'settingsPage.reach.resource': '已部署应用连通性检查',
   'settingsPage.reach.appsCallPrefix':
-    '已部署的应用通过以下地址调用 Temps、上报遥测和错误：',
+    '已部署的应用通过以下地址调用 Web.Casa、上报遥测和错误：',
   'settingsPage.reach.appsCallSuffix': '。',
-  'settingsPage.reach.unreachableTitle': '已部署的应用无法访问 Temps',
+  'settingsPage.reach.unreachableTitle': '已部署的应用无法访问 Web.Casa',
   'settingsPage.advancedNetworking.title': '高级网络设置',
   'settingsPage.forceHttps.label': '将控制台重定向至 HTTPS',
   'settingsPage.forceHttps.auto': '自动 — 存在有效证书后启用',
   'settingsPage.forceHttps.always': '始终重定向',
   'settingsPage.forceHttps.never': '永不重定向',
   'settingsPage.forceHttps.help':
-    '仅在由 Temps 直接终止 TLS 时选择“始终重定向”。若前端已有 CDN 或反向代理终止 TLS，启用此项可能导致重定向循环。',
+    '仅在由 Web.Casa 直接终止 TLS 时选择“始终重定向”。若前端已有 CDN 或反向代理终止 TLS，启用此项可能导致重定向循环。',
   'settingsPage.forceHttps.disclosureLabel': '自动重定向的工作方式',
   'settingsPage.forceHttps.disclosureBody':
-    '“自动”仅在 Temps 已为控制台主机名签发证书后才重定向 HTTP 请求，纯 HTTP 部署可继续正常访问。',
+    '“自动”仅在 Web.Casa 已为控制台主机名签发证书后才重定向 HTTP 请求，纯 HTTP 部署可继续正常访问。',
   'settingsPage.internalUrl.label': '内部访问地址',
   'settingsPage.internalUrl.helpPrefix':
-    '服务容器从 Docker 网络内部访问 Temps API 的地址（用于 OTLP 指标上报、Agent 回调等）。留空则默认使用 ',
+    '服务容器从 Docker 网络内部访问 Web.Casa API 的地址（用于 OTLP 指标上报、Agent 回调等）。留空则默认使用 ',
   'settingsPage.internalUrl.helpSuffix': '。',
   'settingsPage.certificates.heading': '证书',
   'settingsPage.certificates.emailLabel': '联系邮箱',
@@ -131,7 +131,7 @@ export const zhCNSettings = {
   's3Create.endpointLabel': '端点 URL',
   's3Create.endpointOptional': '（可选，适用于 RustFS/MinIO）',
   's3Create.credentialsHeading': '访问凭据',
-  's3Create.credentialsDescription': 'Temps 会加密存储这些凭据。',
+  's3Create.credentialsDescription': 'Web.Casa 会加密存储这些凭据。',
   's3Create.accessKeyLabel': 'Access Key ID *',
   's3Create.secretKeyLabel': 'Secret Key *',
   's3Create.secretKeyPlaceholder': '输入您的 AWS / S3 Secret Key',
@@ -151,7 +151,7 @@ export const zhCNSettings = {
   's3Hints.reasonIpEndpoint':
     '已强制开启：端点为 IP 地址，无法通过 bucket.host 虚拟主机方式解析。',
   's3Hints.reasonManagedStore':
-    '已强制开启：端点为 Temps 托管对象存储，仅支持路径风格请求。',
+    '已强制开启：端点为 Web.Casa 托管对象存储，仅支持路径风格请求。',
   's3Hints.reasonConfigured': '按当前存储源配置生效。',
   'apiKeyCreate.pageTitle': '创建 API 密钥',
   'apiKeyCreate.createErrorTitle': '创建 API 密钥失败',

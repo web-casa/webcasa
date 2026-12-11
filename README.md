@@ -16,7 +16,7 @@ Web.Casa 2.0 ships as **one stripped Rust binary (`webcasa`)** with an embedded 
 
 - **Single Binary, Zero External Control-Plane DB** — Runs on an embedded Turso database (`<data_dir>/data/webcasa.db`) with WAL persistence, designed to fit comfortably on a 1–2 vCPU / 2–4 GB VPS.
 - **Pingora Reverse Proxy & Automatic HTTPS** — High-performance Rust edge proxy with zero-downtime route reloads, custom & wildcard domains, and automated Let's Encrypt TLS.
-- **Full Bilingual Console (`en` / `zh-CN`) & Olive Studio UI** — Complete English and Simplified Chinese console experience with live switching, 100% self-hosted offline fonts & design tokens, an **Action Center** for cross-project approvals/incidents, deployment **Restore Plan & Pinning**, direct SSH deploy target selection, and offline `webcasa.json` auto-detection.
+- **Full Bilingual Console (`en` / `zh-CN`) & Atelier Isometric UI** — Complete English and Simplified Chinese console experience (`Edition 01: Atelier Isometric` warm drafting-paper & cobalt-ink design system) with live switching, 100% self-hosted offline fonts & design tokens, an **Action Center** for cross-project approvals/incidents, deployment **Restore Plan & Pinning**, direct SSH deploy target selection, and offline `webcasa.json` auto-detection.
 - **Git, Dockerfile & Docker Compose Deployments** — Deploy apps locally or across remote hosts, with preview environments, scoped `/run/secrets`, and one-click managed databases (PostgreSQL, Redis, MongoDB, MariaDB).
 - **Agentless SSH Multi-Host Deployments** — Connect any Linux Docker host over standard SSH (zero remote agent installed):
   - Two-stage TOFU host-key pinning, SSRF protection, and AES-256-GCM encrypted credentials;
@@ -54,7 +54,7 @@ Optional environment variables:
 - `WEBCASA_DATA_DIR` — Data directory (default: `/var/lib/webcasa`)
 - `WEBCASA_PROFILE` — `full` (default) or `control-plane` (preserved automatically across upgrades)
 - `WEBCASA_CONSOLE_ADDRESS` — Console listen address (default: `127.0.0.1:3000`, preserved across upgrades)
-- `TEMPS_ADMIN_EMAIL` & `TEMPS_ADMIN_PASSWORD_FILE` — Optional first-boot admin credentials (otherwise the installer generates a strong one-time password on fresh install and prints it once)
+- `WEBCASA_ADMIN_EMAIL` & `WEBCASA_ADMIN_PASSWORD_FILE` — Optional first-boot admin credentials (`TEMPS_ADMIN_*` also accepted for legacy compatibility; otherwise the installer generates a strong one-time password on fresh install and prints it once)
 - `WEBCASA_SHA256` — Pin an explicit SHA-256 digest instead of fetching `<asset>.sha256`
 
 By default the admin console binds to **`127.0.0.1:3000`** so credentials are never sent over plaintext public HTTP. Open it locally over an SSH tunnel (or front it with HTTPS):
@@ -66,7 +66,7 @@ ssh -L 3000:127.0.0.1:3000 root@<your-server-ip>
 
 ### 2. Multi-Arch Docker Image (`linux/amd64` & `linux/arm64`)
 
-On a fresh empty volume, supply one-shot first-boot admin credentials (`TEMPS_ADMIN_EMAIL` and a read-only `TEMPS_ADMIN_PASSWORD_FILE` containing 8–128 chars with upper, lower, digit, and symbol). Remove the password file after first boot succeeds.
+On a fresh empty volume, supply one-shot first-boot admin credentials (`WEBCASA_ADMIN_EMAIL` and a read-only `WEBCASA_ADMIN_PASSWORD_FILE` containing 8–128 chars with upper, lower, digit, and symbol). Remove the password file after first boot succeeds.
 
 **Control-plane mode** (non-root UID 1000, zero Docker socket mount — supports remote agentless SSH single-container & Docker Compose deployments out of the box):
 
@@ -79,8 +79,8 @@ docker run -d --name webcasa --restart unless-stopped \
   -p 127.0.0.1:3000:3000 -p 8080:8080 \
   -v webcasa_data:/app/data \
   -v /tmp/webcasa-admin-password:/run/secrets/admin-password:ro \
-  -e TEMPS_ADMIN_EMAIL=admin@example.com \
-  -e TEMPS_ADMIN_PASSWORD_FILE=/run/secrets/admin-password \
+  -e WEBCASA_ADMIN_EMAIL=admin@example.com \
+  -e WEBCASA_ADMIN_PASSWORD_FILE=/run/secrets/admin-password \
   ghcr.io/web-casa/webcasa:v2.0.0-beta.1
 ```
 
@@ -93,8 +93,8 @@ docker run -d --name webcasa --restart unless-stopped \
   -v /var/run/docker.sock:/var/run/docker.sock \
   --group-add "$(stat -c '%g' /var/run/docker.sock)" \
   -v /tmp/webcasa-admin-password:/run/secrets/admin-password:ro \
-  -e TEMPS_ADMIN_EMAIL=admin@example.com \
-  -e TEMPS_ADMIN_PASSWORD_FILE=/run/secrets/admin-password \
+  -e WEBCASA_ADMIN_EMAIL=admin@example.com \
+  -e WEBCASA_ADMIN_PASSWORD_FILE=/run/secrets/admin-password \
   ghcr.io/web-casa/webcasa:v2.0.0-beta.1 \
   serve --profile full --console-address 0.0.0.0:3000 --address 0.0.0.0:8080 --data-dir /app/data
 ```
@@ -121,10 +121,10 @@ Requires Rust `1.100.1` (see `rust-toolchain.toml`), Bun `1.4.5`, and native bui
 
 ```bash
 # 1. Build embedded React console
-cd web && bun install --frozen-lockfile && RSBUILD_OUTPUT_PATH=../crates/temps-cli/dist bun run build && cd ..
+cd web && bun install --frozen-lockfile && RSBUILD_OUTPUT_PATH=../crates/webcasa-cli/dist bun run build && cd ..
 
 # 2. Build stripped webcasa binary
-SKIP_WEB_BUILD=1 cargo build --release --bin webcasa --package temps-cli
+SKIP_WEB_BUILD=1 cargo build --release --bin webcasa --package webcasa-cli
 
 # 3. Verify
 ./target/release/webcasa --version

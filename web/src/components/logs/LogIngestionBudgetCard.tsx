@@ -17,7 +17,7 @@ import {
 } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
-import { Button, Field, FormErrors } from '@temps-sdk/ds'
+import { Button, Field, FormErrors } from '@webcasa/ds'
 import { useLogIngestBudget } from '@/hooks/useGlobalLogs'
 import { useI18n, type TranslateFn } from '@/i18n'
 import { zodResolver } from '@hookform/resolvers/zod'

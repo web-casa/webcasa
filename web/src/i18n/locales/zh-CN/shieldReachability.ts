@@ -132,7 +132,7 @@ export const zhCNShieldReachability = {
   'envShield.tokens.createButton': '创建令牌',
   'envShield.tokens.title': '绕过令牌',
   'envShield.tokens.description':
-    '在 X-Temps-Shield-Token 请求头中携带令牌的监控、CI 与 API 客户端将免于质询。',
+    '在 X-WebCasa-Shield-Token 请求头中携带令牌的监控、CI 与 API 客户端将免于质询。',
   'envShield.tokens.resource': '绕过令牌',
   'envShield.tokens.loadingAria': '正在加载绕过令牌',
   'envShield.tokens.emptyTitle': '暂无绕过令牌',
@@ -198,7 +198,7 @@ export const zhCNShieldReachability = {
   'reachability.audience.privateNetwork': '仅私有网络：{{network}}',
   'reachability.audience.signedIn': '已登录用户',
   'reachability.audience.tailnetUsers': '指定 Tailnet 用户',
-  'reachability.audience.unsupported': '由更新版本的 Temps 设置',
+  'reachability.audience.unsupported': '由更新版本的 Web.Casa 设置',
   'reachability.wayIn.none': '暂无入口',
   'reachability.wayIn.direct': '直连',
   'reachability.wayIn.newTunnel': '新建隧道',
@@ -244,7 +244,7 @@ export const zhCNShieldReachability = {
   'reachability.delivery.dnsManual':
     '需手动添加一条 DNS 记录，计划中会标明内容',
   'reachability.delivery.dnsManaged':
-    'Temps 会通过你的 DNS 服务商写入 DNS 记录',
+    'Web.Casa 会通过你的 DNS 服务商写入 DNS 记录',
   'reachability.delivery.dnsTunnel': '由隧道在 Cloudflare 中发布 DNS 记录',
   'reachability.delivery.dnsTailscale':
     '无需 DNS 记录：该名称在 Tailnet 内解析',

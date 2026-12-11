@@ -3,7 +3,7 @@
 
 import { Skeleton } from '@/components/ui/skeleton'
 import { useI18n } from '@/i18n'
-import { useConsoleExtensions } from '@temps-sdk/console-kit'
+import { useConsoleExtensions } from '@webcasa/console-kit'
 
 const NAV_ROWS = [0, 1, 2, 3, 4, 5, 6]
 const CONTENT_ROWS = [0, 1, 2]

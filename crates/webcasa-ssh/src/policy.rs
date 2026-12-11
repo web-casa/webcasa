@@ -16,7 +16,7 @@ use sha2::{Digest, Sha256};
 use utoipa::ToSchema;
 use zeroize::Zeroizing;
 
-pub use temps_entities::ssh_servers::is_host_key_deployable;
+pub use webcasa_entities::ssh_servers::is_host_key_deployable;
 
 use crate::error::SshServerError;
 
@@ -526,7 +526,7 @@ pub async fn resolve_ssh_targets(
     for ip in candidate_ips {
         let canonical = ip.to_canonical();
         let addr_str = SocketAddr::new(canonical, port).to_string();
-        match temps_network::mesh::parse_endpoint(&addr_str) {
+        match webcasa_network::mesh::parse_endpoint(&addr_str) {
             Ok(parsed) => {
                 if parsed.is_ipv4() {
                     if !ipv4.contains(&parsed) {

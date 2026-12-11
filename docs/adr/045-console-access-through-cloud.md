@@ -586,7 +586,7 @@ the WebSocket-upgrade relay.
 
 ## Implementation Notes
 
-**Affected crates:** `temps-cloud-protocol` (frames, `Capability::ConsoleProxy`, limits), `temps-cloud-client` (second connection, dispatcher, upgrade relay), `temps-cloud` (`ConsoleRouterHandle`, OIDC provisioning, `CloudFeatureSwitches.console_access`), `temps-auth` (`oidc_providers.managed_by_cloud` + `admin_only_role_required`, `resolve_user` role gate, `login_method` audit fix, `OidcProviderSummary.template`), `temps-entities`/`temps-migrations` (both new columns), `temps-cli` (`console.rs` slot wiring), `web/` (settings switch, login button), `apps/temps-cli` (status/enable/disable parity — no Rust subcommand, per repo rule).
+**Affected crates:** `temps-cloud-protocol` (frames, `Capability::ConsoleProxy`, limits), `temps-cloud-client` (second connection, dispatcher, upgrade relay), `temps-cloud` (`ConsoleRouterHandle`, OIDC provisioning, `CloudFeatureSwitches.console_access`), `temps-auth` (`oidc_providers.managed_by_cloud` + `admin_only_role_required`, `resolve_user` role gate, `login_method` audit fix, `OidcProviderSummary.template`), `temps-entities`/`temps-migrations` (both new columns), `temps-cli` (`console.rs` slot wiring), `web/` (settings switch, login button), `apps/webcasa-cli` (status/enable/disable parity — no Rust subcommand, per repo rule).
 
 **Migration:** yes — two additive, defaulted `oidc_providers` columns; one additive `CloudSettings` field. No existing row's behaviour changes.
 
@@ -600,7 +600,7 @@ the WebSocket-upgrade relay.
 4. `temps-auth`: new columns; `resolve_user` hard-reject check; `login_method` audit fix; `OidcProviderSummary.template`.
 5. `temps-cloud`: managed-provider upsert/teardown on enable/disable and on disconnect; `console_access_enabled` with explicit operator opt-in after enrollment.
 6. `web/`: settings switch with the four onboarding states; login-page button; regenerate `web/src/api/client/`.
-7. `apps/temps-cli`: status/enable/disable parity.
+7. `apps/webcasa-cli`: status/enable/disable parity.
 
 **Security review required before merge**, on the role gate, `Host`/cookie-scope design, and the WebSocket-upgrade relay.
 

@@ -1,0 +1,37 @@
+# SPDX-FileCopyrightText: 2024-2026 Temps Contributors
+# SPDX-License-Identifier: MIT OR Apache-2.0
+
+[package]
+name = "webcasa-audit"
+version.workspace = true
+edition.workspace = true
+description = "Audit log service and HTTP handlers for recording and querying audited write operations"
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+homepage.workspace = true
+
+[dependencies]
+webcasa-authz = { path = "../webcasa-authz" }
+webcasa-core = { path = "../webcasa-core" }
+webcasa-database = { path = "../webcasa-database" }
+webcasa-entities = { path = "../webcasa-entities" }
+utoipa = { workspace = true, features = ["chrono"] }
+serde = { workspace = true }
+chrono = { workspace = true }
+anyhow = { workspace = true }
+sea-orm = { workspace = true }
+tokio = { workspace = true }
+tracing = { workspace = true }
+thiserror = { workspace = true }
+axum = { workspace = true }
+serde_json = { workspace = true }
+
+[dev-dependencies]
+webcasa-test-utils = { path = "../webcasa-test-utils" }
+webcasa-schema = { path = "../webcasa-schema" }
+# `mock` powers MockDatabase for the handler authorization tests.
+sea-orm = { workspace = true, features = ["mock"] }
+
+[lints]
+workspace = true

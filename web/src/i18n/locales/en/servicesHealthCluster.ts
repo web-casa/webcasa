@@ -113,9 +113,9 @@ export const enServicesHealthCluster = {
   'serviceHealth.failure.noDestinations':
     'A down alarm was raised, but no notification destination receives {{severity}} alerts, so nobody is being notified.',
   'serviceHealth.failure.destinationsOne':
-    "A down alarm was raised. 1 notification destination currently receives {{severity}} alerts; Temps doesn't record whether this alarm reached them. If nothing arrived, test the provider in Settings → Notifications.",
+    "A down alarm was raised. 1 notification destination currently receives {{severity}} alerts; Web.Casa doesn't record whether this alarm reached them. If nothing arrived, test the provider in Settings → Notifications.",
   'serviceHealth.failure.destinationsOther':
-    "A down alarm was raised. {{count}} notification destinations currently receive {{severity}} alerts; Temps doesn't record whether this alarm reached them. If nothing arrived, test the provider in Settings → Notifications.",
+    "A down alarm was raised. {{count}} notification destinations currently receive {{severity}} alerts; Web.Casa doesn't record whether this alarm reached them. If nothing arrived, test the provider in Settings → Notifications.",
   'serviceHealth.failure.alarmRaised': 'A down alarm was raised.',
   'serviceHealth.error.loadList': 'Failed to load service health',
   'serviceHealth.error.loadService': 'Failed to load health for service {{id}}',
@@ -123,14 +123,14 @@ export const enServicesHealthCluster = {
   'serviceHealth.readiness.startingTitle':
     'Starting: waiting for the service to accept requests',
   'serviceHealth.readiness.startingBody':
-    "The container is up. Temps marks the service running once an authenticated request with its own credentials succeeds, so don't rely on it until then.",
+    "The container is up. Web.Casa marks the service running once an authenticated request with its own credentials succeeds, so don't rely on it until then.",
   'serviceHealth.readiness.lastCheck': 'Last check: {{reason}}',
   'serviceHealth.readiness.restartCount':
     'The container has restarted {{count}} time(s) since it started.',
   'serviceHealth.readiness.failedTitle': 'Initialization failed: {{kind}}',
   'serviceHealth.readiness.fromContainerLogs': 'From the container logs',
   'serviceHealth.readiness.notModifiedNote':
-    "Temps has not changed or deleted this service's container or volumes.",
+    "Web.Casa has not changed or deleted this service's container or volumes.",
   'serviceHealth.readiness.startingBusy': 'Starting…',
 
   // wal-health & wal-archiving
@@ -149,7 +149,7 @@ export const enServicesHealthCluster = {
   'walHealth.incompatible.upgradeButton': 'Upgrade backup engine',
   'walHealth.archivingDisabled.title': 'Continuous WAL archiving is disabled',
   'walHealth.archivingDisabled.importedBody':
-    'This imported database’s startup settings are managed outside Temps. Enable archive_mode in its external PostgreSQL startup settings and restart it before creating a full backup. Alternatively, restore into a new managed service. Temps cannot change the imported container’s startup command.',
+    'This imported database’s startup settings are managed outside Web.Casa. Enable archive_mode in its external PostgreSQL startup settings and restart it before creating a full backup. Alternatively, restore into a new managed service. Web.Casa cannot change the imported container’s startup command.',
   'walHealth.archivingDisabled.managedBody':
     'A restore disables WAL pushes to protect its source backup. Point-in-time recovery needs a new full backup to configure and verify this service’s pinned archive destination. Restarting alone keeps archiving disabled.',
   'walHealth.archivingDisabled.createBackupButton': 'Create full backup',
@@ -192,7 +192,7 @@ export const enServicesHealthCluster = {
   'walHealth.warning.stallCheckUnavailable.title':
     'Stalled WAL archiving cannot be detected',
   'walHealth.warning.stallCheckUnavailable.body':
-    'The database role Temps monitors with may not list pg_wal/archive_status (that needs superuser or pg_monitor), so an archive_command that hangs without reporting an error goes unnoticed and the waiting-segment count reads 0. Failures it reports are still caught. Grant pg_monitor to that role to detect stalls.',
+    'The database role Web.Casa monitors with may not list pg_wal/archive_status (that needs superuser or pg_monitor), so an archive_command that hangs without reporting an error goes unnoticed and the waiting-segment count reads 0. Failures it reports are still caught. Grant pg_monitor to that role to detect stalls.',
   'walHealth.warning.walNotRecycled.title':
     'Oldest WAL segment is {{hours}}h old',
   'walHealth.warning.walNotRecycled.body':

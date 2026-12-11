@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2024-2026 Temps Contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-import { PageNamedByChromeContext, usePageNamedByChrome } from '@temps-sdk/ds'
+import { PageNamedByChromeContext, usePageNamedByChrome } from '@webcasa/ds'
 import { Outlet, useLocation } from 'react-router'
 import { PageContainer } from '@/components/layout/PageContainer'
 import { PageTabStrip } from '@/components/navigation/PageTabStrip'

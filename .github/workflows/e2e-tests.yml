@@ -163,7 +163,7 @@ jobs:
           path: web/node_modules
           key: ${{ runner.os }}-bun-${{ hashFiles('web/bun.lock') }}
 
-      # The same production build crates/temps-cli/build.rs embeds, just not
+      # The same production build crates/webcasa-cli/build.rs embeds, just not
       # embedded: served by nginx in front of the reused binary (see below).
       - name: Build the console from this checkout
         if: inputs.console-from-source && steps.console-cache.outputs.cache-hit != 'true'
@@ -185,7 +185,7 @@ jobs:
         run: |
           mkdir -p "$TEMPS_DATA_DIR"
           # GeoLite2 database is checked into the repo
-          cp crates/temps-cli/GeoLite2-City.mmdb "$TEMPS_DATA_DIR/GeoLite2-City.mmdb"
+          cp crates/webcasa-cli/GeoLite2-City.mmdb "$TEMPS_DATA_DIR/GeoLite2-City.mmdb"
 
       - name: Verify TimescaleDB is ready
         run: |
@@ -201,16 +201,16 @@ jobs:
 
       # domain-tls-pebble.spec.ts and email-provider-mailpit.spec.ts (below)
       # each document this requirement themselves ("Requires docker compose
-      # -f apps/temps-e2e/docker-compose.e2e.yml up -d") -- brought up here so
+      # -f apps/webcasa-e2e/docker-compose.e2e.yml up -d") -- brought up here so
       # it's ready before `temps serve` starts (it needs a live ACME
       # directory to point ACME_DIRECTORY_URL at) and well before the
       # Playwright run reaches those specs. minio isn't started: nothing in
-      # this job (console/API e2e, not apps/temps-e2e's own scenarios) needs it.
+      # this job (console/API e2e, not apps/webcasa-e2e's own scenarios) needs it.
       - name: Start Pebble + Mailpit test infra
         run: |
           set -o pipefail
 
-          docker compose -f apps/temps-e2e/docker-compose.e2e.yml up -d pebble pebble-challtestsrv mailpit
+          docker compose -f apps/webcasa-e2e/docker-compose.e2e.yml up -d pebble pebble-challtestsrv mailpit
           echo "Waiting for Pebble (ACME directory, :14000)..."
           timeout 60 bash -c 'until nc -z localhost 14000; do sleep 1; done'
           echo "Waiting for pebble-challtestsrv (management API, :8056)..."
@@ -318,8 +318,8 @@ jobs:
         env:
           # domain-tls-pebble.spec.ts needs a real ACME exchange against
           # Pebble instead of real Let's Encrypt -- see
-          # crates/temps-domains/src/tls/providers.rs's get_acme_url (reads
-          # ACME_DIRECTORY_URL) and crates/temps-dns/src/providers/pebble.rs
+          # crates/webcasa-domains/src/tls/providers.rs's get_acme_url (reads
+          # ACME_DIRECTORY_URL) and crates/webcasa-dns/src/providers/pebble.rs
           # (gated behind TEMPS_ALLOW_PEBBLE_PROVIDER). ACME_INSECURE trusts
           # Pebble's self-signed directory cert.
           ACME_DIRECTORY_URL: https://localhost:14000/dir

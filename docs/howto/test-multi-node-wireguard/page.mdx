@@ -88,18 +88,18 @@ The cluster is defined in `tools/e2e-wireguard-cluster/docker-compose.yml`. Ever
 
 ## Run the test {{ anchor: true, id: 'run' }}
 
-The scenario driver lives in `apps/temps-e2e`. It links two local SDK packages; build them once:
+The scenario driver lives in `apps/webcasa-e2e`. It links two local SDK packages; build them once:
 
 ```bash
 cd packages/api && bun install --frozen-lockfile && bun run build && bun link
 cd ../../sdks/node/packages/node-sdk && bun install && bun run build && bun link
-cd ../../../../apps/temps-e2e && bun install --frozen-lockfile
+cd ../../../../apps/webcasa-e2e && bun install --frozen-lockfile
 ```
 
 Then run the multi-node scenario against the WireGuard topology:
 
 ```bash
-cd apps/temps-e2e
+cd apps/webcasa-e2e
 bun run src/index.ts multinode-join-scenario --topology wireguard
 ```
 
@@ -125,7 +125,7 @@ The scenario then runs the full multi-node suite, plus three WireGuard-specific 
   </Property>
 </Properties>
 
-The rest is the regular suite: enrollment with a single-use token and mTLS, deploys pinned to the worker, a request through the control plane's proxy, `*.temps.local` DNS and a managed Postgres reached from the worker, drain, sandboxes on the worker (placement, exec, files, stop and start, control-plane restart, offline detection, eviction), node removal and token replay rejection. See the `multinode-join-scenario` section of `apps/temps-e2e/README.md`.
+The rest is the regular suite: enrollment with a single-use token and mTLS, deploys pinned to the worker, a request through the control plane's proxy, `*.temps.local` DNS and a managed Postgres reached from the worker, drain, sandboxes on the worker (placement, exec, files, stop and start, control-plane restart, offline detection, eviction), node removal and token replay rejection. See the `multinode-join-scenario` section of `apps/webcasa-e2e/README.md`.
 
 ---
 
@@ -173,7 +173,7 @@ CP_BRIDGE=$(docker exec temps-e2e-wg-control-plane ip -4 -o addr show br-temps0 
 docker exec temps-e2e-wg-worker-1 ping -M do -c2 -s 1342 "$CP_BRIDGE"
 ```
 
-The API answers on `http://localhost:18280`. The scenario mints its own admin API key; by hand, run `temps api-key` inside the control-plane container (see `apps/temps-e2e/README.md`, "Auth").
+The API answers on `http://localhost:18280`. The scenario mints its own admin API key; by hand, run `temps api-key` inside the control-plane container (see `apps/webcasa-e2e/README.md`, "Auth").
 
 ---
 

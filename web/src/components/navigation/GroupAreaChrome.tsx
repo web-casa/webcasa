@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2024-2026 Temps Contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-import { PageNamedByChromeContext } from '@temps-sdk/ds'
+import { PageNamedByChromeContext } from '@webcasa/ds'
 import type { ReactNode } from 'react'
 import { PageContainer } from '@/components/layout/PageContainer'
 import { useI18n, type TranslationKey } from '@/i18n'

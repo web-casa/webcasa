@@ -6,7 +6,7 @@ import * as AlertDialogPrimitive from '@radix-ui/react-alert-dialog'
 
 import { cn } from '@/lib/utils'
 import { buttonVariants } from '@/components/ui/button'
-import { SettingsSurface } from '@temps-sdk/ds'
+import { SettingsSurface } from '@webcasa/ds'
 
 const AlertDialog = AlertDialogPrimitive.Root
 

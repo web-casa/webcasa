@@ -96,7 +96,7 @@ async function shownCommand(): Promise<string> {
 test('ticking "move it here" before creating the first command adds --force to it', async () => {
   setup()
   const force = await screen.findByRole('checkbox', {
-    name: /already a worker of another Temps cluster/,
+    name: /already a worker of another Web.Casa cluster/,
   })
   fireEvent.click(force)
   await screen.findByText('The old cluster loses this worker')
@@ -132,7 +132,7 @@ test('"Create another" is for another machine, so it drops a --force chosen for 
   setup()
   fireEvent.click(
     await screen.findByRole('checkbox', {
-      name: /already a worker of another Temps cluster/,
+      name: /already a worker of another Web.Casa cluster/,
     })
   )
   fireEvent.click(screen.getByRole('button', { name: 'Create join command' }))

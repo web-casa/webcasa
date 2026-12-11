@@ -10,13 +10,10 @@ interface WebCasaMarkProps {
 }
 
 /**
- * Web.Casa Olive Studio brand mark: architectural roofline housing a live
- * sage-olive core, representing a calm self-hosted home for workloads.
+ * Web.Casa Atelier Isometric brand mark: architectural roofline on a graphite
+ * tile housing an electric-cobalt core, unified with the official website.
  */
-export function WebCasaMark({
-  className,
-  framed = true,
-}: WebCasaMarkProps) {
+export function WebCasaMark({ className, framed = true }: WebCasaMarkProps) {
   if (!framed) {
     return (
       <svg
@@ -47,7 +44,7 @@ export function WebCasaMark({
     <span
       aria-hidden="true"
       className={cn(
-        'inline-flex size-8 shrink-0 items-center justify-center rounded-lg border border-border/80 bg-[var(--sidebar)] text-[var(--sidebar-foreground)] shadow-xs',
+        'inline-flex size-8 shrink-0 items-center justify-center rounded-[8px] border border-black/10 bg-[#15171c] text-[#f4f6fa] shadow-2xs dark:border-white/12 dark:bg-[#191d26]',
         className
       )}
     >
@@ -58,14 +55,7 @@ export function WebCasaMark({
           strokeWidth="2"
           strokeLinejoin="round"
         />
-        <rect
-          x="9"
-          y="12"
-          width="6"
-          height="5.5"
-          rx="1.25"
-          className="fill-[var(--brand-accent-bright)]"
-        />
+        <rect x="9" y="12" width="6" height="5.5" rx="1.25" fill="#5b78ff" />
       </svg>
     </span>
   )

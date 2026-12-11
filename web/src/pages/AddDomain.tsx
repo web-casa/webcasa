@@ -37,7 +37,7 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { useBreadcrumbs } from '@/contexts/BreadcrumbContext'
-import { PageContainer, Wizard } from '@temps-sdk/ds'
+import { PageContainer, Wizard } from '@webcasa/ds'
 import { usePageTitle } from '@/hooks/usePageTitle'
 import { useI18n } from '@/i18n'
 import { zodResolver } from '@hookform/resolvers/zod'

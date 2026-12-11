@@ -47,7 +47,7 @@ export const enSettingsInfra = {
     'Lookups may still work, but this agent cannot report its queries and traffic.',
   'settingsDns.health.notReporting': 'Not reporting',
   'settingsDns.health.notReportingWhy':
-    'Temps cannot tell whether lookups work on {{node}} until its agent reports again.',
+    'Web.Casa cannot tell whether lookups work on {{node}} until its agent reports again.',
   'settingsDns.health.off': 'Off',
   'settingsDns.health.nodeUnavailable': 'Node unavailable',
   'settingsDns.health.notNeeded': 'Not needed',
@@ -100,7 +100,7 @@ export const enSettingsInfra = {
     'Apps on {{names}} cannot reach other services by name.',
   'settingsDns.summary.notAvailableOn': 'Not available on {{nodes}}',
   'settingsDns.summary.notAvailableDetail':
-    'Docker runs where Temps cannot answer DNS on {{names}}, so apps there cannot reach other services by *.temps.local name.',
+    'Docker runs where Web.Casa cannot answer DNS on {{names}}, so apps there cannot reach other services by *.temps.local name.',
   'settingsDns.summary.redirectMissingOn':
     'Port-80 redirect missing on {{nodes}}',
   'settingsDns.summary.redirectMissingDetail':
@@ -372,7 +372,7 @@ export const enSettingsInfra = {
     'External Docker registry is currently disabled. Enable it to use a custom registry for deployments.',
   'settingsRegistry.mirror.title': 'Registry Mirror / Prefix',
   'settingsRegistry.mirror.descPrefix':
-    "Route base images Temps builds against (autopack's ",
+    "Route base images Web.Casa builds against (autopack's ",
   'settingsRegistry.mirror.descSuffix':
     ' and similar) through an internal registry that rewrites Docker Hub references, instead of pulling anonymously from docker.io.',
   'settingsRegistry.mirror.prefixLabel': 'Prefix',
@@ -386,7 +386,7 @@ export const enSettingsInfra = {
     ' (mirror protocol), configure it directly on the Docker daemon instead (',
   'settingsRegistry.mirror.infoIn': ' in ',
   'settingsRegistry.mirror.infoBeforeLink':
-    ') — no Temps setting required, and it also covers images Temps does not generate. Use the prefix above only when your registry is a path-prefixing reverse proxy that cannot do that. See ',
+    ') — no Web.Casa setting required, and it also covers images Web.Casa does not generate. Use the prefix above only when your registry is a path-prefixing reverse proxy that cannot do that. See ',
   'settingsRegistry.mirror.infoLink': 'Configure a Docker registry mirror',
   'settingsRegistry.mirror.infoAfterLink': ' for both options.',
 
@@ -505,7 +505,7 @@ export const enSettingsInfra = {
   'settingsMonitoring.scrape.opt30': '30 seconds (default)',
   'settingsMonitoring.scrape.opt60': '60 seconds',
   'settingsMonitoring.scrape.help':
-    'Controls how often Temps samples CPU, memory, database, container, and node metrics. Shorter intervals show finer detail but create more raw metric rows.',
+    'Controls how often Web.Casa samples CPU, memory, database, container, and node metrics. Shorter intervals show finer detail but create more raw metric rows.',
 
   // Data retention section
   'settingsMonitoring.retention.title': 'Data retention',
@@ -617,7 +617,7 @@ export const enSettingsInfra = {
   'settingsMonitoring.logsTraces.ingestErrMaxKib': 'Max 1 GiB/s',
   'settingsMonitoring.logsTraces.otelMetricsLabel': 'OTel metric points',
   'settingsMonitoring.logsTraces.otelMetricsDesc':
-    'Stores application metric points sent by OpenTelemetry SDKs and collectors. These are separate from the Temps-scraped resource metrics configured above.',
+    'Stores application metric points sent by OpenTelemetry SDKs and collectors. These are separate from the Web.Casa-scraped resource metrics configured above.',
   'settingsMonitoring.logsTraces.otelMetricsHelp':
     'OTel metric points older than this are permanently deleted. Range 1–3650 days; default 90.',
 
@@ -652,7 +652,7 @@ export const enSettingsInfra = {
   // Geolocation database section
   'settingsMonitoring.geo.sectionTitle': 'Geolocation database',
   'settingsMonitoring.geo.sectionDesc':
-    'Keep the MaxMind GeoLite2 city database current. With a free MaxMind license key Temps downloads the latest build itself; without one it falls back to the copy shipped with the repository, which is only as current as the release.',
+    'Keep the MaxMind GeoLite2 city database current. With a free MaxMind license key Web.Casa downloads the latest build itself; without one it falls back to the copy shipped with the repository, which is only as current as the release.',
   'settingsMonitoring.geo.lastRefreshFailedTitle': 'Last refresh failed',
   'settingsMonitoring.geo.noReasonRecorded':
     'No reason was recorded. Check the server logs.',
@@ -703,7 +703,11 @@ export const enSettingsInfra = {
     '). Remote SSH actions still never execute automatically and require human approval in SSH Servers.',
   'settingsMcp.endpointLabel': 'MCP endpoint',
   'settingsMcp.copyEndpoint': 'Copy MCP endpoint',
-  'settingsMcp.runYourselfLabel': 'Or run it yourself',
+  'settingsMcp.directHttpLabel': 'Direct Streamable HTTP config (zero CLI)',
+  'settingsMcp.copyDirectHttp': 'Copy MCP JSON config',
+  'settingsMcp.directHttpHint':
+    'Mint an API key in Settings → API Keys to replace <YOUR_API_KEY> and paste directly into Claude Code, Cursor, Windsurf, or Zed.',
+  'settingsMcp.runYourselfLabel': 'Or run the CLI installer',
   'settingsMcp.installerHintPrefix':
     'Runs an installer wizard that mints a scoped API key and writes the right config for {{client}}. ',
   'settingsMcp.installerHintSuffix':
@@ -785,8 +789,8 @@ export const enSettingsInfra = {
   // ── Settings → Traefik discovery ──────────────────────────────────────────
   'settingsTraefik.title': 'Traefik discovery',
   'settingsTraefik.description':
-    'Route containers Temps did not deploy by reading the Traefik labels they already carry, so an existing docker-compose, Coolify or Dokploy stack becomes reachable through this instance without changing those containers.',
-  'settingsTraefik.conflict.ownedByTemps': 'Host already owned by Temps',
+    'Route containers Web.Casa did not deploy by reading the Traefik labels they already carry, so an existing docker-compose, Coolify or Dokploy stack becomes reachable through this instance without changing those containers.',
+  'settingsTraefik.conflict.ownedByTemps': 'Host already owned by Web.Casa',
   'settingsTraefik.conflict.claimedByAnother': 'Claimed by another container',
   'settingsTraefik.tls.badge': 'TLS',
   'settingsTraefik.tls.noCertWarning': 'HTTPS will fail — no cert authorized',
@@ -809,7 +813,7 @@ export const enSettingsInfra = {
   'settingsTraefik.setup.whatPrefix':
     'A container you already run — from docker-compose, Coolify, Dokploy or anything else — carrying a ',
   'settingsTraefik.setup.whatSuffix':
-    ' Traefik label becomes a working route on this Temps instance, with no change to that container. Temps reads the labels; it never rewrites them, and it never displaces a deployment, custom domain or the console hostname.',
+    ' Traefik label becomes a working route on this Web.Casa instance, with no change to that container. Web.Casa reads the labels; it never rewrites them, and it never displaces a deployment, custom domain or the console hostname.',
   'settingsTraefik.setup.copyExampleLabels': 'Copy example labels',
   'settingsTraefik.setup.notRunningTitle':
     'Discovery is not running on this server',
@@ -844,7 +848,7 @@ export const enSettingsInfra = {
   'settingsTraefik.running.statEnabledDesc': 'In the live route table',
   'settingsTraefik.running.statScanned': 'Containers scanned',
   'settingsTraefik.running.statScannedDesc': 'Last reconciliation',
-  'settingsTraefik.running.statTempsManaged': 'Temps-managed',
+  'settingsTraefik.running.statTempsManaged': 'Web.Casa-managed',
   'settingsTraefik.running.statTempsManagedDesc': 'Skipped, already routed',
   'settingsTraefik.running.lastReconciliation': 'Last reconciliation',
   'settingsTraefik.running.completedOn': '{{when}} on ',
@@ -867,7 +871,7 @@ export const enSettingsInfra = {
   'settingsTraefik.toast.enabledDesc':
     'The proxy reloads its route table automatically.',
   'settingsTraefik.toast.disabledDesc':
-    'The container keeps its labels; Temps just stops serving the host.',
+    'The container keeps its labels; Web.Casa just stops serving the host.',
   'settingsTraefik.toast.updateFailed': 'Could not update {{host}}',
   'settingsTraefik.toast.updateFailedDesc':
     'The server rejected the change. Try again, or check the server logs.',
@@ -882,7 +886,7 @@ export const enSettingsInfra = {
     'Could not fetch Traefik discovery status. The server may be unavailable, or you may not have permission to view it.',
   'settingsTraefik.routesCard.title': 'Discovered routes',
   'settingsTraefik.routesCard.desc':
-    "Containers adopted from their Traefik labels. Disabling a route stops Temps serving that host without touching the container's labels, so the row stays visible.",
+    "Containers adopted from their Traefik labels. Disabling a route stops Web.Casa serving that host without touching the container's labels, so the row stays visible.",
   'settingsTraefik.routesCard.loadErrorTitle':
     'Failed to load discovered routes',
   'settingsTraefik.routesCard.loadErrorFallback':
@@ -891,7 +895,7 @@ export const enSettingsInfra = {
   'settingsTraefik.routesCard.emptyPrefix': 'Nothing on ',
   'settingsTraefik.routesCard.emptyMiddle': ' carries a ',
   'settingsTraefik.routesCard.emptySuffix':
-    ' label that Temps can adopt. Add the labels below to a running container and it appears here on the next reconciliation.',
+    ' label that Web.Casa can adopt. Add the labels below to a running container and it appears here on the next reconciliation.',
   'settingsTraefik.drift.title': 'Certificate drift detected',
   'settingsTraefik.drift.desc.one':
     'The following host is now served by a different container than the one that was authorized for TLS. HTTPS will fail until the certificate is re-authorized.',

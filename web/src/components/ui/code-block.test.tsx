@@ -80,7 +80,7 @@ test.each([
   { showCopy: false, disableWrapToggle: false },
   { showCopy: false, disableWrapToggle: true },
 ])('untitled controls float over the code like the docs: %j', async (props) => {
-  const command = `bunx @temps-sdk/cli mcp add claude-code --url https://${'long-'.repeat(30)}example.test`
+  const command = `bunx @webcasa/cli mcp add claude-code --url https://${'long-'.repeat(30)}example.test`
   const view = render(<CodeBlock code={command} language="text" {...props} />)
   await act(async () => {})
   const pre = view.container.querySelector('pre')!

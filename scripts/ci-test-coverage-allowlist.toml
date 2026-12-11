@@ -23,7 +23,7 @@ id = "temps-sandbox-providers::sandbox_credential_smoke_test"
 reason = "builds the sandbox image, including a release build of temps-pty-agent, which is too slow for a test group"
 
 [[binary]]
-id = "temps-auth::oidc_discovery_live"
+id = "webcasa-auth::oidc_discovery_live"
 reason = "live service: calls real OIDC issuers, so third-party availability would fail unrelated PRs"
 
 [[binary]]
@@ -39,11 +39,11 @@ id = "temps-netpol-probe::two_node"
 reason = "changes host firewall rules (nftables, DOCKER-USER) as root, on fixed subnets"
 
 [[binary]]
-id = "temps-network::it_kernel"
+id = "webcasa-network::it_kernel"
 reason = "runs in network-kernel-tests.yml, inside privileged Docker-in-Docker nodes"
 
 [[binary]]
-id = "temps-network::it_mesh_lockdown"
+id = "webcasa-network::it_mesh_lockdown"
 reason = "needs the integration_kernel feature and containers with NET_ADMIN; run by hand with tests/mesh_lockdown/run.sh, no workflow runs it yet"
 
 [[binary]]
@@ -51,5 +51,5 @@ id = "temps-wireguard::it_mesh_kernel"
 reason = "needs the integration_kernel feature and privileged Linux networking; no workflow runs it yet"
 
 [[binary]]
-id = "temps-workload-netpol::docker_vm_e2e"
+id = "webcasa-workload-netpol::docker_vm_e2e"
 reason = "changes host firewall rules (nftables) as root; CI runs tests as an unprivileged user"

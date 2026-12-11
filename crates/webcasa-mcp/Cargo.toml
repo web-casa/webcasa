@@ -21,14 +21,14 @@ sea-orm.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
-temps-auth = { path = "../temps-auth" }
-temps-authz = { path = "../temps-authz" }
-temps-config = { path = "../temps-config" }
-temps-core = { path = "../temps-core" }
-temps-deployment-logs = { path = "../temps-deployment-logs" }
-temps-entities = { path = "../temps-entities" }
-temps-mcp-server = { path = "../temps-mcp-server" }
-temps-network = { path = "../temps-network" }
+webcasa-auth = { path = "../webcasa-auth" }
+webcasa-authz = { path = "../webcasa-authz" }
+webcasa-config = { path = "../webcasa-config" }
+webcasa-core = { path = "../webcasa-core" }
+webcasa-deployment-logs = { path = "../webcasa-deployment-logs" }
+webcasa-entities = { path = "../webcasa-entities" }
+webcasa-mcp-server = { path = "../webcasa-mcp-server" }
+webcasa-network = { path = "../webcasa-network" }
 thiserror.workspace = true
 tokio.workspace = true
 tracing.workspace = true
@@ -40,8 +40,8 @@ zeroize.workspace = true
 [dev-dependencies]
 sea-orm-migration.workspace = true
 tempfile.workspace = true
-temps-database = { path = "../temps-database" }
-temps-migrations = { path = "../temps-migrations" }
+webcasa-database = { path = "../webcasa-database" }
+webcasa-migrations = { path = "../webcasa-migrations" }
 tower.workspace = true
 
 [lints]

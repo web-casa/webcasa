@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 import { PackageOpen } from 'lucide-react'
-import { Ledger, RecordLink, PageState, Status, fmtDuration, fmtRelativeTime, useUrlState } from '@temps-sdk/ds'
-import { Input } from '@temps-sdk/ui'
+import { Ledger, RecordLink, PageState, Status, fmtDuration, fmtRelativeTime, useUrlState } from '@webcasa/ds'
+import { Input } from '@webcasa/ui'
 import { DEPLOYMENTS, type DeploymentFixture } from '../fixtures'
 
 /** Reference screen for the `Ledger` template — a "Deployments" list. */

@@ -1,0 +1,82 @@
+{
+  "name": "@webcasa/cli",
+  "version": "2.0.0-beta.1",
+  "description": "CLI and MCP client installer for the Web.Casa 2.0 self-hosted deployment platform.",
+  "license": "MIT OR Apache-2.0",
+  "homepage": "https://web.casa",
+  "bugs": {
+    "url": "https://github.com/web-casa/webcasa/issues"
+  },
+  "keywords": [
+    "webcasa",
+    "web-casa",
+    "paas",
+    "self-hosted",
+    "mcp",
+    "cli",
+    "devops",
+    "pingora",
+    "turso"
+  ],
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "type": "module",
+  "bin": {
+    "webcasa": "./dist/index.js",
+    "temps": "./dist/index.js"
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "dev": "bun run src/index.ts",
+    "clean": "rm -rf dist",
+    "prepublishOnly": "bun run clean && bun run build",
+    "build": "bun run scripts/build.ts",
+    "build:bin": "bun build src/index.ts --compile --outfile bin/webcasa",
+    "spec:update": "bun run scripts/update-openapi.ts",
+    "spec:check": "bun run scripts/check-openapi.ts",
+    "coverage:api": "bun run scripts/api-coverage.ts",
+    "generate:api": "bun openapi-ts && python3 ../../scripts/source_attribution.py annotate apps/webcasa-cli/src/api && bun run scripts/generate-settings-fields.ts",
+    "generate:docs": "bun run scripts/generate-docs.ts",
+    "generate:docs:mdx": "bun run scripts/generate-docs.ts --format mdx",
+    "generate:docs:json": "bun run scripts/generate-docs.ts --format json",
+    "generate:skill-docs": "bun run src/index.ts docs --format markdown --output ../../skills/webcasa-cli/references/COMMANDS.md && python3 ../../skills/webcasa/scripts/generate_command_references.py",
+    "typecheck": "tsc --noEmit",
+    "link": "bun link"
+  },
+  "devDependencies": {
+    "@hey-api/openapi-ts": "^0.99.0",
+    "@types/bun": "latest",
+    "@types/react": "^19.2.9",
+    "react-devtools-core": "^7.0.1"
+  },
+  "peerDependencies": {
+    "typescript": "^5"
+  },
+  "dependencies": {
+    "@hey-api/client-fetch": "^0.13.1",
+    "@inquirer/prompts": "^8.0.1",
+    "@inquirer/search": "^4.0.2",
+    "@types/ws": "^8.18.1",
+    "chalk": "^5.6.2",
+    "cli-table3": "^0.6.5",
+    "commander": "^14.0.2",
+    "conf": "^15.0.2",
+    "ink": "^6.6.0",
+    "ink-spinner": "^5.0.0",
+    "jsonc-parser": "^3.3.1",
+    "ora": "^9.0.0",
+    "react": "^19.2.3",
+    "ws": "^8.21.2"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/web-casa/webcasa.git",
+    "directory": "apps/webcasa-cli"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

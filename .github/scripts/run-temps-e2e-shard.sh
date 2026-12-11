@@ -6,7 +6,7 @@
 set -euo pipefail
 
 SHARD="${1:?usage: run-temps-e2e-shard.sh <core|observability|services|recovery|edge|examples>}"
-E2E_DIR="${TEMPS_E2E_DIR:-apps/temps-e2e}"
+E2E_DIR="${TEMPS_E2E_DIR:-apps/webcasa-e2e}"
 REGISTRY="${TEMPS_E2E_REGISTRY:-localhost:5111}"
 DATABASE_URL="${TEMPS_DATABASE_URL:-postgresql://temps:temps@localhost:5432/temps}"
 
@@ -15,7 +15,7 @@ run_scenario() {
   shift
   echo
   echo "================================================================"
-  echo "Running apps/temps-e2e: $name"
+  echo "Running apps/webcasa-e2e: $name"
   echo "================================================================"
   (
     cd "$E2E_DIR"

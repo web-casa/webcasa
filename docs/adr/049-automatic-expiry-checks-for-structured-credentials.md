@@ -194,7 +194,7 @@ same reset in this migration, so rotation needed no env var change.
   `local_artifacts: Vec<ExpiringArtifact>`. It never contains values or
   claims.
 - `SaveHttpCheck.certificate` becomes `SaveHttpCheck.local`.
-- Regenerate both clients (`cd apps/temps-cli && bun run spec:update && bun
+- Regenerate both clients (`cd apps/webcasa-cli && bun run spec:update && bun
   run generate:api`; `cd web && bun run openapi-ts`).
 - The check card lists each artifact with its expiry (for example "Kubeconfig user
   'ci' client certificate -- expires 2027-01-04"); one shared component for

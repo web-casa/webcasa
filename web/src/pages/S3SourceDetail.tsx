@@ -77,7 +77,7 @@ import {
   useUrlBoundText,
   useUrlState,
   type DetailFact,
-} from '@temps-sdk/ds'
+} from '@webcasa/ds'
 import {
   useMutation,
   useQueries,

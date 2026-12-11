@@ -15,8 +15,8 @@ use flate2::write::GzEncoder;
 use flate2::Compression;
 use futures::StreamExt;
 use serde::Deserialize;
-use temps_deployer::remote::RemotePullCredentials;
-use temps_deployer::{
+use webcasa_deployer::remote::RemotePullCredentials;
+use webcasa_deployer::{
     normalize_platform, ContainerDeployer, ContainerInfo, ContainerStats, ContainerStatus,
     DeployRequest, DeployResult, DeployerError, ExecResult, ImageBuilder, PortMapping, Protocol,
     MAX_EXEC_OUTPUT_BYTES,
@@ -352,7 +352,7 @@ impl SshContainerDeployer {
             builder.inspect_image(&tag).await,
             self.remote_platform().await,
         ) {
-            if !temps_deployer::platforms_match(&local_info.platform, &remote_plat) {
+            if !webcasa_deployer::platforms_match(&local_info.platform, &remote_plat) {
                 return Err(DeployerError::DeploymentFailed(format!(
                     "Image '{tag}' is built for {}, but SSH server {} runs {}; build for a matching platform or select a compatible SSH target",
                     local_info.platform, self.server_id, remote_plat
@@ -1345,7 +1345,7 @@ pub(crate) fn parse_docker_stats_json(
 mod tests {
     use super::*;
     use std::path::PathBuf;
-    use temps_deployer::{ResourceLimits, RestartPolicy};
+    use webcasa_deployer::{ResourceLimits, RestartPolicy};
 
     #[test]
     fn docker_run_command_never_embeds_env_values_and_escapes_arguments() {

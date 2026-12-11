@@ -5,7 +5,7 @@ import * as React from 'react'
 import * as PopoverPrimitive from '@radix-ui/react-popover'
 
 import { cn } from '@/lib/utils'
-import { SettingsSurface } from '@temps-sdk/ds'
+import { SettingsSurface } from '@webcasa/ds'
 
 const Popover = PopoverPrimitive.Root
 

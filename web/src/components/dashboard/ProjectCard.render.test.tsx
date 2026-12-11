@@ -140,7 +140,7 @@ describe('ProjectCard in a dense list', () => {
     expect(markup).toContain('href="/projects/example"')
     expect(markup).not.toContain('rounded-xl border bg-card')
     expect(markup).toContain('Monitored')
-    expect(markup).toContain('Runs outside Temps')
+    expect(markup).toContain('Runs outside Web.Casa')
     expect(markup).not.toContain('Source upload')
   })
 

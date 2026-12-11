@@ -13,13 +13,13 @@ use std::pin::Pin;
 use std::sync::Arc;
 
 use sea_orm::DatabaseConnection;
-use temps_config::ConfigService;
-use temps_core::plugin::{
+use webcasa_config::ConfigService;
+use webcasa_core::plugin::{
     PluginContext, PluginError, PluginRoutes, ServiceRegistrationContext, TempsPlugin,
 };
-use temps_core::{AuditLogger, EncryptionService, ProjectAccessChecker};
-use temps_deployment_logs::LogService;
-use temps_mcp_server::McpHandlerState;
+use webcasa_core::{AuditLogger, EncryptionService, ProjectAccessChecker};
+use webcasa_deployment_logs::LogService;
+use webcasa_mcp_server::McpHandlerState;
 use utoipa::openapi::OpenApi;
 use utoipa::OpenApi as OpenApiTrait;
 use webcasa_ssh::service::SshServerService;

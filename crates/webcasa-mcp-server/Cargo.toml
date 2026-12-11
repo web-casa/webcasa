@@ -1,0 +1,39 @@
+# SPDX-FileCopyrightText: 2024-2026 Temps Contributors
+# SPDX-License-Identifier: MIT OR Apache-2.0
+
+[package]
+name = "webcasa-mcp-server"
+version.workspace = true
+edition.workspace = true
+description = "Axum-native MCP server exposing Temps tools to AI clients, with propose-then-confirm execution for write tools"
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+homepage.workspace = true
+
+[dependencies]
+webcasa-ai-api-tools = { path = "../webcasa-ai-api-tools" }
+webcasa-authz = { path = "../webcasa-authz" }
+webcasa-core = { path = "../webcasa-core" }
+webcasa-config = { path = "../webcasa-config" }
+
+arc-swap = { workspace = true }
+async-trait = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+axum = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+uuid = { workspace = true }
+
+[dev-dependencies]
+utoipa = { workspace = true }
+tokio = { workspace = true }
+serde_json = { workspace = true }
+sea-orm = { workspace = true }
+webcasa-entities = { path = "../webcasa-entities" }
+async-trait = { workspace = true }
+chrono = { workspace = true }
+
+[lints]
+workspace = true

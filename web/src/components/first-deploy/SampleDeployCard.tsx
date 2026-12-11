@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 import { getProjectsQueryKey } from '@/api/client/@tanstack/react-query.gen'
-import { Button, Callout } from '@temps-sdk/ds'
+import { Button, Callout } from '@webcasa/ds'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Button as LinkButton } from '@/components/ui/button'
 import { useNodeCapability } from '@/hooks/useNodeCapability'

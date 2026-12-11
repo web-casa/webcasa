@@ -83,11 +83,11 @@ export const enDeployments = {
   'deployments.bundleLabel': 'Bundle',
   'deployments.uploadAndDeploy': 'Upload & deploy',
   'deployments.loadErrorTitle': 'Failed to load deployments',
-  'deployments.externalTitle': 'Runs outside Temps',
+  'deployments.externalTitle': 'Runs outside Web.Casa',
   'deployments.externalDescription':
-    'This app is hosted elsewhere, so Temps does not deploy it. Its analytics, errors and traces arrive through an ingest key.',
+    'This app is hosted elsewhere, so Web.Casa does not deploy it. Its analytics, errors and traces arrive through an ingest key.',
   'deployments.setupAnalytics': 'Set up analytics',
-  'deployments.letHostIt': 'Let Temps host it',
+  'deployments.letHostIt': 'Let Web.Casa host it',
   'deployments.emptyAllTitle': 'No deployments',
   'deployments.emptyEnvTitle': 'No deployments to this environment',
   'deployments.emptyAllDescription':
@@ -134,7 +134,7 @@ export const enDeployments = {
     'Redacted log copied — paste it into the issue body',
   'deploymentDetails.reportCardTitle': 'Help us fix this in the next release',
   'deploymentDetails.reportCardDescription':
-    'Send a redacted copy of the failure trace to the Temps team, or open a GitHub issue.',
+    'Send a redacted copy of the failure trace to the Web.Casa team, or open a GitHub issue.',
   'deploymentDetails.sendReportButton': 'Send failure report',
   'deploymentDetails.reportingDisabledTooltip':
     'Outbound reporting is disabled on this instance (TEMPS_TELEMETRY).',
@@ -206,7 +206,7 @@ export const enDeployments = {
   'jobLog.gone': 'The logs for this stage are no longer available.',
   'jobLog.error': "Couldn't load the logs for this stage.",
   'jobLog.noticePolling':
-    'Live stream unavailable. Refreshing logs every few seconds while Temps reconnects.',
+    'Live stream unavailable. Refreshing logs every few seconds while Web.Casa reconnects.',
   'jobLog.noticePartial':
     'The complete log for this stage is no longer available. Showing only the lines received while it ran.',
   'jobLog.noticeRefreshFailed':

@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 import { useState } from 'react'
-import { Button, Callout, EchoDialog, Field, FormErrors, PageContainer, PageHeader, Picker, Status } from '@temps-sdk/ds'
-import { Input, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@temps-sdk/ui'
+import { Button, Callout, EchoDialog, Field, FormErrors, PageContainer, PageHeader, Picker, Status } from '@webcasa/ds'
+import { Input, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@webcasa/ui'
 
 const TARGETS = [
   { value: 'api', label: 'Checkout API', description: 'Handles checkout requests', keywords: ['payments'] },

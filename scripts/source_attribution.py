@@ -79,7 +79,7 @@ def is_source_file(path: Path) -> bool:
     # license and attribution. Never relabel them as first-party Temps source.
     resolved = path.resolve()
     root = repository_root()
-    if resolved == root / "crates/temps-credential-checks/catalog/gitleaks.toml":
+    if resolved == root / "crates/webcasa-credential-checks/catalog/gitleaks.toml":
         return False
     vendored_sea_orm = root / "crates/patches/sea-orm"
     first_party_turso_driver = vendored_sea_orm / "src/driver/turso.rs"

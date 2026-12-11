@@ -34,7 +34,7 @@ export interface BackupCoverageRequest extends BackupCoverageFlags {
 }
 
 export const NOTHING_TO_BACK_UP_MESSAGE =
-  'This schedule would back up nothing. Select at least one database, or turn on "Also back up the Temps control plane."'
+  'This schedule would back up nothing. Select at least one database, or turn on "Also back up the Web.Casa control plane."'
 
 /** The API fields a form's coverage choice saves as. */
 export function coverageRequest(
@@ -147,14 +147,14 @@ export function coverageSummary(
   }
 
   const withControlPlane = schedule.include_control_plane
-    ? ' and the Temps control plane'
+    ? ' and the Web.Casa control plane'
     : ''
   if (schedule.target_all_services) {
     return `All databases${withControlPlane}`
   }
   if (attachedServiceCount === 0) {
     return schedule.include_control_plane
-      ? 'Only the Temps control plane'
+      ? 'Only the Web.Casa control plane'
       : 'Nothing: no databases are attached and the control plane is off'
   }
   return `${databases(attachedServiceCount)}${withControlPlane}`

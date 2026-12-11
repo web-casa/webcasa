@@ -74,7 +74,7 @@ describe('service failure summary', () => {
       '2 notification destinations currently receive critical alerts'
     )
     expect(many.alertNote).toContain(
-      "Temps doesn't record whether this alarm reached them"
+      "Web.Casa doesn't record whether this alarm reached them"
     )
     expect(many.alarmHref).toBe('/monitoring/alarms')
     expect(

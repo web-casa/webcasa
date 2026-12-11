@@ -1,0 +1,51 @@
+# SPDX-FileCopyrightText: 2024-2026 Temps Contributors
+# SPDX-License-Identifier: MIT OR Apache-2.0
+
+[package]
+name = "webcasa-providers-mariadb"
+version.workspace = true
+edition.workspace = true
+description = "The MariaDB managed-service engine: container lifecycle, backup and point-in-time restore, data import, binlog health"
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+homepage.workspace = true
+
+[dependencies]
+webcasa-core = { path = "../webcasa-core" }
+webcasa-database = { path = "../webcasa-database" }
+webcasa-docker-util = { path = "../webcasa-docker-util" }
+webcasa-entities = { path = "../webcasa-entities" }
+webcasa-providers-core = { path = "../webcasa-providers-core" }
+async-trait = { workspace = true }
+aws-sdk-s3 = { workspace = true }
+bollard = { workspace = true }
+bytes = { workspace = true }
+chrono = { workspace = true }
+flate2 = { workspace = true }
+futures = { workspace = true }
+rand = { workspace = true }
+schemars = { workspace = true }
+sea-orm = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sqlx = { workspace = true }
+tempfile = { workspace = true }
+tokio = { workspace = true }
+tracing = { workspace = true }
+urlencoding = { workspace = true }
+utoipa = { workspace = true }
+uuid = { workspace = true }
+
+[features]
+docker-tests = ["webcasa-providers-core/docker-tests"]
+
+[dev-dependencies]
+webcasa-providers-postgres = { path = "../webcasa-providers-postgres" }
+webcasa-providers-core = { path = "../webcasa-providers-core", features = ["test-support"] }
+anyhow = { workspace = true }
+testcontainers = { workspace = true }
+tokio = { workspace = true, features = ["test-util"] }
+
+[lints]
+workspace = true

@@ -248,7 +248,7 @@ OpenAPI codegen (`bun run openapi-ts`) regenerates the client after backend land
 
 ### CLI
 
-One new command, `temps auth oidc set`, in `apps/temps-cli/`. Wraps `POST /admin/oidc/providers`. Reads client secret from stdin or a `--client-secret-stdin` flag so it doesn't show up in shell history. ~50 LOC, follows existing CLI command patterns.
+One new command, `temps auth oidc set`, in `apps/webcasa-cli/`. Wraps `POST /admin/oidc/providers`. Reads client secret from stdin or a `--client-secret-stdin` flag so it doesn't show up in shell history. ~50 LOC, follows existing CLI command patterns.
 
 ## Effort estimate
 

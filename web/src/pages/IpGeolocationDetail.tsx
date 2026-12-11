@@ -4,7 +4,7 @@
 import { useEffect } from 'react'
 import { useParams } from 'react-router'
 import { useGoBack } from '@/hooks/useGoBack'
-import { Button, PageState } from '@temps-sdk/ds'
+import { Button, PageState } from '@webcasa/ds'
 import { ArrowLeft, Globe } from 'lucide-react'
 import { useBreadcrumbs } from '@/contexts/BreadcrumbContext'
 import { usePageTitle } from '@/hooks/usePageTitle'

@@ -52,10 +52,10 @@ jobs:
           bun install --frozen-lockfile
           bun test src/lib/compose-placement.test.ts src/lib/environment-placement.test.ts src/lib/support.test.ts
           bunx tsc --noEmit
-          RSBUILD_OUTPUT_PATH=../crates/temps-cli/dist bun run build
+          RSBUILD_OUTPUT_PATH=../crates/webcasa-cli/dist bun run build
 
       - name: Verify CLI TypeScript types, catalog tests, and build
-        working-directory: apps/temps-cli
+        working-directory: apps/webcasa-cli
         run: |
           bun install --frozen-lockfile
           bunx tsc --noEmit
@@ -75,7 +75,7 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: web-dist-v2-${{ github.run_id }}
-          path: crates/temps-cli/dist
+          path: crates/webcasa-cli/dist
           retention-days: 1
 
   build-linux-x86_64:
@@ -120,13 +120,13 @@ jobs:
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: web-dist-v2-${{ github.run_id }}
-          path: crates/temps-cli/dist
+          path: crates/webcasa-cli/dist
 
       - name: Build stripped webcasa binary (fast profile)
         run: |
           SHORT_SHA="${GITHUB_SHA::7}"
           TEMPS_VERSION="v2-${SHORT_SHA}" \
-            cargo build --profile fast --bin webcasa --package temps-cli
+            cargo build --profile fast --bin webcasa --package webcasa-cli
         env:
           SKIP_WEB_BUILD: 1
           CARGO_INCREMENTAL: 0
@@ -197,28 +197,28 @@ jobs:
           RUSTFLAGS: "-C linker=clang -C link-arg=-fuse-ld=mold"
         run: |
           cargo test --lib \
-            -p temps-entities \
-            -p temps-database \
-            -p temps-test-utils \
-            -p temps-queue \
-            -p temps-credential-checks \
-            -p temps-signatures \
-            -p temps-webhooks \
-            -p temps-mcp-server \
+            -p webcasa-entities \
+            -p webcasa-database \
+            -p webcasa-test-utils \
+            -p webcasa-queue \
+            -p webcasa-credential-checks \
+            -p webcasa-signatures \
+            -p webcasa-webhooks \
+            -p webcasa-mcp-server \
             -p webcasa-ssh \
             -p webcasa-mcp
           cargo check --tests --lib \
-            -p temps-environments \
-            -p temps-routes \
-            -p temps-proxy \
-            -p temps-monitoring \
-            -p temps-nodes \
-            -p temps-config \
-            -p temps-alarms
-          cargo test -p temps-projects --test turso_data_purge
-          cargo test -p temps-dns --test turso_prune_query_log
-          cargo test -p temps-proxy --test turso_proxy_log_storage
-          cargo test -p temps-monitoring --test turso_ssh_container_health
-          cargo test -p temps-monitoring --test turso_http_checks_reconcile
-          cargo test -p temps-deployer --test compose_remote_bundle
-          cargo test -p temps-nodes --test turso_compose_placement
+            -p webcasa-environments \
+            -p webcasa-routes \
+            -p webcasa-proxy \
+            -p webcasa-monitoring \
+            -p webcasa-nodes \
+            -p webcasa-config \
+            -p webcasa-alarms
+          cargo test -p webcasa-projects --test turso_data_purge
+          cargo test -p webcasa-dns --test turso_prune_query_log
+          cargo test -p webcasa-proxy --test turso_proxy_log_storage
+          cargo test -p webcasa-monitoring --test turso_ssh_container_health
+          cargo test -p webcasa-monitoring --test turso_http_checks_reconcile
+          cargo test -p webcasa-deployer --test compose_remote_bundle
+          cargo test -p webcasa-nodes --test turso_compose_placement

@@ -15,8 +15,8 @@ use std::time::{Duration, Instant};
 use chrono::{DateTime, Utc};
 use sea_orm::{ConnectionTrait, DatabaseBackend, DatabaseConnection, Statement, TransactionTrait};
 use serde::{Deserialize, Serialize};
-use temps_core::route_table::RouteTableRefresher;
-use temps_core::EncryptionService;
+use webcasa_core::route_table::RouteTableRefresher;
+use webcasa_core::EncryptionService;
 use utoipa::ToSchema;
 use uuid::Uuid;
 use zeroize::Zeroizing;
@@ -1116,7 +1116,7 @@ impl SshServerService {
                 let raw_cfg: Option<String> = row.try_get("", "deployment_config").ok();
                 if let Some(cfg_str) = raw_cfg {
                     if let Ok(cfg) = serde_json::from_str::<
-                        temps_entities::deployment_config::DeploymentConfig,
+                        webcasa_entities::deployment_config::DeploymentConfig,
                     >(&cfg_str)
                     {
                         if cfg.configured_target_ssh_server_id() == Some(server_id) {
@@ -1180,7 +1180,7 @@ impl SshServerService {
                 let raw_cfg: Option<String> = row.try_get("", "deployment_config").ok();
                 if let Some(cfg_str) = raw_cfg {
                     if let Ok(cfg) = serde_json::from_str::<
-                        temps_entities::deployment_config::DeploymentConfig,
+                        webcasa_entities::deployment_config::DeploymentConfig,
                     >(&cfg_str)
                     {
                         if cfg.configured_target_ssh_server_id() == Some(server_id) {
@@ -2222,13 +2222,13 @@ mod tests {
 
     async fn setup_service() -> (TempDir, Arc<DatabaseConnection>, SshServerService) {
         let dir = TempDir::new().expect("tempdir");
-        let url = temps_database::default_database_url(dir.path());
+        let url = webcasa_database::default_database_url(dir.path());
         let db = Arc::new(
-            temps_database::connect_pooled(&url)
+            webcasa_database::connect_pooled(&url)
                 .await
                 .expect("connect turso"),
         );
-        temps_migrations::Migrator::up(db.as_ref(), None)
+        webcasa_migrations::Migrator::up(db.as_ref(), None)
             .await
             .expect("run migrations");
         let encryption = Arc::new(
@@ -2491,7 +2491,7 @@ mod tests {
 
         // Reference from a non-deleted project's deployment_config.
         let now = Utc::now().to_rfc3339();
-        let cfg = serde_json::to_string(&temps_entities::deployment_config::DeploymentConfig {
+        let cfg = serde_json::to_string(&webcasa_entities::deployment_config::DeploymentConfig {
             target_ssh_server_id: Some(created.id),
             ..Default::default()
         })

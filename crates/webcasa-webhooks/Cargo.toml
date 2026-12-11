@@ -1,0 +1,38 @@
+# SPDX-FileCopyrightText: 2024-2026 Temps Contributors
+# SPDX-License-Identifier: MIT OR Apache-2.0
+
+[package]
+name = "webcasa-webhooks"
+version.workspace = true
+edition.workspace = true
+description = "Outgoing webhooks: per-project configuration, event delivery with retries and delivery history"
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+homepage.workspace = true
+
+[dependencies]
+webcasa-authz = { path = "../webcasa-authz" }
+webcasa-core = { path = "../webcasa-core" }
+webcasa-entities = { path = "../webcasa-entities" }
+tokio = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sea-orm = { workspace = true }
+reqwest = { workspace = true }
+chrono = { workspace = true }
+utoipa = { workspace = true, features = ["chrono"] }
+uuid = { workspace = true }
+axum = { workspace = true }
+tracing = { workspace = true }
+thiserror = { workspace = true }
+hmac = { workspace = true }
+sha2 = { workspace = true }
+hex = { workspace = true }
+url = { workspace = true }  # For URL validation and SSRF prevention
+
+[dev-dependencies]
+webcasa-queue = { path = "../webcasa-queue" }
+
+[lints]
+workspace = true

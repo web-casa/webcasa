@@ -9,7 +9,7 @@ import {
   getProjectsQueryKey,
   getProjectStatisticsQueryKey,
 } from '@/api/client/@tanstack/react-query.gen'
-import { Button, Callout, Status } from '@temps-sdk/ds'
+import { Button, Callout, Status } from '@webcasa/ds'
 import { Button as LinkButton } from '@/components/ui/button'
 import { CopyButton } from '@/components/ui/copy-button'
 import { Skeleton } from '@/components/ui/skeleton'

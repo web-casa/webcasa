@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 import { useState } from 'react'
-import { useUrlState } from '@temps-sdk/ds'
+import { useUrlState } from '@webcasa/ds'
 
 export interface TableColumnOption<Key extends string> {
   key: Key

@@ -1,7 +1,7 @@
 export const metadata = {
   title: 'Log in to the Temps CLI',
   description:
-    'Authenticate `bunx @temps-sdk/cli` using the browser-based device flow. Covers interactive logins, headless scripts, MFA, workspaces, and switching between multiple Temps instances.',
+    'Authenticate `bunx @webcasa/cli` using the browser-based device flow. Covers interactive logins, headless scripts, MFA, workspaces, and switching between multiple Temps instances.',
   alternates: {
     canonical: '/docs/cli-login',
   },
@@ -21,7 +21,7 @@ export const sections = [
 
 # Log in to the Temps CLI
 
-`bunx @temps-sdk/cli login` authenticates your terminal with a Temps server using a browser-based device flow — modeled after the OAuth 2.0 device-authorization grant. You approve the CLI in the same web UI you already use, and the CLI never sees your password. {{ className: 'lead' }}
+`bunx @webcasa/cli login` authenticates your terminal with a Temps server using a browser-based device flow — modeled after the OAuth 2.0 device-authorization grant. You approve the CLI in the same web UI you already use, and the CLI never sees your password. {{ className: 'lead' }}
 
 There are only two ways to authenticate the CLI:
 
@@ -50,11 +50,11 @@ The simplest case — your laptop, a real terminal, your default browser:
 <CodeGroup title="Log in">
 
 ```bash {{ title: 'bunx' }}
-bunx @temps-sdk/cli login https://your-temps-server.com
+bunx @webcasa/cli login https://your-temps-server.com
 ```
 
 ```bash {{ title: 'npx' }}
-npx @temps-sdk/cli login https://your-temps-server.com
+npx @webcasa/cli login https://your-temps-server.com
 ```
 
 ```bash {{ title: 'global' }}
@@ -86,14 +86,14 @@ If you omit the URL, the CLI uses the URL from your active context or the one se
 
 ## Log in from a workspace or sandbox {{ anchor: true, id: 'log-in-from-a-workspace-or-sandbox' }}
 
-Temps workspaces already seed CLI credentials for you when the session boots — `bunx @temps-sdk/cli` should work out of the box without running `login` at all. Run `temps whoami` to confirm.
+Temps workspaces already seed CLI credentials for you when the session boots — `bunx @webcasa/cli` should work out of the box without running `login` at all. Run `temps whoami` to confirm.
 
 If you do need to re-authenticate inside a workspace (for example, to switch accounts, or after rotating your platform-issued token):
 
 <CodeGroup title="Re-login inside a workspace">
 
 ```bash {{ title: 'bunx' }}
-bunx @temps-sdk/cli login
+bunx @webcasa/cli login
 ```
 
 ```bash {{ title: 'global' }}
@@ -118,7 +118,7 @@ The browser flow is interactive by design — it expects a human to click "Appro
 <CodeGroup title="Login with an API key">
 
 ```bash {{ title: 'bunx' }}
-bunx @temps-sdk/cli login https://your-temps-server.com \
+bunx @webcasa/cli login https://your-temps-server.com \
   --api-key "$TEMPS_API_KEY"
 ```
 
@@ -148,7 +148,7 @@ The CLI supports multiple named contexts so you can keep credentials for several
 <CodeGroup title="Add a second context">
 
 ```bash {{ title: 'bunx' }}
-bunx @temps-sdk/cli login https://staging.temps.example.com \
+bunx @webcasa/cli login https://staging.temps.example.com \
   --context staging
 ```
 
@@ -168,7 +168,7 @@ Then switch between them with `temps context use <name>`, or list them with `tem
 <CodeGroup title="Whoami">
 
 ```bash {{ title: 'bunx' }}
-bunx @temps-sdk/cli whoami
+bunx @webcasa/cli whoami
 ```
 
 ```bash {{ title: 'global' }}
@@ -186,7 +186,7 @@ Prints your email, role, the active context, the key prefix, and the server URL.
 <CodeGroup title="Logout">
 
 ```bash {{ title: 'bunx' }}
-bunx @temps-sdk/cli logout
+bunx @webcasa/cli logout
 ```
 
 ```bash {{ title: 'global' }}

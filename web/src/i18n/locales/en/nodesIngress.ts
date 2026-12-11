@@ -109,7 +109,7 @@ export const enNodesIngress = {
   'nodesIngress.card.tunnelsSetupLink':
     'Set up Cloudflare Tunnel from your API token',
   'nodesIngress.card.tunnelsFixedModePrefix':
-    "This worker manages its own ingress, so Temps can't add a tunnel to it. Hand ingress to this page with ",
+    "This worker manages its own ingress, so Web.Casa can't add a tunnel to it. Hand ingress to this page with ",
   'nodesIngress.card.tunnelsFixedModeSuffix': ' on the worker.',
   'nodesIngress.card.heading': 'How visitors reach this worker',
   'nodesIngress.card.introPrefix':
@@ -129,7 +129,7 @@ export const enNodesIngress = {
     "Visitors can't reach apps through this worker yet. Pick one way in: a tunnel works from anywhere, with no public IP or open port; open ports need a public IP that sends 80 and 443 here.",
   'nodesIngress.card.unconfiguredAction': 'Set up ingress step by step',
   'nodesIngress.card.agentNotReportingPrefix':
-    "This worker's agent hasn't reported its network addresses. Upgrade Temps on it to manage its listener from here; until then it listens only where its ",
+    "This worker's agent hasn't reported its network addresses. Upgrade Web.Casa on it to manage its listener from here; until then it listens only where its ",
   'nodesIngress.card.agentNotReportingSuffix': ' flag says.',
   'nodesIngress.card.workerOffIntro':
     "This worker doesn't take public traffic, and only the worker can change that. Run this as root on it:",
@@ -215,7 +215,7 @@ export const enNodesIngress = {
   'nodesIngress.setup.workerOffReason':
     "It doesn't take public traffic, and only the worker can change that.",
   'nodesIngress.setup.workerFixedReason':
-    'It manages its own ingress, so Temps cannot add a tunnel to it.',
+    'It manages its own ingress, so Web.Casa cannot add a tunnel to it.',
   'nodesIngress.setup.controlPlaneName': 'Control plane',
   'nodesIngress.setup.offlineWorkerReason':
     'It is offline, so it cannot run a tunnel. Start its agent on that machine: with the systemd service run the command below, otherwise start `temps agent` under its supervisor again. It shows as active here within a minute.',
@@ -226,7 +226,7 @@ export const enNodesIngress = {
   'nodesIngress.setup.undo.connector': 'Deleted the tunnel and its DNS records',
   'nodesIngress.setup.undo.autoManage':
     'Turned automatic DNS for {{domain}} back off',
-  'nodesIngress.setup.undo.managedDomain': 'Removed {{domain}} from Temps',
+  'nodesIngress.setup.undo.managedDomain': 'Removed {{domain}} from Web.Casa',
   'nodesIngress.setup.undo.provider':
     'Removed the Cloudflare account added on this page',
   'nodesIngress.setup.availability.workersOnly': 'Workers {{workers}} online',
@@ -246,13 +246,13 @@ export const enNodesIngress = {
   'nodesIngress.setup.step.account': 'Cloudflare account {{name}}',
   'nodesIngress.setup.step.accountCreated':
     'Added with the token you pasted; Cloudflare accepted it.',
-  'nodesIngress.setup.step.alreadyInTemps': 'Already in Temps.',
+  'nodesIngress.setup.step.alreadyInTemps': 'Already in Web.Casa.',
   'nodesIngress.setup.step.domain': 'Domain {{zone}}',
   'nodesIngress.setup.step.tunnel': 'Tunnel {{name}} for {{domain}}',
   'nodesIngress.setup.step.nodeConnected': 'Connected on {{name}}',
   'nodesIngress.setup.step.workersChecking': 'Checking they are connected…',
   'nodesIngress.setup.step.workersConnected': 'Connected.',
-  'nodesIngress.setup.step.domainAdding': 'Adding it to Temps…',
+  'nodesIngress.setup.step.domainAdding': 'Adding it to Web.Casa…',
   'nodesIngress.setup.step.domainVerifying':
     'Checking the token can manage it…',
   'nodesIngress.setup.step.domainVerifyFailed':
@@ -261,7 +261,7 @@ export const enNodesIngress = {
   'nodesIngress.setup.step.tunnelCreating': 'Creating it in Cloudflare…',
   'nodesIngress.setup.step.tunnelRefused': 'Cloudflare refused the tunnel.',
   'nodesIngress.setup.step.tunnelCreated':
-    'Created, with its DNS records managed by Temps.',
+    'Created, with its DNS records managed by Web.Casa.',
   'nodesIngress.setup.step.nodeWaiting': 'Waiting…',
   'nodesIngress.setup.step.statusUnavailable': 'Status unavailable: {{error}}',
   'nodesIngress.setup.step.waitingControlPlane':

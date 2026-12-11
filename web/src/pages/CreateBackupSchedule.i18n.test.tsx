@@ -93,7 +93,7 @@ test('page headings, form labels, coverage options, cron presets, and hand-writt
     })
     fireEvent.click(view.getByLabelText(/Custom/))
     fireEvent.click(view.getByLabelText('Specific databases'))
-    fireEvent.click(view.getByLabelText('Also back up the Temps control plane'))
+    fireEvent.click(view.getByLabelText('Also back up the Web.Casa control plane'))
     fireEvent.change(byId(view, 'max-runtime'), { target: { value: '0' } })
     fireEvent.click(view.getByRole('button', { name: 'Create schedule' }))
 
@@ -101,7 +101,7 @@ test('page headings, form labels, coverage options, cron presets, and hand-writt
     expect(view.getByText('Enter a custom cron expression')).toBeTruthy()
     expect(
       view.getByText(
-        'This schedule would back up nothing. Select at least one database, or turn on "Also back up the Temps control plane."'
+        'This schedule would back up nothing. Select at least one database, or turn on "Also back up the Web.Casa control plane."'
       )
     ).toBeTruthy()
     expect(
@@ -123,7 +123,7 @@ test('page headings, form labels, coverage options, cron presets, and hand-writt
       expect(view.getByText('请输入自定义 Cron 表达式')).toBeTruthy()
       expect(
         view.getByText(
-          '此计划不会备份任何内容。请至少选择一个数据库，或开启“同时备份 Temps 控制平面”。'
+          '此计划不会备份任何内容。请至少选择一个数据库，或开启“同时备份 Web.Casa 控制平面”。'
         )
       ).toBeTruthy()
       expect(view.getByText('最大运行时间必须为正小时数')).toBeTruthy()

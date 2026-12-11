@@ -8,7 +8,7 @@ name: First Run and Quiet Logs
 #   first-run   fresh database + `temps serve` with the bootstrap admin, then
 #               deploy a public image, a git Dockerfile app, a Node preset
 #               app, a compose stack, a static site and managed Postgres +
-#               Redis linked to an app (apps/temps-e2e first-run-scenario),
+#               Redis linked to an app (apps/webcasa-e2e first-run-scenario),
 #               plus the console's Flexible Docker-image flow in Playwright.
 #               Every step reports its time to first response.
 #   quiet-logs  the same fresh install with one app, one managed service, one
@@ -39,9 +39,9 @@ on:
       - .github/workflows/first-run.yml
       - scripts/first-run/**
       - examples/first-run/**
-      - apps/temps-e2e/src/commands/first-run-scenario.ts
-      - apps/temps-e2e/src/commands/quiet-logs-fixture.ts
-      - apps/temps-e2e/src/lib/first-run.ts
+      - apps/webcasa-e2e/src/commands/first-run-scenario.ts
+      - apps/webcasa-e2e/src/commands/quiet-logs-fixture.ts
+      - apps/webcasa-e2e/src/lib/first-run.ts
       - web/e2e/authenticated/first-run-flexible-image.spec.ts
 
 permissions:
@@ -192,12 +192,12 @@ jobs:
             sh -ec '
               git config --global --add safe.directory /build
               cd /build/web && bun install && \
-                RSBUILD_OUTPUT_PATH=/build/crates/temps-cli/dist bun run build
+                RSBUILD_OUTPUT_PATH=/build/crates/webcasa-cli/dist bun run build
               cd /build
-              cargo build --profile fast --bin temps --package temps-cli
+              cargo build --profile fast --bin temps --package webcasa-cli
               cp target/fast/temps ci-prebuilt/temps
               chown -R '"$(id -u):$(id -g)"' /build/target /usr/local/cargo/registry \
-                ci-prebuilt crates/temps-cli/dist
+                ci-prebuilt crates/webcasa-cli/dist
             '
           chmod +x ci-prebuilt/temps
           file ci-prebuilt/temps
@@ -255,7 +255,7 @@ jobs:
           chmod +x "$TEMPS_BIN"
           (cd packages/api && bun install --frozen-lockfile && bun run build && bun link)
           (cd sdks/node/packages/node-sdk && bun install && bun run build && bun link)
-          (cd apps/temps-e2e && bun install --frozen-lockfile && bun run typecheck)
+          (cd apps/webcasa-e2e && bun install --frozen-lockfile && bun run typecheck)
           (cd web && bun install --frozen-lockfile && bunx playwright install --with-deps chromium)
 
       - name: Start a fresh Temps (bootstrap admin from env)
@@ -365,7 +365,7 @@ jobs:
           chmod +x "$TEMPS_BIN"
           (cd packages/api && bun install --frozen-lockfile && bun run build && bun link)
           (cd sdks/node/packages/node-sdk && bun install && bun run build && bun link)
-          (cd apps/temps-e2e && bun install --frozen-lockfile)
+          (cd apps/webcasa-e2e && bun install --frozen-lockfile)
 
       - name: Start a fresh Temps (bootstrap admin from env)
         run: scripts/first-run/temps-instance.sh start

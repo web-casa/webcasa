@@ -15,7 +15,7 @@ import { CreateWebhookPage } from './settings/webhooks/CreateWebhookPage'
 import { EditWebhookPage } from './settings/webhooks/EditWebhookPage'
 import { WebhookDetail } from './settings/webhooks/WebhookDetail'
 import { useI18n } from '@/i18n'
-import { PageHeader } from '@temps-sdk/ds'
+import { PageHeader } from '@webcasa/ds'
 
 interface ProjectSettingsProps {
   project: ProjectResponse

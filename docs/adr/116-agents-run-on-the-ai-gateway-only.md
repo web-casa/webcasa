@@ -127,7 +127,7 @@ gateway, and Temps does not manage it.
 | CLI access rules in chat | `temps-ai-chat/src/handlers/access.rs`, `service/mod.rs` (`find_provider`), the model relay routes in `plugin.rs` |
 | CLI settings | `agent_sandbox.providers` in `temps-config`, `ai_agent_cli_settings` |
 | Console | `web/src/pages/agent-sandbox/Harness*`, `harness-*`, `provider-model-catalog`, `web/src/lib/ai-cli-providers.ts`, the harness parts of `components/ai`, `components/ai-first`, `components/autofixer` (`AutofixRunConfigForm`), and the welcome step's "Sign in to a harness here" |
-| CLI commands | the `temps-cli` and `apps/temps-cli` commands for harness login, import and update |
+| CLI commands | the `temps-cli` and `apps/webcasa-cli` commands for harness login, import and update |
 
 `temps-ai-agents` keeps agent definitions, triggers, cron, run records and
 the sandbox providers, re-exported from `temps-sandbox-providers`. It loses its

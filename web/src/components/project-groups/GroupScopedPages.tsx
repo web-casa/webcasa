@@ -18,7 +18,7 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import type { ProjectGroupResponse } from '@/api/client/types.gen'
-import { RecordLink, RecordRow } from '@temps-sdk/ds'
+import { RecordLink, RecordRow } from '@webcasa/ds'
 import { PageContainer, PageHeader } from '@/components/layout/PageContainer'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'

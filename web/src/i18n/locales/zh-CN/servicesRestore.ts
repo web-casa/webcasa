@@ -44,7 +44,7 @@ export const zhCNServicesRestore = {
   // 步骤 1：存储源
   'serviceRestore.step1.title': '存储源',
   'serviceRestore.step1.description':
-    '选择存放备份的 S3 兼容存储源。此前 Temps 实例创建的备份也会显示在此处。',
+    '选择存放备份的 S3 兼容存储源。此前 Web.Casa 实例创建的备份也会显示在此处。',
   'serviceRestore.step1.loadingAria': '正在加载存储源',
   'serviceRestore.step1.sourcesRefused':
     '你当前的角色无法选择存储源，下方已列出此数据库自身的备份。',
@@ -75,7 +75,7 @@ export const zhCNServicesRestore = {
     '当前显示的是此前加载的备份列表。{{detail}}',
   'serviceRestore.step2.legacySnapshotsTitle': '部分 WAL-G 备份需要重新扫描',
   'serviceRestore.step2.legacySnapshotsDescription':
-    '这些条目仅指向共享仓库路径。请更新目标 Temps 服务器并刷新列表，以选择单个快照。',
+    '这些条目仅指向共享仓库路径。请更新目标 Web.Casa 服务器并刷新列表，以选择单个快照。',
   'serviceRestore.step2.selectSourceHint': '请先选择一个存储源以列出其备份。',
   'serviceRestore.step2.addSourceHint': '请先添加存储源以列出其备份。',
   'serviceRestore.step2.waitSourceHint': '存储源就绪后将在此列出备份。',
@@ -287,7 +287,7 @@ export const zhCNServicesRestore = {
   'restoreTracking.phases.lastConfirmedTag': '（上次确认）',
   'restoreTracking.outcomeUnknown.title': '恢复结果未知',
   'restoreTracking.outcomeUnknown.description':
-    'Temps 无法连接到执行此恢复任务的工作节点，因此在节点恢复响应前会暂时锁定该数据库。',
+    'Web.Casa 无法连接到执行此恢复任务的工作节点，因此在节点恢复响应前会暂时锁定该数据库。',
   'restoreTracking.interrupted.beforeTitle': '再次恢复之前',
   'restoreTracking.interrupted.beforeDescription':
     '检查数据库是否运行正常且数据符合预期。中断的部分恢复可能导致数据不一致。',
@@ -296,7 +296,7 @@ export const zhCNServicesRestore = {
   'restoreTracking.interrupted.confirmedCheck':
     '我已检查数据库的健康状态与数据',
   'restoreTracking.interrupted.fallbackMessage':
-    'Temps 在“{{phase}}”阶段重启，导致此次恢复中断。数据库可能仅完成部分恢复，请在重试前检查其健康状态和数据完整性。',
+    'Web.Casa 在“{{phase}}”阶段重启，导致此次恢复中断。数据库可能仅完成部分恢复，请在重试前检查其健康状态和数据完整性。',
   'restoreTracking.outcome.failedTitle': '恢复失败',
   'restoreTracking.outcome.failedFallback':
     '恢复任务 #{{runId}} 失败，未返回错误信息。',

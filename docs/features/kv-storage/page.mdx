@@ -31,7 +31,7 @@ Temps includes a built-in key-value store powered by Redis. Use it for caching, 
     - Managed by Temps (backups, monitoring, upgrades)
     - Per-project access isolation via deployment tokens
     - No connection string management
-    - Works with the `@temps-sdk/kv` SDK
+    - Works with the `@webcasa/kv` SDK
   </Col>
 </Row>
 
@@ -178,7 +178,7 @@ curl -X POST https://your-temps-instance.com/api/kv/keys \
 
 <CodeGroup title="KV SDK">
 ```typescript {{ title: 'Node.js' }}
-import { createKVClient } from '@temps-sdk/kv';
+import { createKVClient } from '@webcasa/kv';
 
 const kv = createKVClient({
   baseUrl: 'https://your-temps-instance.com',

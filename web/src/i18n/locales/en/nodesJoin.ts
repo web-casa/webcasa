@@ -18,7 +18,7 @@ export const enNodesJoin = {
     ' is for a machine this server can reach at that address (see ',
   'nodesJoin.script.os.windowsSuffix': ' below).',
   'nodesJoin.script.force.label':
-    'It is already a worker of another Temps cluster: move it here',
+    'It is already a worker of another Web.Casa cluster: move it here',
   'nodesJoin.script.force.descBefore': 'Without this, ',
   'nodesJoin.script.force.descMiddle':
     ' stops on such a machine (or one whose old cluster it cannot verify) and changes nothing. With it, the command adds ',
@@ -110,7 +110,7 @@ export const enNodesJoin = {
   'nodesJoin.addWorker.joinCommand.createErrorTitle':
     'Could not create the join command',
   'nodesJoin.addWorker.joinCommand.description':
-    'Creates the commands to run on the new machine. They install the Temps version this server runs, join this cluster and start the agent.',
+    'Creates the commands to run on the new machine. They install the Web.Casa version this server runs, join this cluster and start the agent.',
   'nodesJoin.addWorker.joinCommand.createButton': 'Create join command',
   'nodesJoin.addWorker.joinCommand.expiresBefore':
     'Shown once. It adds one machine and expires ',
@@ -141,7 +141,7 @@ export const enNodesJoin = {
 
   // SshEnrollNode.tsx
   'nodesJoin.ssh.introBefore':
-    'This server logs in to the worker over SSH, installs Temps if needed, pairs it and starts its agent. The worker needs Linux and Docker, and UDP ',
+    'This server logs in to the worker over SSH, installs Web.Casa if needed, pairs it and starts its agent. The worker needs Linux and Docker, and UDP ',
   'nodesJoin.ssh.introAfter':
     ' open to this server. The credentials are used for this once and never stored.',
   'nodesJoin.ssh.field.serverLabel': 'Server',
@@ -219,7 +219,7 @@ export const enNodesJoin = {
   'nodesJoin.guide.tab.internet': 'Over the internet',
   'nodesJoin.guide.private.intro':
     'For machines in the same VPC, VLAN or datacenter network as this server — for example a Hetzner vSwitch or an AWS VPC.',
-  'nodesJoin.guide.step.installTemps': 'Install Temps on the worker',
+  'nodesJoin.guide.step.installTemps': 'Install Web.Casa on the worker',
   'nodesJoin.guide.step.joinCluster': 'Join the cluster',
   'nodesJoin.guide.step.startAgent': 'Start the agent',
   'nodesJoin.guide.private.replaceIpBefore': 'Replace ',
@@ -346,7 +346,7 @@ export const enNodesJoin = {
   'nodesJoin.guide.pair.activeStepTitle': 'Run this on {{name}}',
   'nodesJoin.guide.pair.expiresPrefix': 'Expires ',
   'nodesJoin.guide.pair.secretNoteBefore':
-    'It holds a one-time secret and is shown only now. It installs Temps, then waits until this server reaches it at ',
+    'It holds a one-time secret and is shown only now. It installs Web.Casa, then waits until this server reaches it at ',
   'nodesJoin.guide.pair.secretNoteAfter':
     ', brings the mesh up and registers, then starts the agent service.',
   'nodesJoin.guide.pair.pipeNoteBefore': 'The code is piped to ',

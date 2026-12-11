@@ -302,7 +302,7 @@ export const enProjectIntegrations = {
     'Detection runs locally; no credential has been sent.',
   'projectChecks.field.type': 'Type',
   'projectChecks.field.template': 'Template',
-  'projectChecks.customTemplateLabel': 'Custom HTTP / Temps',
+  'projectChecks.customTemplateLabel': 'Custom HTTP / Web.Casa',
   'projectChecks.field.name': 'Name',
   'projectChecks.field.endpoint': 'Endpoint',
   'projectChecks.field.endpointHelp':

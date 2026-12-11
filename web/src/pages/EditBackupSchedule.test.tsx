@@ -164,7 +164,7 @@ test('only a schedule that would back up nothing is refused, next to the picker'
   const { view, save } = await openEdit()
 
   fireEvent.click(view.getByLabelText('Specific databases'))
-  fireEvent.click(view.getByLabelText('Also back up the Temps control plane'))
+  fireEvent.click(view.getByLabelText('Also back up the Web.Casa control plane'))
   fireEvent.click(save)
 
   const group = view.container.querySelector<HTMLElement>(

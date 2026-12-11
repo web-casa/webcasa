@@ -44,10 +44,10 @@ When a deployment fails, you don't have to look up the last good version yoursel
 
 ```bash
 # List recent deployments (the 10 most recent by default) to find the ID to roll back to
-bunx @temps-sdk/cli deployments list --project my-app
+bunx @webcasa/cli deployments list --project my-app
 
 # Roll back to that deployment (asks for a yes/no confirmation before proceeding)
-bunx @temps-sdk/cli deployments rollback --project my-app --to 456
+bunx @webcasa/cli deployments rollback --project my-app --to 456
 ```
 
 Pass `--to` with the ID of the deployment you want. Add `-y` to skip the confirmation prompt, which scripts need because they have no terminal to answer it; a script must always pass `--to`, since the picker below can't run without a terminal. Running `rollback` without `--to` opens a picker of recent deployments you can roll back to, including older ones marked `stopped` after a newer deployment went live. In CLI versions up to 0.1.36 the picker leaves out `stopped` deployments, so it usually offers only the deployment that is already live — pass `--to` instead.
@@ -88,7 +88,7 @@ The rollback shows up in your deployment history as a new deployment with its ow
 When you detect issues immediately, find the last good deployment's ID with `deployments list` and roll back to it:
 
 ```bash
-bunx @temps-sdk/cli deployments rollback --project my-app --to 456
+bunx @webcasa/cli deployments rollback --project my-app --to 456
 ```
 
 **Use when:**
@@ -110,7 +110,7 @@ See your most recent deployments and their status:
 
 ```bash
 # List the 10 most recent deployments
-bunx @temps-sdk/cli deployments list --project my-app
+bunx @webcasa/cli deployments list --project my-app
 
 # Output:
 # ID    Environment   Status      Branch   Commit    Created
@@ -124,8 +124,8 @@ The `completed` deployment is the one serving traffic. Older successful deployme
 The list shows one page of results — 10 by default. To see older deployments, raise the limit (up to 100) or page through them:
 
 ```bash
-bunx @temps-sdk/cli deployments list --project my-app --limit 50
-bunx @temps-sdk/cli deployments list --project my-app --page 2 --per-page 20
+bunx @webcasa/cli deployments list --project my-app --limit 50
+bunx @webcasa/cli deployments list --project my-app --page 2 --per-page 20
 ```
 
 ### Compare Deployments
@@ -134,7 +134,7 @@ There's no dedicated CLI command for diffing two deployments. List them as JSON 
 
 ```bash
 # List deployments with full details as JSON
-bunx @temps-sdk/cli deployments list --project my-app --json
+bunx @webcasa/cli deployments list --project my-app --json
 ```
 
 **Shows:**

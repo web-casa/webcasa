@@ -1,6 +1,6 @@
 # Hooks API Reference
 
-Complete reference for all `@temps-sdk/react-analytics` hooks, verified against the package's `.d.ts`. Every hook except `useAnalytics` reads from the `TempsAnalyticsProvider` context, so the component must be rendered inside the provider and carry `'use client'`.
+Complete reference for all `@webcasa/react-analytics` hooks, verified against the package's `.d.ts`. Every hook except `useAnalytics` reads from the `TempsAnalyticsProvider` context, so the component must be rendered inside the provider and carry `'use client'`.
 
 ## useTrackEvent
 
@@ -12,7 +12,7 @@ Returns a function. Call it to send a custom event.
 
 ```tsx
 'use client';
-import { useTrackEvent } from '@temps-sdk/react-analytics';
+import { useTrackEvent } from '@webcasa/react-analytics';
 
 function ProductPage() {
   const trackEvent = useTrackEvent();
@@ -39,7 +39,7 @@ This is the hook to read analytics context from anywhere in the tree.
 
 ```tsx
 'use client';
-import { useTempsAnalytics } from '@temps-sdk/react-analytics';
+import { useTempsAnalytics } from '@webcasa/react-analytics';
 
 function Checkout() {
   const { trackEvent, enabled } = useTempsAnalytics();
@@ -72,7 +72,7 @@ Returns a function for manual pageview tracking (useful with custom routers).
 
 ```tsx
 'use client';
-import { useTrackPageview } from '@temps-sdk/react-analytics';
+import { useTrackPageview } from '@webcasa/react-analytics';
 import { useEffect } from 'react';
 import { usePathname } from 'next/navigation';
 
@@ -98,7 +98,7 @@ Tracks when the user leaves the page (uses `sendBeacon`). Returns `{ triggerPage
 
 ```tsx
 'use client';
-import { usePageLeave } from '@temps-sdk/react-analytics';
+import { usePageLeave } from '@webcasa/react-analytics';
 
 function ArticlePage({ articleId }: { articleId: string }) {
   usePageLeave({ eventName: 'article_leave', eventData: { article_id: articleId } });
@@ -132,7 +132,7 @@ interface EngagementData {
 
 ```tsx
 'use client';
-import { useEngagementTracking } from '@temps-sdk/react-analytics';
+import { useEngagementTracking } from '@webcasa/react-analytics';
 
 function VideoPage() {
   const { engagementData, isTracking } = useEngagementTracking({
@@ -155,7 +155,7 @@ Captures Core Web Vitals (TTFB, LCP, FID, FCP, CLS, INP) and sends them to `${ba
 
 ```tsx
 'use client';
-import { useSpeedAnalytics } from '@temps-sdk/react-analytics';
+import { useSpeedAnalytics } from '@webcasa/react-analytics';
 
 function App({ children }: { children: React.ReactNode }) {
   useSpeedAnalytics({ basePath: '/api/_temps' });
@@ -181,7 +181,7 @@ Returns a **ref callback** to attach to the element you want to track. It fires 
 
 ```tsx
 'use client';
-import { useScrollVisibility } from '@temps-sdk/react-analytics';
+import { useScrollVisibility } from '@webcasa/react-analytics';
 
 function ProductCard({ product }: { product: { id: string; name: string } }) {
   const ref = useScrollVisibility({

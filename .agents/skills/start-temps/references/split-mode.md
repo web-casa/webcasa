@@ -34,7 +34,7 @@ same `target/` (which can deadlock the build lock):
 ```bash
 source "$HOME/.temps-dev/slot-<N>.env"
 cd "$TEMPS_ROOT" && \
-  cargo build --profile fast --bin temps --package temps-cli 2>&1 | tail -5
+  cargo build --profile fast --bin temps --package webcasa-cli 2>&1 | tail -5
 ls -la "$TEMPS_ROOT/target/fast/temps"   # confirm it exists before launching
 ```
 
@@ -46,7 +46,7 @@ A stable `--console-address` is **required** in this role. Launch detached
 ```bash
 source "$HOME/.temps-dev/slot-<N>.env"
 
-cd "$TEMPS_ROOT/crates/temps-cli" && \
+cd "$TEMPS_ROOT/crates/webcasa-cli" && \
   RUST_BACKTRACE=full \
   TEMPS_LOG_FORMAT=full \
   TEMPS_DATA_DIR="$TEMPS_DATA_DIR" \
@@ -81,7 +81,7 @@ echo "console launched, pid $!"
 ```bash
 source "$HOME/.temps-dev/slot-<N>.env"
 
-cd "$TEMPS_ROOT/crates/temps-cli" && \
+cd "$TEMPS_ROOT/crates/webcasa-cli" && \
   RUST_BACKTRACE=full \
   TEMPS_LOG_FORMAT=full \
   TEMPS_DATA_DIR="$TEMPS_DATA_DIR" \

@@ -220,7 +220,7 @@ describe('node-sandboxes-state i18n', () => {
     expect(mapped[0]).toEqual({
       kind: 'message',
       message:
-        'This server does not list the sandboxes on a node. Update Temps on the control plane, then reload this page.',
+        'This server does not list the sandboxes on a node. Update Web.Casa on the control plane, then reload this page.',
     })
     expect(mapped[1]).toEqual({
       kind: 'message',
@@ -235,7 +235,7 @@ describe('node-sandboxes-state i18n', () => {
     expect(mapped[3]).toEqual({
       kind: 'message',
       message:
-        'The server failed while listing the sandboxes on this node. Try again in a moment; if it keeps failing, check the Temps server logs.',
+        'The server failed while listing the sandboxes on this node. Try again in a moment; if it keeps failing, check the Web.Casa server logs.',
     })
     expect(mapped[4]).toEqual({
       kind: 'message',
@@ -248,7 +248,7 @@ describe('node-sandboxes-state i18n', () => {
     expect(formatNodeSandboxesFailure({ status: 404 }, zhT)).toEqual({
       kind: 'message',
       message:
-        '当前服务器不支持列出节点上的沙箱。请更新控制平面上的 Temps 后刷新此页面。',
+        '当前服务器不支持列出节点上的沙箱。请更新控制平面上的 Web.Casa 后刷新此页面。',
     })
     expect(formatNodeSandboxesFailure({ status: 401 }, zhT)).toEqual({
       kind: 'message',
@@ -261,7 +261,7 @@ describe('node-sandboxes-state i18n', () => {
     expect(formatNodeSandboxesFailure({ status: 502 }, zhT)).toEqual({
       kind: 'message',
       message:
-        '服务器列出此节点上的沙箱时发生错误。请稍后重试；若持续失败，请检查 Temps 服务端日志。',
+        '服务器列出此节点上的沙箱时发生错误。请稍后重试；若持续失败，请检查 Web.Casa 服务端日志。',
     })
     expect(formatNodeSandboxesFailure(undefined, zhT)).toEqual({
       kind: 'message',
@@ -576,7 +576,7 @@ describe('NodeSandboxesPanel i18n', () => {
       '此控制平面上没有运行中的沙箱。'
     )
     expect(view.container.textContent).toContain(
-      'bunx @temps-sdk/cli sandbox create'
+      'bunx @webcasa/cli sandbox create'
     )
     expect(view.container.textContent).toContain('工作节点')
   })

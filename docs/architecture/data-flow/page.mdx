@@ -201,14 +201,14 @@ interface ErrorEvent {
 ### Installation
 
 ```bash
-npm install @temps-sdk/react-analytics
+npm install @webcasa/react-analytics
 ```
 
 ### Next.js App Router (13+)
 
 ```tsx
 // app/layout.tsx
-import { TempsAnalyticsProvider } from '@temps-sdk/react-analytics';
+import { TempsAnalyticsProvider } from '@webcasa/react-analytics';
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
@@ -273,7 +273,7 @@ export async function POST(
 
 ```tsx
 // pages/_app.tsx
-import { TempsAnalyticsProvider } from '@temps-sdk/react-analytics';
+import { TempsAnalyticsProvider } from '@webcasa/react-analytics';
 import type { AppProps } from 'next/app';
 
 function MyApp({ Component, pageProps }: AppProps) {
@@ -331,7 +331,7 @@ export default async function handler(
 // src/main.tsx or src/index.tsx
 import React from 'react';
 import ReactDOM from 'react-dom/client';
-import { TempsAnalyticsProvider } from '@temps-sdk/react-analytics';
+import { TempsAnalyticsProvider } from '@webcasa/react-analytics';
 import App from './App';
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
@@ -359,7 +359,7 @@ NEXT_PUBLIC_TEMPS_API_URL=https://your-temps-instance.com
 Use the `useAnalytics` hook to track custom events:
 
 ```tsx
-import { useAnalytics } from '@temps-sdk/react-analytics';
+import { useAnalytics } from '@webcasa/react-analytics';
 
 function MyComponent() {
   const { track } = useAnalytics();
@@ -385,7 +385,7 @@ function MyComponent() {
 Associate analytics with specific users:
 
 ```tsx
-import { useAnalytics } from '@temps-sdk/react-analytics';
+import { useAnalytics } from '@webcasa/react-analytics';
 import { useEffect } from 'react';
 
 function UserProfile({ user }) {

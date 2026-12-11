@@ -65,22 +65,22 @@ In the CLI, a Project is managed with `project-groups` and a service with `proje
 
 ```bash
 # Create a project with two existing services (slugs or ids from `projects list`)
-bunx @temps-sdk/cli project-groups create --name "Acme Shop" --service web --service api
+bunx @webcasa/cli project-groups create --name "Acme Shop" --service web --service api
 
 # Add another service later
-bunx @temps-sdk/cli project-groups add acme-shop worker
+bunx @webcasa/cli project-groups add acme-shop worker
 
 # Check the result
-bunx @temps-sdk/cli project-groups show acme-shop
-bunx @temps-sdk/cli projects group -p worker
+bunx @webcasa/cli project-groups show acme-shop
+bunx @webcasa/cli projects group -p worker
 ```
 
 To create a new service and put it in the project, create it first, then add it:
 
 ```bash
 # Walks you through the source, branch and preset
-bunx @temps-sdk/cli projects create --name docs
-bunx @temps-sdk/cli project-groups add acme-shop docs
+bunx @webcasa/cli projects create --name docs
+bunx @webcasa/cli project-groups add acme-shop docs
 ```
 
 ---
@@ -91,10 +91,10 @@ Neither action stops or deletes a service. The service keeps running on its own 
 
 ```bash
 # Take one service out of the project
-bunx @temps-sdk/cli project-groups remove acme-shop worker
+bunx @webcasa/cli project-groups remove acme-shop worker
 
 # Delete the project; its shared variables are deleted, its services keep running
-bunx @temps-sdk/cli project-groups delete acme-shop
+bunx @webcasa/cli project-groups delete acme-shop
 ```
 
 In the console, use the service's menu in the project's **Services** list, or the project's **Settings**.

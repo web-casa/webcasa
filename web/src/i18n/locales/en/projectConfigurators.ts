@@ -18,7 +18,7 @@ export const enProjectConfigurators = {
   'projectExternalConfig.nameRequired': 'Give the service a name.',
   'projectExternalConfig.heading': 'Track an app hosted elsewhere',
   'projectExternalConfig.description':
-    'For an app on Vercel, Netlify, a VPS or anywhere else. Temps receives its analytics, session replays, errors and traces, but never deploys it. The service is labelled External; you can let Temps host it later in its settings.',
+    'For an app on Vercel, Netlify, a VPS or anywhere else. Web.Casa receives its analytics, session replays, errors and traces, but never deploys it. The service is labelled External; you can let Web.Casa host it later in its settings.',
   'projectExternalConfig.nameLabel': 'Service name',
   'projectExternalConfig.namePlaceholder': 'marketing-site',
   'projectExternalConfig.createErrorFallback':
@@ -45,7 +45,7 @@ export const enProjectConfigurators = {
   'projectManualConfig.validation.portRange':
     'Port must be between 1 and 65535',
   'projectManualConfig.validation.providedVariableBlocked':
-    'Temps provides this variable automatically at deployment',
+    'Web.Casa provides this variable automatically at deployment',
   'projectManualConfig.toast.deployingTo': 'Deploying to {{environment}}',
   'projectManualConfig.toast.noEnvironment':
     'The service has no environment to deploy the image to. Create one, then deploy from the Deployments tab.',
@@ -63,7 +63,7 @@ export const enProjectConfigurators = {
   'projectManualConfig.toast.waitProvidedVars':
     'Wait for the provided environment variables to load.',
   'projectManualConfig.toast.removeManagedVar':
-    'Remove the environment variable managed by Temps.',
+    'Remove the environment variable managed by Web.Casa.',
   'projectManualConfig.config.nameLabel': 'Service name',
   'projectManualConfig.config.namePlaceholder': 'my-awesome-project',
   'projectManualConfig.config.imageLabel': 'Docker Image (Optional)',
@@ -109,9 +109,9 @@ export const enProjectConfigurators = {
   'projectManualConfig.databases.createdSuccess':
     'Database "{{name}}" created successfully!',
   'projectManualConfig.envVars.skippedToast.one':
-    'Skipped {{count}} variable provided automatically by Temps',
+    'Skipped {{count}} variable provided automatically by Web.Casa',
   'projectManualConfig.envVars.skippedToast.other':
-    'Skipped {{count}} variables provided automatically by Temps',
+    'Skipped {{count}} variables provided automatically by Web.Casa',
   'projectManualConfig.envVars.itemBadge': 'Variable {{index}}',
   'projectManualConfig.envVars.removeAria':
     'Remove environment variable {{index}}',

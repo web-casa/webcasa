@@ -3,7 +3,7 @@
 
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Callout } from '@temps-sdk/ds'
+import { Callout } from '@webcasa/ds'
 import { ChevronDown, Loader2 } from 'lucide-react'
 import { Link, useNavigate } from 'react-router'
 import { toast } from 'sonner'

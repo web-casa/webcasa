@@ -5,7 +5,7 @@ import { useAuth } from '@/contexts/AuthContext'
 import { useI18n, type TranslateFn } from '@/i18n'
 import { captureReturnTo } from '@/lib/return-to'
 import { Login } from '@/pages/Login'
-import { useConsoleExtensions } from '@temps-sdk/console-kit'
+import { useConsoleExtensions } from '@webcasa/console-kit'
 import {
   AlertCircle,
   RefreshCw,
@@ -335,7 +335,7 @@ export const ProtectedLayout = ({
               <span>
                 {t('layoutShell.protected.stillNotWorkingPrefix')}{' '}
                 <a
-                  href="https://temps.sh/docs"
+                  href="https://web.casa/en/docs/"
                   target="_blank"
                   rel="noreferrer"
                   className="inline-flex items-center gap-1 font-medium text-foreground underline-offset-4 hover:underline"
@@ -346,7 +346,7 @@ export const ProtectedLayout = ({
                 {t('layoutShell.protected.stillNotWorkingSuffix')}
               </span>
               <a
-                href="https://github.com/gotempsh/temps/issues"
+                href="https://github.com/web-casa/webcasa/issues"
                 target="_blank"
                 rel="noreferrer"
                 className="inline-flex items-center gap-1 font-medium text-foreground underline-offset-4 hover:underline"

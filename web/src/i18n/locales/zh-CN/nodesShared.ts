@@ -69,7 +69,7 @@ export const zhCNNodesShared = {
   'nodesShared.ingress.status.needsAttentionLabel': '需要关注',
   'nodesShared.ingress.status.waitingForWorkerLabel': '等待工作节点上报',
   'nodesShared.ingress.status.waitingForWorkerDescription':
-    '该工作节点尚未上报入口支持情况。请在下方选择监听方式；运行旧版 Temps 的节点需先升级。',
+    '该工作节点尚未上报入口支持情况。请在下方选择监听方式；运行旧版 Web.Casa 的节点需先升级。',
   'nodesShared.ingress.status.startingLabel': '正在启动',
   'nodesShared.ingress.status.startingDescription':
     '正在等待工作节点启动公网监听器并应用配置。',

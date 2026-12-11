@@ -60,8 +60,8 @@ describe('the Claude app extension', () => {
   test('it lists the write tools; the key decides what a write may do', () => {
     const manifest = claudeExtensionManifest('https://temps.example.com')
     expect(manifest.tools.map((tool) => tool.name)).toEqual([
-      'temps',
-      'temps_write',
+      'webcasa',
+      'webcasa_write',
       'confirm_action',
       'temps_deploy_folder',
     ])

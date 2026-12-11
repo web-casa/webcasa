@@ -37,9 +37,9 @@ repos:
         # over the formatted file, which reports ~92,000 deletions and buries
         # the real change, and operations that declare no authentication
         # without being listed as public. Reads only files: no server, no network.
-        entry: bun apps/temps-cli/scripts/check-openapi.ts
+        entry: bun apps/webcasa-cli/scripts/check-openapi.ts
         language: system
-        files: ^apps/temps-cli/(openapi\.json|openapi-unsecured-operations\.json|scripts/(check-openapi|openapi-security)\.ts)$
+        files: ^apps/webcasa-cli/(openapi\.json|openapi-unsecured-operations\.json|scripts/(check-openapi|openapi-security)\.ts)$
         pass_filenames: false
 
       - id: cargo-fmt

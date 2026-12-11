@@ -834,7 +834,7 @@ function DeployFailureReport({
       await writeToClipboard(previewQuery.data.redacted_log)
       toast.info(t('deploymentDetails.reportCopiedToast'))
     }
-    const url = `https://github.com/gotempsh/temps/issues/new?title=${encodeURIComponent(
+    const url = `https://github.com/web-casa/webcasa/issues/new?title=${encodeURIComponent(
       title
     )}&body=${encodeURIComponent(body)}`
     window.open(url, '_blank', 'noopener,noreferrer')

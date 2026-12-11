@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: MIT OR Apache-2.0
 
 # Run the first-run suite against an instance started by temps-instance.sh:
-#   1. API scenario (apps/temps-e2e first-run-scenario): image, git Dockerfile,
+#   1. API scenario (apps/webcasa-e2e first-run-scenario): image, git Dockerfile,
 #      Node preset, compose, static site, managed Postgres + Redis
 #   2. Console flow (Playwright): create a Flexible project from a Docker
 #      image in the UI and reach it through the proxy
@@ -31,7 +31,7 @@ status=0
 echo "== first-run API scenario =="
 read -r -a extra_args <<< "${FIRST_RUN_SCENARIO_ARGS:-}"
 (
-  cd "$ROOT/apps/temps-e2e"
+  cd "$ROOT/apps/webcasa-e2e"
   bun run src/index.ts first-run-scenario \
     --git-url "${FIRST_RUN_GIT_URL:-https://github.com/gotempsh/temps.git}" \
     --git-branch "${FIRST_RUN_GIT_BRANCH:-main}" \

@@ -15,7 +15,7 @@ test('focusing the Found in S3 badge explains why the backup appears', async () 
   expect(badge.tabIndex).toBe(0)
   fireEvent.focus(badge)
   expect((await view.findByRole('tooltip')).textContent).toContain(
-    'has no backup record on this Temps server'
+    'has no backup record on this Web.Casa server'
   )
 })
 

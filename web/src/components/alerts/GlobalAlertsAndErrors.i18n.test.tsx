@@ -226,7 +226,7 @@ describe('ErrorBoundary and error fallbacks i18n', () => {
 
       expect(screen.getByText('出了点问题')).toBeTruthy()
       expect(screen.getByText('渲染此组件时发生错误。')).toBeTruthy()
-      expect(screen.getByText('需要 Temps 相关的帮助？')).toBeTruthy()
+      expect(screen.getByText('需要 Web.Casa 相关的帮助？')).toBeTruthy()
       const discordZh = screen.getByRole('link', {
         name: '在 Discord 上提问（在新标签页中打开）',
       })
@@ -351,7 +351,7 @@ describe('ACME and ControlPlane banners and schema factories i18n', () => {
     expect(enUrl.success).toBe(false)
     if (!enUrl.success) {
       expect(enUrl.error.issues[0].message).toBe(
-        'Enter the address of this Temps instance'
+        'Enter the address of this Web.Casa instance'
       )
     }
 
@@ -360,7 +360,7 @@ describe('ACME and ControlPlane banners and schema factories i18n', () => {
       const r = zhUrlSchema.safeParse({ external_url })
       return r.success ? null : r.error.issues[0]?.message
     }
-    expect(msg('')).toBe('请输入此 Temps 实例的地址')
+    expect(msg('')).toBe('请输入此 Web.Casa 实例的地址')
     expect(msg('temps.example.com')).toBe('必须以 http:// 或 https:// 开头')
     expect(msg('https://temps.example.com/?x=1')).toBe('不能包含 # 或 ? 字符')
     expect(msg('http://localhost:8080')).toContain('在容器内部')
@@ -450,7 +450,7 @@ describe('ACME and ControlPlane banners and schema factories i18n', () => {
     expect((screen.getByLabelText('外部 URL') as HTMLInputElement).value).toBe(
       'http://localhost:8080'
     )
-    expect(screen.getByText('已部署的应用无法连接到 Temps')).toBeTruthy()
+    expect(screen.getByText('已部署的应用无法连接到 Web.Casa')).toBeTruthy()
     expect(
       screen.getByText('Container resolved localhost to 127.0.0.1')
     ).toBeTruthy()

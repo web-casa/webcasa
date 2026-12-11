@@ -121,9 +121,9 @@ describe('usePageSubject', () => {
     expect(
       screen.getByTestId('assistant-value').textContent?.split('\n')
     ).toEqual([
-      'The user is viewing trace 4bf92f3577b34da6a3ce929d0e0e4736 in project "storefront" (ID 4) in the Temps console.',
+      'The user is viewing trace 4bf92f3577b34da6a3ce929d0e0e4736 in project "storefront" (ID 4) in the Web.Casa console.',
       'Root span: GET /checkout.',
-      'If they say "this trace"/"this span"/"these logs", they mean this one. You can pull details with the temps CLI: `traces get_trace --trace_id <id>` and `telemetry-logs query_logs --trace_id <id>`.',
+      'If they say "this trace"/"this span"/"these logs", they mean this one. You can pull details with the webcasa CLI: `traces get_trace --trace_id <id>` and `telemetry-logs query_logs --trace_id <id>`.',
     ])
   })
 

@@ -118,6 +118,6 @@ export {
   TabsTrigger,
   TabsContent,
   ScrollableTabsList,
-} from '@temps-sdk/ui'
+} from '@webcasa/ui'
 
 export { CredentialProviderMark } from './credential-provider-mark'

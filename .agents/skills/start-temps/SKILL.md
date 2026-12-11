@@ -18,7 +18,7 @@ description: >
 # Start a local Temps server
 
 Boots the `temps` binary from source (`cargo run --bin temps --package
-temps-cli -- serve ...`) for quick local iteration, no debugger required. See
+webcasa-cli -- serve ...`) for quick local iteration, no debugger required. See
 `CONTRIBUTING.md` for the one-shot manual version of this; this skill adds
 port isolation across worktrees and a repeatable restart flow.
 
@@ -58,7 +58,7 @@ derives every port from it:
 | Parked address (split mode only) | `8085 + slot*10` | 8085 |
 | Web dev server (`bun dev`) | `3000 + slot` | 3000 |
 | Database | `temps_s<slot>` | `temps` |
-| `TEMPS_DATA_DIR` | `<checkout>/crates/temps-cli/temps_data` | same, per checkout |
+| `TEMPS_DATA_DIR` | `<checkout>/crates/webcasa-cli/temps_data` | same, per checkout |
 
 Rules:
 
@@ -120,7 +120,7 @@ mkdir -p "$HOME/.temps-dev"
 
 # Which checkout is this working in?
 REPO=$(git -C "$PWD" rev-parse --show-toplevel 2>/dev/null || pwd)
-if [ -f "$REPO/Cargo.toml" ] && [ -d "$REPO/crates/temps-cli" ]; then TEMPS_ROOT="$REPO"
+if [ -f "$REPO/Cargo.toml" ] && [ -d "$REPO/crates/webcasa-cli" ]; then TEMPS_ROOT="$REPO"
 else echo "ERROR: no temps Rust workspace under $REPO — cd into a temps checkout first"; exit 1; fi
 
 DB_CONTAINER="${TEMPS_DEV_DB_CONTAINER:-temps-db}"
@@ -163,7 +163,7 @@ if [ "$SLOT" = 0 ]; then
 else
   DB_NAME=temps_s$SLOT
 fi
-DATA_DIR="$TEMPS_ROOT/crates/temps-cli/temps_data"   # gitignored in every checkout
+DATA_DIR="$TEMPS_ROOT/crates/webcasa-cli/temps_data"   # gitignored in every checkout
 
 SLOT_FILE="$HOME/.temps-dev/slot-$SLOT.env"
 {
@@ -288,7 +288,7 @@ sandbox networking. Never copy that override into a production deployment.
 ```bash
 source "$HOME/.temps-dev/slot-<N>.env"
 
-cd "$TEMPS_ROOT/crates/temps-cli" && \
+cd "$TEMPS_ROOT/crates/webcasa-cli" && \
   RUST_BACKTRACE=full \
   TEMPS_LOG_FORMAT=full \
   TEMPS_DATA_DIR="$TEMPS_DATA_DIR" \
@@ -297,7 +297,7 @@ cd "$TEMPS_ROOT/crates/temps-cli" && \
   TEMPS_DISABLE_HTTPS_REDIRECT=true \
   TEMPS_TELEMETRY=0 \
   TEMPS_ALLOW_INSECURE_SANDBOX_NETWORKING=1 \
-  nohup cargo run --profile fast --bin temps --package temps-cli -- \
+  nohup cargo run --profile fast --bin temps --package webcasa-cli -- \
     serve \
     --disable-https-redirect \
     --database-url="$TEMPS_DATABASE_URL" \
@@ -414,11 +414,11 @@ source "$HOME/.temps-dev/slot-<N>.env"
 EXPECTED_ROOT=$(git -C "$TEMPS_ROOT" rev-parse --show-toplevel 2>/dev/null) || {
   echo "REFUSING cleanup: TEMPS_ROOT is not a Git checkout"; exit 1;
 }
-EXPECTED_DATA_DIR="$EXPECTED_ROOT/crates/temps-cli/temps_data"
+EXPECTED_DATA_DIR="$EXPECTED_ROOT/crates/webcasa-cli/temps_data"
 EXPECTED_PASSWORD_FILE="$HOME/.temps-dev/slot-$TEMPS_SLOT.admin-password"
 EXPECTED_CLAIM_DIR="$HOME/.temps-dev/slot-$TEMPS_SLOT.claim"
 [ "$TEMPS_ROOT" = "$EXPECTED_ROOT" ] && [ -f "$TEMPS_ROOT/Cargo.toml" ] && \
-  [ -d "$TEMPS_ROOT/crates/temps-cli" ] || {
+  [ -d "$TEMPS_ROOT/crates/webcasa-cli" ] || {
   echo "REFUSING cleanup: invalid Temps workspace root"; exit 1;
 }
 [ "$TEMPS_DATA_DIR" = "$EXPECTED_DATA_DIR" ] || {

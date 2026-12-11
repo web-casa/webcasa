@@ -16,7 +16,7 @@ import {
 import { useI18n } from '@/i18n'
 import { SHIELD_EVENTS_PARAMS } from '@/lib/environment-navigation'
 import { shieldEventKindLabel, shieldVerdictLabel } from '@/lib/shield'
-import { useUrlSearchText, useUrlState } from '@temps-sdk/ds'
+import { useUrlSearchText, useUrlState } from '@webcasa/ds'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import {
   ArrowLeft,

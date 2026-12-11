@@ -1,0 +1,71 @@
+# SPDX-FileCopyrightText: 2024-2026 Temps Contributors
+# SPDX-License-Identifier: MIT OR Apache-2.0
+
+[package]
+name = "webcasa-network"
+version.workspace = true
+edition.workspace = true
+description = "Multi-host container networking: per-node bridge, VXLAN or routed transport, Docker network setup and peer route reconciliation"
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+homepage.workspace = true
+
+[dependencies]
+thiserror = { workspace = true }
+tracing = { workspace = true }
+tokio = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+async-trait = { workspace = true }
+futures = { workspace = true }
+bollard = { workspace = true }
+uuid = { workspace = true, features = ["serde"] }
+
+# CIDR math — small, dependency-free, ubiquitous in the Rust networking ecosystem.
+ipnet = { workspace = true, features = ["serde"] }
+
+# Control-plane feature dependencies. Gated so workers / single-host installs
+# don't pull sea-orm into temps-network unnecessarily.
+sea-orm = { workspace = true, optional = true }
+webcasa-entities = { path = "../webcasa-entities", optional = true }
+chrono = { workspace = true, optional = true }
+sha2 = { workspace = true, optional = true }
+hex = { workspace = true, optional = true }
+
+# Linux-only kernel data-plane control. We gate every use behind cfg(target_os = "linux")
+# so the crate still compiles on macOS/Windows for type-checking and shared logic tests.
+[target.'cfg(target_os = "linux")'.dependencies]
+rtnetlink = { workspace = true }
+netlink-packet-route = { workspace = true }
+netlink-packet-core = { workspace = true }
+nix = { workspace = true, features = ["net", "sched", "fs"] }
+libc = { workspace = true }
+
+[dev-dependencies]
+base64 = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "test-util"] }
+tempfile = { workspace = true }
+
+# control_plane integration tests (Postgres-backed allocator)
+sea-orm = { workspace = true }
+sea-orm-migration = { workspace = true }
+testcontainers = { workspace = true }
+webcasa-entities = { path = "../webcasa-entities" }
+webcasa-migrations = { path = "../webcasa-migrations" }
+chrono = { workspace = true }
+serde_json = { workspace = true }
+
+[features]
+# Enable kernel-touching integration tests. These require privileged Linux
+# (ability to create bridges, vxlan devices, modify routing tables, install
+# nftables rules) and an inner Docker daemon, so they are gated off by
+# default. The DinD harness in tests/dind/run.sh sets this feature.
+integration_kernel = []
+# Control-plane allocator + peer-list helpers. Pulled in by the server crate
+# (`temps-cli serve`) but NOT by workers, who only need the data-plane
+# surface. Keeps worker build trees lean.
+control_plane = ["dep:sea-orm", "dep:webcasa-entities", "dep:chrono", "dep:sha2", "dep:hex"]
+
+[lints]
+workspace = true

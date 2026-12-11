@@ -79,9 +79,9 @@ export const enDomainsDelivery = {
   'domainDelivery.setup.table.colOwnership': 'Ownership',
   'domainDelivery.setup.table.proxyEnabled': 'Enabled',
   'domainDelivery.setup.table.proxyDisabled': 'Disabled',
-  'domainDelivery.setup.adopt.title': 'This record is not managed by Temps',
+  'domainDelivery.setup.adopt.title': 'This record is not managed by Web.Casa',
   'domainDelivery.setup.adopt.description':
-    'Adopting it permits Temps to update its destination and manage future changes. You can skip this setup to leave the record untouched.',
+    'Adopting it permits Web.Casa to update its destination and manage future changes. You can skip this setup to leave the record untouched.',
   'domainDelivery.setup.adopt.checkboxPrefix': 'Adopt {{recordType}} record',
   'domainDelivery.setup.adopt.checkboxInZone': 'in {{zone}}',
   'domainDelivery.setup.applyError.title': 'Setup could not finish',
@@ -106,7 +106,7 @@ export const enDomainsDelivery = {
   'domainDelivery.setup.field.originPlaceholder':
     'Your server’s public IPv4 or IPv6 address',
   'domainDelivery.setup.field.originHelp':
-    'Confirm the address of the Temps server serving this project.',
+    'Confirm the address of the Web.Casa server serving this project.',
   'domainDelivery.setup.field.dnsProvider': 'DNS provider',
   'domainDelivery.setup.field.dnsProviderPlaceholder': 'Choose provider',
   'domainDelivery.setup.field.zone': 'Managed zone',
@@ -186,17 +186,17 @@ export const enDomainsDelivery = {
   'domainDelivery.bindings.removeDialog.verb': 'Remove',
   'domainDelivery.bindings.removeDialog.confirmLabel': 'Remove managed DNS',
   'domainDelivery.bindings.removeConsequences.base':
-    'This removes the owned DNS record and can interrupt traffic. The domain route and certificate stay in Temps. You can delete the domain route afterward.',
+    'This removes the owned DNS record and can interrupt traffic. The domain route and certificate stay in Web.Casa. You can delete the domain route afterward.',
   'domainDelivery.bindings.removeConsequences.bunnyOwned':
-    '{{base}} Temps added {{hostname}} to your Bunny Pull Zone, so it is also detached from the Pull Zone, together with its edge certificate.',
+    '{{base}} Web.Casa added {{hostname}} to your Bunny Pull Zone, so it is also detached from the Pull Zone, together with its edge certificate.',
   'domainDelivery.bindings.removeConsequences.bunnyExisting':
-    '{{base}} {{hostname}} was on your Bunny Pull Zone before Temps set up delivery, so it stays there with its edge certificate. Remove it in Bunny if you no longer need it.',
+    '{{base}} {{hostname}} was on your Bunny Pull Zone before Web.Casa set up delivery, so it stays there with its edge certificate. Remove it in Bunny if you no longer need it.',
 
   // DNSConfigurationHelper
   'dnsHelper.title': 'DNS configuration',
   'dnsHelper.loadingDescription': 'Loading platform access information...',
   'dnsHelper.cloudflare.title':
-    'Point domains served with a Temps certificate at this server',
+    'Point domains served with a Web.Casa certificate at this server',
   'dnsHelper.cloudflare.description':
     "This console is open through Cloudflare, so it can't tell how the internet reaches this server directly. Names a tunnel carries need no record here.",
   'dnsHelper.detectedPublicIp': 'Detected public IP',
@@ -248,11 +248,11 @@ export const enDomainsDelivery = {
   'cfTokens.protects.one': 'Protects 1 address',
   'cfTokens.protects.other': 'Protects {{count}} addresses',
   'cfTokens.deleteBlocked.one':
-    '{{protects}}. Switch it to the Temps sign-in, or remove it, before deleting this token.',
+    '{{protects}}. Switch it to the Web.Casa sign-in, or remove it, before deleting this token.',
   'cfTokens.deleteBlocked.other':
-    '{{protects}}. Switch them to the Temps sign-in, or remove them, before deleting this token.',
+    '{{protects}}. Switch them to the Web.Casa sign-in, or remove them, before deleting this token.',
   'cfTokens.keys.notFetched':
-    'Signing keys not fetched yet: Temps retries every hour.',
+    'Signing keys not fetched yet: Web.Casa retries every hour.',
   'cfTokens.keys.one': '1 signing key',
   'cfTokens.keys.other': '{{count}} signing keys',
   'cfTokens.updated': 'updated',
@@ -282,11 +282,11 @@ export const enDomainsDelivery = {
   'domainsMgmt.https.coversEveryName': ' · covers every name',
   'certs.empty.enabledTitle': 'No certificate attempts yet',
   'certs.empty.enabledDescription':
-    'On-demand TLS is turned on in settings. Once Temps is running with that setting and nothing blocks issuance, an attempt is recorded here the first time a routed hostname is requested over HTTPS. The settings page lists anything that blocks it.',
+    'On-demand TLS is turned on in settings. Once Web.Casa is running with that setting and nothing blocks issuance, an attempt is recorded here the first time a routed hostname is requested over HTTPS. The settings page lists anything that blocks it.',
   'certs.empty.enabledAction': 'Check on-demand TLS settings',
   'certs.empty.disabledTitle': 'On-demand TLS is turned off',
   'certs.empty.disabledDescription':
-    "Turned on, the proxy requests a Let's Encrypt certificate the first time a routed hostname is visited over HTTPS, and every attempt is listed here. The change takes effect after Temps restarts.",
+    "Turned on, the proxy requests a Let's Encrypt certificate the first time a routed hostname is visited over HTTPS, and every attempt is listed here. The change takes effect after Web.Casa restarts.",
   'certs.empty.disabledAction': 'Turn on on-demand TLS',
   'certs.empty.unknownTitle': 'No certificate attempts yet',
   'certs.empty.unknownDescription':

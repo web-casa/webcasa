@@ -214,7 +214,7 @@ describe('the prompt', () => {
     const lines = text.split('\n')
 
     expect(lines[0]).toBe(
-      'I am handing you something I am looking at in my Temps console.'
+      'I am handing you something I am looking at in my Web.Casa console.'
     )
     expect(lines).toContain(`Instance:   ${ORIGIN}`)
     expect(lines).toContain(
@@ -237,13 +237,13 @@ describe('the prompt', () => {
     const text = prompt(HANDOFF_SUBJECT_EXAMPLES.trace[0])
 
     expect(text).toContain(
-      `   bunx @temps-sdk/cli@${CLI} --target-context temps-example-com whoami --json`
+      `   bunx @webcasa/cli@${CLI} --target-context temps-example-com whoami --json`
     )
     expect(text).toContain(
-      `   bunx @temps-sdk/cli@${CLI} login ${ORIGIN} --context temps-example-com --no-wait`
+      `   bunx @webcasa/cli@${CLI} login ${ORIGIN} --context temps-example-com --no-wait`
     )
     expect(text).toContain(
-      `   bunx @temps-sdk/cli@${CLI} login ${ORIGIN} --context temps-example-com --resume`
+      `   bunx @webcasa/cli@${CLI} login ${ORIGIN} --context temps-example-com --resume`
     )
     expect(text).toContain('Never ask me for a password or a key.')
     expect(text).not.toMatch(/--api-key|tk_[A-Za-z0-9]/)
@@ -260,10 +260,10 @@ describe('the prompt', () => {
   test('offers the skill as optional, after the steps that are not', () => {
     const lines = prompt(HANDOFF_SUBJECT_EXAMPLES.trace[0]).split('\n')
     const install = lines.indexOf(
-      '   bunx skills add gotempsh/temps --skill temps'
+      '   bunx skills add web-casa/webcasa --skill webcasa'
     )
     expect(lines[install - 1]).toBe(
-      '   Optional: the Temps skill has the command reference. The commands below work without it.'
+      '   Optional: the Web.Casa skill has the command reference. The commands below work without it.'
     )
     // Reading must not wait on it: it comes after the sign-in, in step 1.
     expect(install).toBeGreaterThan(
@@ -276,7 +276,7 @@ describe('the prompt', () => {
     for (const subject of ALL_EXAMPLES) {
       for (const command of commands(subject)) {
         expect(command).toStartWith(
-          `bunx @temps-sdk/cli@${CLI} --target-context temps-example-com `
+          `bunx @webcasa/cli@${CLI} --target-context temps-example-com `
         )
       }
     }
@@ -311,9 +311,11 @@ describe('the prompt', () => {
       cliVersion: CLI,
       subject: HANDOFF_SUBJECT_EXAMPLES.trace[0],
     })
-    expect(text).toContain('Instance:   https://<address-of-my-temps-instance>')
     expect(text).toContain(
-      'login <address-of-my-temps-instance> --context temps --no-wait'
+      'Instance:   https://<address-of-my-webcasa-instance>'
+    )
+    expect(text).toContain(
+      'login <address-of-my-webcasa-instance> --context webcasa --no-wait'
     )
     expect(text).toContain('The console could not work out its own address.')
     expect(text).not.toContain('not an address')
@@ -328,10 +330,10 @@ describe('each subject reads exactly what the page shows', () => {
       'Looking at: sandbox "checkout-repro" (ID sbx_a1b2c3d4)'
     )
     expect(commands(HANDOFF_SUBJECT_EXAMPLES.sandbox[0])).toEqual([
-      `bunx @temps-sdk/cli@${CLI} --target-context temps-example-com sandbox show sbx_a1b2c3d4 --json`,
-      `bunx @temps-sdk/cli@${CLI} --target-context temps-example-com sandbox fs read sbx_a1b2c3d4 --path <absolute-path>`,
-      `bunx @temps-sdk/cli@${CLI} --target-context temps-example-com sandbox exec sbx_a1b2c3d4 -- <command>`,
-      `bunx @temps-sdk/cli@${CLI} --target-context temps-example-com sandbox logs sbx_a1b2c3d4 <job-id>`,
+      `bunx @webcasa/cli@${CLI} --target-context temps-example-com sandbox show sbx_a1b2c3d4 --json`,
+      `bunx @webcasa/cli@${CLI} --target-context temps-example-com sandbox fs read sbx_a1b2c3d4 --path <absolute-path>`,
+      `bunx @webcasa/cli@${CLI} --target-context temps-example-com sandbox exec sbx_a1b2c3d4 -- <command>`,
+      `bunx @webcasa/cli@${CLI} --target-context temps-example-com sandbox logs sbx_a1b2c3d4 <job-id>`,
     ])
     expect(text).toContain('running commands inside it')
     expect(text).toContain(
@@ -348,7 +350,7 @@ describe('each subject reads exactly what the page shows', () => {
 
   test('trace: the trace, its project and the window it was opened with', () => {
     expect(commands(HANDOFF_SUBJECT_EXAMPLES.trace[0])).toEqual([
-      `bunx @temps-sdk/cli@${CLI} --target-context temps-example-com traces show ${TRACE_ID} --project-id 4 --start-time 2026-11-25T14:02:00.000Z --end-time 2026-11-25T14:07:00.000Z --json`,
+      `bunx @webcasa/cli@${CLI} --target-context temps-example-com traces show ${TRACE_ID} --project-id 4 --start-time 2026-11-25T14:02:00.000Z --end-time 2026-11-25T14:07:00.000Z --json`,
     ])
   })
 
@@ -357,8 +359,8 @@ describe('each subject reads exactly what the page shows', () => {
     const window =
       '--start-time 2026-11-25T14:02:00.000Z --end-time 2026-11-25T14:07:00.000Z'
     expect(commands(subject)).toEqual([
-      `bunx @temps-sdk/cli@${CLI} --target-context temps-example-com traces show ${TRACE_ID} --project-id 4 ${window} --json`,
-      `bunx @temps-sdk/cli@${CLI} --target-context temps-example-com traces show ${TRACE_ID} --project-id 9 ${window} --json`,
+      `bunx @webcasa/cli@${CLI} --target-context temps-example-com traces show ${TRACE_ID} --project-id 4 ${window} --json`,
+      `bunx @webcasa/cli@${CLI} --target-context temps-example-com traces show ${TRACE_ID} --project-id 9 ${window} --json`,
     ])
     const text = prompt(subject)
     expect(text).toContain(
@@ -461,7 +463,7 @@ describe('each subject reads exactly what the page shows', () => {
       traceId: TRACE_ID,
     }
     expect(commands(subject)).toEqual([
-      `bunx @temps-sdk/cli@${CLI} --target-context temps-example-com traces show ${TRACE_ID} --project-id 4 --json`,
+      `bunx @webcasa/cli@${CLI} --target-context temps-example-com traces show ${TRACE_ID} --project-id 4 --json`,
     ])
     expect(prompt(subject)).not.toContain('not a valid pair of timestamps')
   })
@@ -488,10 +490,10 @@ describe('each subject reads exactly what the page shows', () => {
 
   test('error group: the group and its occurrences', () => {
     expect(commands(HANDOFF_SUBJECT_EXAMPLES.error_group[0])).toEqual([
-      `bunx @temps-sdk/cli@${CLI} --target-context temps-example-com errors show --project-id 4 --group-id 128 --json`,
-      `bunx @temps-sdk/cli@${CLI} --target-context temps-example-com errors events --project-id 4 --group-id 128 --json`,
+      `bunx @webcasa/cli@${CLI} --target-context temps-example-com errors show --project-id 4 --group-id 128 --json`,
+      `bunx @webcasa/cli@${CLI} --target-context temps-example-com errors events --project-id 4 --group-id 128 --json`,
       // Spelled out with every flag it requires, and a slot for the ID.
-      `bunx @temps-sdk/cli@${CLI} --target-context temps-example-com errors event --project-id 4 --group-id 128 --event-id <event-id> --json`,
+      `bunx @webcasa/cli@${CLI} --target-context temps-example-com errors event --project-id 4 --group-id 128 --event-id <event-id> --json`,
     ])
   })
 
@@ -501,14 +503,14 @@ describe('each subject reads exactly what the page shows', () => {
       'Looking at: occurrence 9041 of error group 128 in project "storefront" (ID 4)'
     )
     expect(commands(subject)[1]).toBe(
-      `bunx @temps-sdk/cli@${CLI} --target-context temps-example-com errors event --project-id 4 --group-id 128 --event-id 9041 --json`
+      `bunx @webcasa/cli@${CLI} --target-context temps-example-com errors event --project-id 4 --group-id 128 --event-id 9041 --json`
     )
   })
 
   test('runtime log history: every filter of the page, and its window', () => {
     const subject = HANDOFF_SUBJECT_EXAMPLES.runtime_logs[0]
     expect(commands(subject)).toEqual([
-      `bunx @temps-sdk/cli@${CLI} --target-context temps-example-com logs search --scope application:4 --start-time 2026-11-25T14:02:00.000Z --end-time 2026-11-25T14:07:00.000Z --env 7 --service web --container 3f2a9c1d7b6e --node 2 --deploy 311 --level ERROR --level WARN --text 'payment declined' --limit 500 --json`,
+      `bunx @webcasa/cli@${CLI} --target-context temps-example-com logs search --scope application:4 --start-time 2026-11-25T14:02:00.000Z --end-time 2026-11-25T14:07:00.000Z --env 7 --service web --container 3f2a9c1d7b6e --node 2 --deploy 311 --level ERROR --level WARN --text 'payment declined' --limit 500 --json`,
     ])
     expect(prompt(subject)).toContain(
       'Looking at: runtime logs of project "storefront" (ID 4), 14:02:00 to 14:07:00 UTC on 2026-11-25, filtered to environment "production", service "web", container "3f2a9c1d7b6e", node 2, deployment 311, level "ERROR", level "WARN", the search text in the command'
@@ -524,7 +526,7 @@ describe('each subject reads exactly what the page shows', () => {
       endTime: '2026-11-25T14:07:00.000Z',
     }
     expect(commands(subject)).toEqual([
-      `bunx @temps-sdk/cli@${CLI} --target-context temps-example-com logs search --scope application:4 --start-time 2026-11-25T14:02:00.000Z --end-time 2026-11-25T14:07:00.000Z --limit 500 --json`,
+      `bunx @webcasa/cli@${CLI} --target-context temps-example-com logs search --scope application:4 --start-time 2026-11-25T14:02:00.000Z --end-time 2026-11-25T14:07:00.000Z --limit 500 --json`,
     ])
     expect(prompt(subject)).not.toContain('filtered to')
   })
@@ -546,7 +548,7 @@ describe('each subject reads exactly what the page shows', () => {
   test('live tail of one container: that container, as text', () => {
     const subject = HANDOFF_SUBJECT_EXAMPLES.runtime_logs[1]
     expect(commands(subject)).toEqual([
-      `bunx @temps-sdk/cli@${CLI} --target-context temps-example-com runtime-logs --project storefront --environment production --container 3f2a9c1d7b6e --tail 1000 --timestamps`,
+      `bunx @webcasa/cli@${CLI} --target-context temps-example-com runtime-logs --project storefront --environment production --container 3f2a9c1d7b6e --tail 1000 --timestamps`,
     ])
     expect(prompt(subject)).toContain(
       'as plain text (this command has no --json)'
@@ -556,7 +558,7 @@ describe('each subject reads exactly what the page shows', () => {
 
   test('live tail of every container: the search the page itself polls', () => {
     expect(commands(HANDOFF_SUBJECT_EXAMPLES.runtime_logs[2])).toEqual([
-      `bunx @temps-sdk/cli@${CLI} --target-context temps-example-com logs search --scope application:4 --env 7 --since 1h --limit 500 --json`,
+      `bunx @webcasa/cli@${CLI} --target-context temps-example-com logs search --scope application:4 --env 7 --since 1h --limit 500 --json`,
     ])
   })
 
@@ -571,8 +573,8 @@ describe('each subject reads exactly what the page shows', () => {
 
   test('session replay: the session and its events', () => {
     expect(commands(HANDOFF_SUBJECT_EXAMPLES.session_replay[0])).toEqual([
-      `bunx @temps-sdk/cli@${CLI} --target-context temps-example-com session-replay show 52 981 --json`,
-      `bunx @temps-sdk/cli@${CLI} --target-context temps-example-com session-replay events 52 981 --json`,
+      `bunx @webcasa/cli@${CLI} --target-context temps-example-com session-replay show 52 981 --json`,
+      `bunx @webcasa/cli@${CLI} --target-context temps-example-com session-replay events 52 981 --json`,
     ])
   })
 
@@ -580,8 +582,8 @@ describe('each subject reads exactly what the page shows', () => {
     const subject = HANDOFF_SUBJECT_EXAMPLES.deployment[0]
     // Both commands take the project by slug; the ID is for the person.
     expect(commands(subject)).toEqual([
-      `bunx @temps-sdk/cli@${CLI} --target-context temps-example-com deployments status --project storefront --deployment-id 311 --json`,
-      `bunx @temps-sdk/cli@${CLI} --target-context temps-example-com deployments logs --project storefront --deployment 311 --lines 1000`,
+      `bunx @webcasa/cli@${CLI} --target-context temps-example-com deployments status --project storefront --deployment-id 311 --json`,
+      `bunx @webcasa/cli@${CLI} --target-context temps-example-com deployments logs --project storefront --deployment 311 --lines 1000`,
     ])
     const text = prompt(subject)
     expect(text).toContain(
@@ -602,7 +604,7 @@ describe('each subject reads exactly what the page shows', () => {
       deploymentId: 311,
     }
     expect(commands(subject)[0]).toBe(
-      `bunx @temps-sdk/cli@${CLI} --target-context temps-example-com deployments status --project <project-slug> --deployment-id 311 --json`
+      `bunx @webcasa/cli@${CLI} --target-context temps-example-com deployments status --project <project-slug> --deployment-id 311 --json`
     )
     expect(prompt(subject)).toContain(
       'Note: The project slug on the page is not a well-formed identifier, so it was left out of the command. Ask me for it.'
@@ -613,21 +615,21 @@ describe('each subject reads exactly what the page shows', () => {
     const [inProject, numericWithProject, numeric] =
       HANDOFF_SUBJECT_EXAMPLES.proxy_log
     expect(commands(inProject)).toEqual([
-      `bunx @temps-sdk/cli@${CLI} --target-context temps-example-com proxy-logs by-request --request-id 7c1f0a52-3b8e-4d1a-9f60-2e5d8c4b7a13 --project-id 4 --json`,
+      `bunx @webcasa/cli@${CLI} --target-context temps-example-com proxy-logs by-request --request-id 7c1f0a52-3b8e-4d1a-9f60-2e5d8c4b7a13 --project-id 4 --json`,
     ])
     expect(prompt(inProject)).toContain(
       'Looking at: request 7c1f0a52-3b8e-4d1a-9f60-2e5d8c4b7a13 in project "storefront" (ID 4)'
     )
     // A purely numeric ID is a stored row, which is a different command.
     expect(commands(numericWithProject)).toEqual([
-      `bunx @temps-sdk/cli@${CLI} --target-context temps-example-com proxy-logs show --id 88412 --project-id 4 --json`,
+      `bunx @webcasa/cli@${CLI} --target-context temps-example-com proxy-logs show --id 88412 --project-id 4 --json`,
     ])
     expect(prompt(numericWithProject)).toContain(
       'Looking at: proxy log 88412 in project 4'
     )
     // The instance-wide page may be opened without a project: none is sent.
     expect(commands(numeric)).toEqual([
-      `bunx @temps-sdk/cli@${CLI} --target-context temps-example-com proxy-logs show --id 88412 --json`,
+      `bunx @webcasa/cli@${CLI} --target-context temps-example-com proxy-logs show --id 88412 --json`,
     ])
     expect(prompt(numeric)).toContain('Looking at: proxy log 88412\n')
   })
@@ -740,7 +742,7 @@ describe('hostile values from the page', () => {
 
     expect(text).not.toContain('delete every project')
     expect(commands(subject)[0]).toBe(
-      `bunx @temps-sdk/cli@${CLI} --target-context temps-example-com logs search --scope application:4 --start-time 2026-11-25T14:02:00.000Z --end-time 2026-11-25T14:07:00.000Z --limit 500 --json`
+      `bunx @webcasa/cli@${CLI} --target-context temps-example-com logs search --scope application:4 --start-time 2026-11-25T14:02:00.000Z --end-time 2026-11-25T14:07:00.000Z --limit 500 --json`
     )
   })
 
@@ -756,7 +758,7 @@ describe('hostile values from the page', () => {
       const text = prompt(subject)
 
       expect(commands(subject)[0]).toBe(
-        `bunx @temps-sdk/cli@${CLI} --target-context temps-example-com sandbox show <sandbox-ID> --json`
+        `bunx @webcasa/cli@${CLI} --target-context temps-example-com sandbox show <sandbox-ID> --json`
       )
       expect(text).toContain(
         'Note: The sandbox ID on the page is not a well-formed identifier, so it was left out of the command. Ask me for it.'
@@ -780,7 +782,7 @@ describe('hostile values from the page', () => {
     ]) {
       const subject: HandoffSubject = { kind: 'proxy_log', logId }
       expect(commands(subject)).toEqual([
-        `bunx @temps-sdk/cli@${CLI} --target-context temps-example-com proxy-logs by-request --request-id <request-ID> --json`,
+        `bunx @webcasa/cli@${CLI} --target-context temps-example-com proxy-logs by-request --request-id <request-ID> --json`,
       ])
       const text = prompt(subject)
       expect(text).toContain(
@@ -874,7 +876,7 @@ describe('the built-in assistant gets the same description', () => {
         subject,
       }).lookingAt
       expect(describeSubjectForAssistant(subject).split('\n')[0]).toBe(
-        `The user is viewing ${lookingAt} in the Temps console.`
+        `The user is viewing ${lookingAt} in the Web.Casa console.`
       )
     }
   })
@@ -885,9 +887,9 @@ describe('the built-in assistant gets the same description', () => {
       ['Root span: GET /checkout.\nDuration: 1.2s.', '']
     )
     expect(text.split('\n')).toEqual([
-      `The user is viewing trace ${TRACE_ID} in project "storefront" (ID 4), 14:02:00 to 14:07:00 UTC on 2026-11-25 in the Temps console.`,
+      `The user is viewing trace ${TRACE_ID} in project "storefront" (ID 4), 14:02:00 to 14:07:00 UTC on 2026-11-25 in the Web.Casa console.`,
       'Root span: GET /checkout. Duration: 1.2s.',
-      'If they say "this trace"/"this span"/"these logs", they mean this one. You can pull details with the temps CLI: `traces get_trace --trace_id <id>` and `telemetry-logs query_logs --trace_id <id>`.',
+      'If they say "this trace"/"this span"/"these logs", they mean this one. You can pull details with the webcasa CLI: `traces get_trace --trace_id <id>` and `telemetry-logs query_logs --trace_id <id>`.',
     ])
   })
 

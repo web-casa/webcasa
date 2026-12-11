@@ -497,7 +497,7 @@ describe('useNodeRemoval i18n', () => {
     const dialog = document.body.querySelector('[role="alertdialog"]')
     expect(dialog?.textContent).toContain('worker-alpha')
     expect(dialog?.textContent).toContain('移除节点')
-    expect(dialog?.textContent).toContain('Temps 会清理其留在该节点上的容器')
+    expect(dialog?.textContent).toContain('Web.Casa 会清理其留在该节点上的容器')
 
     // Click confirm -> 409 unremoved containers refusal keeps dialog open
     const confirmBtn = Array.from(

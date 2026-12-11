@@ -63,7 +63,7 @@ export const enProxyOpsDetail = {
   // Proxy metrics page
   'proxyMetrics.title': 'Proxy',
   'proxyMetrics.description':
-    'Hot-path traffic and latency metrics for the Temps proxy',
+    'Hot-path traffic and latency metrics for the Web.Casa proxy',
   'proxyMetrics.windowTooWide':
     'Custom range exceeds the {{maxDays}}-day maximum. Narrow the window, or request older data {{maxDays}} days at a time.',
   'proxyMetrics.windowTooWideFiltered':
@@ -168,7 +168,7 @@ export const enProxyOpsDetail = {
   'proxyMetrics.traffic.pageOf': 'Page {{page}} of {{totalPages}}',
   'proxyMetrics.fdSection.title': 'Sockets & file descriptors',
   'proxyMetrics.fdSection.descriptionPrefix':
-    'Sockets are file descriptors, so descriptor exhaustion is how the proxy stops accepting connections. Collected on Linux only. Temps alerts on these automatically — ',
+    'Sockets are file descriptors, so descriptor exhaustion is how the proxy stops accepting connections. Collected on Linux only. Web.Casa alerts on these automatically — ',
   'proxyMetrics.fdSection.linkText':
     'tune the thresholds in Monitoring settings',
   'proxyMetrics.fdSection.descriptionSuffix': '.',

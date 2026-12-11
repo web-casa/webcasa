@@ -31,7 +31,7 @@ STATE="$FIRST_RUN_DIR/quiet-logs-fixture.json"
 mkdir -p "$FIRST_RUN_DIR"
 
 fixture() {
-  (cd "$ROOT/apps/temps-e2e" && bun run src/index.ts quiet-logs-fixture --state "$STATE" "$@")
+  (cd "$ROOT/apps/webcasa-e2e" && bun run src/index.ts quiet-logs-fixture --state "$STATE" "$@")
 }
 
 # shellcheck disable=SC2317,SC2329 # invoked by the EXIT trap

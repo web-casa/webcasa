@@ -4,7 +4,7 @@
 import type { DnsRecordConflict } from '@/api/client'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { useI18n } from '@/i18n'
-import { Callout } from '@temps-sdk/ds'
+import { Callout } from '@webcasa/ds'
 import {
   conflictKey,
   describeRecordValue,

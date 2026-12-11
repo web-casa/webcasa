@@ -7,7 +7,7 @@ import type {
   AiHarnessStatusResponse,
 } from '@/api/client'
 
-export const AI_HARNESS_KEY_NAME = 'Temps AI harness'
+export const AI_HARNESS_KEY_NAME = 'Web.Casa AI harness'
 /**
  * The CLI the console's copied commands run: the npm dist-tag of the CLI's
  * release channel (`beta` while it is a prerelease, `latest` once stable), not
@@ -17,7 +17,7 @@ export const AI_HARNESS_KEY_NAME = 'Temps AI harness'
  * spec when the CLI changes channel (the CLI's `channel_pinned` files in
  * `.github/releases/packages.json`). Keep it the only literal spec here.
  */
-const TEMPS_CLI_PACKAGE = '@temps-sdk/cli@beta'
+const TEMPS_CLI_PACKAGE = '@webcasa/cli@beta'
 export const TEMPS_CLI_VERSION = TEMPS_CLI_PACKAGE.slice(
   TEMPS_CLI_PACKAGE.lastIndexOf('@') + 1
 )
@@ -186,9 +186,9 @@ function normalizeOrigin(origin: string): string {
 
 function contextName(origin: string): string {
   try {
-    return new URL(origin).hostname.replace(/[^a-z0-9-]+/gi, '-') || 'temps'
+    return new URL(origin).hostname.replace(/[^a-z0-9-]+/gi, '-') || 'webcasa'
   } catch {
-    return 'temps'
+    return 'webcasa'
   }
 }
 
@@ -212,17 +212,17 @@ function contextName(origin: string): string {
 export function buildAiHarnessCommands(origin: string): AiHarnessCommands {
   const instanceOrigin = normalizeOrigin(origin)
   const context = contextName(instanceOrigin)
-  const cli = `bunx @temps-sdk/cli@${TEMPS_CLI_VERSION}`
+  const cli = `bunx @webcasa/cli@${TEMPS_CLI_VERSION}`
 
   return {
-    installSkill: 'bunx skills add gotempsh/temps --skill temps',
+    installSkill: 'bunx skills add web-casa/webcasa --skill webcasa',
     connectCli: [
       '(',
       '  tty_state=$(stty -g 2>/dev/null)',
       '  restore_tty() { [ -n "$tty_state" ] && stty "$tty_state" 2>/dev/null; }',
       '  trap restore_tty EXIT',
       "  trap 'restore_tty; exit 130' INT TERM HUP",
-      "  printf 'Temps API key: '; stty -echo 2>/dev/null",
+      "  printf 'Web.Casa API key: '; stty -echo 2>/dev/null",
       '  IFS= read -r TEMPS_API_KEY; restore_tty; echo',
       '  if [ -n "$TEMPS_API_KEY" ]; then',
       `    ${cli} login ${instanceOrigin} --api-key "$TEMPS_API_KEY" --context ${context}`,

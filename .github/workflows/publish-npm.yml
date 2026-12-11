@@ -1,0 +1,351 @@
+# SPDX-FileCopyrightText: 2024-2026 Temps Contributors
+# SPDX-License-Identifier: MIT OR Apache-2.0
+
+# Publishes @webcasa/api and @webcasa/cli to the public npm registry.
+#
+# Supports two trigger modes:
+#   1. Tag push (`v2*`, e.g. `v2.0.0-beta.1` or `v2.0.0`): stamps the tag
+#      version onto both packages, builds & verifies tarballs in an unprivileged
+#      job, and publishes with SLSA provenance.
+#   2. Manual dispatch (`workflow_dispatch`): publishes the version in
+#      `package.json` (or `version_override`), with optional `dry_run` and
+#      `also_tag_latest` controls for first-time bootstrap releases.
+#
+# Supports two authentication modes automatically:
+#   - Zero-secret npm Trusted Publishing (OIDC via `id-token: write` + npm 11)
+#     once `@webcasa/api` and `@webcasa/cli` exist on npmjs.com and bind this
+#     workflow (`publish-npm.yml`) under Package Settings -> Trusted Publisher.
+#   - `secrets.NPM_TOKEN` (Granular Access Token with Read/Write on `@webcasa`
+#     scope, Bypass 2FA enabled) for first-time package creation on npmjs.com
+#     or token-backed runs.
+name: Publish Web.Casa npm Packages
+
+on:
+  push:
+    tags:
+      - "v2*"
+  workflow_dispatch:
+    inputs:
+      packages:
+        description: "Packages to publish"
+        required: true
+        type: choice
+        options:
+          - all
+          - cli
+          - api
+        default: all
+      version_override:
+        description: "Optional explicit SemVer (e.g. 2.0.0-beta.1). Leave empty to use package.json / git tag."
+        required: false
+        type: string
+        default: ""
+      also_tag_latest:
+        description: "For prereleases (-beta/-rc), also point the 'latest' dist-tag if latest is unset or behind"
+        required: false
+        type: boolean
+        default: true
+      dry_run:
+        description: "Run npm publish --dry-run without uploading to registry.npmjs.org"
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: webcasa-publish-npm-${{ github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  build-npm-packages:
+    name: Build & Verify npm Tarballs
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      channel: ${{ steps.meta.outputs.channel }}
+      packages: ${{ steps.meta.outputs.packages }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - uses: oven-sh/setup-bun@735343b667d3e6f658f44d0eca948eb6282f2b76 # v2
+        with:
+          bun-version: "1.4.5"
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "24"
+
+      - name: Resolve version, channel, and package selection
+        id: meta
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+          INPUT_PACKAGES: ${{ inputs.packages }}
+          INPUT_VERSION: ${{ inputs.version_override }}
+        run: |
+          set -euo pipefail
+          if [[ -n "${INPUT_VERSION}" ]]; then
+            ver="${INPUT_VERSION#v}"
+          elif [[ "${EVENT_NAME}" == "push" && "${REF_NAME}" == v* ]]; then
+            ver="${REF_NAME#v}"
+          else
+            ver="$(jq -r '.version' apps/webcasa-cli/package.json)"
+          fi
+
+          semver_re='^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-(alpha|beta|rc)\.(0|[1-9][0-9]*))?$'
+          if [[ ! "${ver}" =~ ${semver_re} ]]; then
+            echo "::error::Invalid npm SemVer '${ver}'. Expected X.Y.Z or X.Y.Z-(alpha|beta|rc).N"
+            exit 1
+          fi
+
+          if [[ "${ver}" == *-* ]]; then
+            channel="beta"
+          else
+            channel="latest"
+          fi
+
+          pkgs="${INPUT_PACKAGES:-all}"
+          {
+            echo "version=${ver}"
+            echo "channel=${channel}"
+            echo "packages=${pkgs}"
+          } >> "${GITHUB_OUTPUT}"
+          echo "Resolved npm release: version=${ver}, primary_tag=${channel}, packages=${pkgs}"
+
+      - name: Stamp target version into package manifests
+        env:
+          TARGET_VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+
+          ver = os.environ["TARGET_VERSION"]
+          for rel in ("packages/api/package.json", "apps/webcasa-cli/package.json"):
+              p = Path(rel)
+              data = json.loads(p.read_text())
+              data["version"] = ver
+              p.write_text(json.dumps(data, indent=2) + "\n")
+          PY
+
+      - name: Build, test, and pack @webcasa/api
+        if: steps.meta.outputs.packages == 'all' || steps.meta.outputs.packages == 'api'
+        run: |
+          set -euo pipefail
+          mkdir -p "${RUNNER_TEMP}/npm-out/api"
+          pushd packages/api >/dev/null
+          bun install --frozen-lockfile
+          bun run generate
+          bun run typecheck
+          bun run build
+          popd >/dev/null
+          node scripts/sdk-package.test.mjs packages/api
+          pushd packages/api >/dev/null
+          bun pm pack --ignore-scripts --filename "${RUNNER_TEMP}/npm-out/api/package.tgz"
+          popd >/dev/null
+          sha256sum "${RUNNER_TEMP}/npm-out/api/package.tgz"
+
+      - name: Build, test, pack, and Node-verify @webcasa/cli
+        if: steps.meta.outputs.packages == 'all' || steps.meta.outputs.packages == 'cli'
+        env:
+          EXPECTED_VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          set -euo pipefail
+          mkdir -p "${RUNNER_TEMP}/npm-out/cli"
+          python3 skills/webcasa/scripts/validate_skill.py
+          pushd apps/webcasa-cli >/dev/null
+          bun install --frozen-lockfile
+          bunx tsc --noEmit
+          bun test \
+            src/lib/endpoint.test.ts \
+            src/lib/terminal-session.test.ts \
+            src/commands/docs.test.ts \
+            src/commands/get-by-id.test.ts \
+            src/commands/monitors/ \
+            src/commands/analytics/ \
+            src/commands/mcp/
+          bun run build
+          bun pm pack --ignore-scripts --filename "${RUNNER_TEMP}/npm-out/cli/package.tgz"
+          popd >/dev/null
+
+          verify_dir="$(mktemp -d)"
+          pushd "${verify_dir}" >/dev/null
+          npm install --ignore-scripts --no-audit --no-fund "${RUNNER_TEMP}/npm-out/cli/package.tgz"
+          actual_ver="$(node node_modules/@webcasa/cli/dist/index.js --version)"
+          if [[ "${actual_ver}" != "${EXPECTED_VERSION}" ]]; then
+            echo "::error::Packaged @webcasa/cli reported '${actual_ver}', expected '${EXPECTED_VERSION}'"
+            exit 1
+          fi
+          node node_modules/@webcasa/cli/dist/index.js --help >/dev/null
+          popd >/dev/null
+          rm -rf "${verify_dir}"
+          sha256sum "${RUNNER_TEMP}/npm-out/cli/package.tgz"
+
+      - name: Upload verified npm tarballs
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: webcasa-npm-tarballs
+          path: ${{ runner.temp }}/npm-out/
+          if-no-files-found: error
+          retention-days: 3
+
+  publish-npm-packages:
+    name: Publish to registry.npmjs.org
+    needs: build-npm-packages
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "24"
+          registry-url: "https://registry.npmjs.org"
+
+      - name: Upgrade npm CLI to latest (required for OIDC Trusted Publishing & dist-tag)
+        run: |
+          npm install -g npm@latest
+          npm --version
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: webcasa-npm-tarballs
+          path: ${{ runner.temp }}/npm-in
+
+      - name: Publish verified tarballs and sync dist-tags
+        env:
+          NPM_TOKEN_SECRET: ${{ secrets.NPM_TOKEN }}
+          TARGET_VERSION: ${{ needs.build-npm-packages.outputs.version }}
+          PRIMARY_TAG: ${{ needs.build-npm-packages.outputs.channel }}
+          SELECTED_PACKAGES: ${{ needs.build-npm-packages.outputs.packages }}
+          ALSO_TAG_LATEST: ${{ inputs.also_tag_latest }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          set -euo pipefail
+
+          # Configure authentication cleanly:
+          # - If secrets.NPM_TOKEN is set (needed for initial package creation or token mode),
+          #   export NODE_AUTH_TOKEN for registry.npmjs.org.
+          # - Otherwise strip setup-node's empty _authToken placeholder so npm 11 uses
+          #   native GitHub Actions OIDC Trusted Publishing automatically.
+          if [[ -n "${NPM_TOKEN_SECRET}" ]]; then
+            export NODE_AUTH_TOKEN="${NPM_TOKEN_SECRET}"
+            auth_mode="NPM_TOKEN"
+          else
+            if [[ -n "${NPM_CONFIG_USERCONFIG:-}" && -f "${NPM_CONFIG_USERCONFIG}" ]]; then
+              sed -i '/_authToken=/d' "${NPM_CONFIG_USERCONFIG}"
+            fi
+            auth_mode="OIDC Trusted Publisher"
+          fi
+
+          is_private="$(jq -r '.repository.private // false' "${GITHUB_EVENT_PATH}")"
+          prov_args=()
+          if [[ "${is_private}" != "true" && "${DRY_RUN}" != "true" ]]; then
+            prov_args=(--provenance)
+          fi
+
+          dry_args=()
+          if [[ "${DRY_RUN}" == "true" ]]; then
+            dry_args=(--dry-run)
+          fi
+
+          {
+            echo "## Web.Casa npm Publication Summary"
+            echo ""
+            echo "- **Version**: \`${TARGET_VERSION}\`"
+            echo "- **Auth mode**: \`${auth_mode}\`"
+            echo "- **Dry run**: \`${DRY_RUN:-false}\`"
+            echo ""
+            echo "| Package | Primary Tag | Also Tagged \`latest\` | Status |"
+            echo "| :--- | :--- | :--- | :--- |"
+          } >> "${GITHUB_STEP_SUMMARY}"
+
+          publish_one() {
+            local key="$1"
+            local pkg_name="$2"
+            local tarball="${RUNNER_TEMP}/npm-in/${key}/package.tgz"
+            local encoded="${pkg_name/\//%2F}"
+
+            if [[ ! -f "${tarball}" ]]; then
+              return 0
+            fi
+
+            echo "=== Processing ${pkg_name}@${TARGET_VERSION} ==="
+            local status_code
+            status_code="$(curl -sS -o /tmp/npm-ver.json -w '%{http_code}' "https://registry.npmjs.org/${encoded}/${TARGET_VERSION}")"
+
+            local publish_status="published"
+            if [[ "${status_code}" == "200" && "${DRY_RUN}" != "true" ]]; then
+              echo "${pkg_name}@${TARGET_VERSION} already exists on registry.npmjs.org; skipping upload."
+              publish_status="already-published"
+            else
+              npm publish "${tarball}" \
+                --ignore-scripts \
+                --access public \
+                --registry https://registry.npmjs.org \
+                --tag "${PRIMARY_TAG}" \
+                "${prov_args[@]}" \
+                "${dry_args[@]}"
+            fi
+
+            local tagged_latest="no"
+            if [[ "${PRIMARY_TAG}" == "latest" ]]; then
+              tagged_latest="yes (primary)"
+            elif [[ "${PRIMARY_TAG}" == "beta" ]]; then
+              # Check whether 'latest' already points to a stable or higher version on npm.
+              local latest_code
+              latest_code="$(curl -sS -o /tmp/npm-latest.json -w '%{http_code}' "https://registry.npmjs.org/${encoded}/latest")"
+              local should_tag_latest="false"
+              if [[ "${latest_code}" == "404" ]]; then
+                # Brand-new package with only a beta tag: always ensure 'latest' exists too
+                # so `bunx @webcasa/cli` works without requiring `@beta`.
+                should_tag_latest="true"
+              elif [[ "${ALSO_TAG_LATEST:-true}" != "false" && "${latest_code}" == "200" ]]; then
+                should_tag_latest="$(python3 - "${TARGET_VERSION}" <<'PY'
+          import json, re, sys
+          target = sys.argv[1]
+          cur = json.load(open("/tmp/npm-latest.json")).get("version", "")
+          sem = r'^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-(alpha|beta|rc)\.(0|[1-9]\d*))?$'
+          rank = {"alpha": 0, "beta": 1, "rc": 2, None: 3}
+          def key(v):
+              m = re.match(sem, v)
+              if not m:
+                  return (0, 0, 0, -1, 0)
+              return (int(m[1]), int(m[2]), int(m[3]), rank[m[4]], int(m[5] or 0))
+          # Never downgrade an existing stable or newer release.
+          print("true" if key(target) >= key(cur) else "false")
+          PY
+                )"
+              fi
+
+              if [[ "${should_tag_latest}" == "true" ]]; then
+                if [[ "${DRY_RUN}" == "true" ]]; then
+                  echo "[dry-run] Would run: npm dist-tag add ${pkg_name}@${TARGET_VERSION} latest"
+                  tagged_latest="yes (dry-run)"
+                elif npm dist-tag add "${pkg_name}@${TARGET_VERSION}" latest --registry https://registry.npmjs.org; then
+                  tagged_latest="yes"
+                else
+                  echo "::warning::Could not move 'latest' dist-tag via OIDC for ${pkg_name}. Enable 'Allow npm dist-tag' under Trusted Publishers on npmjs.com if you want CI to update secondary dist-tags."
+                  tagged_latest="skipped (enable Allow npm dist-tag on npmjs.com)"
+                fi
+              fi
+            fi
+
+            echo "| \`${pkg_name}\` | \`${PRIMARY_TAG}\` | \`${tagged_latest}\` | \`${publish_status}\` |" >> "${GITHUB_STEP_SUMMARY}"
+          }
+
+          if [[ "${SELECTED_PACKAGES}" == "all" || "${SELECTED_PACKAGES}" == "api" ]]; then
+            publish_one "api" "@webcasa/api"
+          fi
+          if [[ "${SELECTED_PACKAGES}" == "all" || "${SELECTED_PACKAGES}" == "cli" ]]; then
+            publish_one "cli" "@webcasa/cli"
+          fi

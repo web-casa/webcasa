@@ -47,7 +47,8 @@ export function nodesAdvancedSection(
 export const CLUSTER_DNS_URL = `${WORKER_NODES_URL}#cluster-dns`
 
 /** Public documentation for joining a worker node (`temps join`). */
-export const WORKER_NODES_DOCS_URL = 'https://temps.sh/docs/multi-node'
+export const WORKER_NODES_DOCS_URL =
+  'https://web.casa/en/docs/agentless-ssh/overview/'
 
 /** Error code the API returns when an action needs a worker node to run on. */
 export const WORKER_NODE_REQUIRED_ERROR_CODE = 'WORKER_NODE_REQUIRED'

@@ -159,7 +159,7 @@ class SearchTests(unittest.TestCase):
     def test_walks_back_while_main_only_changed_frontend_files(self) -> None:
         api = FakeApi({self.OLDER: [run(20, self.OLDER)]}, {20: [artifact(20, self.OLDER)]})
         selection, logs = self.search(
-            api, {self.OLDER: ["web/src/App.tsx", "apps/temps-cli/src/index.ts", "docs/x.mdx"]}
+            api, {self.OLDER: ["web/src/App.tsx", "apps/webcasa-cli/src/index.ts", "docs/x.mdx"]}
         )
         self.assertEqual(selection, finder.Selection(self.OLDER, 20, ARTIFACT))
         self.assertIn("no unexpired", logs[0])

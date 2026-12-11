@@ -1,10 +1,12 @@
 {
-  "name": "@temps-sdk/console",
+  "name": "@webcasa/console",
   "private": true,
   "type": "module",
-  "workspaces": ["packages/*"],
+  "workspaces": [
+    "packages/*"
+  ],
   "version": "1.0.0",
-  "description": "The Temps console — the full OSS web app, also exported as <TempsConsole> for downstream editions to consume whole.",
+  "description": "The Web.Casa 2.0 console \u2014 full self-hosted web application built with React and Rsbuild.",
   "engines": {
     "node": ">=22.0.0"
   },
@@ -15,7 +17,9 @@
     "./components/auth/login-form": "./src/components/auth/login-form.tsx",
     "./contexts/AuthContext": "./src/contexts/AuthContext.ts",
     "./lib/return-to": "./src/lib/return-to.ts",
-    "./api/react-query": "./src/api/client/@tanstack/react-query.gen.ts"
+    "./api/react-query": "./src/api/client/@tanstack/react-query.gen.ts",
+    "./lib/agent-handoff": "./src/lib/agent-handoff.ts",
+    "./lib/agent-mcp-connect": "./src/lib/agent-mcp-connect.ts"
   },
   "scripts": {
     "openapi-ts": "openapi-ts && python3 ../scripts/source_attribution.py annotate web/src/api/client",
@@ -65,10 +69,9 @@
     "@tailwindcss/postcss": "^4.3.5",
     "@tanstack/react-query": "^5.108.4",
     "@tanstack/react-virtual": "^3.14.28",
-    "@temps-sdk/console-kit": "workspace:*",
-    "@temps-sdk/ds": "workspace:*",
-    "@temps-sdk/react-analytics": "^0.0.9",
     "@types/three": "^0.187.0",
+    "@webcasa/console-kit": "workspace:*",
+    "@webcasa/ds": "workspace:*",
     "ansi-to-html": "^0.7.2",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",

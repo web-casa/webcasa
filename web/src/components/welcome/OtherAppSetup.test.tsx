@@ -79,7 +79,7 @@ test('the settings appear once the server is on and a key exists, with the key i
     },
   })
   expect(
-    view.getByText(/bunx @temps-sdk\/cli mcp add vscode --url .* --write -y/)
+    view.getByText(/bunx @webcasa\/cli mcp add vscode --url .* --write -y/)
   ).toBeTruthy()
   api.restore()
 })
@@ -132,7 +132,7 @@ test('a second command lets the app deploy folders from this computer', async ()
   await view.findByText(/deploy project folders from this computer too/)
   expect(
     view.getByText(
-      `bunx @temps-sdk/cli mcp add cursor --url ${window.location.origin} --write --deploy-folder ~/code -y`
+      `bunx @webcasa/cli mcp add cursor --url ${window.location.origin} --write --deploy-folder ~/code -y`
     )
   ).toBeTruthy()
   api.restore()

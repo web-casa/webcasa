@@ -82,7 +82,7 @@ test('the key can make changes by default, is an MCP client key, and is shown on
   await waitFor(() =>
     expect(view.queryByRole('button', { name: 'Create key' })).toBeNull()
   )
-  expect(view.getByRole('button', { name: 'Download temps.mcpb' })).toBeTruthy()
+  expect(view.getByRole('button', { name: 'Download webcasa.mcpb' })).toBeTruthy()
   api.restore()
 })
 
@@ -98,7 +98,7 @@ test('it says how to install the file and what to enter', async () => {
   expect(text).toContain(window.location.origin)
   expect(text).toContain('paste the key from step 2')
   expect(text).toContain('Folders Claude may deploy')
-  await view.findByText(/What’s running on my Temps server/)
+  await view.findByText(/What’s running on my Web.Casa server/)
   api.restore()
 })
 
@@ -119,7 +119,7 @@ test('the download stays locked until the MCP server is on and a key exists', as
   await view.findByText(
     'First turn on the MCP server and create a key, then download the extension.'
   )
-  const download = view.getByRole('button', { name: 'Download temps.mcpb' })
+  const download = view.getByRole('button', { name: 'Download webcasa.mcpb' })
   expect(download.getAttribute('aria-disabled')).toBe('true')
 
   fireEvent.click(view.getByRole('button', { name: 'Create key' }))

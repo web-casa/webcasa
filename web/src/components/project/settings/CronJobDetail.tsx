@@ -18,7 +18,7 @@ import {
   CardHeader,
   CardTitle,
   Skeleton,
-} from '@temps-sdk/ui'
+} from '@webcasa/ui'
 import { Clock, ArrowLeft, AlertCircle } from 'lucide-react'
 import { useMemo } from 'react'
 import {
@@ -29,7 +29,7 @@ import {
   Status,
   fmtDuration,
   type DataTableColumn,
-} from '@temps-sdk/ds'
+} from '@webcasa/ds'
 import { useParams } from 'react-router'
 import { useGoBack } from '@/hooks/useGoBack'
 import { useI18n } from '@/i18n'

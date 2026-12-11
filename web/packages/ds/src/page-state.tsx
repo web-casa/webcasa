@@ -4,7 +4,7 @@
 import type { ReactNode } from 'react'
 import type { LucideIcon } from 'lucide-react'
 import { Link } from 'react-router'
-import { Button } from '@temps-sdk/ui'
+import { Button } from '@webcasa/ui'
 import { cn } from './lib/cn'
 
 /**

@@ -52,20 +52,20 @@ To change a value, open the variable's menu and choose **Change value**. **Remov
 
 ```bash
 # Every service, every environment (previews excluded)
-bunx @temps-sdk/cli project-groups vars set acme-shop LOG_LEVEL info
+bunx @webcasa/cli project-groups vars set acme-shop LOG_LEVEL info
 
 # Only production
-bunx @temps-sdk/cli project-groups vars set acme-shop API_BASE_URL https://api.example.com -e production
+bunx @webcasa/cli project-groups vars set acme-shop API_BASE_URL https://api.example.com -e production
 
 # A secret: leave the value out and the CLI asks for it without echoing it
-bunx @temps-sdk/cli project-groups vars set acme-shop PAYMENTS_API_KEY --secret
+bunx @webcasa/cli project-groups vars set acme-shop PAYMENTS_API_KEY --secret
 
 # Or pipe it, so it never appears in shell history
-cat payments.key | bunx @temps-sdk/cli project-groups vars set acme-shop PAYMENTS_API_KEY --secret --value-stdin
+cat payments.key | bunx @webcasa/cli project-groups vars set acme-shop PAYMENTS_API_KEY --secret --value-stdin
 
 # List (secret values are never shown) and remove
-bunx @temps-sdk/cli project-groups vars list acme-shop
-bunx @temps-sdk/cli project-groups vars unset acme-shop LOG_LEVEL
+bunx @webcasa/cli project-groups vars list acme-shop
+bunx @webcasa/cli project-groups vars unset acme-shop LOG_LEVEL
 ```
 
 ---
@@ -75,7 +75,7 @@ bunx @temps-sdk/cli project-groups vars unset acme-shop LOG_LEVEL
 In the console, open the service's **Environment Variables** page. The **Inherited from project** panel lists the shared variables it receives, with a **Manage shared variables** link to the project.
 
 ```bash
-bunx @temps-sdk/cli project-groups vars inherited web
+bunx @webcasa/cli project-groups vars inherited web
 ```
 
 Each row says whether the variable applies or is overridden by the service's own variable with the same name.
@@ -90,7 +90,7 @@ Preview environments do not receive all-environments shared variables unless you
 - In the CLI, pass `--preview` (and `--no-preview` to turn it off again):
 
 ```bash
-bunx @temps-sdk/cli project-groups vars set acme-shop FEATURE_FLAGS beta --preview
+bunx @webcasa/cli project-groups vars set acme-shop FEATURE_FLAGS beta --preview
 ```
 
 A variable scoped to one environment slug applies only to environments with that slug. See [Set Up Preview Deployments](/docs/set-up-preview-deployments).

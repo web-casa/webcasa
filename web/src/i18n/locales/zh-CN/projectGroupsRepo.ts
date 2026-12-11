@@ -71,7 +71,7 @@ export const zhCNProjectGroupsRepo = {
     'GitHub 或 GitLab 上的公开仓库，无需 Git 连接。',
   'groupRepo.connect.lookingUpRepo': '正在查询仓库…',
   'groupRepo.connect.publicWebhookNoteBefore':
-    'Temps 可以读取公开仓库，但无法接收其推送事件，因此服务仅在手动触发时部署，不会随每次推送自动部署。如需推送自动部署，请改用',
+    'Web.Casa 可以读取公开仓库，但无法接收其推送事件，因此服务仅在手动触发时部署，不会随每次推送自动部署。如需推送自动部署，请改用',
   'groupRepo.connect.publicWebhookNoteLink': 'Git 服务商',
   'groupRepo.connect.publicWebhookNoteAfter': '连接。',
   'groupRepo.connect.summaryRepository': '仓库',

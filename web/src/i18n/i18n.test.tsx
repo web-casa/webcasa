@@ -3,7 +3,7 @@
 
 import { afterEach, describe, expect, test } from 'bun:test'
 import { act, cleanup, fireEvent, render } from '@testing-library/react'
-import { ResponsivePagination, SaveRow } from '@temps-sdk/ds'
+import { ResponsivePagination, SaveRow } from '@webcasa/ds'
 import { settingsNavigationGroups } from '@/components/settings/settings-navigation'
 import { AdminOnlyNote } from '@/components/ui/admin-only-note'
 import { ConfirmDeleteDialog } from '@/components/ui/confirm-delete-dialog'
@@ -284,6 +284,20 @@ describe('i18n dictionaries', () => {
       return translate('en', 'nonexistent.phase3.key')
     }
     expect(typeof verifyTypeSafety).toBe('function')
+  })
+
+  test('preserves runtime protocol tokens while retiring @temps-sdk and capitalized Temps prose branding', () => {
+    const allValues = [...Object.values(en), ...Object.values(zhCN)]
+    const joined = allValues.join('\n')
+    expect(joined).toContain('.temps.local')
+    expect(joined).toContain('temps.sh/role')
+    expect(joined).not.toContain('@temps-sdk/')
+    for (const [key, val] of Object.entries(en)) {
+      expect(val, `en[${key}]`).not.toMatch(/\bTemps\b/)
+    }
+    for (const [key, val] of Object.entries(zhCN)) {
+      expect(val, `zhCN[${key}]`).not.toMatch(/\bTemps\b/)
+    }
   })
 })
 

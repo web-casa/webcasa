@@ -15,9 +15,9 @@ import { expect, expectAppMounted, test, uniqueSlug } from '../fixtures'
  * apps -- which is also why this is the one email flow reachable end-to-end
  * from a single console screen. There's no console UI for composing an
  * arbitrary tracked send (open/click pixels), so that path isn't covered
- * here; it's exercised via the API in `apps/temps-e2e`'s `email-scenario`.
+ * here; it's exercised via the API in `apps/webcasa-e2e`'s `email-scenario`.
  *
- * Requires `docker compose -f apps/temps-e2e/docker-compose.e2e.yml up -d`
+ * Requires `docker compose -f apps/webcasa-e2e/docker-compose.e2e.yml up -d`
  * (Mailpit on localhost:1025 / :8025) and the target instance's outbound SMTP
  * to be able to reach that Mailpit instance.
  */

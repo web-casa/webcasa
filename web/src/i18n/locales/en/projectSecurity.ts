@@ -169,9 +169,9 @@ export const enProjectSecurity = {
     'Redirects to {{target}} ({{statusCode}})',
   'projectDomains.notes.serves': 'Serves {{service}}',
   'projectDomains.reserved.console':
-    'This is the Temps console domain. Routing it to a service would make the console unreachable.',
+    'This is the Web.Casa console domain. Routing it to a service would make the console unreachable.',
   'projectDomains.reserved.preview':
-    'This is the preview domain Temps generates deployment URLs from and cannot be assigned to a service.',
+    'This is the preview domain Web.Casa generates deployment URLs from and cannot be assigned to a service.',
 
   // Project access settings
   'projectAccess.title': 'Access',
@@ -352,7 +352,7 @@ export const enProjectSecurity = {
     'The IP access list could not be loaded.',
   'projectIpAccess.trustedProxiesLink': 'Configure trusted proxies',
   'projectIpAccess.trustedProxiesSuffix':
-    'when Temps sits behind a load balancer.',
+    'when Web.Casa sits behind a load balancer.',
   'projectIpAccess.badge.followsProject': 'Follows the project list',
   'projectIpAccess.noOwnListHint':
     'No list of its own. Choose a mode below to override the project list for this environment; Off exempts it.',
@@ -474,7 +474,7 @@ export const enProjectSecurity = {
   'composeSecurity.legacyWarning':
     'This service has legacy “Disable sandbox” settings. They no longer apply to new deployments. Review and acknowledge the individual exceptions you need here before redeploying.',
   'composeSecurity.intro':
-    'Checks are enabled by default. Exceptions apply to this service on its next deployment and may expose the host or other services. Docker configuration validity and protection of Temps-generated files always remain enforced. Ordinary named volumes need no exception. These settings replace the former per-service “Disable sandbox” option; configure any required exceptions here before your next deployment.',
+    'Checks are enabled by default. Exceptions apply to this service on its next deployment and may expose the host or other services. Docker configuration validity and protection of Web.Casa-generated files always remain enforced. Ordinary named volumes need no exception. These settings replace the former per-service “Disable sandbox” option; configure any required exceptions here before your next deployment.',
   'composeSecurity.loadError': 'Could not load Compose security settings.',
   'composeSecurity.adminOnlyNote':
     'Only instance administrators can change these settings.',

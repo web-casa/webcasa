@@ -4,11 +4,11 @@
 import { defineConfig } from '@hey-api/openapi-ts'
 
 // Generates the typed client into src/. Input is the canonical spec committed
-// at apps/temps-cli/openapi.json, the only copy in the repository (regenerate
+// at apps/webcasa-cli/openapi.json, the only copy in the repository (regenerate
 // after API changes via `bun run generate`). Mirrors the CLI's generator config
 // so the output shape is identical.
 export default defineConfig({
-  input: '../../apps/temps-cli/openapi.json',
+  input: '../../apps/webcasa-cli/openapi.json',
   output: {
     path: 'src',
     format: 'prettier',

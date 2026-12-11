@@ -19,8 +19,8 @@ import {
   Wizard,
   cn,
   useUrlState,
-} from '@temps-sdk/ds'
-import { Input } from '@temps-sdk/ui'
+} from '@webcasa/ds'
+import { Input } from '@webcasa/ui'
 
 const STEPS = [
   {

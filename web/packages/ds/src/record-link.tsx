@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 import type { ComponentProps, MouseEvent } from 'react'
 import { Link, type LinkProps } from 'react-router'
-import { TableRow } from '@temps-sdk/ui'
+import { TableRow } from '@webcasa/ui'
 import { cn } from './lib/cn'
 import { followsRecordLink, onDisabledControl } from './lib/follows-record-link'
 

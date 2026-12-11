@@ -58,8 +58,8 @@ Temps does not read `vercel.json`. Settings from it (build command, output direc
 The Temps CLI includes an interactive wizard that reads a project from the Vercel API and recreates it in Temps:
 
 ```bash
-bunx @temps-sdk/cli login
-bunx @temps-sdk/cli migrate run --source vercel
+bunx @webcasa/cli login
+bunx @webcasa/cli migrate run --source vercel
 ```
 
 It asks for your Vercel token (and team, if the project belongs to one), lets you pick a project, shows a plan, and after you confirm it:
@@ -96,7 +96,7 @@ The wizard is part of the importer feature, which is in **Beta**. Review the pla
 
    ```bash
    vercel env pull .env.production --environment=production
-   bunx @temps-sdk/cli environments vars -p my-app import .env.production -e production
+   bunx @webcasa/cli environments vars -p my-app import .env.production -e production
    ```
 
    Remove variables that belong to Vercel itself (for example `VERCEL_*` and the variables of Vercel storage products you are replacing) before importing. Delete the file afterwards.

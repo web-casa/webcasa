@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 import { useQuery, keepPreviousData } from '@tanstack/react-query'
-import { TimeChart, useUrlState, type TimeChartSeries } from '@temps-sdk/ds'
+import { TimeChart, useUrlState, type TimeChartSeries } from '@webcasa/ds'
 import {
   Select,
   SelectContent,
@@ -10,7 +10,7 @@ import {
   SelectTrigger,
   SelectValue,
   Skeleton,
-} from '@temps-sdk/ui'
+} from '@webcasa/ui'
 import { useMemo } from 'react'
 import { seriesLineColor } from '@/components/charts/chart-colors'
 import { ReadFailure } from '@/components/ui/read-failure'

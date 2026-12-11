@@ -10,7 +10,7 @@ import {
   type Query,
   type QueryKey,
 } from '@tanstack/react-query'
-import { notify } from '@temps-sdk/ds'
+import { notify } from '@webcasa/ds'
 import { RefreshCw } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'

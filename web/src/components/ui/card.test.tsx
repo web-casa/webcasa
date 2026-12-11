@@ -3,7 +3,7 @@
 
 import { expect, test } from 'bun:test'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { SettingsSurface, saveRowClassName } from '@temps-sdk/ds'
+import { SettingsSurface, saveRowClassName } from '@webcasa/ds'
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from './card'
 
 const framed = (html: string) => html.split('rounded-lg border').length - 1

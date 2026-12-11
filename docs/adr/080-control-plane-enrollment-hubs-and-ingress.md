@@ -60,7 +60,7 @@ Every path is **one paste** or none. Which side sends the worker's public key to
 
 - **D2a. Control plane reachable: URL join (today).** `temps join <url> <token>`; the worker pushes its key over HTTPS. The Worker Nodes page offers it only when the join URL is reachable from other machines (not loopback, not `*.localho.st`).
 - **D2b. Control plane not reachable, worker reachable: pull pairing.** The control plane fetches the worker's public key itself:
-  1. **Worker Nodes → Add node** (CLI: `bunx @temps-sdk/cli nodes pair create --address <ip>[:port]`): the operator enters the worker's public address. The control plane creates a pending node, assigns its mesh address and returns one command: `temps join --pair <code>`. The code carries the control plane's WireGuard public key, both mesh addresses, the mesh CIDR and port, the cluster CA fingerprint and a single-use 256-bit pairing secret with a short TTL.
+  1. **Worker Nodes → Add node** (CLI: `bunx @webcasa/cli nodes pair create --address <ip>[:port]`): the operator enters the worker's public address. The control plane creates a pending node, assigns its mesh address and returns one command: `temps join --pair <code>`. The code carries the control plane's WireGuard public key, both mesh addresses, the mesh CIDR and port, the cluster CA fingerprint and a single-use 256-bit pairing secret with a short TTL.
   2. On the worker, `temps join --pair <code>` generates the mesh key locally and binds the mesh UDP port, answering only pairing messages authenticated with the secret (below).
   3. The control plane sends pairing hellos to that address until the code expires. On a valid exchange it records the worker's public key, adds it as a peer with the operator-entered endpoint, and dials it. The worker releases the port to WireGuard with the control plane as its only peer, then completes the normal registration (CSR, agent token, `edge_public_key`) over the mesh (D3).
 
@@ -134,7 +134,7 @@ Every mesh failure is reported as a state plus the action that fixes it, on both
   - the mesh firewall table is installed at the expected version;
   - MTU: a full-size packet crosses the mesh without fragmentation;
   - pending pairing: reported live by `temps join --pair` itself (the port and protocol to open, the expiry, and a refusal with the file to delete) and by the control-plane side below, since a node has no cluster state until it has joined.
-- **Control-plane side: the mesh status API** (`GET /nodes/wireguard`) carries per-node `checks` from what the control plane can observe (agent heartbeat, mesh key, handshake, and which end must open its port), plus hub routing once hubs exist; pairings carry their last error and, separately, their last refusal, which later "no answer" attempts do not overwrite. The Worker Nodes page shows each failing check with its fix ("What to fix"). CLI: `bunx @temps-sdk/cli nodes mesh doctor` (exits 1 when a check fails).
+- **Control-plane side: the mesh status API** (`GET /nodes/wireguard`) carries per-node `checks` from what the control plane can observe (agent heartbeat, mesh key, handshake, and which end must open its port), plus hub routing once hubs exist; pairings carry their last error and, separately, their last refusal, which later "no answer" attempts do not overwrite. The Worker Nodes page shows each failing check with its fix ("What to fix"). CLI: `bunx @webcasa/cli nodes mesh doctor` (exits 1 when a check fails).
 - The existing `temps doctor` runs the node-side mesh checks when the mesh is enabled.
 
 ### D9. Retire what this replaces
@@ -178,7 +178,7 @@ Every mesh failure is reported as a state plus the action that fixes it, on both
 - Pending pairings show until the worker completes `temps join --pair`, with their progress (waiting for the worker, key received, handshake, registered), an expiry and a cancel action.
 - The **Mesh hub** card on Worker Nodes lists every pair that is not simply direct (**Through the hub**, **Connecting**, **Cannot connect**) with its fix, and each node's **Links** check says which members it cannot reach. With the mesh off the card stays and says what turns it on.
 - A capability endpoint reports enrollment and hub state (`configured: false` + reason + setup path), so the UI and CLI tell "not set up" apart from "not built".
-- CLI parity lives in `bunx @temps-sdk/cli` (`nodes pair`, `nodes pair create/cancel`, `nodes ssh`, `nodes ssh add/show`, `nodes mesh doctor`, `nodes mesh hub`, `nodes mesh hub set/unset`). `temps join --pair`, `temps agent service` and `temps doctor mesh` are node-side commands in the Rust binary, like `temps join`.
+- CLI parity lives in `bunx @webcasa/cli` (`nodes pair`, `nodes pair create/cancel`, `nodes ssh`, `nodes ssh add/show`, `nodes mesh doctor`, `nodes mesh hub`, `nodes mesh hub set/unset`). `temps join --pair`, `temps agent service` and `temps doctor mesh` are node-side commands in the Rust binary, like `temps join`.
 
 ## Rollout
 

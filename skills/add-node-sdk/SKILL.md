@@ -1,16 +1,16 @@
 ---
 name: add-node-sdk
 description: |
-  Integrate the Temps Node.js SDKs for server-side platform access, KV storage, and Blob storage. Use when the user wants to: (1) Call the Temps platform API from Node.js (deployments, projects, analytics, session replay, etc.), (2) Use Temps KV (key-value) storage, (3) Use Temps Blob storage for files, (4) Server-side integration with a Temps project, (5) Backend access to Temps resources. Triggers: "temps node sdk", "temps kv", "temps blob", "backend integration", "node.js temps", "@temps-sdk/node-sdk".
+  Integrate the Temps Node.js SDKs for server-side platform access, KV storage, and Blob storage. Use when the user wants to: (1) Call the Temps platform API from Node.js (deployments, projects, analytics, session replay, etc.), (2) Use Temps KV (key-value) storage, (3) Use Temps Blob storage for files, (4) Server-side integration with a Temps project, (5) Backend access to Temps resources. Triggers: "temps node sdk", "temps kv", "temps blob", "backend integration", "node.js temps", "@webcasa/node-sdk".
 ---
 
 # Add Node.js SDKs
 
 Integrate Temps platform features in Node.js / TypeScript apps.
 
-> **Verified against the real published packages.** A prior version of this skill referenced `@temps-sdk/node` (which does not exist), `new Temps({ apiKey, projectId })`, `temps.track()`, `new KV({ apiKey, namespace })`, `kv.has()`, `blob.get()`, `blob.getSignedUrl()`, `TempsError` — **none of those exist**. Confirm any API before changing it:
+> **Verified against the real published packages.** A prior version of this skill referenced `@webcasa/node` (which does not exist), `new Temps({ apiKey, projectId })`, `temps.track()`, `new KV({ apiKey, namespace })`, `kv.has()`, `blob.get()`, `blob.getSignedUrl()`, `TempsError` — **none of those exist**. Confirm any API before changing it:
 > ```bash
-> npm pack @temps-sdk/node-sdk@latest @temps-sdk/kv@latest @temps-sdk/blob@latest
+> npm pack @webcasa/node-sdk@latest @webcasa/kv@latest @webcasa/blob@latest
 > for t in temps-sdk-*-*.tgz; do tar -xzf "$t"; echo "== $t =="; cat package/dist/index.d.ts | head -60; rm -rf package; done
 > ```
 
@@ -18,24 +18,24 @@ Integrate Temps platform features in Node.js / TypeScript apps.
 
 | Package | Purpose |
 |---|---|
-| `@temps-sdk/node-sdk` | Full platform API client (generated) + Sentry-style server error tracking |
-| `@temps-sdk/kv` | Vercel-KV-style key/value store |
-| `@temps-sdk/blob` | Vercel-Blob-style file store |
+| `@webcasa/node-sdk` | Full platform API client (generated) + Sentry-style server error tracking |
+| `@webcasa/kv` | Vercel-KV-style key/value store |
+| `@webcasa/blob` | Vercel-Blob-style file store |
 
-> There is **no** `@temps-sdk/node`. The platform client package is `@temps-sdk/node-sdk`.
+> There is **no** `@webcasa/node`. The platform client package is `@webcasa/node-sdk`.
 
 ```bash
-npm install @temps-sdk/node-sdk   # platform API + error tracking
-npm install @temps-sdk/kv         # optional: KV storage
-npm install @temps-sdk/blob       # optional: blob storage
+npm install @webcasa/node-sdk   # platform API + error tracking
+npm install @webcasa/kv         # optional: KV storage
+npm install @webcasa/blob       # optional: blob storage
 ```
 
-## Platform API client — `@temps-sdk/node-sdk`
+## Platform API client — `@webcasa/node-sdk`
 
 `TempsClient` is a generated client (hey-api) over the Temps OpenAPI surface. Construct it with a `baseUrl` and `apiKey`, then call resource sub-namespaces.
 
 ```typescript
-import { TempsClient } from '@temps-sdk/node-sdk';
+import { TempsClient } from '@webcasa/node-sdk';
 
 const temps = new TempsClient({
   baseUrl: process.env.TEMPS_API_URL!,   // e.g. https://app.temps.sh
@@ -56,12 +56,12 @@ const projects = await temps.projects /* .list(...) etc. */;
 
 Each call resolves to `{ data, error, request, response }` (hey-api result shape) — check `error` before using `data`.
 
-## Server-side error tracking — `@temps-sdk/node-sdk`
+## Server-side error tracking — `@webcasa/node-sdk`
 
 The node SDK re-exports a **Sentry-compatible** error-tracking API as the `ErrorTracking` namespace. It is DSN-based and mirrors `@sentry/node`.
 
 ```typescript
-import { ErrorTracking } from '@temps-sdk/node-sdk';
+import { ErrorTracking } from '@webcasa/node-sdk';
 
 ErrorTracking.init({
   dsn: process.env.SENTRY_DSN!,            // Temps DSN, from Error Tracking → DSN & Setup
@@ -83,15 +83,15 @@ const tx = ErrorTracking.startTransaction({ name: 'checkout', op: 'http.server' 
 // … tx.startChild(...), tx.finish()
 ```
 
-> For **most** error-tracking work, prefer the dedicated `add-error-tracking` skill: Temps is Sentry wire-compatible, so the official `@sentry/node` SDK pointed at a Temps DSN is the recommended path. Use `ErrorTracking` from `@temps-sdk/node-sdk` only when you specifically want the bundled implementation (no extra dependency).
+> For **most** error-tracking work, prefer the dedicated `add-error-tracking` skill: Temps is Sentry wire-compatible, so the official `@sentry/node` SDK pointed at a Temps DSN is the recommended path. Use `ErrorTracking` from `@webcasa/node-sdk` only when you specifically want the bundled implementation (no extra dependency).
 
-## KV storage — `@temps-sdk/kv`
+## KV storage — `@webcasa/kv`
 
 Vercel-KV-style API. Use the default `kv` instance (env-configured) or construct a `KV`/`createClient`.
 
 ```typescript
-import { kv } from '@temps-sdk/kv';
-// or: import { KV, createClient } from '@temps-sdk/kv';
+import { kv } from '@webcasa/kv';
+// or: import { KV, createClient } from '@webcasa/kv';
 
 // Default instance reads TEMPS_API_URL, TEMPS_TOKEN, TEMPS_PROJECT_ID from env.
 await kv.set('user:123', { name: 'John' });
@@ -107,7 +107,7 @@ const matches = await kv.keys('user:*');                         // pattern matc
 Explicit client (when you don't want env-based config):
 
 ```typescript
-import { KV } from '@temps-sdk/kv';
+import { KV } from '@webcasa/kv';
 
 const store = new KV({
   apiUrl: process.env.TEMPS_API_URL,
@@ -120,13 +120,13 @@ const store = new KV({
 
 > ⚠️ The config field is `token` (API key **or** deployment token) + `projectId: number`, **not** `apiKey`/`namespace`. There is **no** `kv.has()`, `kv.list({prefix})`, `getWithMetadata`, or a `{ ttl }` set option — use `{ ex }` / `{ px }`. KV errors throw `KVError`.
 
-## Blob storage — `@temps-sdk/blob`
+## Blob storage — `@webcasa/blob`
 
 Vercel-Blob-style API. Use the default `blob` instance or construct `BlobClient`/`createClient`.
 
 ```typescript
-import { blob } from '@temps-sdk/blob';
-// or: import { BlobClient, createClient } from '@temps-sdk/blob';
+import { blob } from '@webcasa/blob';
+// or: import { BlobClient, createClient } from '@webcasa/blob';
 
 // Upload (returns BlobInfo: { url, pathname, contentType, size, ... })
 const info = await blob.put('avatars/user-123.png', imageBuffer, {
@@ -152,7 +152,7 @@ await blob.del(info.url);            // also accepts string[] of urls/pathnames
 Explicit client:
 
 ```typescript
-import { BlobClient } from '@temps-sdk/blob';
+import { BlobClient } from '@webcasa/blob';
 
 const store = new BlobClient({
   apiUrl: process.env.TEMPS_API_URL,

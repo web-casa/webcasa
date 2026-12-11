@@ -1,0 +1,41 @@
+# SPDX-FileCopyrightText: 2024-2026 Temps Contributors
+# SPDX-License-Identifier: MIT OR Apache-2.0
+
+[package]
+name = "webcasa-workload-plane"
+description = "The workload plane: workload objects, admission, conditions, events and the reconciler (ADR-055 §2, §4, §18)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+homepage.workspace = true
+
+# The only plane crate that touches the database. Drivers arrive as
+# `Arc<dyn RuntimeDriver>`; this crate never depends on a driver crate.
+[dependencies]
+webcasa-core = { path = "../webcasa-core" }
+webcasa-entities = { path = "../webcasa-entities" }
+webcasa-workload = { path = "../webcasa-workload" }
+webcasa-workload-env = { path = "../webcasa-workload-env" }
+webcasa-workload-volumes = { path = "../webcasa-workload-volumes" }
+async-trait = { workspace = true }
+chrono = { workspace = true }
+futures = { workspace = true }
+sea-orm = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true }
+tracing = { workspace = true }
+
+[dev-dependencies]
+webcasa-test-utils = { path = "../webcasa-test-utils" }
+bytes = { workspace = true }
+bollard = { workspace = true }
+webcasa-migrations = { path = "../webcasa-migrations" }
+webcasa-workload-docker = { path = "../webcasa-workload-docker" }
+uuid = { workspace = true }
+
+[lints]
+workspace = true

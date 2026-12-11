@@ -451,18 +451,18 @@ routing reaches workers.
 - `POST /v1/sandboxes/placement/nodes/{node}/evict` (admins): destroy every
   live sandbox on a worker (see §7).
 
-### 9. CLI (`apps/temps-cli`)
+### 9. CLI (`apps/webcasa-cli`)
 
 ```
-bunx @temps-sdk/cli sandbox create --node <name|id|control-plane>
-bunx @temps-sdk/cli sandbox nodes [list]            # placement state
-bunx @temps-sdk/cli sandbox nodes show <node>       # admin: sandboxes on a node (--page)
-bunx @temps-sdk/cli sandbox nodes set <nodes…>      # admin: allow exactly these
-bunx @temps-sdk/cli sandbox nodes allow <nodes…>    # admin: add to the list
-bunx @temps-sdk/cli sandbox nodes deny <nodes…>     # admin: remove from the list
-bunx @temps-sdk/cli sandbox nodes allow-all         # admin: every node (default)
-bunx @temps-sdk/cli sandbox nodes deny-all          # admin: no new sandboxes anywhere
-bunx @temps-sdk/cli sandbox nodes evict <node>      # admin: destroy all sandboxes on a node
+bunx @webcasa/cli sandbox create --node <name|id|control-plane>
+bunx @webcasa/cli sandbox nodes [list]            # placement state
+bunx @webcasa/cli sandbox nodes show <node>       # admin: sandboxes on a node (--page)
+bunx @webcasa/cli sandbox nodes set <nodes…>      # admin: allow exactly these
+bunx @webcasa/cli sandbox nodes allow <nodes…>    # admin: add to the list
+bunx @webcasa/cli sandbox nodes deny <nodes…>     # admin: remove from the list
+bunx @webcasa/cli sandbox nodes allow-all         # admin: every node (default)
+bunx @webcasa/cli sandbox nodes deny-all          # admin: no new sandboxes anywhere
+bunx @webcasa/cli sandbox nodes evict <node>      # admin: destroy all sandboxes on a node
 ```
 
 Node references follow the server's rules: `0`/`control-plane`/`local` is the
@@ -536,7 +536,7 @@ serialisation, the placement probe, CLI node resolution and output, and the
 console's placement card and node Sandboxes tab.
 
 End to end, automated in the multinode scenario that CI runs on every pull
-request (`apps/temps-e2e`, `multinode-join-scenario`): placement API, create
+request (`apps/webcasa-e2e`, `multinode-join-scenario`): placement API, create
 on a named worker (container exists on that worker, not the control plane),
 exec, file write/read, pause/resume, control-plane restart, snapshot refused
 on a worker, disallowed node, default placement with the control plane

@@ -12,7 +12,7 @@ import {
   PageContainer,
   PageHeader,
   RecordLink,
-} from '@temps-sdk/ds'
+} from '@webcasa/ds'
 import type { CronInfo, ProjectResponse } from '@/api/client'
 import {
   getEnvironmentCronsOptions,

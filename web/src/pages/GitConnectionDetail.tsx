@@ -32,7 +32,7 @@ import {
   type DataTableColumn,
   type DetailFact,
   type StatusTone,
-} from '@temps-sdk/ds'
+} from '@webcasa/ds'
 import {
   getConnectionOptions,
   getConnectionQueryKey,

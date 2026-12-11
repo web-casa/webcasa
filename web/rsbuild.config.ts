@@ -7,8 +7,8 @@ import { pluginReact } from '@rsbuild/plugin-react'
 
 const rsbuildOutputPath = process.env.RSBUILD_OUTPUT_PATH as string | undefined
 const nodeEnv = process.env.NODE_ENV as string | undefined
-const tempsVersion = process.env.TEMPS_VERSION || 'dev'
-const apiTarget = process.env.TEMPS_API_TARGET || 'http://localhost:8080'
+const tempsVersion = process.env.WEBCASA_VERSION || process.env.TEMPS_VERSION || 'dev'
+const apiTarget = process.env.WEBCASA_API_TARGET || process.env.TEMPS_API_TARGET || 'http://localhost:8080'
 // The public proxy handles ordinary Console API requests, but it does not
 // tunnel Console WebSocket upgrades. Keep the normal API path realistic while
 // sending every API WebSocket (deployment job log tails, container logs and
@@ -27,7 +27,7 @@ export const deriveConsoleTarget = (target: string) => {
   return url.origin
 }
 const consoleTarget =
-  process.env.TEMPS_CONSOLE_TARGET || deriveConsoleTarget(apiTarget)
+  process.env.WEBCASA_CONSOLE_TARGET || process.env.TEMPS_CONSOLE_TARGET || deriveConsoleTarget(apiTarget)
 
 type ProxyRequest = { headers: Record<string, string | string[] | undefined> }
 
@@ -147,8 +147,8 @@ export default defineConfig({
     dedupe: ['react', 'react-dom'],
     alias: {
       // Local workspace package — pin explicitly so rsbuild resolves it even
-      // when node_modules/@temps-sdk/console-kit is missing or stale.
-      '@temps-sdk/console-kit': consoleKitEntry,
+      // when node_modules/@webcasa/console-kit is missing or stale.
+      '@webcasa/console-kit': consoleKitEntry,
     },
   },
   source: {

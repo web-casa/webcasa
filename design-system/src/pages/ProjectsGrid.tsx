@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 import { PackageOpen } from 'lucide-react'
-import { CardGrid, PageState, ProjectAvatar, Status, fmtRelativeTime, useUrlState } from '@temps-sdk/ds'
-import { Input } from '@temps-sdk/ui'
+import { CardGrid, PageState, ProjectAvatar, Status, fmtRelativeTime, useUrlState } from '@webcasa/ds'
+import { Input } from '@webcasa/ui'
 import { PROJECTS, type ProjectFixture } from '../fixtures'
 
 /** A minimal card renderer for the sandbox — not `ProjectCard` (out of scope, see follow-ups). */

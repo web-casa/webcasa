@@ -69,7 +69,7 @@ import {
 } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
-import { PageState } from '@temps-sdk/ds'
+import { PageState } from '@webcasa/ds'
 import { ReadFailure } from '@/components/ui/read-failure'
 import { isVerifiedNotFound } from '@/lib/read-failure'
 import { toast } from 'sonner'

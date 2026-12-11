@@ -25,9 +25,9 @@ use sea_orm::{
     ColumnTrait, Condition, DatabaseConnection, EntityTrait, QueryFilter, QueryOrder, QuerySelect,
 };
 use serde::{Deserialize, Serialize};
-use temps_core::EncryptionService;
-use temps_deployment_logs::LogService;
-use temps_entities::{
+use webcasa_core::EncryptionService;
+use webcasa_deployment_logs::LogService;
+use webcasa_entities::{
     deployment_containers, deployment_jobs, deployments, env_vars, environments, external_services,
     project_services, projects, types::JobStatus,
 };
@@ -503,8 +503,8 @@ impl OpsAdvisorService {
             let ssh_server_names: HashMap<i32, String> = if ssh_ids.is_empty() {
                 HashMap::new()
             } else {
-                temps_entities::ssh_servers::Entity::find()
-                    .filter(temps_entities::ssh_servers::Column::Id.is_in(ssh_ids))
+                webcasa_entities::ssh_servers::Entity::find()
+                    .filter(webcasa_entities::ssh_servers::Column::Id.is_in(ssh_ids))
                     .all(self.db.as_ref())
                     .await
                     .unwrap_or_default()
@@ -873,7 +873,7 @@ impl OpsAdvisorService {
                 .or_else(|| envs.first())
         };
         let configured_ssh_server_id =
-            temps_entities::deployment_config::DeploymentConfig::resolve_target_ssh_server_id(
+            webcasa_entities::deployment_config::DeploymentConfig::resolve_target_ssh_server_id(
                 selected_env.and_then(|e| e.deployment_config.as_ref()),
                 project.deployment_config.as_ref(),
             );
@@ -1690,8 +1690,8 @@ mod tests {
     use axum::{routing::get, Router};
     use sea_orm::{ActiveModelTrait, ActiveValue::Set};
     use sea_orm_migration::MigratorTrait;
-    use temps_entities::preset::Preset;
-    use temps_migrations::Migrator;
+    use webcasa_entities::preset::Preset;
+    use webcasa_migrations::Migrator;
     use tokio::io::AsyncWriteExt;
     use tokio::net::TcpListener;
 
@@ -1709,9 +1709,9 @@ mod tests {
         OpsAdvisorService,
     ) {
         let tmp = tempfile::tempdir().expect("tempdir");
-        let url = temps_database::default_database_url(tmp.path());
+        let url = webcasa_database::default_database_url(tmp.path());
         let db = Arc::new(
-            temps_database::connect_pooled(&url)
+            webcasa_database::connect_pooled(&url)
                 .await
                 .expect("open turso test db"),
         );
@@ -2257,7 +2257,7 @@ mod tests {
         let (proj_id, env_id, _) = seed_project_env_dep(&db, "ssh-plan-app", "completed").await;
 
         // Point environment at a non-existent SSH server -> must return a blocker, not an error.
-        let cfg = serde_json::to_string(&temps_entities::deployment_config::DeploymentConfig {
+        let cfg = serde_json::to_string(&webcasa_entities::deployment_config::DeploymentConfig {
             target_ssh_server_id: Some(999),
             ..Default::default()
         })

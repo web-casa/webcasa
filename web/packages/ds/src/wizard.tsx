@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2024-2026 Temps Contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-import { Confetti } from '@temps-sdk/ui'
+import { Confetti } from '@webcasa/ui'
 import { cn } from './lib/cn'
 import { useDsMessages } from './locale'
 import { Check } from 'lucide-react'

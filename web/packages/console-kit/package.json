@@ -1,5 +1,5 @@
 {
-  "name": "@temps-sdk/console-kit",
+  "name": "@webcasa/console-kit",
   "version": "1.0.0",
   "description": "Temps console extension contract: add-only routes, nav items, settings nav items, and badge slot layered onto the OSS console.",
   "type": "module",
@@ -13,5 +13,6 @@
     "@types/react": "19.3.3",
     "react": "^19.3.1",
     "typescript": "^7.0.2"
-  }
+  },
+  "private": true
 }

@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2024-2026 Temps Contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-import { Article, PageContainer, PageHeader, fmtDate } from '@temps-sdk/ds'
+import { Article, PageContainer, PageHeader, fmtDate } from '@webcasa/ds'
 
 /** Reference screen for `Article`: long-form content read top to bottom, not scanned for facts. */
 export default function ReleaseNotes() {

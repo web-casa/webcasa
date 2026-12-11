@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2024-2026 Temps Contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-import { HelpPopover } from '@temps-sdk/ds'
+import { HelpPopover } from '@webcasa/ds'
 import { useQuery } from '@tanstack/react-query'
 import { Info } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'

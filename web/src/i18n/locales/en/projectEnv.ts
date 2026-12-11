@@ -258,7 +258,7 @@ export const enProjectEnv = {
   // EnvironmentIngressCard & environment-ingress.ts
   'projectEnvIngress.title': 'Access Control',
   'projectEnvIngress.description':
-    "Choose how the proxy decides who may open this environment's URLs, and whether visitors must sign in to Temps.",
+    "Choose how the proxy decides who may open this environment's URLs, and whether visitors must sign in to Web.Casa.",
   'projectEnvIngress.mode.legacy.title': 'Legacy',
   'projectEnvIngress.mode.legacy.description':
     'The existing access rules decide every request.',
@@ -267,24 +267,24 @@ export const enProjectEnv = {
     'The existing rules still decide; the compiled endpoint runs alongside and every disagreement is counted in the proxy metrics.',
   'projectEnvIngress.mode.enforce.title': 'Enforce',
   'projectEnvIngress.mode.enforce.description':
-    'The compiled endpoint decides. It applies the same IP, rate-limit, captcha and password rules, plus a Temps login when required.',
+    'The compiled endpoint decides. It applies the same IP, rate-limit, captcha and password rules, plus a Web.Casa login when required.',
   'projectEnvIngress.loadErrorTitle': 'Could not load access control',
   'projectEnvIngress.loadErrorFallback':
     'The access control settings could not be loaded.',
   'projectEnvIngress.updateErrorTitle': 'Could not update access control',
   'projectEnvIngress.updateSuccessToast': 'Access control updated',
-  'projectEnvIngress.requireLogin': 'Require a Temps login',
+  'projectEnvIngress.requireLogin': 'Require a Web.Casa login',
   'projectEnvIngress.requireLoginDesc':
     'Visitors are sent to this console to sign in, and only people who can view the project get in — for example, a staging site only your team should see.',
   'projectEnvIngress.status.legacyWithLogin':
-    'The existing access rules decide. The Temps login is saved but only applies in Enforce mode.',
+    'The existing access rules decide. The Web.Casa login is saved but only applies in Enforce mode.',
   'projectEnvIngress.status.legacy': 'The existing access rules decide.',
   'projectEnvIngress.status.shadowWithLogin':
-    'The existing access rules decide; the compiled endpoint, including the Temps login, is evaluated alongside and disagreements are counted.',
+    'The existing access rules decide; the compiled endpoint, including the Web.Casa login, is evaluated alongside and disagreements are counted.',
   'projectEnvIngress.status.shadow':
     'The existing access rules decide; the compiled endpoint is evaluated alongside and disagreements are counted.',
   'projectEnvIngress.status.enforceWithLogin':
-    'The compiled endpoint decides, and visitors must sign in to Temps.',
+    'The compiled endpoint decides, and visitors must sign in to Web.Casa.',
   'projectEnvIngress.status.enforce': 'The compiled endpoint decides.',
 
   // EnvironmentVolumesCard & environment-workload.ts
@@ -444,7 +444,7 @@ export const enProjectEnv = {
   'projectComposePlacement.homeOfflineMoveOffline':
     'The next deployment cannot start the stack there, and its volumes are on {{source}}, which is {{status}}, so its running state is unknown. Bring either host back online: {{source}} to cancel the move and keep its data, or {{destination}} to complete it with empty volumes.',
   'projectComposePlacement.homeOfflineDefault':
-    'Deployments of this stack fail until it is back, because its volumes are on it. Temps never moves a Compose stack on its own; bring the host back online, or move the stack (its data stays behind).',
+    'Deployments of this stack fail until it is back, because its volumes are on it. Web.Casa never moves a Compose stack on its own; bring the host back online, or move the stack (its data stays behind).',
   'projectComposePlacement.driftTitle':
     'Target settings no longer match this stack',
   'projectComposePlacement.moveErrorTitle': 'Failed to move the Compose stack',
@@ -460,7 +460,7 @@ export const enProjectEnv = {
   'projectComposePlacement.dialog.descPendingOffline':
     'Its volumes are on {{source}}, which is {{status}}, so the move cannot be cancelled until that host is back. The next deployment starts it on {{destination}} with empty volumes; choose another host to start it there instead.',
   'projectComposePlacement.dialog.descPinned':
-    'It runs on {{host}} and keeps its volumes there. On the next deployment Temps stops it there and starts it on the host you choose with empty volumes.',
+    'It runs on {{host}} and keeps its volumes there. On the next deployment Web.Casa stops it there and starts it on the host you choose with empty volumes.',
   'projectComposePlacement.dialog.targetHostAria': 'Target host',
   'projectComposePlacement.dialog.noCandidates':
     'No other active node or verified SSH server can take this stack.',

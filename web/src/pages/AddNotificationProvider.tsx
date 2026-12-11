@@ -9,7 +9,7 @@ import {
   testNotificationProviderMutation,
 } from '@/api/client/@tanstack/react-query.gen'
 import type { NotificationProviderResponse } from '@/api/client/types.gen'
-import { Button, Callout, Status, Wizard, useUrlState } from '@temps-sdk/ds'
+import { Button, Callout, Status, Wizard, useUrlState } from '@webcasa/ds'
 import { Badge } from '@/components/ui/badge'
 
 import { useBreadcrumbs } from '@/contexts/BreadcrumbContext'

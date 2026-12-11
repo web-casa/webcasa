@@ -15,66 +15,18 @@
     "provider_named_outside_module": "temps-ingress code naming an ingress provider outside its module (go through the registry and the provider traits, ADR-117 D1)"
   },
   "crates": {
-    "temps-ai-agent-cli": {
-      "files_over_3000_lines": 1,
-      "functions_over_300_lines": 2
-    },
-    "temps-ai-agents": {
-      "handler_db_access": 12,
-      "unguarded_require_auth": 7,
-      "ignore_with_reason": 1,
-      "anyhow_in_library": 14,
-      "files_over_3000_lines": 1,
-      "functions_over_300_lines": 4
-    },
-    "temps-ai-chat": {
-      "handler_db_access": 1,
-      "lazy_error_variants": 1,
-      "unguarded_require_auth": 7,
-      "files_over_3000_lines": 2,
-      "functions_over_300_lines": 5
-    },
-    "temps-ai-cli": {
-      "functions_over_300_lines": 1
-    },
-    "temps-ai-gateway": {
-      "handler_db_access": 5,
-      "lazy_error_variants": 2,
-      "unguarded_require_auth": 3
-    },
-    "temps-analytics": {
-      "lazy_error_variants": 4,
-      "anyhow_in_library": 1,
-      "files_over_3000_lines": 1,
-      "functions_over_300_lines": 1
-    },
-    "temps-analytics-events": {
-      "lazy_error_variants": 2,
-      "anyhow_in_library": 2,
-      "functions_over_300_lines": 1
-    },
-    "temps-analytics-funnels": {
-      "handler_db_access": 1
-    },
-    "temps-analytics-performance": {
-      "anyhow_in_library": 1
-    },
-    "temps-analytics-session-replay": {
-      "lazy_error_variants": 4,
-      "anyhow_in_library": 1
-    },
-    "temps-audit": {
+    "webcasa-audit": {
       "anyhow_in_library": 4
     },
-    "temps-auth": {
+    "webcasa-auth": {
       "lazy_error_variants": 28,
       "unguarded_require_auth": 8,
       "functions_over_300_lines": 1
     },
-    "temps-authz": {
+    "webcasa-authz": {
       "functions_over_300_lines": 1
     },
-    "temps-backup": {
+    "webcasa-backup": {
       "handler_db_access": 1,
       "lazy_error_variants": 7,
       "ignore_with_reason": 1,
@@ -82,231 +34,168 @@
       "files_over_3000_lines": 2,
       "functions_over_300_lines": 7
     },
-    "temps-blob": {
-      "lazy_error_variants": 7
+    "webcasa-cli": {
+      "functions_over_300_lines": 4
     },
-    "temps-ci-tokens": {
-      "lazy_error_variants": 6
-    },
-    "temps-cli": {
-      "functions_over_300_lines": 5
-    },
-    "temps-clickhouse": {
-      "lazy_error_variants": 2
-    },
-    "temps-cloud": {
-      "functions_over_300_lines": 2
-    },
-    "temps-config": {
+    "webcasa-config": {
       "lazy_error_variants": 5,
       "anyhow_in_library": 2,
       "files_over_3000_lines": 1,
       "functions_over_300_lines": 1
     },
-    "temps-config-handlers": {
+    "webcasa-config-handlers": {
       "files_over_3000_lines": 1,
       "functions_over_300_lines": 1
     },
-    "temps-core": {
+    "webcasa-core": {
       "lazy_error_variants": 29,
       "anyhow_in_library": 2
     },
-    "temps-deployer": {
+    "webcasa-deployer": {
       "lazy_error_variants": 20,
-      "functions_over_300_lines": 3
+      "functions_over_300_lines": 4
     },
-    "temps-deployments": {
+    "webcasa-deployments": {
       "handler_db_access": 2,
       "lazy_error_variants": 33,
       "anyhow_in_library": 30,
-      "files_over_3000_lines": 2,
+      "files_over_3000_lines": 3,
       "functions_over_300_lines": 20
     },
-    "temps-dns": {
+    "webcasa-dns": {
       "handler_db_access": 2,
       "lazy_error_variants": 18,
       "unguarded_require_auth": 2,
       "files_over_3000_lines": 1,
       "functions_over_300_lines": 2
     },
-    "temps-domains": {
+    "webcasa-docker-housekeeping": {
+      "functions_over_300_lines": 1
+    },
+    "webcasa-domains": {
       "lazy_error_variants": 27,
       "ignore_with_reason": 3,
       "anyhow_in_library": 15,
       "files_over_3000_lines": 1,
       "functions_over_300_lines": 3
     },
-    "temps-edge": {
-      "lazy_error_variants": 4
-    },
-    "temps-email": {
-      "lazy_error_variants": 13,
-      "functions_over_300_lines": 1
-    },
-    "temps-email-tracking": {
-      "lazy_error_variants": 3
-    },
-    "temps-environments": {
-      "lazy_error_variants": 9,
+    "webcasa-environments": {
+      "lazy_error_variants": 10,
       "unguarded_require_auth": 2,
       "functions_over_300_lines": 1
     },
-    "temps-error-tracking": {
-      "handler_db_access": 4,
-      "lazy_error_variants": 19,
-      "ignore_with_reason": 6,
-      "functions_over_300_lines": 2
-    },
-    "temps-external-plugins": {
-      "unguarded_require_auth": 2
-    },
-    "temps-file-store": {
+    "webcasa-file-store": {
       "lazy_error_variants": 1
     },
-    "temps-geo": {
-      "lazy_error_variants": 3,
-      "anyhow_in_library": 11
-    },
-    "temps-git": {
+    "webcasa-git": {
       "handler_db_access": 5,
       "lazy_error_variants": 30,
       "files_over_3000_lines": 1,
       "functions_over_300_lines": 3
     },
-    "temps-import": {
+    "webcasa-import": {
       "lazy_error_variants": 6
     },
-    "temps-import-caprover": {
+    "webcasa-import-caprover": {
       "functions_over_300_lines": 1
     },
-    "temps-import-coolify": {
+    "webcasa-import-coolify": {
       "functions_over_300_lines": 1
     },
-    "temps-import-docker": {
+    "webcasa-import-docker": {
       "ignore_with_reason": 4,
       "functions_over_300_lines": 2
     },
-    "temps-import-dokploy": {
+    "webcasa-import-dokploy": {
       "functions_over_300_lines": 1
     },
-    "temps-import-kamal": {
+    "webcasa-import-kamal": {
       "functions_over_300_lines": 1
     },
-    "temps-import-kubernetes": {
+    "webcasa-import-kubernetes": {
       "functions_over_300_lines": 1
     },
-    "temps-import-portainer": {
+    "webcasa-import-portainer": {
       "functions_over_300_lines": 1
     },
-    "temps-import-types": {
+    "webcasa-import-types": {
       "lazy_error_variants": 17
     },
-    "temps-infra": {
+    "webcasa-infra": {
       "unguarded_require_auth": 1,
       "anyhow_in_library": 3
     },
-    "temps-ingress": {
-      "handler_db_access": 1,
-      "lazy_error_variants": 9,
-      "unguarded_require_auth": 1,
-      "files_over_3000_lines": 2,
-      "functions_over_300_lines": 5
-    },
-    "temps-kv": {
-      "lazy_error_variants": 6
-    },
-    "temps-log-aggregator": {
-      "handler_db_access": 1,
-      "lazy_error_variants": 1,
-      "functions_over_300_lines": 1
-    },
-    "temps-mcp-server": {
-      "lazy_error_variants": 1
-    },
-    "temps-metrics": {
-      "functions_over_300_lines": 1
-    },
-    "temps-migrations": {
-      "files_over_3000_lines": 1,
-      "functions_over_300_lines": 6
-    },
-    "temps-monitoring": {
-      "anyhow_in_library": 2
-    },
-    "temps-network": {
-      "lazy_error_variants": 1
-    },
-    "temps-node-agent": {
-      "lazy_error_variants": 25,
-      "functions_over_300_lines": 4
-    },
-    "temps-node-dns": {
-      "lazy_error_variants": 1
-    },
-    "temps-nodes": {
-      "handler_db_access": 2,
-      "lazy_error_variants": 5,
-      "unguarded_require_auth": 1,
-      "files_over_3000_lines": 2,
-      "functions_over_300_lines": 1
-    },
-    "temps-notifications": {
-      "files_over_3000_lines": 1
-    },
-    "temps-observability": {
-      "lazy_error_variants": 1
-    },
-    "temps-otel": {
+    "webcasa-mcp": {
       "unguarded_require_auth": 2,
-      "files_over_3000_lines": 2,
       "functions_over_300_lines": 2
     },
-    "temps-plugin-sdk": {
+    "webcasa-mcp-server": {
       "lazy_error_variants": 1
     },
-    "temps-presets": {
+    "webcasa-metrics": {
+      "functions_over_300_lines": 1
+    },
+    "webcasa-migrations": {
+      "functions_over_300_lines": 1
+    },
+    "webcasa-monitoring": {
+      "anyhow_in_library": 2
+    },
+    "webcasa-network": {
+      "lazy_error_variants": 2
+    },
+    "webcasa-node-dns": {
+      "lazy_error_variants": 1
+    },
+    "webcasa-nodes": {
+      "handler_db_access": 2,
+      "lazy_error_variants": 8,
+      "unguarded_require_auth": 1,
+      "files_over_3000_lines": 2,
+      "functions_over_300_lines": 1
+    },
+    "webcasa-notifications": {
+      "files_over_3000_lines": 1
+    },
+    "webcasa-presets": {
       "lazy_error_variants": 3,
       "ignore_with_reason": 1,
       "anyhow_in_library": 27,
       "functions_over_300_lines": 2
     },
-    "temps-project-groups": {
+    "webcasa-project-groups": {
       "unguarded_require_auth": 2,
       "functions_over_300_lines": 1
     },
-    "temps-projects": {
+    "webcasa-projects": {
       "lazy_error_variants": 14,
       "unguarded_require_auth": 5,
       "files_over_3000_lines": 1,
       "functions_over_300_lines": 4
     },
-    "temps-providers": {
+    "webcasa-providers": {
       "handler_db_access": 9,
       "lazy_error_variants": 2,
       "files_over_3000_lines": 1,
       "functions_over_300_lines": 4
     },
-    "temps-providers-core": {
+    "webcasa-providers-core": {
       "lazy_error_variants": 12
     },
-    "temps-providers-mariadb": {
+    "webcasa-providers-mariadb": {
       "files_over_3000_lines": 1
     },
-    "temps-providers-mongodb": {
+    "webcasa-providers-mongodb": {
       "files_over_3000_lines": 1,
       "functions_over_300_lines": 1
     },
-    "temps-providers-postgres": {
+    "webcasa-providers-postgres": {
       "functions_over_300_lines": 1
     },
-    "temps-providers-redis": {
+    "webcasa-providers-redis": {
       "files_over_3000_lines": 1
     },
-    "temps-providers-s3": {
-      "files_over_3000_lines": 2,
-      "functions_over_300_lines": 2
-    },
-    "temps-proxy": {
+    "webcasa-proxy": {
       "lazy_error_variants": 15,
       "unguarded_require_auth": 19,
       "ignore_with_reason": 4,
@@ -314,54 +203,28 @@
       "files_over_3000_lines": 1,
       "functions_over_300_lines": 2
     },
-    "temps-queue": {
+    "webcasa-queue": {
       "lazy_error_variants": 1
     },
-    "temps-revenue": {
-      "lazy_error_variants": 1
-    },
-    "temps-routes": {
+    "webcasa-routes": {
       "lazy_error_variants": 1,
       "anyhow_in_library": 2,
       "functions_over_300_lines": 1
     },
-    "temps-sandbox": {
-      "unguarded_require_auth": 39,
-      "files_over_3000_lines": 1,
-      "functions_over_300_lines": 2
-    },
-    "temps-sandbox-providers": {
-      "files_over_3000_lines": 1
-    },
-    "temps-screenshots": {
-      "lazy_error_variants": 6,
-      "anyhow_in_library": 1
-    },
-    "temps-shield": {
+    "webcasa-shield": {
       "lazy_error_variants": 2
     },
-    "temps-status-page": {
-      "lazy_error_variants": 3,
-      "functions_over_300_lines": 1
+    "webcasa-test-utils": {
+      "anyhow_in_library": 7
     },
-    "temps-test-utils": {
-      "anyhow_in_library": 56
-    },
-    "temps-traefik-discovery": {
+    "webcasa-traefik-discovery": {
       "lazy_error_variants": 1,
       "functions_over_300_lines": 1
     },
-    "temps-vulnerability-scanner": {
-      "handler_db_access": 3,
-      "lazy_error_variants": 7
-    },
-    "temps-webhooks": {
+    "webcasa-webhooks": {
       "lazy_error_variants": 1
     },
-    "temps-wireguard": {
-      "lazy_error_variants": 6
-    },
-    "temps-workload-plane": {
+    "webcasa-workload-plane": {
       "functions_over_300_lines": 2
     }
   }

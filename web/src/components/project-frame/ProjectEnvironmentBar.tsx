@@ -13,7 +13,7 @@ import {
 } from 'lucide-react'
 import { Link } from 'react-router'
 import type { ProjectResponse } from '@/api/client'
-import { Status } from '@temps-sdk/ds'
+import { Status } from '@webcasa/ds'
 import { ExternalBadge } from '@/components/dashboard/ProjectCard'
 import { ProjectServiceSwitcher } from '@/components/project-groups/ProjectServiceSwitcher'
 import {

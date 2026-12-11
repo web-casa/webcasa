@@ -15,12 +15,12 @@ This script sorts each changed file into an area and reports, as GitHub
 Actions outputs, which areas the pull request touches:
 
   code  anything other than documentation
-  rust  anything other than documentation, `web/`, `apps/temps-cli/` and
+  rust  anything other than documentation, `web/`, `apps/webcasa-cli/` and
         `skills/` -- that is, anything that can change the compiled `temps`
         binary, other than the console bundle it embeds, or that a Rust test
         reads
   web   the console under `web/`
-  cli   the TypeScript CLI under `apps/temps-cli/`
+  cli   the TypeScript CLI under `apps/webcasa-cli/`
   console  the console under `web/` changed in this pull request itself, or
         one of CONSOLE_SUITE_INPUTS did. Unlike `web`, a Rust change does not
         set it: it gates only the non-blocking full Playwright report, whose
@@ -53,15 +53,15 @@ wrong `false` merges untested code; a wrong `true` only costs runner time.
 Labels that cannot be read count as every suite asked for.
 
 The non-Rust areas are deliberately narrow. `web/` reaches the binary only
-through `crates/temps-cli/build.rs`, which bundles it into the embedded
+through `crates/webcasa-cli/build.rs`, which bundles it into the embedded
 console; the E2E job tests that bundle separately when the binary is reused.
-`apps/temps-cli/` and `skills/` are not read by any crate. A file elsewhere
-that only looks like frontend code (`packages/`, `sdks/`, `apps/temps-e2e/`)
+`apps/webcasa-cli/` and `skills/` are not read by any crate. A file elsewhere
+that only looks like frontend code (`packages/`, `sdks/`, `apps/webcasa-e2e/`)
 stays Rust because the scenario E2E suite builds it.
 
 Documentation means a file under `docs/` or a Markdown file at the repository
 root. Markdown elsewhere is not exempt: some of it is build or test input
-(`crates/temps-presets/templates/README.md` is embedded into the binary, and test
+(`crates/webcasa-presets/templates/README.md` is embedded into the binary, and test
 fixtures carry their own READMEs).
 
 Some pages under `docs/` are test input as well. `scripts/test-compose-security.sh`
@@ -105,10 +105,10 @@ CONSOLE_SUITE_INPUTS = frozenset(
 )
 
 # Areas whose files cannot change the `temps` binary's Rust code. Prefix match
-# on the full directory, so `web-foo/` or `apps/temps-cli-ee/` stay Rust.
+# on the full directory, so `web-foo/` or `apps/webcasa-cli-ee/` stay Rust.
 FRONTEND_AREAS = {
     "web/": "web",
-    "apps/temps-cli/": "cli",
+    "apps/webcasa-cli/": "cli",
     "skills/": "skills",
 }
 

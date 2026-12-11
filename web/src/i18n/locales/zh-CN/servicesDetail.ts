@@ -362,7 +362,7 @@ export const zhCNServicesDetail = {
     '已关联的应用将保留当前连接字符串。',
   'serviceTls.certificate.validUntil': '证书有效期至',
   'serviceTls.certificate.names': '域名与主机名',
-  'serviceTls.ca.title': 'Temps 托管服务 CA',
+  'serviceTls.ca.title': 'Web.Casa 托管服务 CA',
   'serviceTls.ca.validUntilAndFingerprint': '有效期至 {{date}}。SHA-256 指纹：',
   'serviceTls.ca.copyFingerprint': '复制指纹',
   'serviceTls.ca.downloadButton': '下载 CA 证书',
@@ -386,7 +386,7 @@ export const zhCNServicesDetail = {
   'serviceHealthcheck.unavailableNoReason':
     '{{serviceName}} 没有可配置的健康检查。',
   'serviceHealthcheck.applyBlocked.cannotRecreate':
-    'Temps 无法从此处重建该容器',
+    'Web.Casa 无法从此处重建该容器',
   'serviceHealthcheck.applyBlocked.saveFirst': '请先保存修改',
   'serviceHealthcheck.status.pendingRecreate': '待重建生效',
   'serviceHealthcheck.status.applied': '已生效',

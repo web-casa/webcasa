@@ -96,7 +96,7 @@ test('with an agent connected, it leads, and the operator opens the new project 
   expect(
     view.getByRole('region', { name: 'Prompt for your agent' }).textContent
   ).toContain(
-    `Help me put my first app live on my Temps server at ${window.location.origin}.`
+    `Help me put my first app live on my Web.Casa server at ${window.location.origin}.`
   )
   await view.findByText('Waiting for a new project…')
   const open = view.getByRole('button', { name: 'Open the project' })

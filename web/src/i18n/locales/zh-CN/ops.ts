@@ -171,7 +171,7 @@ export const zhCNOps = {
     '必须属于已开启 Cloudflare 邮件发送的域名',
   'providerForm.telegram.sectionTitle': 'Telegram 机器人',
   'providerForm.telegram.descriptionPrefix':
-    '通过您的机器人将每条通知以消息形式发出，附带严重级别、详情及返回 Temps 的链接。请先通过 ',
+    '通过您的机器人将每条通知以消息形式发出，附带严重级别、详情及返回 Web.Casa 的链接。请先通过 ',
   'providerForm.telegram.descriptionSuffix':
     ' 创建机器人，再将其加入群组或频道（或直接与机器人发起对话）以允许其发送消息。',
   'providerForm.telegram.botTokenLabel': '机器人令牌 (Bot token)',
@@ -358,7 +358,7 @@ export const zhCNOps = {
   'proxyLogs.serviceBadge': '服务 {{id}}',
   'proxyLogs.environmentBadge': '环境 {{id}}',
   'proxyLogs.exactPathBadge': '精确路径：{{path}}',
-  'proxyLogs.monitorExcludedBadge': '已排除 Temps 拨测',
+  'proxyLogs.monitorExcludedBadge': '已排除 Web.Casa 拨测',
   'proxyLogs.aiAgentsLabel': 'AI 代理：',
   'proxyLogs.allAiTraffic': '全部 AI 流量',
   'proxyLogs.clearAi': '清除 AI 筛选',
@@ -406,7 +406,7 @@ export const zhCNOps = {
   'proxyLogs.filter.isBot': '机器人流量',
   'proxyLogs.filter.isAiAgent': 'AI 代理流量',
   'proxyLogs.filter.systemRequest': '系统请求',
-  'proxyLogs.filter.excludeMonitor': '排除 Temps 拨测',
+  'proxyLogs.filter.excludeMonitor': '排除 Web.Casa 拨测',
   'proxyLogs.filter.hasError': '包含错误',
   'proxyLogs.clearAllFilters': '清空全部筛选',
   'proxyLogs.applyFilters': '应用筛选',
@@ -461,7 +461,7 @@ export const zhCNOps = {
   'addRoute.domainSelectPlaceholder': '选择域名',
   'addRoute.domainManualPlaceholder': 'example.com 或 app.example.com',
   'addRoute.domainReservedNote':
-    'Temps 为应用生成的域名（预览域名下的所有地址）以及已被项目使用的域名不能在此处配置路由。',
+    'Web.Casa 为应用生成的域名（预览域名下的所有地址）以及已被项目使用的域名不能在此处配置路由。',
   'addRoute.subdomainLabel': '子域名',
   'addRoute.subdomainPlaceholder': 'subdomain',
   'addRoute.subdomainHelp': '为此通配符域名路由指定子域名前缀',
@@ -498,7 +498,7 @@ export const zhCNOps = {
   'domainSelector.searchPlaceholder': '搜索域名...',
   'domainSelector.loading': '正在加载...',
   'domainSelector.empty': '未找到匹配的域名。',
-  'domainSelector.reservedTitle': 'Temps 保留域名 — 控制台或预览域名',
+  'domainSelector.reservedTitle': 'Web.Casa 保留域名 — 控制台或预览域名',
   'domainSelector.reservedBadge': '保留',
   'domainSelector.tunnelHeading': '通过隧道访问（无需证书）',
   'domainSelector.tunnelBadge': '隧道 {{via}}',
@@ -512,7 +512,7 @@ export const zhCNOps = {
   'addProvider.pageTitle': '添加通知提供商',
   'addProvider.breadcrumbProviders': '通知提供商',
   'addProvider.description':
-    '选择通知投递方式并配置 Temps 发送告警的目标。通知提供商对当前实例的所有项目生效。',
+    '选择通知投递方式并配置 Web.Casa 发送告警的目标。通知提供商对当前实例的所有项目生效。',
   'addProvider.stepChoose': '选择提供商',
   'addProvider.stepConfigure': '配置参数',
   'addProvider.stepReady': '完成就绪',

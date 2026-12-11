@@ -96,7 +96,7 @@ Surveys are delivered by the analytics SDK from your own origin (`POST /api/_tem
 Place `<TempsSurveys />` once inside the analytics provider:
 
 ```tsx
-import { TempsAnalyticsProvider, TempsSurveys } from '@temps-sdk/react-analytics'
+import { TempsAnalyticsProvider, TempsSurveys } from '@webcasa/react-analytics'
 import { usePathname } from 'next/navigation'
 
 export function Providers({ children }: { children: React.ReactNode }) {
@@ -114,7 +114,7 @@ Pass your router's path so a survey for `/checkout/*` appears on client-side nav
 ### Any page
 
 ```js
-import { createAnalytics } from '@temps-sdk/analytics-core'
+import { createAnalytics } from '@webcasa/analytics-core'
 
 const analytics = createAnalytics({ surveys: { enabled: true } })
 ```

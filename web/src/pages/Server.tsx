@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 import { useEffect } from 'react'
-import { PageContainer } from '@temps-sdk/ds'
+import { PageContainer } from '@webcasa/ds'
 import { ServerMonitoring } from '@/components/monitoring/ServerMonitoring'
 import { useBreadcrumbs } from '@/contexts/BreadcrumbContext'
 import { useI18n } from '@/i18n'

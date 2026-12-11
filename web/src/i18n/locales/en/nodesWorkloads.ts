@@ -87,7 +87,7 @@ export const enNodesWorkloads = {
   'nodesWorkloads.sandboxes.evictionReport.failedHeading':
     'Could not destroy {{count}} sandbox(es):',
   'nodesWorkloads.sandboxes.evictionReport.unconfirmedDescription':
-    'The node did not confirm removing the containers of {{count}} destroyed sandbox(es). They may still be running there, and nothing in Temps tracks them any more. If the node comes back, run these on it to remove them. If it is gone for good, remove the node.',
+    'The node did not confirm removing the containers of {{count}} destroyed sandbox(es). They may still be running there, and nothing in Web.Casa tracks them any more. If the node comes back, run these on it to remove them. If it is gone for good, remove the node.',
   'nodesWorkloads.sandboxes.evictionReport.copyCleanupCommand':
     'Copy the command that removes {{sandboxId}}',
   'nodesWorkloads.sandboxes.evictionReport.destroyedLabel': 'Destroyed:',
@@ -95,13 +95,13 @@ export const enNodesWorkloads = {
   'nodesWorkloads.sandboxes.error.workerNodeRequired':
     'This control plane runs no local workloads. Add a worker node to run builds, deployments and managed services.',
   'nodesWorkloads.sandboxes.error.notFound':
-    'This server does not list the sandboxes on a node. Update Temps on the control plane, then reload this page.',
+    'This server does not list the sandboxes on a node. Update Web.Casa on the control plane, then reload this page.',
   'nodesWorkloads.sandboxes.error.unauthorized':
     'Your session has ended. Sign in again to see the sandboxes on this node.',
   'nodesWorkloads.sandboxes.error.forbidden':
     'You are not allowed to see the sandboxes on this node. Ask an administrator.',
   'nodesWorkloads.sandboxes.error.serverError':
-    'The server failed while listing the sandboxes on this node. Try again in a moment; if it keeps failing, check the Temps server logs.',
+    'The server failed while listing the sandboxes on this node. Try again in a moment; if it keeps failing, check the Web.Casa server logs.',
   'nodesWorkloads.sandboxes.error.networkError':
     'The server could not be reached to list the sandboxes on this node. Check your connection and try again.',
 
@@ -112,7 +112,7 @@ export const enNodesWorkloads = {
     'The server refused the change.',
   'nodesWorkloads.workloadSettings.resources.title': 'Scheduling resources',
   'nodesWorkloads.workloadSettings.resources.description':
-    'Whether placements must fit within reserved capacity, and how much capacity Temps keeps for the OS and itself.',
+    'Whether placements must fit within reserved capacity, and how much capacity Web.Casa keeps for the OS and itself.',
   'nodesWorkloads.workloadSettings.resources.loadErrorTitle':
     'Could not load the scheduling resources',
   'nodesWorkloads.workloadSettings.resources.updateErrorTitle':

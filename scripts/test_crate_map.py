@@ -32,7 +32,7 @@ def package(name: str, deps: list[tuple[str, str | None]] = (), *, description: 
         "targets": [{"name": name.replace("-", "_"), "kind": ["lib"]}]
         + [{"name": b, "kind": ["bin"]} for b in bins],
         "dependencies": [
-            {"name": dep, "kind": kind, "path": f"{ROOT}/crates/{dep}" if dep.startswith("temps-") else None}
+            {"name": dep, "kind": kind, "path": f"{ROOT}/crates/{dep}" if dep.startswith(("webcasa-", "temps-")) else None}
             for dep, kind in deps
         ],
     }
@@ -47,65 +47,65 @@ def metadata(*packages: dict, outside: tuple[dict, ...] = ()) -> dict:
 
 
 SAMPLE = metadata(
-    package("temps-core", [("serde", None)]),
-    package("temps-auth", [("temps-core", None)]),
-    package("temps-proxy", [("temps-core", None), ("temps-auth", None), ("temps-flags", "dev")]),
-    package("temps-flags", [("temps-core", None), ("temps-auth", "build")]),
-    package("temps-cli", [("temps-proxy", None), ("temps-flags", None)], bins=["temps"]),
+    package("webcasa-core", [("serde", None)]),
+    package("webcasa-auth", [("webcasa-core", None)]),
+    package("webcasa-proxy", [("webcasa-core", None), ("webcasa-auth", None), ("webcasa-flags", "dev")]),
+    package("webcasa-flags", [("webcasa-core", None), ("webcasa-auth", "build")]),
+    package("webcasa-cli", [("webcasa-proxy", None), ("webcasa-flags", None)], bins=["webcasa"]),
 )
 
 LAYERS = {
-    "temps-core": "foundation",
-    "temps-auth": "foundation",
-    "temps-proxy": "traffic",
-    "temps-flags": "domain",
-    "temps-cli": "application",
+    "webcasa-core": "foundation",
+    "webcasa-auth": "foundation",
+    "webcasa-proxy": "traffic",
+    "webcasa-flags": "domain",
+    "webcasa-cli": "application",
 }
 
 
 class BuildTests(unittest.TestCase):
     def test_consumers_are_direct_non_dev_internal_dependents(self) -> None:
         crates = crate_map.build_crates(SAMPLE)
-        self.assertEqual(crates["temps-core"].consumers, {"temps-auth", "temps-proxy", "temps-flags"})
+        self.assertEqual(crates["webcasa-core"].consumers, {"webcasa-auth", "webcasa-proxy", "webcasa-flags"})
         # A dev-dependency is test wiring, not a consumer; a build-dependency is one.
-        self.assertEqual(crates["temps-flags"].consumers, {"temps-cli"})
-        self.assertEqual(crates["temps-auth"].consumers, {"temps-proxy", "temps-flags"})
+        self.assertEqual(crates["webcasa-flags"].consumers, {"webcasa-cli"})
+        self.assertEqual(crates["webcasa-auth"].consumers, {"webcasa-proxy", "webcasa-flags"})
         # External crates never appear.
-        self.assertEqual(crates["temps-core"].dependencies, set())
+        self.assertEqual(crates["webcasa-core"].dependencies, set())
 
     def test_binaries_and_paths(self) -> None:
         crates = crate_map.build_crates(SAMPLE)
-        self.assertEqual(crates["temps-cli"].binaries, ["temps"])
-        self.assertEqual(crates["temps-cli"].path, "crates/temps-cli")
+        self.assertEqual(crates["webcasa-cli"].binaries, ["webcasa"])
+        self.assertEqual(crates["webcasa-cli"].path, "crates/webcasa-cli")
 
     def test_non_members_are_ignored(self) -> None:
-        data = metadata(package("temps-core"), outside=(package("temps-vendored", [("temps-core", None)]),))
+        data = metadata(package("webcasa-core"), outside=(package("temps-vendored", [("webcasa-core", None)]),))
         crates = crate_map.build_crates(data)
-        self.assertEqual(set(crates), {"temps-core"})
-        self.assertEqual(crates["temps-core"].consumers, set())
+        self.assertEqual(set(crates), {"webcasa-core"})
+        self.assertEqual(crates["webcasa-core"].consumers, set())
 
 
 class ValidateTests(unittest.TestCase):
     def test_missing_description_fails_with_the_manifest_path(self) -> None:
-        data = metadata(package("temps-core", description=None))
+        data = metadata(package("webcasa-core", description=None))
         with self.assertRaises(crate_map.CrateMapError) as raised:
-            crate_map.validate(crate_map.build_crates(data), {"temps-core": "foundation"})
-        self.assertIn("crates/temps-core/Cargo.toml", str(raised.exception))
+            crate_map.validate(crate_map.build_crates(data), {"webcasa-core": "foundation"})
+        self.assertIn("crates/webcasa-core/Cargo.toml", str(raised.exception))
 
     def test_blank_description_counts_as_missing(self) -> None:
-        data = metadata(package("temps-core", description="  "))
+        data = metadata(package("webcasa-core", description="  "))
         with self.assertRaises(crate_map.CrateMapError):
-            crate_map.validate(crate_map.build_crates(data), {"temps-core": "foundation"})
+            crate_map.validate(crate_map.build_crates(data), {"webcasa-core": "foundation"})
 
     def test_unmapped_crate_fails(self) -> None:
         with self.assertRaises(crate_map.CrateMapError) as raised:
-            crate_map.validate(crate_map.build_crates(SAMPLE), {**LAYERS, "temps-cli": "nowhere"})
+            crate_map.validate(crate_map.build_crates(SAMPLE), {**LAYERS, "webcasa-cli": "nowhere"})
         self.assertIn("unknown layer", str(raised.exception))
         layers = dict(LAYERS)
-        del layers["temps-flags"]
+        del layers["webcasa-flags"]
         with self.assertRaises(crate_map.CrateMapError) as raised:
             crate_map.validate(crate_map.build_crates(SAMPLE), layers)
-        self.assertIn("temps-flags has no layer", str(raised.exception))
+        self.assertIn("webcasa-flags has no layer", str(raised.exception))
 
     def test_stale_mapping_entry_fails(self) -> None:
         with self.assertRaises(crate_map.CrateMapError) as raised:
@@ -125,13 +125,13 @@ class RenderTests(unittest.TestCase):
     def test_rows_show_description_consumers_and_binaries(self) -> None:
         text = self.render()
         self.assertIn(
-            "| [`temps-core`](../../crates/temps-core) | does things | **3**: auth, flags, proxy |  |", text
+            "| [`webcasa-core`](../../crates/webcasa-core) | does things | **3**: auth, flags, proxy |  |", text
         )
-        self.assertIn("| [`temps-cli`](../../crates/temps-cli) | does things | none | `temps` |", text)
+        self.assertIn("| [`webcasa-cli`](../../crates/webcasa-cli) | does things | none | `webcasa` |", text)
 
     def test_upward_edges_are_listed(self) -> None:
-        text = self.render({**LAYERS, "temps-auth": "domain"})
-        self.assertIn("| `temps-proxy` (traffic) | `temps-auth` (domain) |", text)
+        text = self.render({**LAYERS, "webcasa-auth": "domain"})
+        self.assertIn("| `webcasa-proxy` (traffic) | `webcasa-auth` (domain) |", text)
 
     def test_no_upward_edges_says_none(self) -> None:
         self.assertIn("## Edges against the layer order", self.render())

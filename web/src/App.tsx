@@ -18,7 +18,7 @@ import {
   ConsoleExtensionsProvider,
   useConsoleExtensions,
   type ConsoleExtensions,
-} from '@temps-sdk/console-kit'
+} from '@webcasa/console-kit'
 import {
   MutationCache,
   QueryCache,

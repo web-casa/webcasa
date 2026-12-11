@@ -458,14 +458,14 @@ describe('SharedShellWidgets live en -> zh-CN -> en localization', () => {
     fireEvent.click(claudeView.getByText('switch-zh'))
     expect(claudeView.getByText('tk_abc12_secret')).toBeTruthy()
     expect(
-      claudeView.getByRole('button', { name: '下载 temps.mcpb' })
+      claudeView.getByRole('button', { name: '下载 webcasa.mcpb' })
     ).toBeTruthy()
     expect(postApiKeysCount).toBe(2)
 
     fireEvent.click(claudeView.getByText('switch-en'))
     expect(claudeView.getByText('tk_abc12_secret')).toBeTruthy()
     expect(
-      claudeView.getByRole('button', { name: 'Download temps.mcpb' })
+      claudeView.getByRole('button', { name: 'Download webcasa.mcpb' })
     ).toBeTruthy()
     expect(postApiKeysCount).toBe(2)
     api.restore()

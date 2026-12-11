@@ -3,7 +3,8 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router'
-import { PageContainer } from '@temps-sdk/ds'
+import { PageContainer } from '@webcasa/ds'
+import { SolarIcon } from '@/components/icons/SolarIcon'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -33,7 +34,7 @@ import {
   Input,
   Label,
   Textarea,
-} from '@temps-sdk/ui'
+} from '@webcasa/ui'
 import {
   CheckCircle2,
   KeyRound,
@@ -41,11 +42,9 @@ import {
   PlugZap,
   Plus,
   RefreshCw,
-  Server,
   Settings2,
   ShieldAlert,
   ShieldCheck,
-  Terminal,
   Trash2,
   XCircle,
 } from 'lucide-react'
@@ -433,7 +432,9 @@ export function SshServersPage({ apiBase = '/api' }: SshServersPageProps) {
       if (!res.ok) {
         throw new Error(await readProblemDetail(res))
       }
-      toast.success(`Updated settings for ${editName.trim() || editingServer.name}`)
+      toast.success(
+        `Updated settings for ${editName.trim() || editingServer.name}`
+      )
       setEditingServer(null)
       await loadAll()
     } catch (err) {
@@ -653,9 +654,7 @@ export function SshServersPage({ apiBase = '/api' }: SshServersPageProps) {
       setSelectedServer(updated)
       toast.success(`Inspected ${updated.name}`)
     } catch (err) {
-      toast.error(
-        err instanceof Error ? err.message : 'SSH inspection failed'
-      )
+      toast.error(err instanceof Error ? err.message : 'SSH inspection failed')
       await loadAll()
     } finally {
       setInspectingId(null)
@@ -799,8 +798,7 @@ export function SshServersPage({ apiBase = '/api' }: SshServersPageProps) {
                       </div>
                       <span className="text-xs text-muted-foreground">
                         {t('ssh.expiresAt', {
-                          time:
-                            formatDate(item.expires_at, 'dateTime') || '—',
+                          time: formatDate(item.expires_at, 'dateTime') || '—',
                         })}
                       </span>
                     </div>
@@ -857,8 +855,8 @@ export function SshServersPage({ apiBase = '/api' }: SshServersPageProps) {
           <Card className="relative overflow-hidden">
             <div className="wc-bg-grid" aria-hidden="true" />
             <CardContent className="relative z-10 flex flex-col items-center justify-center space-y-3.5 py-12 text-center">
-              <div className="flex size-12 items-center justify-center rounded-xl border border-primary/20 bg-[var(--brand-tint)] text-primary">
-                <Terminal className="h-6 w-6" />
+              <div className="flex size-12 items-center justify-center rounded-2xl border border-ring/20 bg-[var(--brand-tint)] text-[var(--status-info-fg)]">
+                <SolarIcon name="terminal" size={24} />
               </div>
               <div className="space-y-1">
                 <h2 className="text-lg font-medium">{t('ssh.emptyTitle')}</h2>
@@ -877,13 +875,17 @@ export function SshServersPage({ apiBase = '/api' }: SshServersPageProps) {
             {servers.map((server) => (
               <Card
                 key={server.id}
-                className="wc-card-interactive hover:border-primary/40"
+                className="wc-card-interactive rounded-[14px] shadow-2xs hover:border-ring/35 hover:shadow-sm"
               >
                 <CardHeader className="pb-3">
                   <div className="flex items-start justify-between gap-2">
                     <div className="space-y-1 min-w-0">
                       <CardTitle className="flex items-center gap-2 text-base">
-                        <Server className="h-4 w-4 shrink-0 text-primary" />
+                        <SolarIcon
+                          name="servers"
+                          size={18}
+                          className="text-[var(--status-info-fg)]"
+                        />
                         <span className="truncate">{server.name}</span>
                       </CardTitle>
                       <CardDescription className="font-mono text-xs tabular-nums break-all">
@@ -912,7 +914,10 @@ export function SshServersPage({ apiBase = '/api' }: SshServersPageProps) {
                     server.compose_root_dir) && (
                     <div className="flex flex-wrap items-center gap-1.5 text-xs">
                       {server.published_bind_ip && (
-                        <Badge variant="outline" className="font-mono text-[11px]">
+                        <Badge
+                          variant="outline"
+                          className="font-mono text-[11px]"
+                        >
                           bind: {server.published_bind_ip}
                         </Badge>
                       )}
@@ -922,7 +927,10 @@ export function SshServersPage({ apiBase = '/api' }: SshServersPageProps) {
                         </Badge>
                       )}
                       {server.compose_root_dir && (
-                        <Badge variant="outline" className="font-mono text-[11px]">
+                        <Badge
+                          variant="outline"
+                          className="font-mono text-[11px]"
+                        >
                           compose: {server.compose_root_dir}
                         </Badge>
                       )}
@@ -1579,8 +1587,8 @@ export function SshServersPage({ apiBase = '/api' }: SshServersPageProps) {
                 onChange={(e) => setEditComposeRootDir(e.target.value)}
               />
               <p className="text-xs text-muted-foreground">
-                Cannot be changed while active Compose placements still reside on
-                this host.
+                Cannot be changed while active Compose placements still reside
+                on this host.
               </p>
             </div>
 

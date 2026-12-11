@@ -401,7 +401,7 @@ export const zhCNProjectGroupsCore = {
   'groupScoped.serverWide.backupsTitle': '此服务器上的全部备份',
   'groupScoped.notApplicable.deployments.title': '此项目中的服务均不在此部署',
   'groupScoped.notApplicable.deployments.description':
-    '这些服务仅用于监控并在其他位置运行。添加应用或静态站点后即可通过 Temps 部署。',
+    '这些服务仅用于监控并在其他位置运行。添加应用或静态站点后即可通过 Web.Casa 部署。',
   'groupScoped.notApplicable.domains.title':
     '此项目中的服务均不在此配置自定义域名',
   'groupScoped.notApplicable.domains.description':

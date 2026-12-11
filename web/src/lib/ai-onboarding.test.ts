@@ -92,10 +92,10 @@ const shells = ['bash', 'zsh'].map((name) => ({
 }))
 
 describe('AI harness onboarding commands', () => {
-  test('installs only the canonical Temps skill', () => {
+  test('installs only the canonical Web.Casa skill', () => {
     expect(
       buildAiHarnessCommands('https://temps.example.com').installSkill
-    ).toBe('bunx skills add gotempsh/temps --skill temps')
+    ).toBe('bunx skills add web-casa/webcasa --skill webcasa')
   })
 
   test('runs the CLI by the dist-tag of its channel, never an unpublished version', () => {
@@ -109,7 +109,7 @@ describe('AI harness onboarding commands', () => {
     const commands = buildAiHarnessCommands('https://temps.example.com/')
 
     expect(commands.connectCli).toContain(
-      `bunx @temps-sdk/cli@${TEMPS_CLI_VERSION} login https://temps.example.com`
+      `bunx @webcasa/cli@${TEMPS_CLI_VERSION} login https://temps.example.com`
     )
     expect(commands.connectCli).toContain('--api-key "$TEMPS_API_KEY"')
     expect(commands.connectCli).toContain('--context temps-example-com')
@@ -129,7 +129,7 @@ describe('AI harness onboarding commands', () => {
       () => {
         const { stdout } = runConnect(shell.name, 'tk_typed_example')
         expect(stdout).toContain(
-          `BUNX @temps-sdk/cli@${TEMPS_CLI_VERSION} login https://temps.example.com --api-key tk_typed_example --context temps-example-com`
+          `BUNX @webcasa/cli@${TEMPS_CLI_VERSION} login https://temps.example.com --api-key tk_typed_example --context temps-example-com`
         )
       }
     )
@@ -166,7 +166,7 @@ describe('AI harness onboarding commands', () => {
     const commands = buildAiHarnessCommands('http://localhost:3003')
 
     expect(commands.verifyIdentity).toBe(
-      `bunx @temps-sdk/cli@${TEMPS_CLI_VERSION} --target-context localhost whoami`
+      `bunx @webcasa/cli@${TEMPS_CLI_VERSION} --target-context localhost whoami`
     )
     expect(commands.verifyProjects).toContain(
       '--target-context localhost projects list --json'

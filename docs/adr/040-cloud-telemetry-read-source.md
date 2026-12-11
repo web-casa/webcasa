@@ -309,7 +309,7 @@ metered bytes before anything egresses, because "how much will this cost and wha
 exactly am I sending" must be answerable before the send, not after the invoice.
 
 CLI parity note: per CLAUDE.md, the API-client commands for the new endpoints
-belong in `apps/temps-cli` (`@temps-sdk/cli`). `backfill` is a server-lifecycle
+belong in `apps/webcasa-cli` (`@webcasa/cli`). `backfill` is a server-lifecycle
 operation on local data and correctly stays a Rust subcommand alongside the
 existing `temps backfill clickhouse`.
 
@@ -501,7 +501,7 @@ pub struct TraceSummariesResponse {
 ```
 
 Existing clients that ignore the new field are unaffected. Both generated clients
-(`web/src/api/client/`, `apps/temps-cli/src/api/`) must be regenerated.
+(`web/src/api/client/`, `apps/webcasa-cli/src/api/`) must be regenerated.
 
 **Failure response shape.** When the committed source is Cloud and Cloud does not
 answer, the endpoint returns a non-2xx RFC 7807 `Problem` — *not* a 200 with an
@@ -982,7 +982,7 @@ built in the completed spike, or to a thin shared location both `temps-otel` and
   `problem.telemetry_source` from the error. Add the fidelity opt-in surface
   with onboarding copy per CLAUDE.md (state what is missing, show what it would
   do, link to the settings page). Regenerate `web/src/api/client/`.
-- `apps/temps-cli` — CLI parity for the new `source` query parameter on the OSS
+- `apps/webcasa-cli` — CLI parity for the new `source` query parameter on the OSS
   instance's own API (the CLI never talks to Cloud directly, per this repo's CLI
   rules). `bun run spec:update && bun run generate:api`; never hand-write
   `openapi.json`.

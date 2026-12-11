@@ -53,13 +53,13 @@ Without `TEMPS_DATABASE_URL` (or `--database-url`), the database and application
 | What | Where |
 |------|-------|
 | Server logs (`temps serve`) | Standard output of the process. Under systemd, `journalctl -u temps`; with Docker Compose, `docker compose logs temps`. |
-| Deployment job logs | The deployment's page in the console (live while it runs), or `bunx @temps-sdk/cli deployments logs -p <project> -f`. On disk they are JSON lines under `<data_dir>/logs/<project>/<environment>/...`. |
-| Application output | The project's **Logs** page in the console, or `bunx @temps-sdk/cli deployments container-logs` and `bunx @temps-sdk/cli runtime-logs`. |
-| Managed service logs | `bunx @temps-sdk/cli services logs --id <service-id>`. |
+| Deployment job logs | The deployment's page in the console (live while it runs), or `bunx @webcasa/cli deployments logs -p <project> -f`. On disk they are JSON lines under `<data_dir>/logs/<project>/<environment>/...`. |
+| Application output | The project's **Logs** page in the console, or `bunx @webcasa/cli deployments container-logs` and `bunx @webcasa/cli runtime-logs`. |
+| Managed service logs | `bunx @webcasa/cli services logs --id <service-id>`. |
 
 To get more detail from the server, raise the log level with `--log-level debug` (or `TEMPS_LOG_LEVEL=debug`). The level applies to Temps' own modules. If you set `RUST_LOG`, it replaces the whole filter, so `TEMPS_LOG_LEVEL` no longer applies. `--log-format full` adds module paths and more context to each line.
 
-The `bunx @temps-sdk/cli` commands are the TypeScript CLI ([CLI reference](/docs/cli)). The `temps` server binary has no command for reading deployment logs.
+The `bunx @webcasa/cli` commands are the TypeScript CLI ([CLI reference](/docs/cli)). The `temps` server binary has no command for reading deployment logs.
 
 ---
 
@@ -257,7 +257,7 @@ Jobs that run after this one (cron configuration, screenshots, vulnerability sca
 
 **During the build**, the job log ends with `The build step ran out of memory` and an explanation. With BuildKit, the default builder, the memory cap in **Settings → Build Limits** is not applied, so a build competes with everything else on the host. Use a host with more memory, lower the number of concurrent builds, reduce the build's memory use (for Node.js, set the build variable `NODE_OPTIONS=--max-old-space-size=<MB>`), or build the image in CI and deploy it as an image. See [Set up a CI/CD pipeline](/docs/set-up-ci-cd-pipeline).
 
-**While running**, Temps records why each container stopped, for example `OOMKilled (exit code 137)`, and raises a critical alarm titled `Container '<name>' is <status>: OOMKilled ...`. New projects get a 512 MB memory limit and no CPU limit. If the app needs more memory at its peak, raise the limit in the environment's resource settings (or with `bunx @temps-sdk/cli environments resources`).
+**While running**, Temps records why each container stopped, for example `OOMKilled (exit code 137)`, and raises a critical alarm titled `Container '<name>' is <status>: OOMKilled ...`. New projects get a 512 MB memory limit and no CPU limit. If the app needs more memory at its peak, raise the limit in the environment's resource settings (or with `bunx @webcasa/cli environments resources`).
 
 ### Disk space
 
@@ -295,7 +295,7 @@ With on-demand TLS, the first HTTPS request to a new hostname fails while the ce
 
 On-demand TLS is turned on and configured in the console under **Settings > On-demand TLS** (the **Certificates** page links there when no attempt has been recorded). The switch, zone and limits are read when Temps starts, so restart Temps after changing them; the per-deployment URL mode applies immediately. With the switch on, the page lists anything that still stops issuance: an external URL on a loopback address, no zone (none set and the external URL is not a `*.sslip.io` address), or no Let's Encrypt contact email.
 
-The CLI can help: `bunx @temps-sdk/cli domains status`, `domains renewal-attempts`, `domains dns-challenge`, and `domains http-debug`. See also [Domains and SSL](/docs/domains-ssl) and [Add a custom domain](/docs/add-a-custom-domain).
+The CLI can help: `bunx @webcasa/cli domains status`, `domains renewal-attempts`, `domains dns-challenge`, and `domains http-debug`. See also [Domains and SSL](/docs/domains-ssl) and [Add a custom domain](/docs/add-a-custom-domain).
 
 ---
 
@@ -331,7 +331,7 @@ PostgreSQL, Redis and the other managed services run as Docker containers on the
 | `PostgreSQL container health check timed out` | PostgreSQL did not become ready within 90 seconds |
 | `Redis container '<id>' failed to become healthy (exit code <n>, restart count <n>) ...` | The server log includes the container's recent output with the Redis error |
 
-If the default port is already taken, Temps picks the next free port. For the status, restart count, OOM flag and exit code of a service, open it in the console or call `GET /api/external-services/{id}/runtime`. For logs, run `bunx @temps-sdk/cli services logs --id <service-id>`.
+If the default port is already taken, Temps picks the next free port. For the status, restart count, OOM flag and exit code of a service, open it in the console or call `GET /api/external-services/{id}/runtime`. For logs, run `bunx @webcasa/cli services logs --id <service-id>`.
 
 ---
 
@@ -355,6 +355,6 @@ If a run stays `running` after a restart, check the server log for `Restore run 
 
 - Run `temps doctor` and keep its output.
 - Collect the server log around the failure, with `--log-level debug` if you can reproduce it.
-- For a failed deployment, `bunx @temps-sdk/cli deployments failure-report preview` shows what a failure report would contain before you send it.
+- For a failed deployment, `bunx @webcasa/cli deployments failure-report preview` shows what a failure report would contain before you send it.
 - Search or open an issue at [github.com/gotempsh/temps/issues](https://github.com/gotempsh/temps/issues). Remove hostnames, tokens and other private details from logs first.
 - For security issues, follow [SECURITY.md](https://github.com/gotempsh/temps/blob/main/SECURITY.md) instead of opening a public issue.

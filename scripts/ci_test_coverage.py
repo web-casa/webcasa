@@ -441,10 +441,10 @@ def selections(root: Path) -> list[Selection]:
         )
     for source in sorted((root / WORKFLOWS_DIR).glob("*.yml")):
         text = source.read_text(encoding="utf-8")
-        # The docker-tests archive only holds temps-providers and temps-backup,
+        # The docker-tests archive only holds webcasa-providers and webcasa-backup,
         # the only crates selected this way with that archive.
         for filterset, ignored in _inline_nextest_runs(text):
-            archive = "docker-tests" if "test-binaries-docker-tests" in text and "temps-backup" in filterset else "default"
+            archive = "docker-tests" if "test-binaries-docker-tests" in text and "webcasa-backup" in filterset else "default"
             on_request = source.name == RUST_TESTS_WORKFLOW.name
             found.append(Selection(f"{source.stem}: {filterset}", Filterset(filterset), archive, ignored, on_request))
         for filterset, ignored in _cargo_test_runs(text):

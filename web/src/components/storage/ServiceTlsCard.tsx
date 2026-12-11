@@ -3,7 +3,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Callout, Status } from '@temps-sdk/ds'
+import { Callout, Status } from '@webcasa/ds'
 import { Download, Loader2, Lock } from 'lucide-react'
 import { toast } from 'sonner'
 import { getManagedCaCertificate } from '@/api/client'

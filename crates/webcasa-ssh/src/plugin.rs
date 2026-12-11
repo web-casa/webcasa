@@ -9,10 +9,10 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use sea_orm::DatabaseConnection;
-use temps_core::plugin::{
+use webcasa_core::plugin::{
     PluginContext, PluginError, PluginRoutes, ServiceRegistrationContext, TempsPlugin,
 };
-use temps_core::{AuditLogger, EncryptionService};
+use webcasa_core::{AuditLogger, EncryptionService};
 use utoipa::openapi::OpenApi;
 use utoipa::OpenApi as OpenApiTrait;
 
@@ -57,7 +57,7 @@ impl TempsPlugin for WebcasaSshPlugin {
         let audit_service = context.require_service::<dyn AuditLogger>();
 
         if let Some(refresher) =
-            context.get_service::<dyn temps_core::route_table::RouteTableRefresher>()
+            context.get_service::<dyn webcasa_core::route_table::RouteTableRefresher>()
         {
             service.set_route_refresher(refresher);
         }

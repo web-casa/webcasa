@@ -31,7 +31,7 @@ import type { ProjectGroupResponse } from '@/api/client'
 import { ConfirmDeleteDialog } from '@/components/ui/confirm-delete-dialog'
 import { Button } from '@/components/ui/button'
 import { PageHeader } from '@/components/layout/PageContainer'
-import { SaveRow } from '@temps-sdk/ds'
+import { SaveRow } from '@webcasa/ds'
 import {
   Form,
   FormControl,

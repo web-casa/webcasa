@@ -38,7 +38,7 @@ BASELINE_VERSION = 1
 
 # Crates that are binaries first and may use anyhow. Everything else is a
 # library crate: its errors cross a crate boundary and must be typed.
-ANYHOW_ALLOWED_CRATES = frozenset({"temps-cli"})
+ANYHOW_ALLOWED_CRATES = frozenset({"webcasa-cli"})
 
 FILE_LINE_LIMIT = 3000
 FUNCTION_LINE_LIMIT = 300

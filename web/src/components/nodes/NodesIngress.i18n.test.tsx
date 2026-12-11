@@ -347,7 +347,7 @@ describe('ingress-setup.ts & WorkerTunnels i18n and single-arg .map safety', () 
     )
     const fixedWorker = formatWorkerEligibility(makeNode(), 'fixed', [], zhT)
     expect(fixedWorker.reason).toBe(
-      '该节点自行管理入口，因此 Temps 无法为其添加隧道。'
+      '该节点自行管理入口，因此 Web.Casa 无法为其添加隧道。'
     )
 
     expect(
@@ -397,7 +397,7 @@ describe('ingress-setup.ts & WorkerTunnels i18n and single-arg .map safety', () 
     expect(undo.map((u) => u.label)).toEqual([
       '已删除隧道及其 DNS 记录',
       '已将 example.com 的自动 DNS 恢复为关闭',
-      '已从 Temps 中移除 example.com',
+      '已从 Web.Casa 中移除 example.com',
       '已移除在此页面添加的 Cloudflare 账号',
     ])
 
@@ -425,7 +425,7 @@ describe('ingress-setup.ts & WorkerTunnels i18n and single-arg .map safety', () 
       '已添加并验证。'
     )
     expect(finalSteps.find((s) => s.key === 'tunnel')?.detail).toBe(
-      '已创建，其 DNS 记录由 Temps 管理。'
+      '已创建，其 DNS 记录由 Web.Casa 管理。'
     )
     expect(finalSteps.find((s) => s.key === 'node-7')?.detail).toBe(
       '已建立 4 条到 Cloudflare 的连接'

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 import type { ReactNode } from 'react'
-import { Skeleton } from '@temps-sdk/ui'
+import { Skeleton } from '@webcasa/ui'
 import { PageContainer, PageHeader } from '../page-header'
 import { ResponsivePagination, type ResponsivePaginationProps } from '../responsive-pagination'
 import { cn } from '../lib/cn'

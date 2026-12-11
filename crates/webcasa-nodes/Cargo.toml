@@ -1,0 +1,73 @@
+# SPDX-FileCopyrightText: 2024-2026 Temps Contributors
+# SPDX-License-Identifier: MIT OR Apache-2.0
+
+[package]
+name = "webcasa-nodes"
+version.workspace = true
+edition.workspace = true
+description = "Worker nodes: registration, scheduling and placement, SSH enrollment, pairing, the WireGuard mesh and their HTTP handlers"
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+homepage.workspace = true
+
+[dependencies]
+# Adding servers over SSH (ADR 048 D2c).
+russh = { workspace = true }
+zeroize = { workspace = true }
+webcasa-auth = { path = "../webcasa-auth" }
+webcasa-config = { path = "../webcasa-config" }
+webcasa-core = { path = "../webcasa-core" }
+webcasa-database = { path = "../webcasa-database" }
+webcasa-deployer = { path = "../webcasa-deployer" }
+webcasa-dns = { path = "../webcasa-dns" }
+# ADR-095: DNS report wire types and test resolution against a resolver.
+webcasa-node-dns = { path = "../webcasa-node-dns" }
+hickory-proto = { workspace = true }
+webcasa-monitoring = { path = "../webcasa-monitoring" }
+webcasa-entities = { path = "../webcasa-entities" }
+webcasa-metrics = { path = "../webcasa-metrics" }
+webcasa-network = { path = "../webcasa-network", features = ["control_plane"] }
+webcasa-workload = { path = "../webcasa-workload" }
+webcasa-workload-plane = { path = "../webcasa-workload-plane" }
+ipnet = { workspace = true }
+serde = { workspace = true }
+tokio = { workspace = true }
+tokio-util = { workspace = true }
+serde_json = { workspace = true }
+reqwest = { workspace = true }
+thiserror = { workspace = true }
+sea-orm = { workspace = true }
+futures = { workspace = true }
+tracing = { workspace = true }
+axum = { workspace = true }
+chrono = { workspace = true }
+utoipa = { workspace = true, features = ["chrono"] }
+async-trait = { workspace = true }
+futures-util = { workspace = true }
+uuid = { workspace = true }
+bollard = { workspace = true }
+sysinfo = { workspace = true }
+bytes = { workspace = true }
+rand = { workspace = true }
+sha2 = { workspace = true }
+hex = { workspace = true }
+urlencoding = { workspace = true }
+base64 = { workspace = true }
+tower = { workspace = true, optional = true }
+
+[features]
+# The handler test harness, for tests of crates that mount node routes.
+test-support = ["dep:tower"]
+
+[dev-dependencies]
+webcasa-test-utils = { path = "../webcasa-test-utils" }
+sea-orm-migration = { workspace = true }
+tempfile = { workspace = true }
+webcasa-migrations = { path = "../webcasa-migrations" }
+mockall = { workspace = true }
+tower = { workspace = true }
+tracing-subscriber = { workspace = true }
+
+[lints]
+workspace = true

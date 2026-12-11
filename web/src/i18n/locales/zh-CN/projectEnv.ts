@@ -249,7 +249,7 @@ export const zhCNProjectEnv = {
   // EnvironmentIngressCard & environment-ingress.ts
   'projectEnvIngress.title': '访问控制',
   'projectEnvIngress.description':
-    '选择代理如何判定谁可以访问此环境的 URL，以及访客是否必须登录 Temps。',
+    '选择代理如何判定谁可以访问此环境的 URL，以及访客是否必须登录 Web.Casa。',
   'projectEnvIngress.mode.legacy.title': '传统模式',
   'projectEnvIngress.mode.legacy.description': '由现有访问规则判定每个请求。',
   'projectEnvIngress.mode.shadow.title': '影子模式',
@@ -257,23 +257,23 @@ export const zhCNProjectEnv = {
     '仍由现有规则判定；编译后的端点会并行评估，所有判定差异都会计入代理指标。',
   'projectEnvIngress.mode.enforce.title': '强制模式',
   'projectEnvIngress.mode.enforce.description':
-    '由编译后的端点直接判定，应用相同的 IP、速率限制、验证码与密码规则，并在开启时强制要求 Temps 登录。',
+    '由编译后的端点直接判定，应用相同的 IP、速率限制、验证码与密码规则，并在开启时强制要求 Web.Casa 登录。',
   'projectEnvIngress.loadErrorTitle': '无法加载访问控制设置',
   'projectEnvIngress.loadErrorFallback': '无法加载该环境的访问控制设置。',
   'projectEnvIngress.updateErrorTitle': '无法更新访问控制设置',
   'projectEnvIngress.updateSuccessToast': '访问控制设置已更新',
-  'projectEnvIngress.requireLogin': '需要 Temps 登录',
+  'projectEnvIngress.requireLogin': '需要 Web.Casa 登录',
   'projectEnvIngress.requireLoginDesc':
     '访客会被引导至此控制台登录，仅允许有权查看该项目的人员访问——例如仅限团队内部查看的预发布站点。',
   'projectEnvIngress.status.legacyWithLogin':
-    '当前由现有访问规则判定。Temps 登录要求已保存，但仅在强制模式下生效。',
+    '当前由现有访问规则判定。Web.Casa 登录要求已保存，但仅在强制模式下生效。',
   'projectEnvIngress.status.legacy': '当前由现有访问规则判定。',
   'projectEnvIngress.status.shadowWithLogin':
-    '当前由现有访问规则判定；包含 Temps 登录要求的编译后端点会并行评估并记录差异计数。',
+    '当前由现有访问规则判定；包含 Web.Casa 登录要求的编译后端点会并行评估并记录差异计数。',
   'projectEnvIngress.status.shadow':
     '当前由现有访问规则判定；编译后端点会并行评估并记录差异计数。',
   'projectEnvIngress.status.enforceWithLogin':
-    '当前由编译后端点判定，且访客必须登录 Temps。',
+    '当前由编译后端点判定，且访客必须登录 Web.Casa。',
   'projectEnvIngress.status.enforce': '当前由编译后端点判定。',
 
   // EnvironmentVolumesCard & environment-workload.ts
@@ -418,7 +418,7 @@ export const zhCNProjectEnv = {
   'projectComposePlacement.homeOfflineMoveOffline':
     '下一次部署无法在该目标主机上启动编排，且其数据卷位于 {{source}}（状态：{{status}}），运行状态未知。请至少将其中一台主机恢复上线：恢复 {{source}} 可取消迁移并保留数据，或恢复 {{destination}} 以空卷完成迁移。',
   'projectComposePlacement.homeOfflineDefault':
-    '在该主机恢复前，此编排的部署均会失败，因为其数据卷位于该主机上。Temps 绝不会自动迁移 Compose 编排；请将该主机恢复上线，或手动迁移编排（原数据会留在原主机）。',
+    '在该主机恢复前，此编排的部署均会失败，因为其数据卷位于该主机上。Web.Casa 绝不会自动迁移 Compose 编排；请将该主机恢复上线，或手动迁移编排（原数据会留在原主机）。',
   'projectComposePlacement.driftTitle': '目标设置与当前编排位置不一致',
   'projectComposePlacement.moveErrorTitle': '迁移 Compose 编排失败',
   'projectComposePlacement.moveCancelledToast':
@@ -433,7 +433,7 @@ export const zhCNProjectEnv = {
   'projectComposePlacement.dialog.descPendingOffline':
     '其数据卷位于 {{source}}（当前状态：{{status}}），在该主机恢复上线前无法取消迁移。下一次部署将在 {{destination}} 上以空卷启动；你也可以选择其他主机改在那里启动。',
   'projectComposePlacement.dialog.descPinned':
-    '当前运行在 {{host}} 上并将数据卷保存在该主机。下一次部署时，Temps 会先停止原主机上的编排，再在你选择的新主机上以空卷启动。',
+    '当前运行在 {{host}} 上并将数据卷保存在该主机。下一次部署时，Web.Casa 会先停止原主机上的编排，再在你选择的新主机上以空卷启动。',
   'projectComposePlacement.dialog.targetHostAria': '目标主机',
   'projectComposePlacement.dialog.noCandidates':
     '没有其他可用的活跃节点或已验证 SSH 服务器可承接此编排。',

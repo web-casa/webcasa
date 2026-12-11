@@ -1,8 +1,8 @@
 {
-  "name": "@temps-sdk/ds",
+  "name": "@webcasa/ds",
   "version": "0.1.0",
   "type": "module",
-  "description": "Temps console design system — page, record, list and settings templates, the status vocabulary, and tokens, built on @temps-sdk/ui.",
+  "description": "Temps console design system \u2014 page, record, list and settings templates, the status vocabulary, and tokens, built on @webcasa/ui.",
   "license": "MIT OR Apache-2.0",
   "exports": {
     ".": "./src/index.ts",
@@ -13,9 +13,6 @@
   "sideEffects": [
     "*.css"
   ],
-  "publishConfig": {
-    "access": "public"
-  },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "tokens:check": "node scripts/tokens.mjs check",
@@ -29,8 +26,8 @@
     "react-router": "^8.0.0"
   },
   "dependencies": {
-    "@temps-sdk/ui": "workspace:*",
-    "sonner": "^2.0.8"
+    "sonner": "^2.0.8",
+    "@webcasa/ui": "workspace:*"
   },
   "devDependencies": {
     "@types/react": "19.3.3",
@@ -41,5 +38,6 @@
     "react-router": "^8.5.3",
     "recharts": "3.11.2",
     "typescript": "^7.0.2"
-  }
+  },
+  "private": true
 }

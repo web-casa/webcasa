@@ -266,7 +266,7 @@ export const enProjectEnvVars = {
   'projectEnvVars.discovered.notConfigured': 'Not configured',
   'projectEnvVars.discovered.valueMissingLabel': 'Value missing',
   'projectEnvVars.discovered.valueMissingDetail':
-    'Declared in your repository but not configured in Temps.',
+    'Declared in your repository but not configured in Web.Casa.',
   'projectEnvVars.discovered.notAddedSrOnly': 'Not added',
 
   'projectEnvVars.loadError':
@@ -505,12 +505,12 @@ export const enProjectEnvVars = {
   'projectProvidedEnv.source.openTelemetry.label': 'OpenTelemetry',
   'projectProvidedEnv.source.openTelemetry.description':
     'Trace export and service metadata',
-  'projectProvidedEnv.source.temps.label': 'Temps platform',
+  'projectProvidedEnv.source.temps.label': 'Web.Casa platform',
   'projectProvidedEnv.source.temps.description':
     'Deployment APIs and scheduled request authentication',
-  'projectProvidedEnv.hideAria': 'Hide environment variables provided by Temps',
-  'projectProvidedEnv.showAria': 'Show environment variables provided by Temps',
-  'projectProvidedEnv.title': 'Provided by Temps',
+  'projectProvidedEnv.hideAria': 'Hide environment variables provided by Web.Casa',
+  'projectProvidedEnv.showAria': 'Show environment variables provided by Web.Casa',
+  'projectProvidedEnv.title': 'Provided by Web.Casa',
   'projectProvidedEnv.countOne': '{{count}} variable',
   'projectProvidedEnv.countOther': '{{count}} variables',
   'projectProvidedEnv.subtitle':
@@ -529,5 +529,5 @@ export const enProjectEnvVars = {
   'projectProvidedEnv.warning.overridable':
     'is provided by {{provider}}. Your value takes precedence.',
   'projectProvidedEnv.warning.nonOverridable':
-    'is provided by {{provider}}. Temps will override this value; remove it or use another key.',
+    'is provided by {{provider}}. Web.Casa will override this value; remove it or use another key.',
 } as const

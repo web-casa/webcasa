@@ -149,7 +149,7 @@ export function ImportEnvDialog({
         let value = trimmedLine.substring(equalIndex + 1).trim()
 
         // Remove surrounding quotes and unescape sequences.
-        // Mirrors apps/temps-cli/src/lib/env-file.ts so CLI and UI imports
+        // Mirrors apps/webcasa-cli/src/lib/env-file.ts so CLI and UI imports
         // agree on multiline values like NPM_RC.
         if (
           (value.startsWith('"') && value.endsWith('"')) ||

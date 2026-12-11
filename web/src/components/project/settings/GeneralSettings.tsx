@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2024-2026 Temps Contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-import { SaveRow, SettingsGroup } from '@temps-sdk/ds'
+import { SaveRow, SettingsGroup } from '@webcasa/ds'
 import { SettingToggleRow } from '@/components/settings/SettingToggleRow'
 
 import { ProjectDeletionPreviewResponse, ProjectResponse } from '@/api/client'

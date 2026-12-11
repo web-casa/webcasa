@@ -14,8 +14,8 @@
 
 use std::sync::Arc;
 
-use temps_authz::{AuthContext, Permission};
-use temps_core::ProjectAccessChecker;
+use webcasa_authz::{AuthContext, Permission};
+use webcasa_core::ProjectAccessChecker;
 
 use crate::error::OpsMemoryError;
 use crate::memory::{MemoryAccessScope, OpsMemoryService};

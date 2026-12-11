@@ -9,7 +9,7 @@ Privacy-aware session recording (rrweb under the hood) with visual replay in the
 Recording is driven by the **main** `TempsAnalyticsProvider`. This is the default path — no extra provider needed.
 
 ```tsx
-import { TempsAnalyticsProvider } from '@temps-sdk/react-analytics';
+import { TempsAnalyticsProvider } from '@webcasa/react-analytics';
 
 <TempsAnalyticsProvider
   basePath="/api/_temps"
@@ -72,7 +72,7 @@ function useSessionRecordingControl(defaultEnabled?: boolean): {
 
 ```tsx
 'use client';
-import { SessionRecordingProvider } from '@temps-sdk/react-analytics';
+import { SessionRecordingProvider } from '@webcasa/react-analytics';
 
 export function RecordingToggleRoot({ children }: { children: React.ReactNode }) {
   return (
@@ -87,7 +87,7 @@ export function RecordingToggleRoot({ children }: { children: React.ReactNode })
 
 ```tsx
 'use client';
-import { useSessionRecordingControl } from '@temps-sdk/react-analytics';
+import { useSessionRecordingControl } from '@webcasa/react-analytics';
 
 function RecordingControls() {
   const { isEnabled, enable, disable, toggle } = useSessionRecordingControl();
@@ -104,7 +104,7 @@ function RecordingControls() {
 
 ```tsx
 'use client';
-import { useSessionRecordingControl } from '@temps-sdk/react-analytics';
+import { useSessionRecordingControl } from '@webcasa/react-analytics';
 import { useState, useEffect } from 'react';
 
 function ConsentBanner() {

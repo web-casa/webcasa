@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: 2024-2026 Temps Contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-import { Card, CardContent, CardHeader, CardTitle } from '@temps-sdk/ui'
-import { CopyAction, Detail, Kbd, Status, TimeChart, fmtDate, fmtDuration } from '@temps-sdk/ds'
+import { Card, CardContent, CardHeader, CardTitle } from '@webcasa/ui'
+import { CopyAction, Detail, Kbd, Status, TimeChart, fmtDate, fmtDuration } from '@webcasa/ds'
 import { DEPLOYMENT_METRICS, DEPLOYMENTS } from '../fixtures'
 
 /** Reference screen for the `Detail` template's record recipe. */

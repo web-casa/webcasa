@@ -1,0 +1,34 @@
+# SPDX-FileCopyrightText: 2024-2026 Temps Contributors
+# SPDX-License-Identifier: MIT OR Apache-2.0
+
+[package]
+name = "webcasa-alarms"
+version.workspace = true
+edition.workspace = true
+description = "Alarm lifecycle and built-in alert rule seeding, without the container runtime"
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+homepage.workspace = true
+
+[dependencies]
+webcasa-core = { path = "../webcasa-core" }
+webcasa-entities = { path = "../webcasa-entities" }
+webcasa-metrics = { path = "../webcasa-metrics" }
+axum = { workspace = true }
+chrono = { workspace = true }
+sea-orm = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+uuid = { workspace = true }
+
+[dev-dependencies]
+webcasa-test-utils = { path = "../webcasa-test-utils" }
+async-trait = { workspace = true }
+maplit = { workspace = true }
+tokio = { workspace = true }
+
+[lints]
+workspace = true

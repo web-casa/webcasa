@@ -10,14 +10,14 @@ import {
 } from 'lucide-react'
 
 import { Button } from './button'
-import { Input } from '@temps-sdk/ui'
+import { Input } from '@webcasa/ui'
 import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from '@temps-sdk/ui'
+} from '@webcasa/ui'
 import { clampPage } from './lib/pagination'
 import { cn } from './lib/cn'
 import { useDsMessages } from './locale'

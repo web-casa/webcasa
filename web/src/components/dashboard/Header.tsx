@@ -6,10 +6,13 @@ import { ActionCenterDrawer } from '@/components/dashboard/ActionCenterDrawer'
 import { BackupAlertsButton } from '@/components/dashboard/BackupAlertsButton'
 import { FeatureMaturityBadge } from '@/components/feature-maturity/FeatureMaturityBadge'
 import { ServiceIcon } from '@/components/project/ServiceIcon'
-import { useBreadcrumbs, type BreadcrumbItem as CrumbItem } from '@/contexts/BreadcrumbContext'
+import {
+  useBreadcrumbs,
+  type BreadcrumbItem as CrumbItem,
+} from '@/contexts/BreadcrumbContext'
 import { useI18n } from '@/i18n'
 import { featureKeyForPath } from '@/lib/feature-maturity'
-import { useConsoleExtensions } from '@temps-sdk/console-kit'
+import { useConsoleExtensions } from '@webcasa/console-kit'
 import { useQuery } from '@tanstack/react-query'
 import { Check, ChevronsUpDown, Plus } from 'lucide-react'
 import React, { useMemo, useState } from 'react'
@@ -180,7 +183,7 @@ export function Header() {
   const featureKey = featureKeyForPath(location.pathname)
 
   return (
-    <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center gap-2 border-b border-border/80 bg-background/85 px-4 backdrop-blur-sm">
+    <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center gap-2 border-b border-border/80 bg-background/88 px-4 backdrop-blur-xl">
       <div className="flex w-full min-w-0 items-center justify-between gap-2">
         <div className="flex min-w-0 items-center overflow-hidden">
           <SidebarTrigger className="-ml-1 shrink-0" />

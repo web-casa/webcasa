@@ -169,9 +169,9 @@ export const zhCNProjectSecurity = {
     '重定向至 {{target}}（{{statusCode}}）',
   'projectDomains.notes.serves': '指向服务 {{service}}',
   'projectDomains.reserved.console':
-    '这是 Temps 控制台域名。将其路由到业务服务会导致控制台无法访问。',
+    '这是 Web.Casa 控制台域名。将其路由到业务服务会导致控制台无法访问。',
   'projectDomains.reserved.preview':
-    '这是 Temps 用于生成部署预览 URL 的预览域名，不能分配给单个服务。',
+    '这是 Web.Casa 用于生成部署预览 URL 的预览域名，不能分配给单个服务。',
 
   // Project access settings
   'projectAccess.title': '访问权限',
@@ -329,7 +329,7 @@ export const zhCNProjectSecurity = {
   'projectIpAccess.loadError.fallback': 'IP 访问列表加载失败。',
   'projectIpAccess.trustedProxiesLink': '配置受信任代理',
   'projectIpAccess.trustedProxiesSuffix':
-    '（当 Temps 部署在负载均衡器之后时）。',
+    '（当 Web.Casa 部署在负载均衡器之后时）。',
   'projectIpAccess.badge.followsProject': '沿用项目列表',
   'projectIpAccess.noOwnListHint':
     '暂无环境独立列表。在下方选择模式即可为此环境覆写项目列表；选择“关闭”可豁免项目列表。',
@@ -442,7 +442,7 @@ export const zhCNProjectSecurity = {
   'composeSecurity.legacyWarning':
     '此服务仍包含旧版“禁用沙箱”设置，它们已不再对新部署生效。重新部署前，请在此逐项核对并确认所需的例外项。',
   'composeSecurity.intro':
-    '所有安全检查默认开启。例外项将在此服务下次部署时生效，可能会暴露宿主机或其他服务。Docker 配置合法性校验以及对 Temps 生成文件的保护始终强制执行；普通命名卷无需例外。这些设置取代了此前的单服务“禁用沙箱”选项，请在下次部署前在此配置所需例外。',
+    '所有安全检查默认开启。例外项将在此服务下次部署时生效，可能会暴露宿主机或其他服务。Docker 配置合法性校验以及对 Web.Casa 生成文件的保护始终强制执行；普通命名卷无需例外。这些设置取代了此前的单服务“禁用沙箱”选项，请在下次部署前在此配置所需例外。',
   'composeSecurity.loadError': '无法加载 Compose 安全设置。',
   'composeSecurity.adminOnlyNote': '只有实例管理员可以修改这些设置。',
   'composeSecurity.legacyAcknowledgeLabel':

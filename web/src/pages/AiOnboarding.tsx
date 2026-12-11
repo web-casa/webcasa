@@ -5,7 +5,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Check, ExternalLink, Loader2 } from 'lucide-react'
-import { Callout, PageHeader, Status } from '@temps-sdk/ds'
+import { Callout, PageHeader, Status } from '@webcasa/ds'
 import {
   createApiKeyMutation,
   deleteApiKeyMutation,
@@ -350,7 +350,7 @@ export function AiOnboarding() {
             {t('aiOnboarding.prompts.title')}
           </h2>
           <a
-            href="https://temps.sh/docs/features/skills"
+            href="https://web.casa/en/docs/ai-mcp/connecting-clients/"
             target="_blank"
             rel="noreferrer"
             className="inline-flex items-center gap-1 text-sm text-primary"

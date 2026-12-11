@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2024-2026 Temps Contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-import { useConsoleExtensions } from '@temps-sdk/console-kit'
+import { useConsoleExtensions } from '@webcasa/console-kit'
 import { useMemo } from 'react'
 import { AUDIT_LOGS_URL } from '@/components/dashboard/primary-navigation'
 import { useCanViewAuditLogs } from '@/hooks/useAuditAccess'

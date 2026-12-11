@@ -564,10 +564,10 @@ Do not add a `configured: false` endpoint here.
 #### CLI parity (required — one command per endpoint)
 
 Per `CLAUDE.md`, every new backend endpoint needs parity in
-`apps/temps-cli` (`@temps-sdk/cli`), never in the Rust binary. Add a `keys`
+`apps/webcasa-cli` (`@webcasa/cli`), never in the Rust binary. Add a `keys`
 subgroup to the existing `analytics` command
-(`apps/temps-cli/src/commands/analytics/index.ts`), in a new file
-`apps/temps-cli/src/commands/analytics/keys.ts`:
+(`apps/webcasa-cli/src/commands/analytics/index.ts`), in a new file
+`apps/webcasa-cli/src/commands/analytics/keys.ts`:
 
 `-p, --project <project>` (slug or ID, resolved via the CLI-wide
 `requireProjectSlug`/`getProjectBySlug` chain — same flag every other
@@ -584,8 +584,8 @@ the rest of the CLI instead of forcing every invocation to pass a numeric id:
 | `temps analytics keys revoke [-p <project>] --key-id <id> [-f\|-y]` | `POST .../ingest-keys/{key_id}/revoke` |
 
 Structure, flags, spinner/table/prompt helpers: copy
-`apps/temps-cli/src/commands/dsn/index.ts` (`registerDsnCommands`, `:57-111`).
-Generated SDK operations consumed from `apps/temps-cli/src/api/sdk.gen.ts`:
+`apps/webcasa-cli/src/commands/dsn/index.ts` (`registerDsnCommands`, `:57-111`).
+Generated SDK operations consumed from `apps/webcasa-cli/src/api/sdk.gen.ts`:
 `listAnalyticsIngestKeys`, `createAnalyticsIngestKey`,
 `updateAnalyticsIngestKey`, `rotateAnalyticsIngestKey`,
 `revokeAnalyticsIngestKey`.
@@ -892,7 +892,7 @@ things to attack:
 | `temps-analytics-events` | key extraction + precedence in `record_event_metrics`; CORS on `configure_public_routes` |
 | `temps-analytics-performance` | key extraction + precedence in `record_speed_metrics` and `update_speed_metrics`; drop the env/deployment early returns; `RecordPerformanceMetricsConfig` → `Option<i32>`; CORS; `+temps-analytics` dep |
 | `temps-analytics-session-replay` | key extraction + precedence in `init_session_replay` and `add_session_replay_events`; drop `unwrap_or(0)` at `service.rs:415-416`; CORS; `+temps-analytics` dep |
-| `apps/temps-cli` | new `commands/analytics/keys.ts`, 5 commands; SDK regen |
+| `apps/webcasa-cli` | new `commands/analytics/keys.ts`, 5 commands; SDK regen |
 | `web` | `ProjectAnalytics.tsx` ingest-key panel + cross-origin snippet variant; SDK regen |
 | `skills/add-react-analytics` | cross-origin variant |
 

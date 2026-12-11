@@ -16,7 +16,7 @@ manager is `bun`.
   body is capped; one row of tabs per page, never a strip under another (a
   service's views are in the sidebar, a tab with several pages opens a menu,
   `PageTabStrip`); compact empty states, shared
-  tables and pagination, shadcn controls. `web/packages/ds` (`@temps-sdk/ds`) codifies it into page, record,
+  tables and pagination, shadcn controls. `web/packages/ds` (`@webcasa/ds`) codifies it into page, record,
   list and settings templates and a status vocabulary
   (`web/packages/ds/docs/RULES.md`); migrating `web/src` onto it is tracked in
   `web/packages/ds/docs/design-system-handoff.md`, not assumed. The

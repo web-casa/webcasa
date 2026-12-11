@@ -1,0 +1,77 @@
+# SPDX-FileCopyrightText: 2024-2026 Temps Contributors
+# SPDX-License-Identifier: MIT OR Apache-2.0
+
+[package]
+name = "webcasa-git"
+version.workspace = true
+edition.workspace = true
+description = "Git provider integrations (GitHub, GitLab, Bitbucket, Gitea): connections, repository access, webhooks and PR comments"
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+homepage.workspace = true
+
+[dev-dependencies]
+webcasa-test-utils = { path = "../webcasa-test-utils" }
+mockito = { workspace = true }
+tower = { workspace = true }
+bollard = { workspace = true }
+reqwest = { workspace = true }
+serde_json = { workspace = true }
+tempfile = { workspace = true }
+tokio = { workspace = true }
+hmac = { workspace = true }
+sha2 = { workspace = true }
+hex = { workspace = true }
+base64 = { workspace = true }
+futures = { workspace = true }
+rustls = { workspace = true }
+
+[dependencies]
+webcasa-auth = { path = "../webcasa-auth" }
+webcasa-core = { path = "../webcasa-core" }
+webcasa-config = { path = "../webcasa-config" }
+webcasa-database = { path = "../webcasa-database" }
+webcasa-entities = { path = "../webcasa-entities" }
+webcasa-alarms = { path = "../webcasa-alarms" }
+webcasa-presets = { path = "../webcasa-presets", features = ["openapi"] }
+octocrab = { workspace = true }
+serde = { workspace = true }
+tokio = { workspace = true }
+reqwest = { workspace = true }
+chrono = { workspace = true }
+sea-orm = { workspace = true }
+axum = { workspace = true }
+urlencoding = { workspace = true }
+async-trait = { workspace = true }
+hex = { workspace = true }
+hmac = { workspace = true }
+thiserror = { workspace = true }
+futures-util = { workspace = true }
+utoipa = { workspace = true }
+futures = { workspace = true }
+sha2 = { workspace = true }
+# Parses rotated SSH key pairs (already used by temps-nodes for node SSH).
+russh = { workspace = true }
+url = { workspace = true }
+serde_json = { workspace = true }
+# Keep this aligned with Octocrab's public GitHub App key type.
+jsonwebtoken = { workspace = true }
+uuid = { workspace = true }
+http-body-util = { workspace = true }
+git2 = { workspace = true }
+bytes = { workspace = true }
+tracing = { workspace = true }
+base64 = { workspace = true }
+regex = { workspace = true }
+flate2 = { workspace = true }
+tar = { workspace = true }
+tempfile = { workspace = true }
+rand = { workspace = true }
+subtle = { workspace = true }
+
+[target.'cfg(unix)'.dependencies]
+nix = { workspace = true, features = ["process", "signal"] }
+
+[lints]
+workspace = true

@@ -258,7 +258,7 @@ What it checks:
    that the janitor's NOT EXISTS query reaps.
 
 The script uses synthetic DB inserts rather than the full
-`bunx @temps-sdk/cli` flow so it stays self-contained — it doesn't need
+`bunx @webcasa/cli` flow so it stays self-contained — it doesn't need
 to know admin credentials or the current CLI argument shape. To test
 the real end-to-end path (control-plane manager → DnsRegistry →
 resolver), create a Postgres HA cluster through the web UI and watch

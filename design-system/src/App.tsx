@@ -10,14 +10,14 @@ import {
   useNavigate,
 } from 'react-router'
 import { Toaster } from 'sonner'
-import { cn, Field, Button } from '@temps-sdk/ds'
+import { cn, Field, Button } from '@webcasa/ds'
 import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from '@temps-sdk/ui'
+} from '@webcasa/ui'
 import { Sun, Moon, Monitor } from 'lucide-react'
 import { useTheme } from '../../web/src/components/providers/ThemeProvider'
 import Guide from './pages/Guide'
@@ -66,7 +66,7 @@ export default function App() {
     <div className="flex min-h-screen flex-col md:flex-row bg-background text-foreground">
       <aside className="flex w-full md:w-56 shrink-0 flex-col border-b md:border-b-0 md:border-r">
         <div className="space-y-3 border-b px-4 py-3">
-          <div className="text-sm font-semibold">@temps-sdk/ds</div>
+          <div className="text-sm font-semibold">@webcasa/ds</div>
           <div role="group" aria-label="Preview theme" className="flex gap-1">
             {([
               ['light', 'Light theme', Sun],

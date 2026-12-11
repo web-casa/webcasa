@@ -598,7 +598,7 @@ test('TemplateConfigurator keeps manual blocked-variable errors intact while re-
 
     await waitFor(() => {
       expect(view.container.textContent).toContain(
-        'Temps provides this variable automatically at deployment'
+        'Web.Casa provides this variable automatically at deployment'
       )
     })
 
@@ -613,7 +613,7 @@ test('TemplateConfigurator keeps manual blocked-variable errors intact while re-
         'CPU limit must be greater than or equal to the request'
       )
       expect(view.container.textContent).toContain(
-        'Temps provides this variable automatically at deployment'
+        'Web.Casa provides this variable automatically at deployment'
       )
     })
 
@@ -631,7 +631,7 @@ test('TemplateConfigurator keeps manual blocked-variable errors intact while re-
       )
     })
     expect(view.container.textContent).toContain(
-      'Temps provides this variable automatically at deployment'
+      'Web.Casa provides this variable automatically at deployment'
     )
     expect(serviceNameInput.value).toBe('My Draft Service')
     expect(keyInput.value).toBe('TEMPS_MANAGED_PORT')
@@ -650,7 +650,7 @@ test('TemplateConfigurator keeps manual blocked-variable errors intact while re-
       )
     })
     expect(view.container.textContent).toContain(
-      'Temps provides this variable automatically at deployment'
+      'Web.Casa provides this variable automatically at deployment'
     )
     expect(serviceNameInput.value).toBe('My Draft Service')
     expect(keyInput.value).toBe('TEMPS_MANAGED_PORT')

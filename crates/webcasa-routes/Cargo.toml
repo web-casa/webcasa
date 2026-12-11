@@ -1,0 +1,66 @@
+# SPDX-FileCopyrightText: 2024-2026 Temps Contributors
+# SPDX-License-Identifier: MIT OR Apache-2.0
+
+[package]
+name = "webcasa-routes"
+version.workspace = true
+edition.workspace = true
+description = "Proxy route table kept in sync via Postgres LISTEN/NOTIFY, plus ingress endpoints, the gate, Shield and public-ingress sync"
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+homepage.workspace = true
+
+[dependencies]
+arc-swap.workspace = true
+webcasa-config = { path = "../webcasa-config" }
+webcasa-core = { path = "../webcasa-core" }
+webcasa-database = { path = "../webcasa-database" }
+webcasa-entities = { path = "../webcasa-entities" }
+# The Shield mode and policy a worker route carries (ADR 066, D10).
+webcasa-shield = { path = "../webcasa-shield" }
+
+# Database
+sea-orm = { workspace = true }
+
+# Concurrency
+parking_lot = { workspace = true }
+
+# Logging
+tracing = { workspace = true }
+anyhow = { workspace = true }
+thiserror = { workspace = true }
+x509-parser = { workspace = true }
+rustls-pemfile = { workspace = true }
+
+# Async
+tokio = { workspace = true }
+
+# Serialization
+serde = { workspace = true }
+serde_json = { workspace = true }
+
+# HTTP for the internal route-sync endpoint that workers long-poll
+# against. Same wire model as `temps-dns::handlers::dns_sync`.
+axum = { workspace = true }
+sha2 = { workspace = true }
+hex = { workspace = true }
+chrono = { workspace = true }
+
+# ADR-055 ingress endpoints compiled into the route snapshot.
+webcasa-workload-ingress = { path = "../webcasa-workload-ingress" }
+ipnetwork = { workspace = true }
+# Shield event uploads from workers are gzip JSON (ADR 066, I8).
+flate2 = { workspace = true }
+base64 = { workspace = true }
+
+# Fetches Cloudflare Access signing keys (ADR 065 D9).
+reqwest = { workspace = true }
+
+futures.workspace = true
+
+[dev-dependencies]
+webcasa-test-utils = { path = "../webcasa-test-utils" }
+
+[lints]
+workspace = true
