@@ -9,11 +9,12 @@ import {
 import { ContainerActionDialog } from '@/components/containers/ContainerActionDialog'
 import { ContainerDetail } from '@/components/containers/ContainerDetail'
 import { ContainerHeaderBar } from '@/components/containers/ContainerHeaderBar'
+import { ProjectEnvironmentContext } from '@/components/project-frame/project-environment-context'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useI18n } from '@/i18n'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft } from 'lucide-react'
-import { useState } from 'react'
+import { useContext, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 
 interface ContainerDetailPageProps {
@@ -26,8 +27,22 @@ export function ContainerDetailPage({ project }: ContainerDetailPageProps) {
   const [searchParams, setSearchParams] = useSearchParams()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
+  const envContext = useContext(ProjectEnvironmentContext)
 
-  const environmentId = searchParams.get('env') || ''
+  const rawEnv = searchParams.get('env')?.trim() || ''
+  const parsedEnvId = /^\d+$/.test(rawEnv) ? Number.parseInt(rawEnv, 10) : null
+  const matchedEnv =
+    parsedEnvId === null && envContext
+      ? (rawEnv
+          ? envContext.environments.find(
+              (env) => env.slug === rawEnv || String(env.id) === rawEnv
+            )
+          : undefined) ??
+        envContext.selection.environment ??
+        envContext.defaultEnvironment
+      : undefined
+  const numericEnvId = parsedEnvId ?? matchedEnv?.id ?? null
+  const environmentId = numericEnvId !== null ? String(numericEnvId) : ''
   const deploymentId = Number(searchParams.get('deployment')) || null
   const rawTab = searchParams.get('tab')
   const selectedTab: 'logs' | 'configuration' =
@@ -41,31 +56,33 @@ export function ContainerDetailPage({ project }: ContainerDetailPageProps) {
     ...listContainersOptions({
       path: {
         project_id: project.id,
-        environment_id: parseInt(environmentId || '0'),
+        environment_id: numericEnvId ?? 0,
       },
     }),
-    enabled: !!environmentId && deploymentId === null,
+    enabled: numericEnvId !== null && numericEnvId > 0 && deploymentId === null,
     staleTime: 5000,
   })
   const retainedContainersQuery = useQuery({
     ...listContainerHistoryOptions({
       path: {
         project_id: project.id,
-        environment_id: parseInt(environmentId || '0'),
+        environment_id: numericEnvId ?? 0,
       },
       query: {
         deployment_id: deploymentId ?? undefined,
         limit: 20,
       },
     }),
-    enabled: !!environmentId && deploymentId !== null,
+    enabled: numericEnvId !== null && numericEnvId > 0 && deploymentId !== null,
     staleTime: 5000,
   })
 
+  const isResolvingEnv = numericEnvId === null && Boolean(envContext?.isPending)
   const isLoading =
-    deploymentId === null
+    isResolvingEnv ||
+    (deploymentId === null
       ? currentContainersQuery.isLoading
-      : retainedContainersQuery.isLoading
+      : retainedContainersQuery.isLoading)
 
   const containers: ContainerInfoResponse[] =
     deploymentId === null
@@ -96,7 +113,7 @@ export function ContainerDetailPage({ project }: ContainerDetailPageProps) {
 
   const backHref = `/projects/${project.slug}/environments`
 
-  if (!environmentId) {
+  if (!isResolvingEnv && !environmentId) {
     return (
       <div className="p-6">
         <p className="text-sm text-muted-foreground">

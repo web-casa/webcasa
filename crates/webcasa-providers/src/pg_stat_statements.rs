@@ -943,7 +943,7 @@ mod tests {
     use super::*;
     use sea_orm::{MockDatabase, MockExecResult, Value};
     use std::collections::BTreeMap;
-    use temps_test_containers::TestContainerExt;
+    use webcasa_test_utils::TestContainerExt;
     use testcontainers::{
         core::{ContainerPort, WaitFor},
         runners::AsyncRunner,

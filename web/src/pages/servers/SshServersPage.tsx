@@ -612,7 +612,8 @@ export function SshServersPage({ apiBase = '/api' }: SshServersPageProps) {
           username: username.trim(),
           auth_type: authType,
           credential,
-          passphrase: passphrase || undefined,
+          passphrase:
+            authType === 'private_key' ? passphrase || undefined : undefined,
           host_key_algorithm: probedKey.algorithm,
           host_key_fingerprint: probedKey.fingerprint,
           published_bind_ip: publishedBindIp.trim() || undefined,

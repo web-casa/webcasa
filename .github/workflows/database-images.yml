@@ -342,7 +342,9 @@ jobs:
           persist-credentials: false
 
       - name: Check for upstream majors no image supports yet
-        run: python3 .github/scripts/database_image_matrix.py --owner gotempsh --new-majors
+        run: |
+          owner=$(printf '%s' "$IMAGE_OWNER" | tr '[:upper:]' '[:lower:]')
+          python3 .github/scripts/database_image_matrix.py --owner "$owner" --new-majors
 
   verify-published:
     name: Required tags are publicly pullable

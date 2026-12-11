@@ -174,7 +174,7 @@ mod tests {
     /// Every `ServiceType`. The match makes adding a variant a compile error
     /// here until it is listed, so the parity test below covers it.
     #[allow(deprecated, reason = "MinIO services still exist")]
-    fn every_service_type() -> [ServiceType; 9] {
+    fn every_service_type() -> [ServiceType; 12] {
         let all = [
             ServiceType::Mariadb,
             ServiceType::Mysql,
@@ -227,6 +227,14 @@ mod tests {
             Some("not-a-backend".into()),
             Some(serde_json::json!(5)),
         ];
+        #[allow(deprecated, reason = "MinIO is explicitly matched as disabled")]
+        let is_disabled_s3 = |service_type: ServiceType| {
+            matches!(
+                service_type,
+                ServiceType::S3 | ServiceType::Blob | ServiceType::Rustfs | ServiceType::Minio
+            )
+        };
+
         let mut engines_compared = 0;
         for name in ["orders", "temps-blob", "temps-kv", "a.b_C-1"] {
             for service_type in every_service_type() {
@@ -241,6 +249,10 @@ mod tests {
                         service_type,
                         &parameters,
                     );
+                    if is_disabled_s3(service_type) {
+                        assert!(engine.is_err(), "{case}: managed S3 must be disabled");
+                        continue;
+                    }
                     let selection =
                         EngineSelection::for_parameter_map(0, name, service_type, &parameters);
                     match (engine, selection) {
@@ -277,9 +289,18 @@ mod tests {
 
         for name in ["orders", "temps-blob"] {
             for service_type in every_service_type() {
+                if is_disabled_s3(service_type) {
+                    assert!(
+                        manager
+                            .create_service_instance(name.to_string(), service_type)
+                            .is_err(),
+                        "{service_type} must be disabled"
+                    );
+                    continue;
+                }
                 let engine = manager
                     .create_service_instance(name.to_string(), service_type)
-                    .expect("an engine is built for every service type");
+                    .expect("an engine is built for every enabled service type");
                 let selection = EngineSelection::for_type(name, service_type);
                 assert_eq!(
                     (selection.instance_name.clone(), selection.container_name()),

@@ -213,7 +213,12 @@ impl MysqlService {
         let root_password = input
             .root_password
             .filter(|p| !p.trim().is_empty())
-            .unwrap_or_else(|| password.clone());
+            .ok_or_else(|| {
+                EngineError::invalid_input(
+                    &self.name,
+                    "MySQL root_password must be provided separately from the application password",
+                )
+            })?;
         let docker_image = if input.docker_image.trim().is_empty() {
             DEFAULT_MYSQL_IMAGE.to_string()
         } else {

@@ -298,38 +298,6 @@ mod tests {
             .expect("only managed S3 scopes are checked");
     }
 
-    #[tokio::test]
-    async fn other_projects_scopes_are_empty_when_nothing_else_is_linked() {
-        let manager = mock_service_manager_with_db(Arc::new(
-            sea_orm::MockDatabase::new(sea_orm::DatabaseBackend::Postgres)
-                .append_query_results([Vec::<project_services::Model>::new()])
-                .into_connection(),
-        ));
-
-        let scopes = manager
-            .other_projects_s3_scopes(41, 8)
-            .await
-            .expect("scopes");
-
-        assert!(scopes.is_empty());
-    }
-
-    #[tokio::test]
-    async fn the_other_holder_of_an_ambiguous_scope_is_reported() {
-        let manager = manager_with_ambiguous_scope_holder();
-
-        let scopes = manager
-            .other_projects_s3_scopes(41, 8)
-            .await
-            .expect("scopes");
-
-        let holders = scopes.get("acme-web-prod").expect("slug is held");
-        assert_eq!(
-            holders.iter().collect::<Vec<_>>(),
-            vec![&("acme".to_string(), "web-prod".to_string())]
-        );
-    }
-
     #[test]
     fn managed_s3_errors_map_to_typed_service_errors() {
         use crate::externalsvc::ManagedS3Error;

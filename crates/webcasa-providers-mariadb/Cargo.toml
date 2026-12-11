@@ -43,6 +43,7 @@ docker-tests = ["webcasa-providers-core/docker-tests"]
 [dev-dependencies]
 webcasa-providers-postgres = { path = "../webcasa-providers-postgres" }
 webcasa-providers-core = { path = "../webcasa-providers-core", features = ["test-support"] }
+webcasa-test-utils = { path = "../webcasa-test-utils" }
 anyhow = { workspace = true }
 testcontainers = { workspace = true }
 tokio = { workspace = true, features = ["test-util"] }

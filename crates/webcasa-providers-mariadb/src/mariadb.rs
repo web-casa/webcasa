@@ -6705,7 +6705,10 @@ mod tests {
         assert!(validate_mariadb_image(MARIADB_DEFAULT_IMAGE).is_ok());
         assert!(validate_mariadb_image(LEGACY_MARIADB_DEFAULT_IMAGE).is_ok());
         assert!(validate_immutable_mariadb_image(LEGACY_MARIADB_DEFAULT_IMAGE).is_err());
-        assert!(validate_mariadb_image("mariadb:11.4").is_err());
+        assert!(validate_mariadb_image("mariadb:11.4").is_ok());
+        assert!(validate_mariadb_image("mariadb:11.8").is_ok());
+        assert!(validate_mariadb_image("mariadb:12.3").is_ok());
+        assert!(validate_mariadb_image("mariadb:10.6").is_err());
     }
 
     /// Regression guard: `docker_image` was schema-required with no default,

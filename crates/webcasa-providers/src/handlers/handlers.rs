@@ -6314,8 +6314,8 @@ mod tests {
         assert_eq!(problem.status_code, StatusCode::BAD_REQUEST);
         assert!(problem
             .body
-            .detail
-            .as_deref()
+            .get("detail")
+            .and_then(|v| v.as_str())
             .unwrap_or("")
             .contains("postgres:19-bookworm"));
     }

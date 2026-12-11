@@ -2068,7 +2068,7 @@ export function ServiceDetail() {
                                   value={
                                     isSensitive
                                       ? (revealedValue ?? '')
-                                      : String(value)
+                                      : String(safeValue ?? '')
                                   }
                                   minimal
                                   className="h-8 w-8 shrink-0"

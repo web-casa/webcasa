@@ -1105,7 +1105,7 @@ mod tests {
 
     // ---- against a real server -------------------------------------------
 
-    use temps_test_containers::TestContainerExt;
+    use webcasa_test_utils::TestContainerExt;
     use testcontainers::{
         core::{ContainerPort, Mount, WaitFor},
         runners::AsyncRunner,

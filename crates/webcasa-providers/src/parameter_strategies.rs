@@ -895,6 +895,15 @@ impl ParameterStrategy for ValkeyParameterStrategy {
     fn validate_for_creation(&self, params: &HashMap<String, JsonValue>) -> Result<(), String> {
         reject_internal_only_keys(params, &["container_name"])?;
         reject_non_loopback_host(params)?;
+        if let Some(pwd) = params
+            .get("password")
+            .and_then(JsonValue::as_str)
+            .filter(|s| !s.is_empty())
+        {
+            if pwd.len() < 8 || pwd.len() > 256 || pwd.chars().any(|c| c.is_control()) {
+                return Err("Valkey password must be 8-256 printable characters".to_string());
+            }
+        }
         validate_service_resource_limits(params)?;
         Ok(())
     }
@@ -975,6 +984,19 @@ impl ParameterStrategy for MysqlParameterStrategy {
     fn validate_for_creation(&self, params: &HashMap<String, JsonValue>) -> Result<(), String> {
         reject_internal_only_keys(params, &["container_name"])?;
         reject_non_loopback_host(params)?;
+        for field in ["password", "root_password"] {
+            if let Some(pwd) = params
+                .get(field)
+                .and_then(JsonValue::as_str)
+                .filter(|s| !s.is_empty())
+            {
+                if pwd.len() < 8 || pwd.len() > 256 || pwd.chars().any(|c| c.is_control()) {
+                    return Err(format!(
+                        "MySQL {field} must be 8-256 printable characters"
+                    ));
+                }
+            }
+        }
         validate_service_resource_limits(params)?;
         Ok(())
     }

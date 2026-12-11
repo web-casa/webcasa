@@ -219,9 +219,11 @@ impl ExternalServiceManager {
     }
 
     fn remote_extra_engine_params(
+        service_id: i32,
         service_type: ServiceType,
         parameters: &HashMap<String, String>,
-    ) -> (String, u16, HashMap<String, String>, String, Option<Vec<String>>) {
+    ) -> Result<(String, u16, HashMap<String, String>, String, Option<Vec<String>>), ExternalServiceError>
+    {
         match service_type {
             ServiceType::Mysql => {
                 let image = parameters
@@ -230,9 +232,13 @@ impl ExternalServiceManager {
                     .unwrap_or_else(|| crate::externalsvc::mysql::DEFAULT_MYSQL_IMAGE.to_string());
                 let root_password = parameters
                     .get("root_password")
+                    .filter(|v| !v.trim().is_empty())
                     .cloned()
-                    .or_else(|| parameters.get("password").cloned())
-                    .unwrap_or_default();
+                    .ok_or_else(|| ExternalServiceError::ParameterValidationFailed {
+                        service_id,
+                        reason: "MySQL root_password must be set before remote provisioning"
+                            .to_string(),
+                    })?;
                 let password = parameters.get("password").cloned().unwrap_or_default();
                 let database = parameters
                     .get("database")
@@ -248,7 +254,7 @@ impl ExternalServiceManager {
                     ("MYSQL_USER".to_string(), username),
                     ("MYSQL_PASSWORD".to_string(), password),
                 ]);
-                (image, 3306u16, env, "/var/lib/mysql".to_string(), None)
+                Ok((image, 3306u16, env, "/var/lib/mysql".to_string(), None))
             }
             ServiceType::Valkey => {
                 let image = parameters
@@ -257,7 +263,15 @@ impl ExternalServiceManager {
                     .unwrap_or_else(|| {
                         crate::externalsvc::valkey::DEFAULT_VALKEY_IMAGE.to_string()
                     });
-                let password = parameters.get("password").cloned().unwrap_or_default();
+                let password = parameters
+                    .get("password")
+                    .filter(|v| !v.trim().is_empty())
+                    .cloned()
+                    .ok_or_else(|| ExternalServiceError::ParameterValidationFailed {
+                        service_id,
+                        reason: "Valkey password must be set before remote provisioning"
+                            .to_string(),
+                    })?;
                 let env = HashMap::from([("VALKEY_PASSWORD".to_string(), password.clone())]);
                 let cmd = vec![
                     "valkey-server".to_string(),
@@ -266,7 +280,7 @@ impl ExternalServiceManager {
                     "--requirepass".to_string(),
                     password,
                 ];
-                (image, 6379u16, env, "/data".to_string(), Some(cmd))
+                Ok((image, 6379u16, env, "/data".to_string(), Some(cmd)))
             }
             _ => {
                 let image = parameters
@@ -277,8 +291,14 @@ impl ExternalServiceManager {
                     });
                 let jwt_public_key = parameters
                     .get("jwt_public_key")
+                    .filter(|v| !v.trim().is_empty())
                     .cloned()
-                    .unwrap_or_default();
+                    .ok_or_else(|| ExternalServiceError::ParameterValidationFailed {
+                        service_id,
+                        reason:
+                            "TursoDB jwt_public_key must be set before remote provisioning so sqld does not start without JWT auth"
+                                .to_string(),
+                    })?;
                 let env = HashMap::from([
                     ("SQLD_NODE".to_string(), "primary".to_string()),
                     (
@@ -287,7 +307,7 @@ impl ExternalServiceManager {
                     ),
                     ("SQLD_AUTH_JWT_KEY".to_string(), jwt_public_key),
                 ]);
-                (image, 8080u16, env, "/var/lib/sqld".to_string(), None)
+                Ok((image, 8080u16, env, "/var/lib/sqld".to_string(), None))
             }
         }
     }
@@ -490,7 +510,7 @@ impl ExternalServiceManager {
                 (image, 6379u16, env, "/data".to_string(), Some(cmd))
             }
             ServiceType::Mysql | ServiceType::Valkey | ServiceType::Tursodb => {
-                Self::remote_extra_engine_params(backend_service_type, parameters)
+                Self::remote_extra_engine_params(service_id, backend_service_type, parameters)?
             }
             #[allow(deprecated)]
             ServiceType::S3 | ServiceType::Rustfs | ServiceType::Blob | ServiceType::Minio => {

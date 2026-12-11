@@ -1107,21 +1107,18 @@ mod tests {
     }
 
     #[test]
-    fn storage_backends_are_chosen_from_the_service_and_minio_is_refused_by_name() {
+    fn storage_backends_are_disabled_for_managed_s3_and_refused_for_other_types() {
         let rustfs = storage_backend(
             &config(ServiceType::S3, serde_json::json!({ "backend": "rustfs" })),
             docker(),
             "backed up",
-        )
-        .map(|backend| backend.kind());
-        assert!(matches!(rustfs, Ok(ManagedS3BackendKind::Rustfs)));
-        let garage = storage_backend(
-            &config(ServiceType::S3, serde_json::json!({ "backend": "garage" })),
-            docker(),
-            "backed up",
-        )
-        .map(|backend| backend.kind());
-        assert!(matches!(garage, Ok(ManagedS3BackendKind::Garage)));
+        );
+        let Err(error) = rustfs else {
+            panic!("managed S3 must be refused when disabled");
+        };
+        assert!(error
+            .to_string()
+            .contains("managed S3 storage is not enabled in this build"));
 
         #[allow(deprecated, reason = "the legacy type is what is refused")]
         let minio = storage_backend(
@@ -1134,7 +1131,7 @@ mod tests {
         };
         assert!(error
             .to_string()
-            .contains("migrate the service to the RustFS backend"));
+            .contains("managed S3 storage is not enabled in this build"));
 
         let Err(error) = storage_backend(
             &config(ServiceType::Postgres, serde_json::json!({})),
