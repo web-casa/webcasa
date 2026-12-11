@@ -24,6 +24,7 @@ on:
   push:
     tags:
       - "v2*"
+      - "npm/v2*"
   workflow_dispatch:
     inputs:
       packages:
@@ -93,6 +94,8 @@ jobs:
           set -euo pipefail
           if [[ -n "${INPUT_VERSION}" ]]; then
             ver="${INPUT_VERSION#v}"
+          elif [[ "${EVENT_NAME}" == "push" && "${REF_NAME}" == npm/v* ]]; then
+            ver="${REF_NAME#npm/v}"
           elif [[ "${EVENT_NAME}" == "push" && "${REF_NAME}" == v* ]]; then
             ver="${REF_NAME#v}"
           else
