@@ -119,7 +119,7 @@ export const enOnboarding = {
   'getStarted.choiceDbTitle': 'Provision managed database & backups',
   'getStarted.choiceDbEstimate': '3–5 min',
   'getStarted.choiceDbDesc':
-    'Launch managed PostgreSQL, MariaDB, MongoDB, or Redis containers with scheduled encrypted S3 backups.',
+    'Launch managed PostgreSQL, MariaDB, MySQL, MongoDB, Redis, Valkey, or TursoDB containers with scheduled encrypted S3 backups.',
   'getStarted.choiceDbPrereq':
     'Runs on Docker; connect any S3-compatible bucket to schedule automated backups.',
   'getStarted.choiceDbAction': 'Create database',

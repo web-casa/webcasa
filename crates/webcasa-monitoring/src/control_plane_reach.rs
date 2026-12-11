@@ -655,14 +655,13 @@ fn connection_reason(
     let api_url = &address.api_url;
     match tried_from {
         Some(tried_from) => format!(
-            "Containers are given TEMPS_API_URL={api_url}, and a connection to it from inside \
-             {tried_from} did not open ({error}). Calls to the Web.Casa API, telemetry and error \
-             reports from deployed apps are not arriving."
+            "Containers use Web.Casa API endpoint {api_url}, and a connection to it from inside \
+             {tried_from} did not open ({error}). Calls to the Web.Casa API from deployed apps \
+             are not arriving."
         ),
         None => format!(
-            "Containers are given TEMPS_API_URL={api_url}, which cannot be connected to \
-             ({error}). Calls to the Web.Casa API, telemetry and error reports from deployed apps \
-             will not arrive."
+            "Containers use Web.Casa API endpoint {api_url}, which cannot be connected to \
+             ({error}). Calls to the Web.Casa API from deployed apps will not arrive."
         ),
     }
 }

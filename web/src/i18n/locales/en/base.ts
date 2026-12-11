@@ -231,7 +231,7 @@ export const enBase = {
   'setup.step.dns.cta': 'Connect',
   'setup.step.database.label': 'Add a database',
   'setup.step.database.desc':
-    'Provision a managed PostgreSQL, MariaDB, MongoDB, or Redis service to attach to an app.',
+    'Provision a managed PostgreSQL, MariaDB, MySQL, MongoDB, Redis, Valkey, or TursoDB service to attach to an app.',
   'setup.step.database.cta': 'Add database',
   'setup.step.backups.label': 'Set up backups',
   'setup.step.backups.desc':
@@ -533,6 +533,11 @@ export const enBase = {
   'backups.setAsDefault': 'Set as default',
   'backups.updating': 'Updating…',
   'backups.emptyTitle': 'No S3 sources configured',
+  'backups.s3Sources.emptyDescription': 'Add an S3 source to store your backups',
+  'common.scope': 'Scope',
+  'alarms.table.status': 'Status',
+  'alarms.table.fired': 'Fired',
+  'alarms.table.actions': 'Actions',
   'backups.toast.defaultUpdated': 'Default S3 source updated',
   'backups.toast.defaultFailed': 'Failed to set default S3 source',
   'backups.toast.testOk': 'Connection successful',

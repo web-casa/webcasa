@@ -86,17 +86,17 @@ impl WorkloadApiAddress {
         let api_url = &self.api_url;
         match self.problem.as_ref()? {
             WorkloadApiAddressProblem::NotConfigured => Some(format!(
-                "No external URL is set for this Temps instance, so containers are given \
-                 TEMPS_API_URL={api_url}, which points at the container itself. Calls to the \
-                 Temps API, telemetry and error reports from deployed apps go nowhere."
+                "No external URL is set for this Web.Casa instance, so containers use \
+                 API endpoint {api_url}, which points at the container itself. Calls to the \
+                 Web.Casa API from deployed apps go nowhere."
             )),
             WorkloadApiAddressProblem::PointsAtItself => Some(format!(
-                "Containers are given TEMPS_API_URL={api_url}. Inside a container that name is \
-                 the container itself, not this Temps instance, so calls to the Temps API, \
-                 telemetry and error reports from deployed apps go nowhere."
+                "Containers use Web.Casa API endpoint {api_url}. Inside a container that name is \
+                 the container itself, not this Web.Casa instance, so calls to the Web.Casa API \
+                 from deployed apps go nowhere."
             )),
             WorkloadApiAddressProblem::Invalid => Some(format!(
-                "Containers are given TEMPS_API_URL={api_url}, which is not an http or https \
+                "Containers use Web.Casa API endpoint {api_url}, which is not an http or https \
                  address with a host name."
             )),
         }
@@ -116,7 +116,7 @@ impl WorkloadApiAddress {
     pub fn deploy_log_lines(&self) -> Vec<String> {
         match (self.problem_reason(), self.problem_fix()) {
             (Some(reason), Some(fix)) => vec![
-                "This app cannot reach Temps from inside its container:".to_string(),
+                "This app cannot reach Web.Casa from inside its container:".to_string(),
                 format!("    • {reason}"),
                 format!("    • {fix}"),
             ],
@@ -319,7 +319,7 @@ mod tests {
         let reason = address.problem_reason().expect("reason");
         assert!(reason.contains("No external URL is set"), "{reason}");
         assert!(
-            reason.contains("TEMPS_API_URL=http://localho.st/api"),
+            reason.contains("http://localho.st/api"),
             "{reason}"
         );
         assert!(address.problem_fix().is_some());
@@ -378,10 +378,10 @@ mod tests {
         assert_eq!(lines.len(), 3, "{lines:?}");
         assert_eq!(
             lines[0],
-            "This app cannot reach Temps from inside its container:"
+            "This app cannot reach Web.Casa from inside its container:"
         );
         assert!(
-            lines[1].contains("TEMPS_API_URL=http://localhost:8080/api"),
+            lines[1].contains("http://localhost:8080/api"),
             "{lines:?}"
         );
         assert!(

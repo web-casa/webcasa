@@ -116,7 +116,7 @@ export const zhCNOnboarding = {
   'getStarted.choiceDbTitle': '创建托管数据库与 S3 备份',
   'getStarted.choiceDbEstimate': '3–5 分钟',
   'getStarted.choiceDbDesc':
-    '一键拉起 PostgreSQL、MariaDB、MongoDB 或 Redis 托管容器并配置定时加密备份。',
+    '一键拉起 PostgreSQL、MariaDB、MySQL、MongoDB、Redis、Valkey 或 TursoDB 托管容器并配置定时加密备份。',
   'getStarted.choiceDbPrereq':
     '基于 Docker 运行；随时接入兼容 S3 的存储桶即可开启自动定时备份。',
   'getStarted.choiceDbAction': '创建数据库',

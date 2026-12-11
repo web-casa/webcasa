@@ -365,8 +365,8 @@ impl ExternalServiceManager {
         )?;
         let Some(engine) = container_engine(service.id, selection.kind, &parameters)? else {
             return Ok(unsupported(
-                "its engine's container has no Docker healthcheck; Temps checks it through its \
-                 S3 API"
+                "this engine does not expose a configurable Docker healthcheck; Web.Casa \
+                 monitors it through its built-in health probe"
                     .to_string(),
             ));
         };

@@ -917,14 +917,22 @@ export function Alarms({ embedded = false }: { embedded?: boolean } = {}) {
                     }
                   />
                 </TableHead>
-                <TableHead className="w-[110px]">Severity</TableHead>
-                <TableHead>Alarm</TableHead>
-                <TableHead className="hidden lg:table-cell">Scope</TableHead>
-                <TableHead className="w-[130px]">Status</TableHead>
-                <TableHead className="hidden text-right md:table-cell">
-                  Fired
+                <TableHead className="w-[110px]">
+                  {t('alarms.filterSeverity')}
                 </TableHead>
-                <TableHead className="w-[150px] text-right">Actions</TableHead>
+                <TableHead>{t('alarms.title')}</TableHead>
+                <TableHead className="hidden lg:table-cell">
+                  {t('common.scope')}
+                </TableHead>
+                <TableHead className="w-[130px]">
+                  {t('alarms.table.status')}
+                </TableHead>
+                <TableHead className="hidden text-right md:table-cell">
+                  {t('alarms.table.fired')}
+                </TableHead>
+                <TableHead className="w-[150px] text-right">
+                  {t('alarms.table.actions')}
+                </TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>

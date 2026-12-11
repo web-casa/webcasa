@@ -6,6 +6,7 @@ import {
   type MemberProgressInput,
 } from '@/lib/cluster-member-progress'
 import { linkedResourceCopy } from '@/lib/service-link-copy'
+import { localizeServiceFieldLabel } from '@/lib/service-schema-i18n'
 import {
   deleteServiceMutation,
   getClusterHealthQueryKey,
@@ -1938,10 +1939,17 @@ export function ServiceDetail() {
                             key={key}
                             className="grid grid-cols-1 gap-1 py-3 sm:grid-cols-3 sm:gap-4"
                           >
-                            <dt className="text-sm font-medium capitalize text-foreground">
-                              {key
-                                .replace(/_/g, ' ')
-                                .replace(/\b\w/g, (char) => char.toUpperCase())}
+                            <dt className="text-sm font-medium text-foreground">
+                              {localizeServiceFieldLabel(
+                                service.service.service_type,
+                                key,
+                                key
+                                  .replace(/_/g, ' ')
+                                  .replace(/\b\w/g, (char) =>
+                                    char.toUpperCase()
+                                  ),
+                                t
+                              )}
                             </dt>
                             <dd className="flex min-w-0 items-center gap-2 sm:col-span-2">
                               <span className="min-w-0 flex-1 break-all font-mono text-sm text-muted-foreground tabular-nums">

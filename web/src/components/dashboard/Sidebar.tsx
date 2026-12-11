@@ -175,7 +175,10 @@ export default function AppSidebar() {
                     {logoBadge}
                   </span>
                   <span className="truncate font-mono text-[11px] tabular-nums text-muted-foreground">
-                    {import.meta.env.TEMPS_VERSION}
+                    {String(import.meta.env.TEMPS_VERSION ?? '').replace(
+                      /([a-f0-9]{7})[a-f0-9]{33}\b/gi,
+                      '$1'
+                    )}
                   </span>
                 </div>
               )}

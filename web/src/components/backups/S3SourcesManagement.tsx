@@ -486,7 +486,7 @@ export function S3SourcesManagement() {
         <EmptyState
           icon={Database}
           title={t('backups.emptyTitle')}
-          description="Add an S3 source to store your backups"
+          description={t('backups.s3Sources.emptyDescription')}
           action={
             <Button asChild>
               <Link to="/backups/s3-sources/new">
