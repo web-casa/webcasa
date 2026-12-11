@@ -227,7 +227,7 @@ async function readProblemDetail(res: Response): Promise<string> {
 
 export function SshServersPage({ apiBase = '/api' }: SshServersPageProps) {
   const { setBreadcrumbs } = useBreadcrumbs()
-  const { t, formatDate } = useI18n()
+  const { t, locale, formatDate } = useI18n()
   const [searchParams] = useSearchParams()
   const highlightedApprovalId = searchParams.get('approval')
 
@@ -893,7 +893,17 @@ export function SshServersPage({ apiBase = '/api' }: SshServersPageProps) {
                       </CardDescription>
                     </div>
                     <Badge variant={statusVariant(server.status)}>
-                      {server.status}
+                      {locale === 'zh-CN'
+                        ? server.status === 'online'
+                          ? '在线'
+                          : server.status === 'offline'
+                            ? '离线'
+                            : server.status === 'unreachable'
+                              ? '不可达'
+                              : server.status === 'pending'
+                                ? '待验证'
+                                : server.status
+                        : server.status}
                     </Badge>
                   </div>
                 </CardHeader>
@@ -923,7 +933,9 @@ export function SshServersPage({ apiBase = '/api' }: SshServersPageProps) {
                       )}
                       {server.allow_public_port_bind && (
                         <Badge variant="secondary" className="text-[11px]">
-                          public port bind enabled
+                          {locale === 'zh-CN'
+                            ? '已允许公网端口绑定'
+                            : 'public port bind enabled'}
                         </Badge>
                       )}
                       {server.compose_root_dir && (
@@ -940,36 +952,54 @@ export function SshServersPage({ apiBase = '/api' }: SshServersPageProps) {
                   {server.inspection && (
                     <div className="grid grid-cols-2 gap-2 rounded-md bg-muted/50 p-3 text-xs">
                       <div>
-                        <span className="text-muted-foreground">OS: </span>
-                        <span>{server.inspection.os || 'Unknown'}</span>
-                      </div>
-                      <div>
-                        <span className="text-muted-foreground">CPU: </span>
+                        <span className="text-muted-foreground">
+                          {locale === 'zh-CN' ? '系统：' : 'OS: '}
+                        </span>
                         <span>
-                          {server.inspection.cpu_cores} cores (
-                          {server.inspection.arch})
+                          {server.inspection.os ||
+                            (locale === 'zh-CN' ? '未知' : 'Unknown')}
                         </span>
                       </div>
                       <div>
-                        <span className="text-muted-foreground">Memory: </span>
+                        <span className="text-muted-foreground">
+                          {locale === 'zh-CN' ? 'CPU：' : 'CPU: '}
+                        </span>
+                        <span>
+                          {locale === 'zh-CN'
+                            ? `${server.inspection.cpu_cores} 核 (${server.inspection.arch})`
+                            : `${server.inspection.cpu_cores} cores (${server.inspection.arch})`}
+                        </span>
+                      </div>
+                      <div>
+                        <span className="text-muted-foreground">
+                          {locale === 'zh-CN' ? '内存：' : 'Memory: '}
+                        </span>
                         <span>
                           {formatBytes(server.inspection.memory_used_bytes)} /{' '}
                           {formatBytes(server.inspection.memory_total_bytes)}
                         </span>
                       </div>
                       <div>
-                        <span className="text-muted-foreground">Disk: </span>
+                        <span className="text-muted-foreground">
+                          {locale === 'zh-CN' ? '磁盘：' : 'Disk: '}
+                        </span>
                         <span>
                           {formatBytes(server.inspection.disk_used_bytes)} /{' '}
                           {formatBytes(server.inspection.disk_total_bytes)}
                         </span>
                       </div>
                       <div className="col-span-2">
-                        <span className="text-muted-foreground">Docker: </span>
+                        <span className="text-muted-foreground">
+                          {locale === 'zh-CN' ? 'Docker：' : 'Docker: '}
+                        </span>
                         <span>
                           {server.inspection.docker_version
-                            ? `v${server.inspection.docker_version} (${server.inspection.containers.length} containers)`
-                            : 'Not installed'}
+                            ? locale === 'zh-CN'
+                              ? `v${server.inspection.docker_version}（${server.inspection.containers.length} 个容器）`
+                              : `v${server.inspection.docker_version} (${server.inspection.containers.length} containers)`
+                            : locale === 'zh-CN'
+                              ? '未安装'
+                              : 'Not installed'}
                         </span>
                       </div>
                       <div className="col-span-2 border-t border-border/60 pt-2">

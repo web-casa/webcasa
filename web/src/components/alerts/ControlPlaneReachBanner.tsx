@@ -15,6 +15,7 @@ import {
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { useI18n } from '@/i18n'
+import { localizeBackendMessage } from '@/lib/backend-message-i18n'
 import { useIsInstanceAdmin } from '@/hooks/useIsInstanceAdmin'
 import { useSettings, useUpdateSettings } from '@/hooks/useSettings'
 import {
@@ -159,9 +160,13 @@ export function ControlPlaneReachBanner() {
             <summary className="cursor-pointer">
               {t('globalAlerts.reach.why')}
             </summary>
-            <p className="mt-1 [overflow-wrap:anywhere]">{reach.reason}</p>
+            <p className="mt-1 [overflow-wrap:anywhere]">
+              {localizeBackendMessage(reach.reason, locale)}
+            </p>
             {reach.fix && (
-              <p className="mt-1 [overflow-wrap:anywhere]">{reach.fix}</p>
+              <p className="mt-1 [overflow-wrap:anywhere]">
+                {localizeBackendMessage(reach.fix, locale)}
+              </p>
             )}
           </details>
         </div>

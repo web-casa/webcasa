@@ -252,14 +252,14 @@ export function useMariDbPreset(): PresetState {
 // Postgres preset — only the managed walg image + custom (with PITR warning).
 // -----------------------------------------------------------------------------
 
-export const POSTGRES_MANAGED_IMAGE = 'gotempsh/postgres-walg:18-bookworm'
+export const POSTGRES_MANAGED_IMAGE = 'ghcr.io/web-casa/postgres-walg:18-bookworm'
 
 export const POSTGRES_OPTIONS: PresetOption[] = [
   {
     id: '17',
     title: 'PostgreSQL 17',
     subtitle: 'Managed + WAL-G',
-    value: 'gotempsh/postgres-walg:17-bookworm',
+    value: 'ghcr.io/web-casa/postgres-walg:17-bookworm',
     hint: 'PITR ready',
     supportsPitr: true,
   },
@@ -296,7 +296,7 @@ export function usePostgresPreset(): PresetState {
         id: '17',
         title: 'PostgreSQL 17',
         subtitle: t('servicePresets.managedWalg'),
-        value: 'gotempsh/postgres-walg:17-bookworm',
+        value: 'ghcr.io/web-casa/postgres-walg:17-bookworm',
         hint: t('servicePresets.pitrReady'),
         supportsPitr: true,
       },
@@ -452,7 +452,7 @@ export function useRedisPreset(): PresetState {
 // PITR is not implemented for MongoDB; restore is always LATEST.
 // -----------------------------------------------------------------------------
 
-export const MONGO_MANAGED_IMAGE = 'gotempsh/mongodb-walg:8.0'
+export const MONGO_MANAGED_IMAGE = 'ghcr.io/web-casa/mongodb-walg:8.0'
 
 export const MONGO_OPTIONS: PresetOption[] = [
   {

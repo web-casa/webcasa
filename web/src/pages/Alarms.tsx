@@ -32,6 +32,7 @@ import {
 } from '@/components/ui/alert-dialog'
 import { PageHeader } from '@/components/layout/PageContainer'
 import { useI18n, type TranslationKey } from '@/i18n'
+import { localizeBackendMessage } from '@/lib/backend-message-i18n'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { ReadFailure } from '@/components/ui/read-failure'
@@ -350,7 +351,7 @@ function QuickActionButton({
 
 export function Alarms({ embedded = false }: { embedded?: boolean } = {}) {
   const { setBreadcrumbs } = useBreadcrumbs()
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
   const queryClient = useQueryClient()
   usePageTitle(t('alarms.title'))
 
@@ -1032,7 +1033,7 @@ export function Alarms({ embedded = false }: { embedded?: boolean } = {}) {
                       <div className="font-medium">{alarm.title}</div>
                       {alarm.message && (
                         <div className="text-xs text-muted-foreground line-clamp-1">
-                          {alarm.message}
+                          {localizeBackendMessage(alarm.message, locale)}
                         </div>
                       )}
                       <div className="mt-0.5 font-mono text-[11px] text-muted-foreground">
