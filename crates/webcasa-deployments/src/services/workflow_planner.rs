@@ -3546,7 +3546,6 @@ mod tests {
             log_service,
             external_service_manager,
             config_service,
-            dsn_service,
             encryption_service.clone(),
         );
 

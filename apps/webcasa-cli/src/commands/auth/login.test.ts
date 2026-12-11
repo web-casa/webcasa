@@ -201,7 +201,7 @@ describe('pollForDeviceApproval', () => {
     const h = harness([{ status: 200, body: { status: 'authorization_pending' } }], {
       expiresInSecs: 5,
     })
-    await expect(h.run()).rejects.toThrow('Timed out waiting for browser approval. Run `temps login` again.')
+    await expect(h.run()).rejects.toThrow('Timed out waiting for browser approval. Run `webcasa login` again.')
   })
 
   test('other error statuses still fail fast with the problem detail', async () => {

@@ -577,7 +577,7 @@ impl From<crate::services::services::DeploymentError> for Problem {
             DeploymentError::ProjectHostedExternally { reason, .. } => {
                 problemdetails::new(StatusCode::CONFLICT)
                     .with_type("https://temps.sh/probs/project-hosted-externally")
-                    .with_title("Project Runs Outside Temps")
+                    .with_title("Project Runs Outside Web.Casa")
                     .with_detail(reason)
             }
             error @ (DeploymentError::AssetOriginNotFound { .. }
@@ -3483,7 +3483,7 @@ pub(crate) mod tests {
         assert_eq!(problem.status_code, StatusCode::CONFLICT);
         assert_eq!(
             problem.body.get("title").and_then(|value| value.as_str()),
-            Some("Project Runs Outside Temps")
+            Some("Project Runs Outside Web.Casa")
         );
         assert_eq!(
             problem.body.get("detail").and_then(|value| value.as_str()),

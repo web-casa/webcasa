@@ -103,10 +103,10 @@ pub struct CliDeviceStartResponse {
     pub user_code: String,
     /// Base verification URL — the CLI may display this when the
     /// pre-filled URL is too long to be useful.
-    #[schema(example = "https://temps.example.com/cli-login")]
+    #[schema(example = "https://panel.example.com/cli-login")]
     pub verification_uri: String,
     /// `verification_uri` with `user_code` pre-filled. Open this directly.
-    #[schema(example = "https://temps.example.com/cli-login/ABCD-1234")]
+    #[schema(example = "https://panel.example.com/cli-login/ABCD-1234")]
     pub verification_uri_complete: String,
     /// Seconds until the device_code expires.
     pub expires_in: i64,

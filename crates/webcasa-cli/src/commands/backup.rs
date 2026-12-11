@@ -118,7 +118,7 @@ struct ListBackupsArgs {
     secret_access_key: String,
 
     /// S3 session token, for a temporary (STS-style) credential such as one
-    /// vended by Temps Cloud. Omit it for an ordinary long-lived credential.
+    /// vended by Web.Casa Cloud. Omit it for an ordinary long-lived credential.
     #[arg(long, env = "S3_SESSION_TOKEN", hide_env_values = true)]
     session_token: Option<String>,
 
@@ -149,7 +149,7 @@ struct RestoreBackupArgs {
     #[arg(long, env = "TEMPS_DATABASE_URL", hide_env_values = true)]
     database_url: Option<String>,
 
-    /// Temps data directory whose recovery secrets will be restored
+    /// Web.Casa data directory whose recovery secrets will be restored
     #[arg(long, env = "TEMPS_DATA_DIR")]
     data_dir: Option<PathBuf>,
 
@@ -162,7 +162,7 @@ struct RestoreBackupArgs {
     secret_access_key: String,
 
     /// S3 session token, for a temporary (STS-style) credential such as one
-    /// vended by Temps Cloud. Omit it for an ordinary long-lived credential.
+    /// vended by Web.Casa Cloud. Omit it for an ordinary long-lived credential.
     #[arg(long, env = "S3_SESSION_TOKEN", hide_env_values = true)]
     session_token: Option<String>,
 
@@ -206,7 +206,7 @@ struct RestoreServiceArgs {
     secret_access_key: String,
 
     /// S3 session token, for a temporary (STS-style) credential such as one
-    /// vended by Temps Cloud. Omit it for an ordinary long-lived credential.
+    /// vended by Web.Casa Cloud. Omit it for an ordinary long-lived credential.
     #[arg(long, env = "S3_SESSION_TOKEN", hide_env_values = true)]
     session_token: Option<String>,
 
@@ -955,7 +955,7 @@ impl BackupCommand {
             Ok(metadata) => {
                 if !metadata.file_type().is_dir() {
                     return Err(anyhow::anyhow!(
-                        "Temps data directory '{}' exists but is not a directory or is a symlink",
+                        "Web.Casa data directory '{}' exists but is not a directory or is a symlink",
                         data_dir.display()
                     ));
                 }
@@ -964,13 +964,13 @@ impl BackupCommand {
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
                 data_dir.parent().ok_or_else(|| {
                     anyhow::anyhow!(
-                        "Temps data directory '{}' has no parent directory",
+                        "Web.Casa data directory '{}' has no parent directory",
                         data_dir.display()
                     )
                 })
             }
             Err(error) => Err(anyhow::anyhow!(
-                "Cannot inspect Temps data directory '{}': {}",
+                "Cannot inspect Web.Casa data directory '{}': {}",
                 data_dir.display(),
                 error
             )),
@@ -1491,7 +1491,7 @@ impl BackupCommand {
             Some(path) => Ok(path.to_path_buf()),
             None => dirs::home_dir()
                 .map(|home| home.join(".temps"))
-                .ok_or_else(|| anyhow::anyhow!("Could not determine the Temps data directory")),
+                .ok_or_else(|| anyhow::anyhow!("Could not determine the Web.Casa data directory")),
         }
     }
 
@@ -1522,7 +1522,7 @@ impl BackupCommand {
         match std::fs::symlink_metadata(data_dir) {
             Ok(metadata) if !metadata.file_type().is_dir() => {
                 return Err(anyhow::anyhow!(
-                    "Temps data directory '{}' exists but is not a directory or is a symlink",
+                    "Web.Casa data directory '{}' exists but is not a directory or is a symlink",
                     data_dir.display()
                 ));
             }
@@ -1530,7 +1530,7 @@ impl BackupCommand {
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
                 std::fs::create_dir_all(data_dir).map_err(|error| {
                     anyhow::anyhow!(
-                        "Failed to create Temps data directory '{}': {}",
+                        "Failed to create Web.Casa data directory '{}': {}",
                         data_dir.display(),
                         error
                     )
@@ -1538,7 +1538,7 @@ impl BackupCommand {
             }
             Err(error) => {
                 return Err(anyhow::anyhow!(
-                    "Failed to inspect Temps data directory '{}': {}",
+                    "Failed to inspect Web.Casa data directory '{}': {}",
                     data_dir.display(),
                     error
                 ));
@@ -1674,7 +1674,7 @@ impl BackupCommand {
         use std::os::unix::fs::PermissionsExt;
         std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o700)).map_err(|error| {
             anyhow::anyhow!(
-                "Failed to set owner-only permissions on Temps data directory '{}': {}",
+                "Failed to set owner-only permissions on Web.Casa data directory '{}': {}",
                 path.display(),
                 error
             )
@@ -2196,12 +2196,12 @@ impl BackupCommand {
         use webcasa_core::EncryptionService;
         use webcasa_entities::{backups, external_services};
 
-        println!("{}", "Connecting to temps database...".bright_white());
+        println!("{}", "Connecting to Web.Casa database...".bright_white());
         let db = rt
             .block_on(Database::connect(webcasa_database::connect_options(
                 &database_url,
             )))
-            .map_err(|e| anyhow::anyhow!("Failed to connect to temps database: {}", e))?;
+            .map_err(|e| anyhow::anyhow!("Failed to connect to Web.Casa database: {}", e))?;
 
         // Query the external service
         use sea_orm::ColumnTrait;
@@ -2217,7 +2217,7 @@ impl BackupCommand {
             .map_err(|e| anyhow::anyhow!("Failed to query external service: {}", e))?
             .ok_or_else(|| {
                 anyhow::anyhow!(
-                    "Service ID {} not found in temps database",
+                    "Service ID {} not found in Web.Casa database",
                     ext_backup.service_id
                 )
             })?;
@@ -2232,7 +2232,7 @@ impl BackupCommand {
             })?
             .ok_or_else(|| {
                 anyhow::anyhow!(
-                    "Backup row {} not found in Temps database",
+                    "Backup row {} not found in Web.Casa database",
                     ext_backup.backup_id
                 )
             })?;

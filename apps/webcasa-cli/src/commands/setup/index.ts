@@ -51,7 +51,7 @@ interface CommandOptions extends SetupOptions { yes?: boolean; dryRun?: boolean;
 
 export function registerSetupCommand(program: Command): void {
   program.command('setup')
-    .description('PoC: install Temps on an existing Linux VPS over SSH and save a client context')
+    .description('PoC: install Web.Casa on an existing Linux VPS over SSH and save a client context')
     .requiredOption('--ssh <destination>', 'SSH alias or user@hostname (trusted host key required)')
     .option('--email <email>', 'Admin email and certificate contact')
     .option('--context <name>', 'New local context name', 'production')
@@ -71,14 +71,14 @@ export function registerSetupCommand(program: Command): void {
       }
       validateOptions(options)
       const existing = await getContext(options.context)
-      console.log(`Install Temps QuickStart on ${options.ssh} using ${options.runtimeVersion ?? options.channel}; context: ${options.context}.`)
-      console.log('The installer may install Docker, PostgreSQL and system services. It uses a public sslip.io hostname. A completed setup is reused on retry.')
+      console.log(`Install Web.Casa QuickStart on ${options.ssh} using ${options.runtimeVersion ?? options.channel}; context: ${options.context}.`)
+      console.log('The installer may install Docker and system services. It uses a public sslip.io hostname. A completed setup is reused on retry.')
       if (existing) console.log(`Existing context ${options.context} will only be refreshed if its URL matches the verified server.`)
-      console.log(`CLI setup analytics: ${options.telemetry === true ? 'enabled (random attempt ID, step, status, duration bucket, CLI version)' : 'disabled'}.`)
+      console.log('CLI setup analytics: disabled (self-hosted no-telemetry architecture).')
       if (options.dryRun) return
       if (!options.yes) {
         if (!process.stdin.isTTY) throw new SetupError('preflight', 'approval_required', 'Review --dry-run, then use --yes for non-interactive installation.')
-        if (!await promptConfirm({ message: 'Install Temps on this server?', default: false })) return
+        if (!await promptConfirm({ message: 'Install Web.Casa on this server?', default: false })) return
       }
       const telemetry = setupTelemetry(options.telemetry === true, program.version() ?? 'unknown')
       const heartbeat = setInterval(() => process.stderr.write('Setup is still running; detailed installer logs stay on the server.\n'), 30_000)
@@ -96,8 +96,8 @@ export function registerSetupCommand(program: Command): void {
             telemetry.record(step, status)
           },
         })
-        console.log(`Temps is ready: ${result.url}`)
-        console.log(`Authenticated context saved. Deploy local source: temps --target-context ${options.context} drop .`)
+        console.log(`Web.Casa is ready: ${result.url}`)
+        console.log(`Authenticated context saved. Deploy local source: webcasa --target-context ${options.context} drop .`)
         console.log('Dashboard admin credentials remain in /root/.temps/setup-result.json on the server.')
       } finally {
         clearInterval(heartbeat)

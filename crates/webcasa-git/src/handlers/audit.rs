@@ -327,7 +327,7 @@ mod credential_audit_tests {
             context: AuditContext {
                 user_id: 4,
                 ip_address: Some("192.0.2.10".into()),
-                user_agent: "Mozilla/5.0 (via Temps AI assistant)".into(),
+                user_agent: "Mozilla/5.0 (via Web.Casa AI assistant)".into(),
             },
             provider_id: 9,
             provider_name: "Team Git".into(),

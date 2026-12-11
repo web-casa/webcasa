@@ -589,7 +589,7 @@ async function listProviders(options: { json?: boolean }): Promise<void> {
 
   if (providers.length === 0) {
     info('No notification providers configured')
-    info('Run: temps notifications add --type slack --name my-slack --webhook-url <url> -y')
+    info('Run: webcasa notifications add --type slack --name my-slack --webhook-url <url> -y')
     newline()
     return
   }
@@ -687,7 +687,7 @@ async function addSlackProvider(options: AddOptions): Promise<void> {
   })
 
   success('Slack notification provider created successfully')
-  info('Run: temps notifications test --id <id> to send a test notification')
+  info('Run: webcasa notifications test --id <id> to send a test notification')
 }
 
 async function addEmailProvider(options: AddOptions): Promise<void> {
@@ -779,7 +779,7 @@ async function addEmailProvider(options: AddOptions): Promise<void> {
   })
 
   success('Email notification provider created successfully')
-  info('Run: temps notifications test --id <id> to send a test notification')
+  info('Run: webcasa notifications test --id <id> to send a test notification')
 }
 
 async function addWebhookProvider(options: AddOptions): Promise<void> {
@@ -841,7 +841,7 @@ async function addWebhookProvider(options: AddOptions): Promise<void> {
   })
 
   success('Webhook notification provider created successfully')
-  info('Run: temps notifications test --id <id> to send a test notification')
+  info('Run: webcasa notifications test --id <id> to send a test notification')
 }
 
 export async function addTelegramProvider(options: AddOptions): Promise<void> {
@@ -913,7 +913,7 @@ export async function addTelegramProvider(options: AddOptions): Promise<void> {
   })
 
   success('Telegram notification provider created successfully')
-  info('Run: temps notifications test --id <id> to send a test notification')
+  info('Run: webcasa notifications test --id <id> to send a test notification')
 }
 
 async function updateProvider(options: UpdateOptions): Promise<void> {
@@ -1355,7 +1355,7 @@ async function listRoutes(options: RouteListOptions): Promise<void> {
 
   if (items.length === 0) {
     info('No notification routes configured')
-    info('Run: temps notifications routes create --name "Critical alerts" --min-severity critical --max-severity emergency --provider-ids <id> -y')
+    info('Run: webcasa notifications routes create --name "Critical alerts" --min-severity critical --max-severity emergency --provider-ids <id> -y')
     newline()
     return
   }
@@ -1412,7 +1412,7 @@ async function resolveProviderIds(options: { providerIds?: string; yes?: boolean
     throw new Error(getErrorMessage(error))
   }
   if (!providers || providers.length === 0) {
-    throw new Error('No notification providers configured. Run: temps notifications add')
+    throw new Error('No notification providers configured. Run: webcasa notifications add')
   }
 
   const selected = await promptCheckbox<number>({

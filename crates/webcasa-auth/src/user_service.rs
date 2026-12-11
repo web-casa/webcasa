@@ -362,7 +362,7 @@ fn generate_mfa_setup_candidate(email: &str) -> Result<MfaSetupCandidate, UserSe
         .map_err(|error| UserServiceError::Mfa(format!("Failed to create TOTP: {}", error)))?;
 
     let otp_auth_url = format!(
-        "otpauth://totp/Temps:{}?secret={}&issuer=Temps&algorithm=SHA1&digits=6&period=30",
+        "otpauth://totp/Web.Casa:{}?secret={}&issuer=Web.Casa&algorithm=SHA1&digits=6&period=30",
         email, secret_key
     );
     let qr = QrCode::new(otp_auth_url)

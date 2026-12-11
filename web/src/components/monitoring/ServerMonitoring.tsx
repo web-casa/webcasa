@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 /**
- * ServerMonitoring — resource usage of the machines running Temps: the
+ * ServerMonitoring — resource usage of the machines running Web.Casa: the
  * control plane, and each worker once it has joined (ADR 061). The Server
  * page chooses the node (or "All nodes"); a worker's own page pins `nodeId`.
  *
@@ -507,12 +507,12 @@ function describeSubject(
       panelList: `CPU, memory, disk, block I/O and network I/O of ${host}`,
       silentCause:
         'The node sampler runs inside the proxy process and writes one sample on a fixed interval.',
-      process: 'temps serve',
+      process: 'webcasa serve',
       silentCheck: '',
       diskDescription:
         scope.kind === 'all'
           ? 'Root volumes of every node, summed'
-          : 'Volume under the Temps data directory',
+          : 'Volume under the Web.Casa data directory',
     }
   }
   return {
@@ -521,7 +521,7 @@ function describeSubject(
     panelList: `the CPU, memory, disk, block I/O and network I/O of ${host}`,
     silentCause:
       'A worker reports CPU, memory and disk with every agent heartbeat, and the control plane pulls the rest from its agent on the scrape interval.',
-    process: 'temps agent',
+    process: 'webcasa agent',
     silentCheck: ' on the worker and can reach the control plane',
     diskDescription: 'Root filesystem (/) of the worker',
   }

@@ -1,64 +1,43 @@
 // SPDX-FileCopyrightText: 2024-2026 Temps Contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-import {
-  createDnsProvider,
-  listDnsProviders,
-  getPrivateIngress,
-  putPrivateIngress,
-} from '@/api/client'
-import { requireDeliveryData } from '@/components/domains/delivery-errors'
 import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
-import { ingressSetupUrl } from '@/components/nodes/ingress-setup'
 import { useUpdateSettings } from '@/hooks/useSettings'
+import { useI18n, type TranslationKey } from '@/i18n'
 import { problemDetail } from '@/lib/api-problem'
 import { Button, Callout, Field } from '@webcasa/ds'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { useRef, useState } from 'react'
-import { useNavigate } from 'react-router'
+import { useMutation } from '@tanstack/react-query'
+import { useState } from 'react'
 import {
-  audienceStatus,
   accessPlan,
   domainField,
   domainProblem,
-  flatNote,
-  getAudiences,
   initialChoice,
   namingsFor,
+  reachModesFor,
   stageProblems,
   stagesFor,
-  tokenPermissions,
-  waysFor,
   type AccessChoice,
   type AccessStage,
   type BoxFacts,
+  type ReachMode,
 } from './access'
 import { ChoiceList } from './ChoiceList'
-import { LATER_REASONS } from './onboarding'
-import {
-  hasDnsProvider,
-  saveReach,
-  sessionAttemptRef,
-  type ReachSaveProgress,
-} from './reach-save'
+import { getLaterReasons } from './onboarding'
+import { saveReach } from './reach-save'
 import { useUpdateOnboarding } from './useOnboarding'
-import { useI18n, type TranslationKey } from '@/i18n'
 
 const STAGE_TITLE_KEY: Record<AccessStage, TranslationKey> = {
-  who: 'welcome.reachStage.who',
   way: 'welcome.reachStage.way',
   naming: 'welcome.reachStage.naming',
   domain: 'welcome.reachStage.domain',
-  token: 'welcome.reachStage.token',
   confirm: 'welcome.reachStage.confirm',
 }
 
 /**
- * Step 2: who reaches the apps, the way in, the naming and the domain, one
- * question per screen, then a plan that says what each side does. Saving
- * records the default on the server; open ports also set the preview domain,
- * and a tunnel continues on the tunnel page, which owns its token.
+ * Step 2: configure direct public HTTPS via built-in Pingora + automatic ACME /
+ * DNS-01 certificates, or defer public domain setup for local/LAN access now.
  */
 export function ReachStep({
   facts,
@@ -67,146 +46,81 @@ export function ReachStep({
   facts: BoxFacts
   onContinue: () => void
 }) {
-  const { t } = useI18n()
-  const navigate = useNavigate()
+  const { t, locale } = useI18n()
   const [choice, setChoice] = useState<AccessChoice>(() => initialChoice(facts))
-  const [stage, setStage] = useState<AccessStage>('who')
+  const [stage, setStage] = useState<AccessStage>('way')
   const [touched, setTouched] = useState(false)
   const updateSettings = useUpdateSettings()
   const updateOnboarding = useUpdateOnboarding()
-  const queryClient = useQueryClient()
 
-  const stages = stagesFor(choice.way)
+  const stages = stagesFor(choice.mode)
   const index = stages.indexOf(stage)
-  const problems = stageProblems(choice, stage, facts, t)
+  const problems = stageProblems(choice, stage, t)
   const set = (patch: Partial<AccessChoice>) =>
     setChoice((c) => ({ ...c, ...patch }))
 
-  // What an earlier, failed Save already wrote, so trying again never
-  // stores the pasted token in a second DNS provider.
-  const saved = useRef<ReachSaveProgress>({})
   const save = useMutation({
     mutationFn: () =>
-      saveReach(
-        choice,
-        facts,
-        {
-          setPreviewDomain: (domain) =>
-            updateSettings.mutateAsync({ preview_domain: domain }),
-          attemptRef: (key) => sessionAttemptRef(key),
-          findDnsProvider: async (description) => {
-            const { data } = await listDnsProviders({ throwOnError: true })
-            return hasDnsProvider(data, description)
-          },
-          createDnsProvider: async (body) => {
-            requireDeliveryData(await createDnsProvider({ body }))
-            await queryClient.invalidateQueries({ queryKey: ['dnsProviders'] })
-          },
-          servePrivately: async (listen) => {
-            const { data } = await putPrivateIngress({
-              body: { listen, tailscale_serve: false, create_only: true },
-              throwOnError: true,
-            })
-            return { updated_at: data.updated_at }
-          },
-          currentPrivateConsent: async () => {
-            const { data } = await getPrivateIngress({ throwOnError: true })
-            return data.consent ? { updated_at: data.consent.updated_at } : null
-          },
-          recordReach: (reach) =>
-            updateOnboarding.mutateAsync({
-              default_reach: reach,
-              done: ['reach'],
-            }),
-        },
-        saved.current
-      ),
-    onSuccess: (reach) => {
-      if (reach.way === 'tunnel') navigate(ingressSetupUrl({ via: 'tunnel' }))
-      else onContinue()
-    },
+      saveReach(choice, {
+        setPreviewDomain: (domain) =>
+          updateSettings.mutateAsync({ preview_domain: domain }),
+        recordReach: (reach) =>
+          updateOnboarding.mutateAsync({
+            default_reach: reach,
+            done: ['reach'],
+          }),
+      }),
+    onSuccess: () => onContinue(),
   })
 
   const later = useMutation({
     mutationFn: () =>
       updateOnboarding.mutateAsync({
-        later: [{ step: 'reach', reason: LATER_REASONS.reach }],
+        later: [{ step: 'reach', reason: getLaterReasons(locale).reach }],
       }),
     onSuccess: onContinue,
   })
 
   const next = () => {
+    if (stage === 'way' && choice.mode === 'local_later') {
+      later.mutate()
+      return
+    }
     setTouched(true)
     if (problems.length) return
     setTouched(false)
     const following = stages[index + 1]
     if (following) setStage(following)
   }
+
   const back = () => {
     setTouched(false)
     const previous = stages[index - 1]
     if (previous) setStage(previous)
   }
 
-  const ways = waysFor(choice.audience, facts, t)
+  const modes = reachModesFor(facts, t)
   const plan = stage === 'confirm' ? accessPlan(choice, facts, t) : null
   const field = domainField(choice, t)
   const domainHint = domainProblem(choice.domain, t)
-  const flatHint = flatNote(choice, t)
 
   return (
     <div className="space-y-6">
       <h2 className="text-lg font-semibold">{t(STAGE_TITLE_KEY[stage])}</h2>
 
-      {stage === 'who' && (
-        <ChoiceList
-          label={t(STAGE_TITLE_KEY.who)}
-          columns={2}
-          value={choice.audience}
-          onChange={(audience) => {
-            const first =
-              waysFor(audience, facts).find(
-                (w) => w.recommended && w.available
-              ) ??
-              waysFor(audience, facts).find((w) => w.available) ??
-              waysFor(audience, facts)[0]
-            set({
-              audience,
-              way: first.way,
-              naming: first.way === 'tailnet_name' ? 'per_app' : choice.naming,
-            })
-          }}
-          choices={getAudiences(t).map((a) => {
-            const status = audienceStatus(a.id, facts, t)
-            return {
-              id: a.id,
-              label: a.label,
-              detail: a.detail,
-              note: status.note,
-              disabled: !status.available,
-            }
-          })}
-        />
-      )}
-
       {stage === 'way' && (
-        <ChoiceList
+        <ChoiceList<ReachMode>
           label={t(STAGE_TITLE_KEY.way)}
-          value={choice.way}
-          onChange={(way) =>
-            set({
-              way,
-              naming: way === 'tailnet_name' ? 'per_app' : choice.naming,
-            })
-          }
-          choices={ways.map((w) => ({
-            id: w.way,
-            label: w.label,
-            detail: w.detail,
-            note: w.note,
-            disabled: !w.available,
+          value={choice.mode}
+          onChange={(mode) => set({ mode })}
+          choices={modes.map((m) => ({
+            id: m.mode,
+            label: m.label,
+            detail: m.detail,
+            note: m.note,
+            disabled: !m.available,
             badge:
-              w.recommended && w.available ? (
+              m.recommended && m.available ? (
                 <Badge variant="secondary">{t('welcome.recommended')}</Badge>
               ) : undefined,
           }))}
@@ -219,7 +133,7 @@ export function ReachStep({
           columns={2}
           value={choice.naming}
           onChange={(naming) => set({ naming })}
-          choices={namingsFor(choice.way, t).map((n) => ({
+          choices={namingsFor(t).map((n) => ({
             id: n.id,
             label: n.label,
             detail: n.detail,
@@ -251,33 +165,18 @@ export function ReachStep({
               {t('welcome.useDomain', { domain: domainHint.suggestion })}
             </Button>
           ) : null}
-          {flatHint ? <Callout tone="info">{flatHint}</Callout> : null}
-        </div>
-      )}
-
-      {stage === 'token' && (
-        <div className="space-y-3">
-          <Field
-            label={t('welcome.cfTokenLabel')}
-            error={touched ? problems[0] : undefined}
-          >
-            {(props) => (
-              <Input
-                {...props}
-                type="password"
-                autoComplete="off"
-                value={choice.token}
-                onChange={(e) => set({ token: e.target.value })}
-              />
-            )}
-          </Field>
-          <PermissionList way={choice.way} />
         </div>
       )}
 
       {plan && (
         <div className="space-y-4">
-          <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <dl
+            className={
+              plan.consoleUrl
+                ? 'grid grid-cols-1 gap-3 sm:grid-cols-3'
+                : 'grid grid-cols-1 gap-3 sm:grid-cols-2'
+            }
+          >
             <div className="rounded-lg border p-3">
               <dt className="text-xs text-muted-foreground">
                 {t('welcome.planWhoTitle')}
@@ -292,6 +191,16 @@ export function ReachStep({
                 {plan.example}
               </dd>
             </div>
+            {plan.consoleUrl && (
+              <div className="rounded-lg border p-3">
+                <dt className="text-xs text-muted-foreground">
+                  {t('welcome.planConsoleUrlTitle')}
+                </dt>
+                <dd className="mt-1 text-sm font-medium [overflow-wrap:anywhere]">
+                  {plan.consoleUrl}
+                </dd>
+              </div>
+            )}
           </dl>
           {plan.records.length > 0 && (
             <div className="rounded-lg border">
@@ -323,7 +232,6 @@ export function ReachStep({
               items={plan.temps}
             />
           </div>
-          {choice.way === 'tunnel' && <PermissionList way="tunnel" />}
           {plan.caveats.length > 0 && (
             <ul className="list-disc space-y-1 pl-5 text-xs text-muted-foreground">
               {plan.caveats.map((c) => (
@@ -334,13 +242,15 @@ export function ReachStep({
         </div>
       )}
 
-      {touched &&
-        stage !== 'domain' &&
-        stage !== 'token' &&
-        problems.length > 0 && <Callout tone="warning">{problems[0]}</Callout>}
-      {save.isError && (
+      {touched && stage !== 'domain' && problems.length > 0 && (
+        <Callout tone="warning">{problems[0]}</Callout>
+      )}
+      {(save.isError || later.isError) && (
         <Callout tone="error" title={t('welcome.notSavedTitle')}>
-          {problemDetail(save.error, t('welcome.saveChoiceErrorFallback'))}
+          {problemDetail(
+            save.error ?? later.error,
+            t('welcome.saveChoiceErrorFallback')
+          )}
         </Callout>
       )}
 
@@ -351,8 +261,6 @@ export function ReachStep({
             busyLabel={t('welcome.saving')}
             disabled={later.isPending}
             onClick={() => {
-              // What changed since the plan was shown (a network gone) is
-              // said here, and nothing is saved.
               if (problems.length > 0) {
                 setTouched(true)
                 return
@@ -360,34 +268,42 @@ export function ReachStep({
               save.mutate()
             }}
           >
-            {choice.way === 'tunnel'
-              ? t('welcome.saveAndTunnel')
-              : choice.way === 'direct' && choice.naming === 'wildcard'
-                ? t('welcome.useDomain', {
-                    domain: choice.domain.trim().toLowerCase(),
-                  })
-                : t('common.save')}
+            {choice.naming === 'wildcard'
+              ? t('welcome.useDomain', {
+                  domain: choice.domain.trim().toLowerCase(),
+                })
+              : t('common.save')}
+          </Button>
+        ) : stage === 'way' && choice.mode === 'local_later' ? (
+          <Button
+            busy={later.isPending}
+            busyLabel={t('welcome.saving')}
+            disabled={save.isPending}
+            onClick={next}
+          >
+            {t('welcome.skipPublicDomainNow')}
           </Button>
         ) : (
-          <Button onClick={next}>{t('common.continue')}</Button>
+          <Button disabled={later.isPending} onClick={next}>
+            {t('common.continue')}
+          </Button>
         )}
         {index > 0 && (
-          <Button variant="outline" onClick={back}>
+          <Button variant="outline" disabled={save.isPending} onClick={back}>
             {t('common.back')}
           </Button>
         )}
-        {/* One write at a time: a deferral saved while Save is still
-            enabling private ingress would leave the step, and the save
-            would go on to serve privately and mark the step done. */}
-        <Button
-          variant="ghost"
-          busy={later.isPending}
-          busyLabel={t('welcome.saving')}
-          disabled={save.isPending}
-          onClick={() => later.mutate()}
-        >
-          {t('welcome.doThisLater')}
-        </Button>
+        {!(stage === 'way' && choice.mode === 'local_later') && (
+          <Button
+            variant="ghost"
+            busy={later.isPending}
+            busyLabel={t('welcome.saving')}
+            disabled={save.isPending}
+            onClick={() => later.mutate()}
+          >
+            {t('welcome.doThisLater')}
+          </Button>
+        )}
       </div>
     </div>
   )
@@ -402,22 +318,6 @@ function PlanList({ title, items }: { title: string; items: string[] }) {
           <li key={item}>{item}</li>
         ))}
       </ol>
-    </div>
-  )
-}
-
-function PermissionList({ way }: { way: AccessChoice['way'] }) {
-  const { t } = useI18n()
-  return (
-    <div className="rounded-lg border p-3 text-sm">
-      <h3 className="text-xs text-muted-foreground">
-        {t('welcome.tokenPermissions')}
-      </h3>
-      <ul className="mt-2 space-y-1 font-mono text-xs">
-        {tokenPermissions(way).map((p) => (
-          <li key={p}>{p}</li>
-        ))}
-      </ul>
     </div>
   )
 }

@@ -89,4 +89,4 @@ export function nodeRegion(labels: unknown): string | null {
 
 /** The command, run on a worker, that makes it an edge in `region`. */
 export const EDGE_ROLE_COMMAND =
-  'temps agent labels set temps.sh/role=edge region=us-east'
+  'webcasa agent labels set temps.sh/role=edge region=us-east'

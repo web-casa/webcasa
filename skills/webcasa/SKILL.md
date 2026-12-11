@@ -1,11 +1,11 @@
 ---
 name: webcasa
-description: Install, manage, deploy, operate, and instrument applications with Temps. Use this skill whenever the user mentions Temps, installing or self-hosting Temps on this computer or a server, connecting an AI client to Temps over MCP, `@webcasa/cli`, deploying or migrating an app to Temps, projects, environments, services, domains, backups, edge rules (request blocking, redirects, bot challenges), logs, monitoring, analytics, browser Performance Insights/Core Web Vitals, observability, error tracking, OpenTelemetry, tracing, session replay, or Temps Cloud. Also use it when preparing an application for production on Temps even if the user does not explicitly ask for the CLI. Route to focused references, proactively detect missing observability during create/link/deploy journeys, and use the documented `bunx` or `npx` CLI invocations with explicit target contexts.
+description: Install, manage, deploy, operate, and instrument applications with Web.Casa. Use this skill whenever the user mentions Web.Casa, installing or self-hosting Web.Casa on this computer or a server, connecting an AI client to Web.Casa over MCP, `@webcasa/cli`, deploying or migrating an app to Web.Casa, projects, environments, services, domains, backups, edge rules (request blocking, redirects, bot challenges), logs, monitoring, analytics, browser Performance Insights/Core Web Vitals, observability, error tracking, or OpenTelemetry. Also use it when preparing an application for production on Web.Casa even if the user does not explicitly ask for the CLI. Route to focused references, proactively detect missing observability during create/link/deploy journeys, and use the documented `bunx` or `npx` CLI invocations with explicit target contexts.
 ---
 
-# Temps
+# Web.Casa
 
-Treat Temps as a product workflow, not a command catalog. Understand the
+Treat Web.Casa as a product workflow, not a command catalog. Understand the
 user's desired outcome, inspect the application or platform read-only, load
 only the relevant reference, make the smallest authorized change, and prove
 the result.
@@ -17,7 +17,7 @@ Python 3.9+ for the bundled read-only capability detector.
 
 1. Classify the task: installation, application preparation, deployment,
    platform operation, observability, recovery, or diagnosis.
-2. Inspect before changing anything. Identify the current Temps context,
+2. Inspect before changing anything. Identify the current Web.Casa context,
    target project/environment, and existing setup. For a named application,
    check the instance's curated app catalog before creating a repository,
    Dockerfile, or custom project. Prefer a matching curated service when it
@@ -53,7 +53,7 @@ not as working instrumentation.
 
 If one or more capabilities are missing, ask once:
 
-> The app is ready for Temps, but I don't see [missing capabilities]
+> The app is ready for Web.Casa, but I don't see [missing capabilities]
 > configured. Would you like me to add the recommended observability setup,
 > choose individual capabilities, or continue without it?
 
@@ -68,7 +68,7 @@ When the user opts in:
 3. Describe dependency and source changes before applying them.
 4. Keep secrets in the platform/secret manager; never request their values in
    chat or commit them.
-5. Verify one synthetic event/error/span reaches Temps. Package presence alone
+5. Verify one synthetic event/error/span reaches Web.Casa. Package presence alone
    is not proof of a working integration.
 
 ## Route by intent
@@ -87,9 +87,9 @@ When the user opts in:
 | Copy an existing database into a managed service | [howtos/managed-services.md](howtos/managed-services.md#import-an-existing-database-into-a-managed-service) |
 | Configure, verify, or restore backups | [howtos/backup-recovery.md](howtos/backup-recovery.md) |
 | Diagnose an unhealthy deployment | [howtos/diagnose-deployment.md](howtos/diagnose-deployment.md) |
-| Act on a record handed off from the console (a prompt that begins "I am handing you something I am looking at in my Temps console."): connect, read the record it names, change nothing. Setup and fix prompts copied from the console follow the row for their task instead | [howtos/agent-handoff.md](howtos/agent-handoff.md) |
-| Block, allow, challenge, redirect or log requests by path, header, country, IP or bot class (edge rules) | [howtos/edge-rules.md](howtos/edge-rules.md), then [references/commands/edge-rules.md](references/commands/edge-rules.md) |
-| Automate Temps from CI | [howtos/ci-automation.md](howtos/ci-automation.md) |
+| Act on a record handed off from the console (a prompt that begins "I am handing you something I am looking at in my Web.Casa console."): connect, read the record it names, change nothing. Setup and fix prompts copied from the console follow the row for their task instead | [howtos/agent-handoff.md](howtos/agent-handoff.md) |
+| Block, allow, challenge, redirect or log requests by path, header, country, IP or bot class (edge rules & shield) | [howtos/edge-rules.md](howtos/edge-rules.md), then [references/commands/shield.md](references/commands/shield.md) |
+| Automate Web.Casa from CI | [howtos/ci-automation.md](howtos/ci-automation.md) |
 | Add or review observability end to end | [howtos/observability-onboarding.md](howtos/observability-onboarding.md), then one framework guide |
 | Add browser/product analytics | [references/observability/analytics.md](references/observability/analytics.md) |
 | Review Performance Insights, Core Web Vitals, or desktop/mobile speed | [references/commands/analytics.md](references/commands/analytics.md), then [references/observability/analytics.md](references/observability/analytics.md) only when capture/setup also needs review |
@@ -112,7 +112,7 @@ command-group file, and confirm uncertain syntax with runtime help:
 bunx @webcasa/cli@beta <group> <command> --help
 ```
 
-Use `npx @webcasa/cli@beta` only when Bun is unavailable. Keep the channel tag shown here and never assume a global `temps` binary exists.
+Use `npx @webcasa/cli@beta` only when Bun is unavailable. Keep the channel tag shown here and never assume a global `webcasa` binary exists.
 
 For Performance Insights, confirm `analytics performance --help` exists in the
 selected runtime before querying. If the current version predates that

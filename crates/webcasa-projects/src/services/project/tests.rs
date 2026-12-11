@@ -7,6 +7,7 @@ use super::*;
 
 use sea_orm::{
     ActiveModelTrait, DatabaseBackend, DbErr, MockDatabase, MockExecResult, PaginatorTrait, Set,
+    Statement,
 };
 
 use std::sync::Arc;

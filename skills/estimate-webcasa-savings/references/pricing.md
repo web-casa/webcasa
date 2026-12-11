@@ -68,7 +68,7 @@ List prices as of **early 2026**, USD unless noted. These drift — treat as est
 | Upstash Redis | 10k cmd/day free | $0–$20 | Per-request |
 | Redis Cloud | 30MB free | $5–$50 | Fixed tiers |
 
-Temps equivalents: managed Postgres/TimescaleDB, MySQL/MariaDB, MongoDB, Redis, and S3-compatible storage as containers on your server — cost is included in the server. Honesty note: a $6 VPS is not an HA multi-AZ RDS cluster; if the user runs production HA today, compare against a bigger multi-node Temps setup, not the minimum.
+Web.Casa equivalents: managed Postgres/TimescaleDB, MySQL/MariaDB, MongoDB, Redis, and S3-compatible storage as containers on your server — cost is included in the server. Honesty note: a $6 VPS is not an HA multi-AZ RDS cluster; if the user runs production HA today, compare against a bigger multi-node Web.Casa setup, not the minimum.
 
 ## Transactional Email
 
@@ -78,25 +78,24 @@ Temps equivalents: managed Postgres/TimescaleDB, MySQL/MariaDB, MongoDB, Redis, 
 | Postmark | 100/mo free | $15 (10k) – $55 (125k) | Volume tiers |
 | Resend | 3k/mo free | $20 (50k) | Volume tiers |
 | Mailgun | 100/day free | $35 (50k, Foundation) | Volume tiers |
-| AWS SES | 62k free from EC2 | ~$0.10 per 1,000 | Already at cost — flag as "keep, route through Temps" |
+| AWS SES | 62k free from EC2 | ~$0.10 per 1,000 | Already at cost — flag as "keep, route through Web.Casa" |
 
-Temps relays through the user's own SES/Scaleway account, so replacing e.g. Postmark 125k ($55) with SES via Temps (~$12.50) is a real line item.
+Web.Casa relays through the user's own SES/Scaleway account, so replacing e.g. Postmark 125k ($55) with SES via Web.Casa (~$12.50) is a real line item.
 
 ## Observability (partial replacement only)
 
 | Tool | Typical monthly | Caveat |
 |---|---|---|
-| Datadog | $15/host + $0.10/1k spans + RUM per-session | Temps covers logs, metrics, traces, and RUM basics; deep APM/profiling is not matched — count 30–60% of the bill, say so |
+| Datadog | $15/host + $0.10/1k spans + RUM per-session | Web.Casa covers logs, metrics, and RUM basics; deep APM/profiling is not matched — count 30–60% of the bill, say so |
 | New Relic | usage (100GB free) | Same caveat |
 
-## Temps Cost Side
+## Web.Casa Cost Side
 
 | Item | Cost |
 |---|---|
-| Temps (software) | $0 — FSL-licensed, self-host free |
+| Web.Casa (software) | $0 — open-source (MIT / Apache-2.0), self-host free |
 | Hetzner CX22 (2 vCPU / 4 GB) | ~€3.79/mo |
 | Hetzner CPX22 (3 vCPU / 4 GB) — reference deployment | ~€8/mo |
 | Hetzner CPX32 (4 vCPU / 8 GB) | ~€15/mo |
 | Included traffic | 20 TB/mo (Hetzner) — compare against per-GB egress on Vercel/Netlify |
-| Temps Cloud | server cost + 30%, from ~$6/mo |
-| Seats / projects / environments / events / errors / recordings | unlimited, $0 |
+| Seats / projects / environments / events | unlimited, $0 |

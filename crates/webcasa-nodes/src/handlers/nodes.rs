@@ -607,7 +607,7 @@ pub struct NodeContainerListResponse {
 pub struct RemoveNodeResponse {
     pub id: i32,
     pub message: String,
-    /// Containers Temps could not confirm were removed from the node before
+    /// Containers Web.Casa could not confirm were removed from the node before
     /// it was removed (only with `force=true`). They are recorded as
     /// orphaned; remove them on that host by hand if it still exists.
     #[serde(default)]
@@ -629,7 +629,7 @@ pub struct RemoveNodeResponse {
 #[derive(Debug, Default, Deserialize, utoipa::IntoParams)]
 #[into_params(parameter_in = Query)]
 pub struct RemoveNodeQuery {
-    /// Remove the node even if containers Temps placed on it could not be
+    /// Remove the node even if containers Web.Casa placed on it could not be
     /// confirmed removed (e.g. the host is gone for good). Those containers
     /// are recorded as orphaned instead of being re-homed. On a node the
     /// control plane can no longer reach (no heartbeat for 90 seconds) this
@@ -1536,7 +1536,7 @@ fn pairing_problem(error: &webcasa_network::mesh::MeshError) -> Problem {
                 .with_title("Internal Server Error")
                 .with_detail(
                     "Failed to complete the node's pairing; nothing was registered, so running \
-                     `temps join --pair` again retries it. See the server logs.",
+                     `webcasa join --pair` again retries it. See the server logs.",
                 )
         }
     }
@@ -1804,7 +1804,7 @@ async fn register_node_inner(
         return Err(problemdetails::new(StatusCode::BAD_REQUEST)
             .with_title("Node Certificate Required")
             .with_detail(
-                "This cluster requires mTLS. Upgrade the Temps CLI and re-run `temps join` so the worker can generate a key and certificate signing request.",
+                "This cluster requires mTLS. Upgrade the Web.Casa CLI and re-run `webcasa join` so the worker can generate a key and certificate signing request.",
             ));
     }
 
@@ -2173,7 +2173,7 @@ async fn mesh_enroll_inner(
             .with_title("Invalid Node Name")
             .with_detail(format!(
                 "Node name '{name}' is invalid: use at most 63 letters, digits, '-', '.' or '_'. \
-                 Re-run `temps join` with `--name <name>`."
+                 Re-run `webcasa join` with `--name <name>`."
             )));
     }
     let settings = enrollment_settings(&app_state).await?;
@@ -2209,7 +2209,7 @@ async fn mesh_enroll_inner(
             .with_title("Invalid WireGuard Key")
             .with_detail(
                 "wg_public_key is not a base64-encoded 32-byte WireGuard public key. Upgrade the \
-                 Temps CLI on the worker and re-run `temps join`.",
+                 Web.Casa CLI on the worker and re-run `webcasa join`.",
             ));
     }
     // Refuse what the pairing would refuse before taking a use of the token.
@@ -2491,27 +2491,27 @@ fn mesh_enroll_problem(error: webcasa_network::mesh::MeshError) -> Problem {
             .with_detail(
                 "A worker joins with no address of its own over the WireGuard mesh, which is \
                  off on this control plane. Turn it on (Settings > Worker Nodes > Over the \
-                 internet) and re-run `temps join`, or join this worker with \
-                 `temps join <url> <token> --private-address <worker-ip>`.",
+                 internet) and re-run `webcasa join`, or join this worker with \
+                 `webcasa join <url> <token> --private-address <worker-ip>`.",
             ),
         MeshError::PublicKeyInUse => problemdetails::new(StatusCode::CONFLICT)
             .with_title("WireGuard Key In Use")
             .with_detail(
                 "This worker's WireGuard key already belongs to a cluster member or to a pending \
-                 enrollment under another name. If an earlier `temps join` on this worker was \
+                 enrollment under another name. If an earlier `webcasa join` on this worker was \
                  interrupted, re-run it with the same node name to resume that enrollment, or \
                  cancel its pending pairing on the Worker Nodes page (or wait 30 minutes for it \
-                 to expire) and re-run `temps join`. If this worker is already a node, remove it on \
+                 to expire) and re-run `webcasa join`. If this worker is already a node, remove it on \
                  the Worker Nodes page before joining it again. If its key was copied from \
                  another machine, delete `~/.temps/wireguard` on this worker and re-run \
-                 `temps join`.",
+                 `webcasa join`.",
             ),
         MeshError::TooManyPairings { limit } => problemdetails::new(StatusCode::CONFLICT)
             .with_title("Too Many Pairings In Progress")
             .with_detail(format!(
                 "{limit} workers are already joining. Wait for them to finish, cancel the ones \
                  you no longer need on the Worker Nodes page, or let them expire after 30 \
-                 minutes, then re-run `temps join`."
+                 minutes, then re-run `webcasa join`."
             )),
         MeshError::Exhausted { cidr } => problemdetails::new(StatusCode::CONFLICT)
             .with_title("WireGuard Mesh Pool Full")
@@ -2524,7 +2524,7 @@ fn mesh_enroll_problem(error: webcasa_network::mesh::MeshError) -> Problem {
             .with_title("Invalid WireGuard Key")
             .with_detail(
                 "wg_public_key is not a base64-encoded 32-byte WireGuard public key. Upgrade the \
-                 Temps CLI on the worker and re-run `temps join`.",
+                 Web.Casa CLI on the worker and re-run `webcasa join`.",
             ),
         other => crate::handlers::node_pairings::problem(other),
     }
@@ -3666,7 +3666,7 @@ fn unreachable_node_still_serving_problem(
         .with_detail(format!(
             "Node '{node_name}' was not removed: {serving} container(s) of live deployments are \
              recorded on it ({}), and the control plane cannot reach it, so a drain cannot move \
-             them. Start `temps agent` on the node and drain it if the host still exists. If it \
+             them. Start `webcasa agent` on the node and drain it if the host still exists. If it \
              is gone for good, retry with DELETE /internal/nodes/{node_id}?force=true: the \
              containers are recorded as orphaned, and those of these environments with no \
              replicas on another node stop serving until you redeploy them.",
@@ -3694,8 +3694,8 @@ fn node_holds_containers_problem(
     problemdetails::new(StatusCode::CONFLICT)
         .with_title("Node Still Holds Containers")
         .with_detail(format!(
-            "Node '{node_name}' was not removed: Temps could not confirm that {} container(s) it \
-             placed there are gone ({}). Start `temps agent` on the node so Temps can remove them, \
+            "Node '{node_name}' was not removed: Web.Casa could not confirm that {} container(s) it \
+             placed there are gone ({}). Start `webcasa agent` on the node so Web.Casa can remove them, \
              or remove them on that host with `docker rm -f`, then retry. If the host is gone for \
              good, retry with DELETE /internal/nodes/{node_id}?force=true: the containers are then \
              recorded as orphaned on '{node_name}' and are not touched again.",
@@ -3800,7 +3800,7 @@ async fn admin_undrain_node(
         (status = 200, description = "Node removed", body = RemoveNodeResponse),
         (status = 401, description = "Unauthorized"),
         (status = 404, description = "Node not found"),
-        (status = 409, description = "Node still has active containers, live sandboxes, or containers Temps could not confirm were removed (retry with force=true only if the host is gone), or it is the only target node of an environment's placement (`placements` names them; change their target nodes first). For a node the control plane cannot reach that live deployments still serve from, `force_removes_serving` is set and `serving_environments` names them: force=true removes it anyway (ADR 057)"),
+        (status = 409, description = "Node still has active containers, live sandboxes, or containers Web.Casa could not confirm were removed (retry with force=true only if the host is gone), or it is the only target node of an environment's placement (`placements` names them; change their target nodes first). For a node the control plane cannot reach that live deployments still serve from, `force_removes_serving` is set and `serving_environments` names them: force=true removes it anyway (ADR 057)"),
         (status = 500, description = "Internal server error")
     ),
     security(("bearer_auth" = []))
@@ -4244,7 +4244,7 @@ fn drain_status(
         } else if is_draining && unreachable {
             format!(
             "Draining cannot finish: node '{node_name}' has stopped sending heartbeats, so its \
-             {remaining_containers} container(s) cannot be moved. Start `temps agent` on it, or \
+             {remaining_containers} container(s) cannot be moved. Start `webcasa agent` on it, or \
              if the host is gone for good, remove the node anyway; the environments serving \
              from it stop until you redeploy them."
         )
@@ -4676,11 +4676,11 @@ impl From<NodeError> for Problem {
                 .with_title("WireGuard Key In Use")
                 .with_detail(format!(
                     "{error}. Nothing was changed on the control plane. If this machine is node \
-                     '{node_name}', run `sudo temps join` so its agent config (agent.json) is \
+                     '{node_name}', run `sudo webcasa join` so its agent config (agent.json) is \
                      read and its credential sent with the join; a join that cannot tell the \
                      control plane at the URL is the one it belongs to does not send it. If \
                      this machine only copied that node's key, delete its `wireguard` key \
-                     directory and re-run `temps join`. To replace the node, remove \
+                     directory and re-run `webcasa join`. To replace the node, remove \
                      '{node_name}' on the Worker Nodes page first."
                 ))
                 .with_value("node_id", node_id)
@@ -5034,7 +5034,7 @@ mod tests {
             assert_eq!(problem.status_code, StatusCode::CONFLICT);
             let body = serde_json::to_string(&problem.body).unwrap();
             assert!(body.contains("was not removed"), "{body}");
-            assert!(body.contains("temps agent"), "{body}");
+            assert!(body.contains("webcasa agent"), "{body}");
             assert!(body.contains("force=true"), "{body}");
             assert_eq!(
                 problem.body.get("unremoved_containers"),
@@ -5994,10 +5994,10 @@ mod tests {
         // leaf valid for it. Refused before any database work.
         let db = MockDatabase::new(DatabaseBackend::Postgres).into_connection();
         let mut settings = settings_with_join_token();
-        settings.external_url = Some("https://Temps.Example.com/".to_string());
+        settings.external_url = Some("https://Panel.Example.com/".to_string());
         let app = make_app_with_settings(db, settings);
 
-        let response = post_register(app, &register_body("temps.example.com", "10.100.0.2")).await;
+        let response = post_register(app, &register_body("panel.example.com", "10.100.0.2")).await;
 
         assert_eq!(response.status(), StatusCode::CONFLICT);
         let body = axum::body::to_bytes(response.into_body(), usize::MAX)
@@ -6008,7 +6008,7 @@ mod tests {
         assert!(problem["detail"]
             .as_str()
             .unwrap()
-            .contains("'temps.example.com' is the control plane's host"));
+            .contains("'panel.example.com' is the control plane's host"));
     }
 
     #[tokio::test]

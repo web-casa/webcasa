@@ -71,7 +71,7 @@ impl BitbucketProvider {
     /// Standard API client: 30-second timeout, no redirects (SSRF defense).
     fn get_client(&self) -> Result<reqwest::Client, GitProviderError> {
         reqwest::Client::builder()
-            .user_agent("Temps-Engine/1.0")
+            .user_agent("WebCasa-Engine/2.0")
             .timeout(std::time::Duration::from_secs(30))
             // SSRF defense-in-depth: never follow redirects automatically.
             .redirect(reqwest::redirect::Policy::none())
@@ -86,7 +86,7 @@ impl BitbucketProvider {
     /// Archive download client: 15-minute total timeout, no redirects.
     fn get_archive_client(&self) -> Result<reqwest::Client, GitProviderError> {
         reqwest::Client::builder()
-            .user_agent("Temps-Engine/1.0")
+            .user_agent("WebCasa-Engine/2.0")
             .timeout(std::time::Duration::from_secs(15 * 60))
             .connect_timeout(std::time::Duration::from_secs(30))
             .read_timeout(std::time::Duration::from_secs(60))
@@ -1195,7 +1195,7 @@ impl GitProviderService for BitbucketProvider {
         }
 
         let request = CreateBitbucketHookRequest {
-            description: "Temps",
+            description: "Web.Casa",
             url: &config.url,
             active: true,
             events: &[
@@ -2007,7 +2007,7 @@ mod tests {
 
     /// Verify the shape of the JSON body that `create_webhook` sends to
     /// Bitbucket. All five events must be present, `active` must be true, and
-    /// `description` must be "Temps".
+    /// `description` must be "Web.Casa".
     #[test]
     fn test_create_webhook_body_shape() {
         // Replicate the inline struct the production code serialises.
@@ -2019,7 +2019,7 @@ mod tests {
             events: &'a [&'a str],
         }
         let body = serde_json::to_value(Req {
-            description: "Temps",
+            description: "Web.Casa",
             url: "https://app.example.com/api/webhook/git/bitbucket/events/token123",
             active: true,
             events: &[
@@ -2032,7 +2032,7 @@ mod tests {
         })
         .unwrap();
 
-        assert_eq!(body["description"], "Temps");
+        assert_eq!(body["description"], "Web.Casa");
         assert_eq!(body["active"], true);
         let events = body["events"].as_array().unwrap();
         assert_eq!(events.len(), 5, "exactly 5 events expected");

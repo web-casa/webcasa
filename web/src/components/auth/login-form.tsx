@@ -79,11 +79,6 @@ function providerIcon(
       // No reliable single-color "Azure AD" simple-icons mark since the
       // Entra rebrand. Cloud is the right semantic fallback.
       return Cloud
-    case 'temps_cloud':
-      // ADR-045 §4: the managed provider Temps Cloud provisions for
-      // console access. Same Cloud glyph as the azure-ad fallback above —
-      // there's no separate Temps brand mark in simple-icons.
-      return Cloud
     case 'generic':
     default:
       return Lock
@@ -91,19 +86,12 @@ function providerIcon(
 }
 
 /**
- * Button copy for an OIDC provider. The Cloud-managed provider
- * (`template === 'temps_cloud'`, ADR-045 §4) gets distinct wording —
- * "Continue with Temps Cloud" rather than "Sign in with Temps Cloud" —
- * so the button reads as the console-access handoff it actually is,
- * not an ordinary corporate-IdP SSO button.
+ * Button copy for an OIDC provider.
  */
 export function providerButtonLabel(
   provider: OidcProviderOption,
   t?: ReturnType<typeof useI18n>['t']
 ): string {
-  if (provider.template === 'temps_cloud') {
-    return t ? t('auth.continueWithCloud') : 'Continue with Temps Cloud'
-  }
   return t
     ? t('auth.continueWith', { provider: provider.name })
     : `Sign in with ${provider.name}`
@@ -157,6 +145,10 @@ export function LoginForm({
     window.location.assign(`/api/auth/oidc/login/${encodeURIComponent(slug)}`)
   }
 
+  const visibleOidcProviders = oidcProviders.filter(
+    (provider) => provider.template !== 'temps_cloud'
+  )
+
   return (
     <Card className="w-full max-w-sm">
       <CardHeader>
@@ -164,9 +156,9 @@ export function LoginForm({
         <CardDescription>{t('auth.loginCardDescription')}</CardDescription>
       </CardHeader>
       <CardContent>
-        {oidcProviders.length > 0 && (
+        {visibleOidcProviders.length > 0 && (
           <div className="mb-4 space-y-3">
-            {oidcProviders.map((provider) => {
+            {visibleOidcProviders.map((provider) => {
               const Icon = providerIcon(provider.template)
               return (
                 <Button
@@ -196,7 +188,7 @@ export function LoginForm({
           </div>
         )}
 
-        {!passwordLoginEnabled && oidcProviders.length === 0 && (
+        {!passwordLoginEnabled && visibleOidcProviders.length === 0 && (
           <p className="text-sm text-muted-foreground">
             {t('auth.passwordLoginDisabled')}
           </p>

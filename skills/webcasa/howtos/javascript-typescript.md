@@ -10,7 +10,7 @@ For React, Next.js, Remix, Vite, or CRA, use the reviewed
 [`add-react-analytics` skill](../../add-react-analytics/SKILL.md). Important
 constraints:
 
-- Apps deployed on Temps normally use the default same-origin `/api/_temps`
+- Apps deployed on Web.Casa normally use the default same-origin `/api/_temps`
   base path.
 - `ignoreLocalhost` defaults to `true`; explicitly disable it only during local
   verification.
@@ -25,20 +25,20 @@ and use `@webcasa/analytics-browser`.
 
 ## Error tracking
 
-Temps accepts the Sentry protocol. Read the sibling
+Web.Casa accepts the Sentry protocol. Read the sibling
 [`add-error-tracking` skill](../../add-error-tracking/SKILL.md) and use the
-official Sentry SDK for the detected framework with a Temps DSN.
+official Sentry SDK for the detected framework with a Web.Casa DSN.
 
 - Keep server DSNs in `SENTRY_DSN`.
 - Use the documented public-prefixed DSN variable for browser frameworks.
-- For browser SDKs, use the injected same-origin Temps tunnel when available.
+- For browser SDKs, use the injected same-origin Web.Casa tunnel when available.
 - Do not enable Sentry replay or performance uploads merely because the SDK
-  offers them; use Temps analytics/replay and OpenTelemetry tracing instead.
+  offers them; use Web.Casa analytics/replay and OpenTelemetry tracing instead.
 
 ## Server OpenTelemetry
 
 Read [../references/observability/tracing.md](../references/observability/tracing.md).
-Configure the official OpenTelemetry Node SDK before application imports. Temps
+Configure the official OpenTelemetry Node SDK before application imports. Web.Casa
 deployments provide server-side `OTEL_EXPORTER_OTLP_ENDPOINT`,
 `OTEL_EXPORTER_OTLP_PROTOCOL`, `OTEL_EXPORTER_OTLP_HEADERS`,
 `OTEL_SERVICE_NAME`, and `OTEL_SERVICE_VERSION`.

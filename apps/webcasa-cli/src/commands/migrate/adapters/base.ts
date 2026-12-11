@@ -173,7 +173,7 @@ export function buildSteps(plan: {
     order: order++,
     id: 'create-project',
     title: `Create project "${plan.project.name}"`,
-    description: `Creates a new Temps project with preset "${plan.project.preset}" and branch "${plan.project.mainBranch}"`,
+    description: `Creates a new Web.Casa project with preset "${plan.project.preset}" and branch "${plan.project.mainBranch}"`,
     resourceType: 'project',
     risk: 'none',
     dataImplications: [],
@@ -206,14 +206,14 @@ export function buildSteps(plan: {
       order: order++,
       id: 'set-env-vars',
       title: `Set ${activeEnvVars.length} environment variable(s)`,
-      description: `Sets environment variables on the Temps project. ${activeEnvVars.filter((e) => e.isSecret).length} are secrets.`,
+      description: `Sets environment variables on the Web.Casa project. ${activeEnvVars.filter((e) => e.isSecret).length} are secrets.`,
       resourceType: 'env-var',
       risk: 'low',
       dataImplications: activeEnvVars.some((e) => e.isSecret)
         ? [
             {
               severity: 'warning',
-              message: 'Secrets will be stored in Temps encrypted storage',
+              message: 'Secrets will be stored in Web.Casa encrypted storage',
               recommendedAction: 'Rotate secrets after migration if they were visible in the source platform',
             },
           ]
@@ -253,7 +253,7 @@ export function buildSteps(plan: {
       dataImplications: [
         {
           severity: 'warning',
-          message: 'DNS records must be updated to point to your Temps instance',
+          message: 'DNS records must be updated to point to your Web.Casa instance',
           recommendedAction: 'Update DNS after migration and before removing the old platform',
         },
       ],
@@ -319,14 +319,14 @@ export function buildSummary(
     })
     manualActions.push({
       timing: 'after' as const,
-      description: 'Import database data into the new Temps services',
+      description: 'Import database data into the new Web.Casa services',
       reason: 'Data must be restored manually after services are provisioned',
     })
   }
   if (hasDomains) {
     manualActions.push({
       timing: 'after' as const,
-      description: 'Update DNS records to point to your Temps instance',
+      description: 'Update DNS records to point to your Web.Casa instance',
       reason: 'Domains will not resolve until DNS is updated',
     })
   }

@@ -316,7 +316,7 @@ async function listProviders(options: { json?: boolean }): Promise<void> {
 
   if (providers.length === 0) {
     info('No Git providers configured')
-    info('Run: temps providers add --provider github --name my-github --token <token> -y')
+    info('Run: webcasa providers add --provider github --name my-github --token <token> -y')
     newline()
     return
   }
@@ -867,7 +867,7 @@ async function listConnectionsAction(options: ConnectionsListOptions): Promise<v
 
   if (connectionsList.length === 0) {
     info('No Git connections found')
-    info('Add a provider first: temps providers add')
+    info('Add a provider first: webcasa providers add')
     newline()
     return
   }

@@ -2,7 +2,7 @@
 # SPDX-FileCopyrightText: 2024-2026 Temps Contributors
 # SPDX-License-Identifier: MIT OR Apache-2.0
 
-"""Validate the Temps skill structure and local Markdown references."""
+"""Validate the Web.Casa skill structure and local Markdown references."""
 
 from __future__ import annotations
 
@@ -87,11 +87,11 @@ def main() -> int:
                 errors.append(f"eval case {case_id!r} has no expectations")
 
     if errors:
-        print("Temps skill validation failed:")
+        print("Web.Casa skill validation failed:")
         for error in errors:
             print(f"- {error}")
         return 1
-    print(f"Temps skill validation passed ({len(command_files)} command groups).")
+    print(f"Web.Casa skill validation passed ({len(command_files)} command groups).")
     return 0
 
 

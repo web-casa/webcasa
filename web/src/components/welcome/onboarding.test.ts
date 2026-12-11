@@ -7,6 +7,8 @@ import {
   formatBytes,
   connectAgentPrompt,
   deployAppPrompt,
+  getLaterReasons,
+  getSteps,
   harnessCommands,
   reachHint,
   nextStep,
@@ -144,11 +146,26 @@ test('the deploy prompt logs in first when it has to, asks what to deploy, then 
   expect(prompt).toContain(skill)
   expect(prompt).toContain('Do not use --api-key.')
   expect(prompt).toContain('Never ask me to paste a secret into this chat')
+  expect(prompt).not.toContain('only me and my devices')
   // A public server needs no note on where to run.
   expect(prompt).not.toContain('localhost address')
   expect(deployAppPrompt('http://localhost:3014')).toContain(
     'The server runs on my computer at a localhost address.'
   )
+})
+
+test('onboarding helpers support zh-CN localization', () => {
+  expect(getSteps('zh-CN')[0]?.title).toBe('检查本机环境')
+  expect(getLaterReasons('zh-CN').reach).toContain('暂不配置公网域名')
+  expect(reachHint('http://localhost:3014', 'zh-CN')).toContain('localhost')
+  const zhConnect = connectAgentPrompt('https://panel.example.com', 'zh-CN')
+  expect(zhConnect).toContain(
+    'bunx @webcasa/cli login https://panel.example.com'
+  )
+  expect(zhConnect).toContain('webcasa')
+  const zhDeploy = deployAppPrompt('https://panel.example.com', 'zh-CN')
+  expect(zhDeploy).toContain('bunx @webcasa/cli whoami')
+  expect(zhDeploy).not.toContain('仅限我的设备')
 })
 
 describe('welcomeProjectCount', () => {

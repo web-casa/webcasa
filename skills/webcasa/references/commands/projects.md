@@ -49,7 +49,7 @@ Manage services: each one deployable app (the console calls these Services). To 
 
 **Subcommands:**
 
-- `secrets` - Manage project secrets — mounted into the deployed container as files at /run/secrets/<KEY>, not environment variables. Distinct from `temps secrets` (agent/MCP-sandbox-scoped).
+- `secrets` - Manage project secrets — mounted into the deployed container as files at /run/secrets/<KEY>, not environment variables. Distinct from `webcasa secrets` (agent/MCP-sandbox-scoped).
 - `list` (`ls`) - List all services
 - `create` (`new`) - Create a new service (git-based or manual deployment); add it to a project with `project-groups add`
 - `cloudflare-capability` (`delivery-capability`) - Show whether Cloudflare/Bunny delivery is ready and which one new services get by default
@@ -59,7 +59,7 @@ Manage services: each one deployable app (the console calls these Services). To 
 - `settings` - Update service settings (name, slug, attack mode, preview environments, vulnerability scanning, image retention)
 - `git` - Update git repository settings
 - `source` - Show or change how a service is deployed (primary source, and whether it also accepts `drop` uploads)
-- `hosting` - Show or set whether Temps runs the app (hosted) or it runs elsewhere (external, labelled External and never deployed)
+- `hosting` - Show or set whether Web.Casa runs the app (hosted) or it runs elsewhere (external, labelled External and never deployed)
 - `container-security` - Show or change which Linux capabilities the project's deployment containers get back (only NET_BIND_SERVICE can be allowed; Compose services and microVMs are not affected)
 - `identical-builds` - Show or change what the project's builds do when an identical build (same repository, commit, build path and build-time values) is already running: build in parallel, queue, or build once and share the image
 - `config` - Update deployment configuration (resources, replicas)
@@ -88,7 +88,7 @@ Manage services: each one deployable app (the console calls these Services). To 
 
 ### `projects secrets`
 
-Manage project secrets — mounted into the deployed container as files at /run/secrets/<KEY>, not environment variables. Distinct from `temps secrets` (agent/MCP-sandbox-scoped).
+Manage project secrets — mounted into the deployed container as files at /run/secrets/<KEY>, not environment variables. Distinct from `webcasa secrets` (agent/MCP-sandbox-scoped).
 
 **Subcommands:**
 
@@ -212,7 +212,7 @@ Create a new service (git-based or manual deployment); add it to a project with 
 | `--source-type <type>` | Manual deployment method: manual (flexible), docker_image, or static_files | - | No |
 | `--image <image>` | Docker image for the first deployment (manual mode) | - | No |
 | `--port <port>` | Application/container port (manual mode, default: 3000) | - | No |
-| `--external` | The app runs elsewhere (Vercel, Netlify, a VPS): Temps only receives its telemetry and never deploys it (needs --name with --yes) | - | No |
+| `--external` | The app runs elsewhere (Vercel, Netlify, a VPS): Web.Casa only receives its telemetry and never deploys it (needs --name with --yes) | - | No |
 | `--delivery-provider <provider>` | Delivery provider for the new service: none, cloudflare or bunny (default: instance setting; see `projects cloudflare-capability`) | - | No |
 | `-y, --yes` | Skip optional prompts (services, env vars, set-default) | - | No |
 | `--cloudflare-enabled` | Serve through Cloudflare (overrides the instance default) | - | No |
@@ -332,7 +332,7 @@ Update service settings (name, slug, attack mode, preview environments, vulnerab
 | `--no-preview-envs-on-demand` | Set preview_envs_on_demand to false | - | No |
 | `--preview-envs-idle-timeout-seconds <n>` | Idle seconds (60-86400) before an on-demand preview stops | - | No |
 | `--preview-envs-wake-timeout-seconds <n>` | Seconds (5-120) to wait for an on-demand preview to wake | - | No |
-| `--serves-own-temps-api` | Send /api/_temps* and /api/otel* on the project's domains to the app instead of Temps | - | No |
+| `--serves-own-temps-api` | Send /api/_temps* and /api/otel* on the project's domains to the app instead of Web.Casa | - | No |
 | `--no-serves-own-temps-api` | Set serves_own_temps_api to false | - | No |
 | `--shield-mode <value>` | How Shield acts on its verdicts (one of: off, log, selective, attack) | - | No |
 
@@ -376,7 +376,7 @@ Show or change how a service is deployed (primary source, and whether it also ac
 
 ### `projects hosting`
 
-Show or set whether Temps runs the app (hosted) or it runs elsewhere (external, labelled External and never deployed)
+Show or set whether Web.Casa runs the app (hosted) or it runs elsewhere (external, labelled External and never deployed)
 
 **Usage:** `projects hosting [hosting] [options]`
 

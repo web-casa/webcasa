@@ -53,7 +53,6 @@ import {
   GroupBackupsPage,
   GroupDeploymentsPage,
   GroupDomainsPage,
-  GroupObservePage,
 } from '@/components/project-groups/GroupScopedPages'
 import { GroupDatabasesPage } from '@/components/project-groups/GroupDatabasesPage'
 import { GroupAreaChrome } from '@/components/navigation/GroupAreaChrome'
@@ -150,22 +149,6 @@ export function ProjectGroupDetail() {
         <Route
           path="deployments"
           element={<GroupDeploymentsPage group={group} />}
-        />
-        <Route
-          path="logs"
-          element={<GroupObservePage group={group} kind="logs" />}
-        />
-        <Route
-          path="errors"
-          element={<GroupObservePage group={group} kind="errors" />}
-        />
-        <Route
-          path="traces"
-          element={<GroupObservePage group={group} kind="traces" />}
-        />
-        <Route
-          path="analytics"
-          element={<GroupObservePage group={group} kind="analytics" />}
         />
         <Route path="domains" element={<GroupDomainsPage group={group} />} />
         <Route

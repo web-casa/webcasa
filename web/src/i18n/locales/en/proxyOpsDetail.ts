@@ -122,7 +122,7 @@ export const enProxyOpsDetail = {
     'Mean time a WebSocket/SSE session stayed open before closing',
   'proxyMetrics.panels.fdInUse.title': 'File descriptors in use',
   'proxyMetrics.panels.fdInUse.description':
-    'How close the host is to running out of file descriptors — which is how it runs out of sockets. System-wide is against /proc/sys/fs/file-nr; process is the control plane’s temps binary against its own RLIMIT_NOFILE',
+    'How close the host is to running out of file descriptors — which is how it runs out of sockets. System-wide is against /proc/sys/fs/file-nr; process is the control plane’s webcasa binary against its own RLIMIT_NOFILE',
   'proxyMetrics.panels.fdOpen.title': 'Open file descriptors',
   'proxyMetrics.panels.fdOpen.description':
     'Absolute counts, for capacity planning. The process count is always reported; its percentage only exists when RLIMIT_NOFILE is finite',
@@ -173,7 +173,7 @@ export const enProxyOpsDetail = {
     'tune the thresholds in Monitoring settings',
   'proxyMetrics.fdSection.descriptionSuffix': '.',
   'proxyMetrics.fdSection.empty':
-    'No file-descriptor samples in this window. These are read from /proc, so they are only collected when temps runs on Linux.',
+    'No file-descriptor samples in this window. These are read from /proc, so they are only collected when Web.Casa runs on Linux.',
 
   // Proxy log detail page & component
   'proxyLogDetail.breadcrumbRoot': 'Proxy logs',

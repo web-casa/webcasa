@@ -597,7 +597,7 @@ export async function watchDeployment(
   const apiKey = await credentials.getApiKey() || ''
 
   if (!apiKey) {
-    return { success: false, error: 'No API key found. Please run: temps login' }
+    return { success: false, error: 'No API key found. Please run: webcasa login' }
   }
 
   return new Promise((resolve) => {

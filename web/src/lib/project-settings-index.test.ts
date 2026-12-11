@@ -4,7 +4,6 @@
 import { describe, expect, test } from 'bun:test'
 import {
   PLATFORM_SETTINGS_INDEX,
-  pluginAiToolSetting,
   PROJECT_SETTINGS_INDEX,
   projectHasSetting,
   projectSettingUrl,
@@ -166,14 +165,4 @@ describe('projectHasSetting', () => {
       'Container startup',
     ])
   })
-})
-
-test('plugin AI tools have a searchable direct link for each installation', () => {
-  const entry = pluginAiToolSetting('reports')
-  expect(projectSettingUrl(entry)).toBe(
-    '/plugins/reports#setting-plugin-ai-tools'
-  )
-  expect(entry.keywords).toContain('plugin AI access')
-  expect(entry.keywords).toContain('AI tools')
-  expect(entry.keywords).toContain('reports')
 })

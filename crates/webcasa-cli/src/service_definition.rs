@@ -25,8 +25,8 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 
 use crate::database_url_source::{
-    DATABASE_URL_CREDENTIAL, DATABASE_URL_ENV, DATABASE_URL_FILE_ENV, WEBCASA_DATABASE_URL_ENV,
-    WEBCASA_DATABASE_URL_FILE_ENV,
+    DATABASE_URL_CREDENTIAL, DATABASE_URL_ENV, DATABASE_URL_FILE_ENV,
+    WEBCASA_DATABASE_URL_CREDENTIAL, WEBCASA_DATABASE_URL_ENV, WEBCASA_DATABASE_URL_FILE_ENV,
 };
 
 /// Primary systemd unit path written by `scripts/install.sh` for Web.Casa 2.0.
@@ -220,28 +220,16 @@ impl ServiceLocations {
     pub(crate) fn installed() -> Self {
         let mut locations = ServiceLocations::default();
         if cfg!(target_os = "linux") {
-            let wc = PathBuf::from(WEBCASA_SYSTEMD_UNIT_PATH);
-            let leg = PathBuf::from(SYSTEMD_UNIT_PATH);
-            locations.systemd_unit = Some(match (wc.exists(), leg.exists()) {
-                (true, false) | (false, false) => wc,
-                (false, true) => leg,
-                (true, true) => {
-                    // Arbitrate by active systemd state when both files exist on disk.
-                    let leg_active = std::process::Command::new("systemctl")
-                        .args(["is-active", "--quiet", "temps.service"])
+            locations.systemd_unit = Some(choose_systemd_unit(
+                PathBuf::from(WEBCASA_SYSTEMD_UNIT_PATH),
+                PathBuf::from(SYSTEMD_UNIT_PATH),
+                |unit_name| {
+                    std::process::Command::new("systemctl")
+                        .args(["is-active", "--quiet", unit_name])
                         .status()
-                        .is_ok_and(|s| s.success());
-                    let wc_active = std::process::Command::new("systemctl")
-                        .args(["is-active", "--quiet", "webcasa.service"])
-                        .status()
-                        .is_ok_and(|s| s.success());
-                    if leg_active && !wc_active {
-                        leg
-                    } else {
-                        wc
-                    }
-                }
-            });
+                        .is_ok_and(|s| s.success())
+                },
+            ));
         }
         if cfg!(target_os = "macos") {
             locations.launchd_agent = dirs::home_dir().map(|home| home.join(LAUNCHD_AGENT_PATH));
@@ -255,6 +243,29 @@ impl ServiceLocations {
             .into_iter()
             .flatten()
             .collect()
+    }
+}
+
+/// Prefer `webcasa.service` while falling back to a legacy `temps.service`
+/// when only the legacy unit exists or when both exist on disk and only
+/// `temps.service` is currently active under systemd.
+fn choose_systemd_unit(
+    webcasa_unit: PathBuf,
+    legacy_unit: PathBuf,
+    is_active: impl Fn(&str) -> bool,
+) -> PathBuf {
+    match (webcasa_unit.exists(), legacy_unit.exists()) {
+        (true, false) | (false, false) => webcasa_unit,
+        (false, true) => legacy_unit,
+        (true, true) => {
+            let leg_active = is_active("temps.service");
+            let wc_active = is_active("webcasa.service");
+            if leg_active && !wc_active {
+                legacy_unit
+            } else {
+                webcasa_unit
+            }
+        }
     }
 }
 
@@ -723,7 +734,10 @@ fn systemd_definition(unit: &Path, sources: &[(PathBuf, String)]) -> ServiceDefi
                 &environment,
                 environment_gap.as_deref(),
                 &environment_files,
-                credentials.get(DATABASE_URL_CREDENTIAL).cloned(),
+                credentials
+                    .get(WEBCASA_DATABASE_URL_CREDENTIAL)
+                    .or_else(|| credentials.get(DATABASE_URL_CREDENTIAL))
+                    .cloned(),
                 &cwd,
             ),
             serve_data_dir(
@@ -806,7 +820,7 @@ fn credentials_dir(unit: &Path) -> PathBuf {
     let name = unit
         .file_name()
         .map(|name| name.to_string_lossy().into_owned())
-        .unwrap_or_else(|| "temps.service".to_string());
+        .unwrap_or_else(|| "webcasa.service".to_string());
     Path::new(SYSTEMD_CREDENTIALS_ROOT).join(name)
 }
 
@@ -959,7 +973,15 @@ fn serve_data_dir(
 }
 
 fn runs_serve(arguments: &[String]) -> bool {
-    arguments.iter().skip(1).any(|arg| arg == "serve")
+    let Some(program) = arguments
+        .first()
+        .and_then(|arg| Path::new(arg).file_name())
+        .and_then(|name| name.to_str())
+    else {
+        return false;
+    };
+    (program == "webcasa" || program == "temps")
+        && arguments.iter().skip(1).any(|arg| arg == "serve")
 }
 
 /// `--flag=value` or `--flag value`.

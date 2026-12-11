@@ -175,8 +175,8 @@ export function nodeOverviewAlerts(input: NodeAlertInput): NodeAlert[] {
       tone: 'error',
       title: `${node.name} is not reporting`,
       description: node.last_heartbeat
-        ? `No heartbeat for ${silentFor(node.last_heartbeat, input.now ?? Date.now())}. Its workloads may still run, but nothing new is placed on it and its status here is out of date. Check that the agent is running on the machine (systemctl status temps-agent).`
-        : 'Its agent has never reported. Check that it is running on the machine (systemctl status temps-agent).',
+        ? `No heartbeat for ${silentFor(node.last_heartbeat, input.now ?? Date.now())}. Its workloads may still run, but nothing new is placed on it and its status here is out of date. Check that the agent is running on the machine (systemctl status webcasa-agent).`
+        : 'Its agent has never reported. Check that it is running on the machine (systemctl status webcasa-agent).',
     })
   }
 

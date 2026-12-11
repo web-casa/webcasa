@@ -48,7 +48,7 @@ export async function projectHostingAction(
     }
     newline()
     keyValue('Project', project.slug)
-    keyValue('Hosting', project.hosting === 'external' ? 'external (runs outside Temps)' : 'hosted (Temps runs it)')
+    keyValue('Hosting', project.hosting === 'external' ? 'external (runs outside Web.Casa)' : 'hosted (Web.Casa runs it)')
     newline()
     info(`Change it: ${CLI} projects hosting <hosted|external> --project ${project.slug}`)
     return
@@ -69,9 +69,9 @@ export async function projectHostingAction(
     return
   }
   if (updated.hosting === 'external') {
-    success(`${updated.slug} runs outside Temps; Temps will not deploy it`)
+    success(`${updated.slug} runs outside Web.Casa; Web.Casa will not deploy it`)
     info(`Send its analytics with an ingest key: ${CLI} analytics keys create --project ${updated.slug}`)
   } else {
-    success(`Temps can deploy ${colors.bold(updated.slug)} again`)
+    success(`Web.Casa can deploy ${colors.bold(updated.slug)} again`)
   }
 }

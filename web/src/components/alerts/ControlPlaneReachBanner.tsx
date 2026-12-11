@@ -39,13 +39,12 @@ function wasDismissed(alarmId: number | null | undefined): boolean {
 }
 
 /**
- * App-wide alert shown while deployed containers cannot reach Temps: their
- * calls to the Temps API, their telemetry and their error reports are lost,
- * and nothing in the app says so. When the cause is the address containers
- * are given, an administrator fixes it here, in one step; otherwise the
- * banner says what was found and links the setting.
+ * App-wide alert shown while deployed containers cannot reach Web.Casa for
+ * API callbacks. When the cause is the address containers are given, an
+ * administrator fixes it here in one step; otherwise the banner says what was
+ * found and links the setting.
  *
- * Shown only while Temps has an alarm open about it, which it raises once a
+ * Shown only while Web.Casa has an alarm open about it, which it raises once a
  * deployed container is affected. "Not now" hides one episode of the alarm.
  */
 export function ControlPlaneReachBanner() {
@@ -178,7 +177,7 @@ export function ControlPlaneReachBanner() {
               aria-describedby={
                 urlError ? 'control-plane-reach-url-error' : undefined
               }
-              placeholder="https://temps.your-domain.com"
+              placeholder="https://panel.your-domain.com"
               disabled={saving}
               className="h-8 min-w-0 flex-1 bg-background sm:w-64 sm:flex-none"
               {...register('external_url')}

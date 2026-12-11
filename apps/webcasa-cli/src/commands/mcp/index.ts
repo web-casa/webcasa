@@ -104,7 +104,7 @@ async function ensureMcpAuth(opts: { yes?: boolean; urlOverride?: string } = {})
     if (opts.yes) {
       console.error(
         `Not authenticated to ${opts.urlOverride} and no --api-key provided. ` +
-          'Refusing to reuse a credential from a different Temps instance.',
+          'Refusing to reuse a credential from a different Web.Casa instance.',
       )
       process.exit(1)
     }
@@ -116,7 +116,7 @@ async function ensureMcpAuth(opts: { yes?: boolean; urlOverride?: string } = {})
       default: true,
     })
     if (!wantsLogin) {
-      console.error(`Not authenticated to ${opts.urlOverride}. Please run: temps login ${opts.urlOverride}`)
+      console.error(`Not authenticated to ${opts.urlOverride}. Please run: webcasa login ${opts.urlOverride}`)
       process.exit(1)
     }
 
@@ -138,17 +138,17 @@ async function ensureMcpAuth(opts: { yes?: boolean; urlOverride?: string } = {})
     return requireAuth() // prints "Not authenticated..." and exits, same as before
   }
 
-  warning('Not logged in to the Temps CLI yet.')
+  warning('Not logged in to the Web.Casa CLI yet.')
   const wantsLogin = await promptConfirm({
     message: 'Log in now?',
     default: true,
   })
   if (!wantsLogin) {
-    return requireAuth() // reuses the standard "run `temps login`" exit
+    return requireAuth() // reuses the standard "run `webcasa login`" exit
   }
 
   const url = await promptText({
-    message: 'Temps server URL (leave blank to use the default)',
+    message: 'Web.Casa server URL (leave blank to use the default)',
     default: getApiUrl(),
   })
 
@@ -167,7 +167,7 @@ function resolveWebUrl(urlOverride: string | undefined): string {
 }
 
 const URL_OPTION_DESCRIPTION =
-  'Target this Temps instance directly (e.g. copied from the Settings UI), without needing a saved CLI context or changing the active one. Defaults to the current context/login when omitted.'
+  'Target this Web.Casa instance directly (e.g. copied from the Settings UI), without needing a saved CLI context or changing the active one. Defaults to the current context/login when omitted.'
 
 /** Sentinel choice value for "type a URL instead of picking a saved context". */
 const CUSTOM_TARGET = '__custom_url__'
@@ -205,7 +205,7 @@ async function selectMcpTarget(options: { url?: string; yes?: boolean }): Promis
   const ordered = active ? [active, ...contexts.filter((c) => c.name !== active.name)] : contexts
 
   const selected = await promptSearch({
-    message: 'Which Temps instance do you want to configure? (type to search)',
+    message: 'Which Web.Casa instance do you want to configure? (type to search)',
     choices: [
       ...ordered.map((c) => ({
         name: `${c.name}${active?.name === c.name ? '  [current]' : ''}`,
@@ -221,7 +221,7 @@ async function selectMcpTarget(options: { url?: string; yes?: boolean }): Promis
   })
 
   if (selected === CUSTOM_TARGET) {
-    const url = await promptText({ message: 'Temps server URL' })
+    const url = await promptText({ message: 'Web.Casa server URL' })
     if (!url) return {}
     // If the typed URL happens to match a saved context (same host), bind
     // its known-good credential instead of leaving this unbound -- avoids
@@ -259,25 +259,25 @@ export function registerMcpCommands(program: Command): void {
   const mcp = program
     .command('mcp')
     .description(
-      'Configure this Temps instance as an MCP server for AI clients (Claude Code, Claude Desktop, Codex, Cursor, VS Code, Windsurf, Zed)',
+      'Configure this Web.Casa instance as an MCP server for AI clients (Claude Code, Claude Desktop, Codex, Cursor, VS Code, Windsurf, Zed)',
     )
 
   mcp
     .command('enable')
-    .description('Enable the Temps MCP server on this instance (admin, one-time per instance)')
+    .description('Enable the Web.Casa MCP server on this instance (admin, one-time per instance)')
     .option('-u, --url <url>', URL_OPTION_DESCRIPTION)
     .action(enableAction)
 
   mcp
     .command('disable')
-    .description('Disable the Temps MCP server on this instance (admin)')
+    .description('Disable the Web.Casa MCP server on this instance (admin)')
     .option('-u, --url <url>', URL_OPTION_DESCRIPTION)
     .action(disableAction)
 
   const addCommand = mcp
     .command('add [client]')
     .description(
-      `Configure an AI client to connect to this Temps instance over MCP. Clients: ${listClientIds().join(', ')}`,
+      `Configure an AI client to connect to this Web.Casa instance over MCP. Clients: ${listClientIds().join(', ')}`,
     )
     .option(
       '-g, --groups <groups>',
@@ -292,12 +292,12 @@ export function registerMcpCommands(program: Command): void {
     )
     .option(
       '-d, --deploy-folder <dir>',
-      'Let the agent deploy project folders from this computer, from inside this folder (repeatable). The app then runs the Temps bridge locally (temps mcp bridge) instead of connecting over HTTP. Implies --write',
+      'Let the agent deploy project folders from this computer, from inside this folder (repeatable). The app then runs the Web.Casa bridge locally (webcasa mcp bridge) instead of connecting over HTTP. Implies --write',
       collect,
     )
     .option(
       '-p, --plugin <name>',
-      `Connect to the MCP endpoint this plugin serves itself instead of to Temps: its tools appear by name and run without Temps confirming them. Creates a 90-day key with projects:read (and projects:write with --write). Clients: ${PLUGIN_CLIENT_IDS.join(', ')}`,
+      `Connect to the MCP endpoint this plugin serves itself instead of to Web.Casa: its tools appear by name and run without Web.Casa confirming them. Creates a 90-day key with projects:read (and projects:write with --write). Clients: ${PLUGIN_CLIENT_IDS.join(', ')}`,
     )
     .action(addAction)
   addCredentialSources(addCommand, [{ flag: 'api-key', what: 'the API key' }])
@@ -305,15 +305,15 @@ export function registerMcpCommands(program: Command): void {
   mcp
     .command('bridge')
     .description(
-      'Run the Temps MCP server on this computer over stdio, adding a tool that deploys local folders. AI apps start this themselves (see mcp add --deploy-folder); the API key comes from TEMPS_API_KEY',
+      'Run the Web.Casa MCP server on this computer over stdio, adding a tool that deploys local folders. AI apps start this themselves (see mcp add --deploy-folder); the API key comes from TEMPS_API_KEY',
     )
-    .option('-u, --url <url>', 'The address of your Temps console (default: TEMPS_URL)')
+    .option('-u, --url <url>', 'The address of your Web.Casa console (default: TEMPS_URL)')
     .option('-f, --folder <dir>', 'A folder the agent may deploy from, with everything inside it (repeatable)', collect)
     .action(bridgeAction)
 
   mcp
     .command('remove [client]')
-    .description('Remove the Temps MCP server from an AI client')
+    .description('Remove the Web.Casa MCP server from an AI client')
     .option('-p, --plugin <name>', "Remove this plugin's own MCP endpoint instead (see mcp add --plugin)")
     .action(removeAction)
 
@@ -331,7 +331,7 @@ async function setMcpServerEnabled(enabled: boolean, urlOverride?: string): Prom
   const apiKey = await ensureMcpAuth({ urlOverride })
   await setupClient(urlOverride, apiKey)
 
-  await withSpinner(enabled ? 'Enabling the Temps MCP server...' : 'Disabling the Temps MCP server...', async () => {
+  await withSpinner(enabled ? 'Enabling the Web.Casa MCP server...' : 'Disabling the Web.Casa MCP server...', async () => {
     // PUT /settings replaces every field not present in the body with its
     // Rust default, so this must send the full current settings with only
     // mcp_server changed -- same rule as apps/webcasa-cli/src/commands/settings/index.ts.
@@ -375,7 +375,7 @@ function pluginAdapter(clientId: string, plugin: string) {
   const adapter = getPluginClientAdapter(clientId, plugin)
   if (!adapter) {
     refuse(
-      `"${clientId}" cannot connect to a plugin's own endpoint. Clients: ${PLUGIN_CLIENT_IDS.join(', ')}. Connect it through Temps instead: run this without --plugin.`,
+      `"${clientId}" cannot connect to a plugin's own endpoint. Clients: ${PLUGIN_CLIENT_IDS.join(', ')}. Connect it through Web.Casa instead: run this without --plugin.`,
     )
   }
   return adapter
@@ -387,7 +387,7 @@ async function addAction(clientArg: string | undefined, options: AddOptions): Pr
     const problem = pluginNameProblem(plugin)
     if (problem) return refuse(problem)
     if (options.groups || options.deployFolder?.length) {
-      return refuse("--groups and --deploy-folder are Temps's own; they cannot be combined with --plugin.")
+      return refuse("--groups and --deploy-folder are Web.Casa's own; they cannot be combined with --plugin.")
     }
     // Nothing between the app and the plugin holds a key back, so the key's
     // own permissions are what makes a connection read-only.
@@ -440,7 +440,7 @@ async function addAction(clientArg: string | undefined, options: AddOptions): Pr
     if (installedUrl !== pluginUrl) {
       return refuse(
         isPluginMcpUrl(installedUrl, plugin)
-          ? `${adapter.label} already has ${plugin} of another instance (${installedUrl}). Run temps mcp remove ${adapter.id} --plugin ${plugin}, then run this again.`
+          ? `${adapter.label} already has ${plugin} of another instance (${installedUrl}). Run webcasa mcp remove ${adapter.id} --plugin ${plugin}, then run this again.`
           : `${adapter.label} already has another server named ${plugin}. Remove or rename it there, then run this again.`,
       )
     }
@@ -449,9 +449,9 @@ async function addAction(clientArg: string | undefined, options: AddOptions): Pr
   const probe =
     pluginUrl !== undefined
       ? { supported: true }
-      : await withSpinner('Checking for Temps MCP support...', () => probeMcpEndpoint(mcpBaseUrl))
+      : await withSpinner('Checking for Web.Casa MCP support...', () => probeMcpEndpoint(mcpBaseUrl))
   if (!probe.supported) {
-    warning(`This Temps instance does not expose an MCP endpoint (${probe.reason}).`)
+    warning(`This Web.Casa instance does not expose an MCP endpoint (${probe.reason}).`)
     info('Run `bunx @webcasa/cli mcp enable` as an admin to turn it on (or this instance may predate MCP support).')
     return
   }
@@ -615,7 +615,7 @@ async function addAction(clientArg: string | undefined, options: AddOptions): Pr
       plugin !== undefined
         ? `${plugin}'s own (${write ? 'read and write' : 'read-only'})`
         : bridge
-          ? 'webcasa, webcasa_write, confirm_action, temps_deploy_folder'
+          ? 'webcasa, webcasa_write, confirm_action, webcasa_deploy_folder'
           : write
             ? 'webcasa, webcasa_write, confirm_action'
             : 'webcasa (read-only)',
@@ -697,7 +697,7 @@ async function addAction(clientArg: string | undefined, options: AddOptions): Pr
     }
     if (minted && entry === 'replaced') {
       warning(
-        `Another temps mcp add changed ${adapter.label} at the same time and its setup is the one kept; the API key created here is unused.`,
+        `Another webcasa mcp add changed ${adapter.label} at the same time and its setup is the one kept; the API key created here is unused.`,
       )
       await deleteMintedKey(minted.id)
       await forgetRecordedKey(scope, minted.sha256)
@@ -728,7 +728,7 @@ async function addAction(clientArg: string | undefined, options: AddOptions): Pr
   if (!bridge && plugin === undefined) {
     // Claude Code refuses a second entry under the same name, so its entry
     // is removed first; the other apps replace theirs.
-    const first = adapter.id === 'claude-code' ? `run temps mcp remove ${adapter.id}, then ` : ''
+    const first = adapter.id === 'claude-code' ? `run webcasa mcp remove ${adapter.id}, then ` : ''
     info(
       `To let ${adapter.label} deploy project folders from this computer, ${first}run this again with --deploy-folder <folder that holds your projects>.`,
     )
@@ -742,7 +742,7 @@ async function addAction(clientArg: string | undefined, options: AddOptions): Pr
   if (adapter.id === 'codex' && !bridge) {
     newline()
     warning(
-      `Codex reads its bearer token from the ${CODEX_TOKEN_ENV_VAR} environment variable at connect time -- export it in your shell profile, or every codex session will fail to authenticate to Temps:`,
+      `Codex reads its bearer token from the ${CODEX_TOKEN_ENV_VAR} environment variable at connect time -- export it in your shell profile, or every codex session will fail to authenticate to Web.Casa:`,
     )
     info(codexTokenExportLine(apiKey, mintedKey))
     // The key an earlier install exported is in the user's shell, not in
@@ -765,7 +765,7 @@ async function addAction(clientArg: string | undefined, options: AddOptions): Pr
 export function codexTokenExportLine(apiKey: string, minted: boolean): string {
   return minted
     ? `  export ${CODEX_TOKEN_ENV_VAR}='Bearer ${apiKey}'`
-    : `  export ${CODEX_TOKEN_ENV_VAR}='Bearer <your Temps API key>'`
+    : `  export ${CODEX_TOKEN_ENV_VAR}='Bearer <your Web.Casa API key>'`
 }
 
 /**
@@ -928,7 +928,7 @@ async function removeAction(clientArg: string | undefined, options: { plugin?: s
   const clientId =
     clientArg ||
     (await promptSelect({
-      message: 'Which AI client do you want to remove the Temps MCP server from?',
+      message: 'Which AI client do you want to remove the Web.Casa MCP server from?',
       choices: CLIENT_ADAPTERS.map((c) => ({ name: c.label, value: c.id })),
     }))
 
@@ -937,14 +937,14 @@ async function removeAction(clientArg: string | undefined, options: { plugin?: s
     if (plugin === undefined) warning(`Unknown client "${clientId}". Available: ${listClientIds().join(', ')}`)
     return
   }
-  const what = plugin === undefined ? 'Temps MCP server' : `MCP server of ${plugin}`
+  const what = plugin === undefined ? 'Web.Casa MCP server' : `MCP server of ${plugin}`
   // Another server may have the plugin's name: it is the user's, and kept.
   if (
     plugin !== undefined &&
     (await adapter.isServerInstalled()) &&
     !isPluginMcpUrl(await adapter.getServerUrl(), plugin)
   ) {
-    return refuse(`The server named ${plugin} in ${adapter.label} is not a Temps plugin, so it was kept.`)
+    return refuse(`The server named ${plugin} in ${adapter.label} is not a Web.Casa plugin, so it was kept.`)
   }
 
   // Read before the entry goes: the key it sends, and the one `mcp add`
@@ -998,7 +998,7 @@ async function statusAction(options: { url?: string }): Promise<void> {
   const mcpBaseUrl = resolveWebUrl(options.url)
   const probe = await withSpinner('Checking this instance...', () => probeMcpEndpoint(mcpBaseUrl))
 
-  header('Temps MCP status')
+  header('Web.Casa MCP status')
   newline()
   keyValue(
     'This instance',
@@ -1025,7 +1025,7 @@ async function statusAction(options: { url?: string }): Promise<void> {
   const columns: TableColumn<StatusRow>[] = [
     { header: 'Client', key: 'label' },
     { header: 'On this machine', key: 'detected' },
-    { header: 'Temps MCP server', key: 'installed' },
+    { header: 'Web.Casa MCP server', key: 'installed' },
     { header: 'Access', key: 'access' },
   ]
 

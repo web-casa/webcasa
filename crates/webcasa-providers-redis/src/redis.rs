@@ -99,7 +99,7 @@ pub struct RedisInputConfig {
     pub container_name: Option<String>,
 
     /// Extra container environment variables, e.g. `{"TZ": "Europe/Madrid"}`.
-    /// Variables Temps manages are refused: `REDIS*` (the password and the
+    /// Variables Web.Casa manages are refused: `REDIS*` (the password and the
     /// redis-cli settings backups use), loader and proxy settings, backup
     /// storage (`AWS_*`, `WALG_*`) and `TEMPS_*`. Values of secret-like names
     /// (passwords, tokens, keys) are write-only. Applied by recreating the

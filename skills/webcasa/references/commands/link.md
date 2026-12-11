@@ -6,7 +6,7 @@ Apply [the CLI runtime and safety contract](../cli-runtime.md) before executing 
 
 ## `link`
 
-Link current directory to a Temps project
+Link current directory to a Web.Casa project
 
 **Usage:** `link [project-slug] [options]`
 

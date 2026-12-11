@@ -6,7 +6,7 @@ Apply [the CLI runtime and safety contract](../cli-runtime.md) before executing 
 
 ## `context`
 
-Manage CLI contexts (one set of credentials per Temps server)
+Manage CLI contexts (one set of credentials per Web.Casa server)
 
 **Subcommands:**
 

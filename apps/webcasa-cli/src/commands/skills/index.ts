@@ -410,7 +410,7 @@ async function importAction(source: string, options: ImportOptions): Promise<voi
           // with the same fields; archive update would need a separate flow.
           // For now, surface a clearer error so the user can delete + re-import.
           throw new Error(
-            `Skill '${finalSlug}' already exists. Delete it first with 'temps skills delete ${finalSlug} ${isProject ? `--project ${options.project}` : '--global'}' and re-run.`,
+            `Skill '${finalSlug}' already exists. Delete it first with 'webcasa skills delete ${finalSlug} ${isProject ? `--project ${options.project}` : '--global'}' and re-run.`,
           )
         }
       },
@@ -575,8 +575,8 @@ async function listAction(options: ListOptions): Promise<void> {
     info('No skills defined yet.')
     info(
       isProject
-        ? `Run: temps skills create --project ${options.project} --name "My Skill" --slug my-skill --content @./skill.md`
-        : 'Run: temps skills create --global --name "My Skill" --slug my-skill --content @./skill.md',
+        ? `Run: webcasa skills create --project ${options.project} --name "My Skill" --slug my-skill --content @./skill.md`
+        : 'Run: webcasa skills create --global --name "My Skill" --slug my-skill --content @./skill.md',
     )
     newline()
     return

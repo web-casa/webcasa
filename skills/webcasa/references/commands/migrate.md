@@ -6,7 +6,7 @@ Apply [the CLI runtime and safety contract](../cli-runtime.md) before executing 
 
 ## `migrate` (alias: `imports`, `import`)
 
-Migrate a project from another platform (Vercel, Coolify, Dokploy, CapRover, Portainer, Kubernetes, Docker) into temps
+Migrate a project from another platform (Vercel, Coolify, Dokploy, CapRover, Portainer, Kubernetes, Docker) into Web.Casa
 
 **Subcommands:**
 
@@ -91,7 +91,7 @@ Guided end-to-end migration: discover, plan, review, and execute
 | `--username <name>` | Admin username (portainer source, defaults to "admin") | - | No |
 | `--kubeconfig <path>` | Path to a kubeconfig file (kubernetes source) | - | No |
 | `--deploy-yml <path>` | Path to config/deploy.yml (kamal source) | - | No |
-| `--project-name <name>` | Name for the new temps project (defaults to the source project name) | - | No |
+| `--project-name <name>` | Name for the new Web.Casa project (defaults to the source project name) | - | No |
 | `--preset <preset>` | Build preset (defaults to "nixpacks" for git sources, "dockerfile" otherwise) | - | No |
 | `--directory <dir>` | Project subdirectory | `.` | No |
 | `--branch <branch>` | Branch to deploy | `main` | No |
@@ -117,7 +117,7 @@ Execute a previously created import plan by session ID
 | Flag | Description | Default | Required |
 |------|-------------|---------|----------|
 | `--session-id <id>` | Import session ID (from `imports plan`) | - | Yes |
-| `--project-name <name>` | Name for the new temps project | - | No |
+| `--project-name <name>` | Name for the new Web.Casa project | - | No |
 | `--preset <preset>` | Build preset | `nixpacks` | No |
 | `--directory <dir>` | Project subdirectory | `.` | No |
 | `--branch <branch>` | Branch to deploy | `main` | No |

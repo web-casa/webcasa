@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 /** Prefix of the name of the browser window the GitHub App page opens in. */
-export const GITHUB_APP_WINDOW = 'temps-github-app'
+export const GITHUB_APP_WINDOW = 'webcasa-github-app'
 
 /**
  * A window name for one flow instance. Windows are shared by name, so a flow
@@ -146,7 +146,7 @@ export function submitGitHubManifest(
 }
 
 /**
- * The permissions a GitHub App created through Temps asks for. `issues`
+ * The permissions a GitHub App created through Web.Casa asks for. `issues`
  * lets an error group open an issue in the project's repository; an app
  * created before it was added gets it by adding it under the app's
  * "Permissions & events" on GitHub and approving it on the installation.
@@ -184,7 +184,7 @@ export function githubAppManifest({
       `${apiUrl}/webhook/git/github/auth`,
       `${apiUrl}/webhook/git/github/callback`,
     ],
-    description: 'Temps deployment platform',
+    description: 'Web.Casa deployment platform',
     public: true,
     request_oauth_on_install: true,
     setup_url: `${apiUrl}/webhook/git/github/install`,

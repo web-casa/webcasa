@@ -148,18 +148,21 @@ impl From<ServiceParameter> for crate::externalsvc::ServiceParameter {
 #[serde(rename_all = "lowercase")]
 pub enum ServiceTypeRoute {
     Mariadb,
+    Mysql,
     Mongodb,
     Postgres,
     Redis,
-    /// S3-compatible object storage (RustFS-backed by default)
+    Valkey,
+    Tursodb,
+    /// S3-compatible object storage (legacy, kept for reading/deleting existing services)
     S3,
-    /// Temps KV service (Redis-backed key-value store)
+    /// KV service (legacy, kept for reading/deleting existing services)
     Kv,
-    /// Temps Blob service (RustFS-backed object storage)
+    /// Blob service (legacy, kept for reading/deleting existing services)
     Blob,
-    /// RustFS S3-compatible object storage (standalone)
+    /// RustFS S3-compatible object storage (legacy)
     Rustfs,
-    /// MinIO S3-compatible object storage (deprecated, use S3/RustFS instead)
+    /// MinIO S3-compatible object storage (deprecated)
     Minio,
 }
 
@@ -167,26 +170,24 @@ pub enum ServiceTypeRoute {
 #[serde(rename_all = "lowercase")]
 pub enum CreatableServiceTypeRoute {
     Mariadb,
+    Mysql,
     Mongodb,
     Postgres,
     Redis,
-    S3,
-    Kv,
-    Blob,
-    Rustfs,
+    Valkey,
+    Tursodb,
 }
 
 impl From<CreatableServiceTypeRoute> for crate::externalsvc::ServiceType {
     fn from(service_type: CreatableServiceTypeRoute) -> Self {
         match service_type {
             CreatableServiceTypeRoute::Mariadb => Self::Mariadb,
+            CreatableServiceTypeRoute::Mysql => Self::Mysql,
             CreatableServiceTypeRoute::Mongodb => Self::Mongodb,
             CreatableServiceTypeRoute::Postgres => Self::Postgres,
             CreatableServiceTypeRoute::Redis => Self::Redis,
-            CreatableServiceTypeRoute::S3 => Self::S3,
-            CreatableServiceTypeRoute::Kv => Self::Kv,
-            CreatableServiceTypeRoute::Blob => Self::Blob,
-            CreatableServiceTypeRoute::Rustfs => Self::Rustfs,
+            CreatableServiceTypeRoute::Valkey => Self::Valkey,
+            CreatableServiceTypeRoute::Tursodb => Self::Tursodb,
         }
     }
 }
@@ -203,9 +204,12 @@ impl ServiceTypeRoute {
     pub fn from_str(s: &str) -> Result<Self, InvalidServiceTypeRoute> {
         match s.to_lowercase().as_str() {
             "mariadb" => Ok(ServiceTypeRoute::Mariadb),
+            "mysql" => Ok(ServiceTypeRoute::Mysql),
             "mongodb" => Ok(ServiceTypeRoute::Mongodb),
             "postgres" => Ok(ServiceTypeRoute::Postgres),
             "redis" => Ok(ServiceTypeRoute::Redis),
+            "valkey" => Ok(ServiceTypeRoute::Valkey),
+            "tursodb" => Ok(ServiceTypeRoute::Tursodb),
             "s3" => Ok(ServiceTypeRoute::S3),
             "kv" => Ok(ServiceTypeRoute::Kv),
             "blob" => Ok(ServiceTypeRoute::Blob),
@@ -217,17 +221,16 @@ impl ServiceTypeRoute {
         }
     }
 
-    /// Returns a Vec containing all available service types
+    /// Returns a Vec containing all creatable service types
     pub fn get_all() -> Vec<ServiceTypeRoute> {
         vec![
-            ServiceTypeRoute::Mariadb,
-            ServiceTypeRoute::Mongodb,
             ServiceTypeRoute::Postgres,
+            ServiceTypeRoute::Mariadb,
+            ServiceTypeRoute::Mysql,
+            ServiceTypeRoute::Mongodb,
             ServiceTypeRoute::Redis,
-            ServiceTypeRoute::S3,
-            ServiceTypeRoute::Kv,
-            ServiceTypeRoute::Blob,
-            ServiceTypeRoute::Rustfs,
+            ServiceTypeRoute::Valkey,
+            ServiceTypeRoute::Tursodb,
         ]
     }
 
@@ -243,9 +246,12 @@ impl std::fmt::Display for ServiceTypeRoute {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             ServiceTypeRoute::Mariadb => write!(f, "mariadb"),
+            ServiceTypeRoute::Mysql => write!(f, "mysql"),
             ServiceTypeRoute::Mongodb => write!(f, "mongodb"),
             ServiceTypeRoute::Postgres => write!(f, "postgres"),
             ServiceTypeRoute::Redis => write!(f, "redis"),
+            ServiceTypeRoute::Valkey => write!(f, "valkey"),
+            ServiceTypeRoute::Tursodb => write!(f, "tursodb"),
             ServiceTypeRoute::S3 => write!(f, "s3"),
             ServiceTypeRoute::Kv => write!(f, "kv"),
             ServiceTypeRoute::Blob => write!(f, "blob"),
@@ -260,9 +266,12 @@ impl From<ServiceTypeRoute> for crate::externalsvc::ServiceType {
     fn from(service_type: ServiceTypeRoute) -> Self {
         match service_type {
             ServiceTypeRoute::Mariadb => crate::externalsvc::ServiceType::Mariadb,
+            ServiceTypeRoute::Mysql => crate::externalsvc::ServiceType::Mysql,
             ServiceTypeRoute::Mongodb => crate::externalsvc::ServiceType::Mongodb,
             ServiceTypeRoute::Postgres => crate::externalsvc::ServiceType::Postgres,
             ServiceTypeRoute::Redis => crate::externalsvc::ServiceType::Redis,
+            ServiceTypeRoute::Valkey => crate::externalsvc::ServiceType::Valkey,
+            ServiceTypeRoute::Tursodb => crate::externalsvc::ServiceType::Tursodb,
             ServiceTypeRoute::S3 => crate::externalsvc::ServiceType::S3,
             ServiceTypeRoute::Kv => crate::externalsvc::ServiceType::Kv,
             ServiceTypeRoute::Blob => crate::externalsvc::ServiceType::Blob,
@@ -277,9 +286,12 @@ impl From<crate::externalsvc::ServiceType> for ServiceTypeRoute {
     fn from(service_type: crate::externalsvc::ServiceType) -> Self {
         match service_type {
             crate::externalsvc::ServiceType::Mariadb => ServiceTypeRoute::Mariadb,
+            crate::externalsvc::ServiceType::Mysql => ServiceTypeRoute::Mysql,
             crate::externalsvc::ServiceType::Mongodb => ServiceTypeRoute::Mongodb,
             crate::externalsvc::ServiceType::Postgres => ServiceTypeRoute::Postgres,
             crate::externalsvc::ServiceType::Redis => ServiceTypeRoute::Redis,
+            crate::externalsvc::ServiceType::Valkey => ServiceTypeRoute::Valkey,
+            crate::externalsvc::ServiceType::Tursodb => ServiceTypeRoute::Tursodb,
             crate::externalsvc::ServiceType::S3 => ServiceTypeRoute::S3,
             crate::externalsvc::ServiceType::Kv => ServiceTypeRoute::Kv,
             crate::externalsvc::ServiceType::Blob => ServiceTypeRoute::Blob,
@@ -461,6 +473,13 @@ impl ProviderMetadata {
                 color: "#003545".to_string(),
             },
             Self {
+                service_type: ServiceTypeRoute::Mysql,
+                display_name: "MySQL".to_string(),
+                description: "Popular open-source relational SQL database".to_string(),
+                icon_url: "/providers/mysql.svg".to_string(),
+                color: "#4479A1".to_string(),
+            },
+            Self {
                 service_type: ServiceTypeRoute::Mongodb,
                 display_name: "MongoDB".to_string(),
                 description: "NoSQL document database".to_string(),
@@ -480,6 +499,22 @@ impl ProviderMetadata {
                 description: "In-memory data structure store".to_string(),
                 icon_url: "/providers/redis.svg".to_string(),
                 color: "#DC382D".to_string(),
+            },
+            Self {
+                service_type: ServiceTypeRoute::Valkey,
+                display_name: "Valkey".to_string(),
+                description: "High-performance open-source Redis-compatible key-value store"
+                    .to_string(),
+                icon_url: "/providers/valkey.svg".to_string(),
+                color: "#4F46E5".to_string(),
+            },
+            Self {
+                service_type: ServiceTypeRoute::Tursodb,
+                display_name: "TursoDB".to_string(),
+                description: "Self-hosted libSQL / SQLite server over HTTP with JWT auth"
+                    .to_string(),
+                icon_url: "/providers/tursodb.svg".to_string(),
+                color: "#10B981".to_string(),
             },
             Self {
                 service_type: ServiceTypeRoute::S3,
@@ -621,13 +656,28 @@ mod tests {
     }
 
     #[test]
-    fn deprecated_minio_is_rejected_by_creation_request_type() {
-        assert!(serde_json::from_str::<CreatableServiceTypeRoute>("\"minio\"").is_err());
-        assert_eq!(
-            serde_json::from_str::<CreatableServiceTypeRoute>("\"s3\"")
-                .expect("S3 should remain creatable"),
-            CreatableServiceTypeRoute::S3
-        );
+    fn removed_object_storage_and_deprecated_types_are_rejected_by_creation_request_type() {
+        for rejected in ["\"minio\"", "\"s3\"", "\"rustfs\"", "\"blob\"", "\"kv\""] {
+            assert!(
+                serde_json::from_str::<CreatableServiceTypeRoute>(rejected).is_err(),
+                "{rejected} must not be accepted as a creatable service type"
+            );
+        }
+        for accepted in [
+            ("\"postgres\"", CreatableServiceTypeRoute::Postgres),
+            ("\"mariadb\"", CreatableServiceTypeRoute::Mariadb),
+            ("\"mysql\"", CreatableServiceTypeRoute::Mysql),
+            ("\"mongodb\"", CreatableServiceTypeRoute::Mongodb),
+            ("\"redis\"", CreatableServiceTypeRoute::Redis),
+            ("\"valkey\"", CreatableServiceTypeRoute::Valkey),
+            ("\"tursodb\"", CreatableServiceTypeRoute::Tursodb),
+        ] {
+            assert_eq!(
+                serde_json::from_str::<CreatableServiceTypeRoute>(accepted.0)
+                    .expect("database type should be creatable"),
+                accepted.1
+            );
+        }
     }
 
     #[test]

@@ -161,8 +161,8 @@ fn managed_engine(kind: EngineKind) -> Option<ManagedEngine> {
         EngineKind::Mariadb => Some(ManagedEngine::MariaDb),
         EngineKind::Rustfs => Some(ManagedEngine::Rustfs),
         EngineKind::Minio => Some(ManagedEngine::Minio),
-        // Checked through its S3 API by the readiness gate instead.
-        EngineKind::Garage => None,
+        // Checked through its own health probe / readiness gate instead.
+        EngineKind::Garage | EngineKind::Mysql | EngineKind::Valkey | EngineKind::Tursodb => None,
     }
 }
 

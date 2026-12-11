@@ -156,9 +156,9 @@ pub(crate) fn raise_and_report(command: &str) {
                 command,
                 limit,
                 recommended = LOW_LIMIT_WARNING,
-                "Temps can open at most {limit} files and sockets, which a busy proxy \
+                "Web.Casa can open at most {limit} files and sockets, which a busy proxy \
                  exhausts (connections then fail with 'Too many open files'). This is the \
-                 hard limit Temps inherited, and only whoever starts it can raise that: \
+                 hard limit Web.Casa inherited, and only whoever starts it can raise that: \
                  `LimitNOFILE=65536` in the systemd unit, `--ulimit nofile=65536:65536` \
                  for docker run, or, when started from a shell, an administrator raising \
                  the user's hard limit (`nofile` in /etc/security/limits.conf) followed by \

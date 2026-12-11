@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! `GET /system/control-plane-reach`: whether deployed containers reach
-//! this Temps instance, for the console, the CLI and agents.
+//! this Web.Casa instance, for the console, the CLI and agents.
 
 use std::sync::Arc;
 
@@ -24,7 +24,7 @@ impl From<ControlPlaneReachError> for Problem {
     fn from(error: ControlPlaneReachError) -> Self {
         match &error {
             ControlPlaneReachError::Settings { .. } => {
-                tracing::error!(error = %error, "Could not report whether containers reach Temps");
+                tracing::error!(error = %error, "Could not report whether containers reach Web.Casa");
                 problemdetails::new(StatusCode::INTERNAL_SERVER_ERROR)
                     .with_title("Could not read the instance settings")
                     .with_detail(error.to_string())
@@ -33,7 +33,7 @@ impl From<ControlPlaneReachError> for Problem {
     }
 }
 
-/// Whether deployed containers can reach this Temps instance.
+/// Whether deployed containers can reach this Web.Casa instance.
 ///
 /// Every deployment is given `TEMPS_API_URL`; its telemetry and error
 /// reports go to the same address. `state` is `not_reachable` when that
@@ -48,7 +48,7 @@ impl From<ControlPlaneReachError> for Problem {
     tag = "Alarms",
     operation_id = "getControlPlaneReach",
     responses(
-        (status = 200, description = "Whether deployed containers reach this Temps instance", body = ControlPlaneReachStatus),
+        (status = 200, description = "Whether deployed containers reach this Web.Casa instance", body = ControlPlaneReachStatus),
         (status = 401, description = "Unauthorized"),
         (status = 403, description = "Insufficient permissions"),
         (status = 500, description = "The instance settings could not be read"),
@@ -236,7 +236,7 @@ mod tests {
 
         let user_role = webcasa_authz::AuthContext::new_session(user(), webcasa_authz::Role::User);
         let (status, body) = call(
-            Ok(("https://temps.example.com".to_string(), true)),
+            Ok(("https://panel.example.com".to_string(), true)),
             Some(user_role),
         )
         .await;
@@ -254,7 +254,7 @@ mod tests {
         assert_eq!(body["title"], "Could not read the instance settings");
         assert_eq!(
             body["detail"],
-            "Could not read the external URL of this Temps instance: connection closed"
+            "Could not read the external URL of this Web.Casa instance: connection closed"
         );
     }
 }

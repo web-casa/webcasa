@@ -8,6 +8,20 @@ pub use sea_orm_migration::prelude::*;
 mod migration;
 pub use migration::Migrator;
 
+/// High-volume telemetry tables detached from `projects` foreign-key cascades
+/// and purged asynchronously by `ProjectDataPurger`.
+pub const PROJECT_DATA_PURGED_TABLES: [&str; 5] = [
+    "proxy_logs",
+    "events",
+    "error_events",
+    "request_logs",
+    "performance_metrics",
+];
+
+/// Parent tables from which [`PROJECT_DATA_PURGED_TABLES`] are detached.
+pub const PROJECT_DATA_DETACHED_PARENTS: [&str; 4] =
+    ["projects", "environments", "deployments", "error_groups"];
+
 #[cfg(test)]
 mod tests {
     use super::*;

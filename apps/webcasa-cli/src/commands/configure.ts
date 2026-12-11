@@ -113,19 +113,20 @@ async function runConfigureWizard(options: ConfigureOptions & { disableColors?: 
 
   // Interactive mode
   newline()
-  console.log(colors.bold(`${icons.sparkles} Temps CLI Configuration`))
+  console.log(colors.bold(`${icons.sparkles} Web.Casa CLI Configuration`))
   console.log(colors.muted('This wizard will help you configure the CLI.\n'))
 
   // API URL (skip prompt if provided via flag)
   // Use effective value (env var > stored config) as the default
-  const envApiUrl = process.env.TEMPS_API_URL
+  const envApiUrl = process.env.WEBCASA_API_URL || process.env.TEMPS_API_URL
+  const envApiUrlName = process.env.WEBCASA_API_URL ? 'WEBCASA_API_URL' : 'TEMPS_API_URL'
   let apiUrl: string
 
   if (options.apiUrl) {
     apiUrl = options.apiUrl
   } else if (envApiUrl) {
-    console.log(`  API URL: ${colors.bold(envApiUrl)} ${colors.muted('(env: TEMPS_API_URL)')}`)
-    console.log(colors.muted('  To change, unset TEMPS_API_URL or use --api-url flag\n'))
+    console.log(`  API URL: ${colors.bold(envApiUrl)} ${colors.muted(`(env: ${envApiUrlName})`)}`)
+    console.log(colors.muted(`  To change, unset ${envApiUrlName} or use --api-url flag\n`))
     apiUrl = envApiUrl
   } else {
     apiUrl = await promptUrl(
@@ -142,8 +143,17 @@ async function runConfigureWizard(options: ConfigureOptions & { disableColors?: 
 
   // API Token configuration
   let authStatus = 'Not authenticated'
-  const envApiToken = process.env.TEMPS_TOKEN || process.env.TEMPS_API_TOKEN || process.env.TEMPS_API_KEY
-  const envApiTokenName = process.env.TEMPS_TOKEN ? 'TEMPS_TOKEN'
+  const envApiToken =
+    process.env.WEBCASA_TOKEN ||
+    process.env.WEBCASA_API_TOKEN ||
+    process.env.WEBCASA_API_KEY ||
+    process.env.TEMPS_TOKEN ||
+    process.env.TEMPS_API_TOKEN ||
+    process.env.TEMPS_API_KEY
+  const envApiTokenName = process.env.WEBCASA_TOKEN ? 'WEBCASA_TOKEN'
+    : process.env.WEBCASA_API_TOKEN ? 'WEBCASA_API_TOKEN'
+    : process.env.WEBCASA_API_KEY ? 'WEBCASA_API_KEY'
+    : process.env.TEMPS_TOKEN ? 'TEMPS_TOKEN'
     : process.env.TEMPS_API_TOKEN ? 'TEMPS_API_TOKEN'
     : process.env.TEMPS_API_KEY ? 'TEMPS_API_KEY'
     : null
@@ -313,10 +323,11 @@ function listConfig(): void {
   // Show effective values with env var override annotations
   for (const [key, storedValue] of Object.entries(storedConfig)) {
     const effectiveValue = config.get(key as keyof TempsConfig)
-    const isOverridden = key === 'apiUrl' && process.env.TEMPS_API_URL
+    const activeUrlEnv = process.env.WEBCASA_API_URL ? 'WEBCASA_API_URL' : process.env.TEMPS_API_URL ? 'TEMPS_API_URL' : null
+    const isOverridden = key === 'apiUrl' && Boolean(activeUrlEnv)
 
     if (isOverridden) {
-      keyValue(key, `${effectiveValue} ${colors.muted('(env: TEMPS_API_URL)')}`)
+      keyValue(key, `${effectiveValue} ${colors.muted(`(env: ${activeUrlEnv})`)}`)
       keyValue(`  ${colors.muted('stored')}`, colors.muted(String(storedValue)))
     } else {
       keyValue(key, effectiveValue)
@@ -333,14 +344,24 @@ async function showConfig(options: { json?: boolean }): Promise<void> {
   const email = await credentials.get('email')
 
   // Check if API URL is from environment variable
-  const envApiUrl = process.env.TEMPS_API_URL
+  const envApiUrl = process.env.WEBCASA_API_URL || process.env.TEMPS_API_URL
+  const envApiUrlName = process.env.WEBCASA_API_URL ? 'WEBCASA_API_URL' : 'TEMPS_API_URL'
   const apiUrlSource = envApiUrl ? 'env' : 'config'
   const apiUrl = envApiUrl || allConfig.apiUrl
 
   // Check if API key is from environment variable (must match getApiKey() priority)
-  const envApiKey = process.env.TEMPS_TOKEN || process.env.TEMPS_API_TOKEN || process.env.TEMPS_API_KEY
+  const envApiKey =
+    process.env.WEBCASA_TOKEN ||
+    process.env.WEBCASA_API_TOKEN ||
+    process.env.WEBCASA_API_KEY ||
+    process.env.TEMPS_TOKEN ||
+    process.env.TEMPS_API_TOKEN ||
+    process.env.TEMPS_API_KEY
   const apiKeySource = envApiKey ? 'env' : 'config'
-  const apiKeyEnvName = process.env.TEMPS_TOKEN ? 'TEMPS_TOKEN'
+  const apiKeyEnvName = process.env.WEBCASA_TOKEN ? 'WEBCASA_TOKEN'
+    : process.env.WEBCASA_API_TOKEN ? 'WEBCASA_API_TOKEN'
+    : process.env.WEBCASA_API_KEY ? 'WEBCASA_API_KEY'
+    : process.env.TEMPS_TOKEN ? 'TEMPS_TOKEN'
     : process.env.TEMPS_API_TOKEN ? 'TEMPS_API_TOKEN'
     : process.env.TEMPS_API_KEY ? 'TEMPS_API_KEY'
     : null
@@ -372,12 +393,12 @@ async function showConfig(options: { json?: boolean }): Promise<void> {
   }
 
   newline()
-  header(`${icons.sparkles} Temps CLI Configuration`)
+  header(`${icons.sparkles} Web.Casa CLI Configuration`)
   newline()
 
   // API URL
   if (apiUrlSource === 'env') {
-    keyValue('API URL', `${apiUrl} ${colors.muted('(env: TEMPS_API_URL)')}`)
+    keyValue('API URL', `${apiUrl} ${colors.muted(`(env: ${envApiUrlName})`)}`)
   } else {
     keyValue('API URL', apiUrl)
   }

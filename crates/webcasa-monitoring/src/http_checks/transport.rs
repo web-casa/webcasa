@@ -47,7 +47,7 @@ async fn execute(request: HttpCheckRequest) -> Result<HttpCheckResponse, Verific
         .redirect(reqwest::redirect::Policy::none())
         .resolve_to_addrs(host, &addresses)
         .timeout(Duration::from_secs(10))
-        .user_agent("Temps-HTTP-Checks/1.0")
+        .user_agent("WebCasa-HTTP-Checks/2.0")
         .build()
         .map_err(|_| failure(TransportFailure::Connection))?;
     let method = match request.method {

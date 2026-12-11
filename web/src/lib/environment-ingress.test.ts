@@ -38,7 +38,9 @@ describe('ingressStatusSummary', () => {
           login_enforced: true,
         })
       )
-    ).toBe('The compiled endpoint decides, and visitors must sign in to Temps.')
+    ).toBe(
+      'The compiled endpoint decides, and visitors must sign in to Web.Casa.'
+    )
   })
 
   test('describes shadow mode as comparing', () => {

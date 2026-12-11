@@ -241,7 +241,7 @@ fn map_error(err: PublicRepoError, owner: &str, repo: &str) -> Problem {
         PublicRepoError::RateLimitExceeded => problem_new(StatusCode::TOO_MANY_REQUESTS)
             .with_title("Rate Limit Exceeded")
             .with_detail(
-                "The provider API rate limit was reached. When you are signed in, Temps automatically uses a valid GitHub connection owned by your account. Check or reconnect it in Git Providers, retry after the provider resets the limit, or install a GitHub App without creating a personal access token.",
+                "The provider API rate limit was reached. When you are signed in, Web.Casa automatically uses a valid GitHub connection owned by your account. Check or reconnect it in Git Providers, retry after the provider resets the limit, or install a GitHub App without creating a personal access token.",
             ),
         PublicRepoError::PermissionDenied {
             operation,

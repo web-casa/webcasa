@@ -60,12 +60,17 @@ import {
   passwordRequirementResults,
 } from '@/lib/password-policy'
 
-const formSchema = z.object({
-  name: z.string().min(2, 'Name must be at least 2 characters'),
-  email: z.string().email('Invalid email address'),
-})
+function createAccountSchema(t: (key: TranslationKey) => string) {
+  return z.object({
+    name: z.string().min(2, t('account.err.nameMin')),
+    email: z.string().email(t('account.err.invalidEmail')),
+  })
+}
 
-type FormValues = z.infer<typeof formSchema>
+type FormValues = {
+  name: string
+  email: string
+}
 
 // Change-password form. Current + new + confirm + optional MFA + revoke.
 // Server enforces complexity (>=8 chars, etc.) so we only do the obvious
@@ -104,24 +109,28 @@ type PasswordValues = {
   revoke_other_sessions: boolean
 }
 
-const mfaVerifySchema = z.object({
-  code: z.string().length(6, 'Code must be 6 digits'),
-})
+function createMfaVerifySchema(t: (key: TranslationKey) => string) {
+  return z.object({
+    code: z.string().length(6, t('account.err.codeSixDigits')),
+  })
+}
 
-type MfaVerifyValues = z.infer<typeof mfaVerifySchema>
+type MfaVerifyValues = { code: string }
 
 // Disabling MFA accepts a recovery code too: someone who lost their
 // authenticator must be able to turn MFA off with one. Current recovery
 // codes are `XXXXX-XXXXX`; codes issued by older versions are 6 digits.
-const mfaDisableSchema = z.object({
-  code: z
-    .string()
-    .trim()
-    .min(6, 'Enter a 6-digit code or a recovery code')
-    .max(32, 'Enter a 6-digit code or a recovery code'),
-})
+function createMfaDisableSchema(t: (key: TranslationKey) => string) {
+  return z.object({
+    code: z
+      .string()
+      .trim()
+      .min(6, t('account.err.codeOrRecovery'))
+      .max(32, t('account.err.codeOrRecovery')),
+  })
+}
 
-type MfaDisableValues = z.infer<typeof mfaDisableSchema>
+type MfaDisableValues = { code: string }
 
 // Current-password confirmation gate for MFA enrollment.
 // Accounts with no password set (SSO-only) may leave this blank;
@@ -150,8 +159,9 @@ export function Account() {
   const [showDisableMfaDialog, setShowDisableMfaDialog] = useState(false)
   const [showMfaPasswordDialog, setShowMfaPasswordDialog] = useState(false)
 
+  const accountSchema = useMemo(() => createAccountSchema(t), [t])
   const form = useForm<FormValues>({
-    resolver: zodResolver(formSchema),
+    resolver: zodResolver(accountSchema),
     defaultValues: user
       ? {
           name: user.name,
@@ -166,10 +176,10 @@ export function Account() {
   const { mutate: updateUser, isPending } = useMutation({
     ...updateSelfMutation(),
     meta: {
-      errorTitle: 'Failed to update account',
+      errorTitle: t('account.toast.updateFailed'),
     },
     onSuccess: () => {
-      toast.success('Account updated successfully')
+      toast.success(t('account.toast.updated'))
       // What was sent is now what is saved, so Save goes quiet again.
       form.reset(form.getValues())
       refetch()
@@ -182,7 +192,7 @@ export function Account() {
       }
       const problem = error as { detail?: string; message?: string }
       toast.error(
-        problem.detail || problem.message || 'Failed to update account'
+        problem.detail || problem.message || t('account.toast.updateFailed')
       )
     },
   })
@@ -217,15 +227,16 @@ export function Account() {
     {
       ...changePasswordSelfMutation(),
       meta: {
-        errorTitle: 'Failed to change password',
+        errorTitle: t('account.toast.passwordFailed'),
       },
       onSuccess: () => {
-        toast.success('Password changed successfully')
+        toast.success(t('account.toast.passwordChanged'))
         passwordForm.reset()
       },
     }
   )
 
+  const mfaVerifySchema = useMemo(() => createMfaVerifySchema(t), [t])
   const mfaForm = useForm<MfaVerifyValues>({
     resolver: zodResolver(mfaVerifySchema),
     defaultValues: {
@@ -236,7 +247,7 @@ export function Account() {
   const { mutate: setupMfa, isPending: isSettingUpMfa } = useMutation({
     ...setupMfaMutation(),
     meta: {
-      errorTitle: 'Failed to setup MFA',
+      errorTitle: t('account.toast.mfaSetupFailed'),
     },
     onSuccess: (data) => {
       setMfaSetupData(data)
@@ -257,15 +268,16 @@ export function Account() {
   const { mutate: verifyMfa, isPending: isVerifyingMfa } = useMutation({
     ...verifyAndEnableMfaMutation(),
     meta: {
-      errorTitle: 'Failed to enable MFA',
+      errorTitle: t('account.toast.mfaEnableFailed'),
     },
     onSuccess: () => {
-      toast.success('MFA enabled successfully')
+      toast.success(t('account.toast.mfaEnabled'))
       setShowMfaDialog(false)
       refetch()
     },
   })
 
+  const mfaDisableSchema = useMemo(() => createMfaDisableSchema(t), [t])
   const mfaDisableForm = useForm<MfaDisableValues>({
     resolver: zodResolver(mfaDisableSchema),
     defaultValues: {
@@ -283,10 +295,10 @@ export function Account() {
   const { mutate: disableMfa, isPending: isDisablingMfa } = useMutation({
     ...disableMfaMutation(),
     meta: {
-      errorTitle: 'Failed to disable MFA',
+      errorTitle: t('account.toast.mfaDisableFailed'),
     },
     onSuccess: () => {
-      toast.success('MFA disabled successfully')
+      toast.success(t('account.toast.mfaDisabled'))
       setShowDisableMfaDialog(false)
       refetch()
       queryClient.invalidateQueries({
@@ -297,8 +309,8 @@ export function Account() {
   })
 
   useEffect(() => {
-    setBreadcrumbs([{ label: 'Account', kind: 'static' }])
-  }, [setBreadcrumbs])
+    setBreadcrumbs([{ label: t('account.title'), kind: 'static' }])
+  }, [setBreadcrumbs, t])
 
   usePageTitle(t('account.title'))
 
@@ -369,7 +381,7 @@ export function Account() {
                 name="name"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Name</FormLabel>
+                    <FormLabel>{t('account.field.name')}</FormLabel>
                     <FormControl>
                       <Input {...field} />
                     </FormControl>
@@ -382,7 +394,7 @@ export function Account() {
                 name="email"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Email</FormLabel>
+                    <FormLabel>{t('account.field.email')}</FormLabel>
                     <FormControl>
                       <Input {...field} type="email" />
                     </FormControl>
@@ -623,11 +635,9 @@ export function Account() {
       >
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Confirm identity to setup 2FA</DialogTitle>
+            <DialogTitle>{t('account.mfa.confirmIdentityTitle')}</DialogTitle>
             <DialogDescription>
-              Enter your current password to begin two-factor authentication
-              setup. If your account uses SSO and has no local password, leave
-              this field empty.
+              {t('account.mfa.confirmIdentityDesc')}
             </DialogDescription>
           </DialogHeader>
           <Form {...mfaSetupPasswordForm}>
@@ -640,12 +650,16 @@ export function Account() {
                 name="current_password"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Current password</FormLabel>
+                    <FormLabel>
+                      {t('account.mfa.currentPasswordLabel')}
+                    </FormLabel>
                     <FormControl>
                       <Input
                         {...field}
                         type="password"
-                        placeholder="Enter current password"
+                        placeholder={t(
+                          'account.mfa.currentPasswordPlaceholder'
+                        )}
                         autoComplete="current-password"
                       />
                     </FormControl>
@@ -662,13 +676,13 @@ export function Account() {
                     mfaSetupPasswordForm.reset()
                   }}
                 >
-                  Cancel
+                  {t('common.cancel')}
                 </Button>
                 <Button type="submit" disabled={isSettingUpMfa}>
                   {isSettingUpMfa && (
                     <Loader2 className="mr-2 h-4 w-4 animate-spin" />
                   )}
-                  Continue
+                  {t('common.continue')}
                 </Button>
               </div>
             </form>
@@ -679,10 +693,9 @@ export function Account() {
       <Dialog open={showMfaDialog} onOpenChange={setShowMfaDialog}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Set up two-factor authentication</DialogTitle>
+            <DialogTitle>{t('account.mfa.setupDialogTitle')}</DialogTitle>
             <DialogDescription>
-              Scan the QR code with your authenticator app and enter the
-              verification code below.
+              {t('account.mfa.setupDialogDesc')}
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-4">
@@ -690,13 +703,13 @@ export function Account() {
               <div className="flex justify-center">
                 <img
                   src={mfaSetupData.qr_code}
-                  alt="QR Code for 2FA"
+                  alt={t('account.mfa.qrAlt')}
                   className="w-48 h-48"
                 />
               </div>
             )}
             <div className="text-sm text-muted-foreground text-center">
-              If you can&apos;t scan the QR code, enter this code manually:
+              {t('account.mfa.manualEntryHint')}
               <br />
               <code className="inline-block max-w-full break-all font-mono bg-muted px-2 py-1 rounded">
                 {mfaSetupData?.secret_key}
@@ -704,10 +717,11 @@ export function Account() {
             </div>
             {mfaSetupData?.recovery_codes?.length ? (
               <div className="space-y-2 text-sm">
-                <div className="font-medium">Recovery codes</div>
+                <div className="font-medium">
+                  {t('account.mfa.recoveryCodesTitle')}
+                </div>
                 <p className="text-muted-foreground">
-                  Save these somewhere secure before enabling MFA. Each code can
-                  be used once.
+                  {t('account.mfa.recoveryCodesDesc')}
                 </p>
                 <div className="grid grid-cols-2 gap-2 rounded-md bg-muted p-3 font-mono">
                   {mfaSetupData.recovery_codes.map((code) => (
@@ -717,8 +731,7 @@ export function Account() {
               </div>
             ) : (
               <p className="text-sm text-destructive">
-                Recovery codes could not be prepared. Close this dialog and
-                restart MFA setup.
+                {t('account.mfa.recoveryCodesUnavailable')}
               </p>
             )}
             <Form {...mfaForm}>
@@ -731,9 +744,16 @@ export function Account() {
                   name="code"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>Verification Code</FormLabel>
+                      <FormLabel>
+                        {t('account.mfa.verificationCodeLabel')}
+                      </FormLabel>
                       <FormControl>
-                        <Input {...field} placeholder="Enter 6-digit code" />
+                        <Input
+                          {...field}
+                          placeholder={t(
+                            'account.mfa.verificationCodePlaceholder'
+                          )}
+                        />
                       </FormControl>
                       <FormMessage />
                     </FormItem>
@@ -749,7 +769,7 @@ export function Account() {
                     {isVerifyingMfa && (
                       <Loader2 className="mr-2 h-4 w-4 animate-spin" />
                     )}
-                    Verify and enable
+                    {t('account.mfa.verifyAndEnable')}
                   </Button>
                 </div>
               </form>
@@ -764,11 +784,9 @@ export function Account() {
       >
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Disable two-factor authentication</DialogTitle>
+            <DialogTitle>{t('account.mfa.disableDialogTitle')}</DialogTitle>
             <DialogDescription>
-              Enter a code from your authenticator app, or one of your
-              recovery codes, to confirm disabling two-factor
-              authentication. This will make your account less secure.
+              {t('account.mfa.disableDialogDesc')}
             </DialogDescription>
           </DialogHeader>
           <Form {...mfaDisableForm}>
@@ -781,11 +799,13 @@ export function Account() {
                 name="code"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Verification Code</FormLabel>
+                    <FormLabel>
+                      {t('account.mfa.verificationCodeLabel')}
+                    </FormLabel>
                     <FormControl>
                       <Input
                         {...field}
-                        placeholder="6-digit code or recovery code"
+                        placeholder={t('account.mfa.disableCodePlaceholder')}
                         maxLength={32}
                         autoCapitalize="characters"
                         autoComplete="one-time-code"
@@ -805,7 +825,7 @@ export function Account() {
                     mfaDisableForm.reset()
                   }}
                 >
-                  Cancel
+                  {t('common.cancel')}
                 </Button>
                 <Button
                   type="submit"
@@ -815,7 +835,7 @@ export function Account() {
                   {isDisablingMfa && (
                     <Loader2 className="mr-2 h-4 w-4 animate-spin" />
                   )}
-                  Disable 2FA
+                  {t('account.mfa.disableConfirm')}
                 </Button>
               </div>
             </form>

@@ -60,6 +60,9 @@ tokio-postgres = { workspace = true }
 hmac = { workspace = true }
 sha2 = { workspace = true }
 hex = { workspace = true }
+schemars = { workspace = true }
+base64 = { workspace = true }
+ed25519-dalek = { workspace = true }
 
 [features]
 docker-tests = ["webcasa-providers-core/docker-tests", "webcasa-providers-postgres/docker-tests", "webcasa-providers-mariadb/docker-tests", "webcasa-providers-mongodb/docker-tests", "webcasa-providers-redis/docker-tests"]

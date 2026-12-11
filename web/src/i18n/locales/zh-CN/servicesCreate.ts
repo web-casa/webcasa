@@ -396,4 +396,169 @@ export const zhCNServicesCreate = {
     '存储桶 "{{name}}" 只能包含小写字母、数字和连字符（-）。',
   'servicePresets.buckets.errorBoundary':
     '存储桶 "{{name}}" 必须以字母或数字开头和结尾。',
+
+  // CreateServiceForm WAL-G backup warning body
+  'serviceCreate.backupWarning.body':
+    '当前使用的是非官方内置镜像，未内置 WAL-G。每次备份都必须先在本地磁盘暂存完整的数据副本（转储或快照），再上传到对象存储；对于大规模数据集，这可能会耗尽磁盘空间并导致备份中断。建议使用官方内置默认镜像，以获得磁盘占用恒定的流式备份能力。',
+
+  // Managed service schema field labels (display only; form keys/values stay canonical)
+  'serviceSchema.field.host': '主机地址',
+  'serviceSchema.field.port': '端口',
+  'serviceSchema.field.database': '数据库名',
+  'serviceSchema.field.username': '用户名',
+  'serviceSchema.field.password': '密码',
+  'serviceSchema.field.root_password': 'Root 密码',
+  'serviceSchema.field.auth_token': '认证令牌（Auth Token）',
+  'serviceSchema.field.docker_image': 'Docker 镜像',
+  'serviceSchema.field.max_connections': '最大连接数',
+  'serviceSchema.field.ssl_mode': 'SSL 模式',
+  'serviceSchema.field.size_profile': '规格配置',
+  'serviceSchema.field.binlog_archive_interval': 'Binlog 归档间隔',
+  'serviceSchema.field.replica_set': '副本集名称',
+  'serviceSchema.field.env': '容器环境变量覆盖',
+  'serviceSchema.field.resources': '资源限制',
+  'serviceSchema.field.endpoint': '服务端点',
+  'serviceSchema.field.region': '区域',
+  'serviceSchema.field.bucket': '存储桶',
+  'serviceSchema.field.access_key_id': '访问密钥 ID',
+  'serviceSchema.field.secret_access_key': '访问密钥 Secret',
+  'serviceSchema.field.access_key': '访问密钥',
+  'serviceSchema.field.secret_key': '密钥',
+  'serviceSchema.field.force_path_style': '强制路径样式（Path Style）',
+  'serviceSchema.field.max_memory': '最大内存',
+  'serviceSchema.field.max_memory_policy': '内存淘汰策略',
+  'serviceSchema.field.auth_source': '认证数据库',
+
+  // Managed service schema field descriptions (generic fallbacks)
+  'serviceSchema.desc.generic.host': '服务主机地址',
+  'serviceSchema.desc.generic.port': '服务端口（留空则自动分配）',
+  'serviceSchema.desc.generic.database': '默认数据库名称',
+  'serviceSchema.desc.generic.username': '应用连接用户名',
+  'serviceSchema.desc.generic.password': '密码（留空则自动生成）',
+  'serviceSchema.desc.generic.root_password': 'Root 管理员密码（留空则自动生成）',
+  'serviceSchema.desc.generic.auth_token':
+    '客户端 Bearer JWT 认证令牌（留空则自动生成 EdDSA JWT）',
+  'serviceSchema.desc.generic.docker_image': '完整的 Docker 镜像地址',
+  'serviceSchema.desc.generic.max_connections': '最大并发连接数',
+  'serviceSchema.desc.generic.ssl_mode':
+    'SSL 连接模式（disable、allow、prefer、require）',
+  'serviceSchema.desc.generic.size_profile': '托管服务的规格与性能调优配置',
+  'serviceSchema.desc.generic.binlog_archive_interval':
+    '时间点恢复（PITR）粒度：向 S3 归档二进制日志的频率。间隔越短，恢复时潜在数据损失越少，但上传频率更高。',
+  'serviceSchema.desc.generic.replica_set':
+    '可选的单节点副本集名称，用于支持事务、变更流（Change Streams）和基于 Oplog 的 CDC。创建后不可修改。',
+  'serviceSchema.desc.generic.env':
+    '附加容器环境变量（每行 KEY=VALUE）。平台托管的变量会被拒绝；保存后通过保留数据重建容器生效。',
+  'serviceSchema.desc.generic.resources': '应用于容器的可选 CPU 和内存限制',
+
+  // Managed service schema field descriptions (per-engine overrides)
+  'serviceSchema.desc.postgres.host': 'PostgreSQL 主机地址',
+  'serviceSchema.desc.postgres.port': 'PostgreSQL 端口（留空则自动分配）',
+  'serviceSchema.desc.postgres.database': 'PostgreSQL 数据库名称',
+  'serviceSchema.desc.postgres.username': 'PostgreSQL 用户名',
+  'serviceSchema.desc.postgres.password': 'PostgreSQL 密码（留空则自动生成）',
+  'serviceSchema.desc.postgres.docker_image':
+    '使用的 Docker 镜像（默认为官方 PostgreSQL + WAL-G 镜像；支持 TimescaleDB 与 pgvector）',
+  'serviceSchema.desc.postgres.env':
+    '附加容器环境变量，例如 TZ=UTC。平台托管变量（POSTGRES_*、PG*、AWS_*、WALG_*）会被拒绝；保存后保留数据并重建容器生效。',
+
+  'serviceSchema.desc.mariadb.host': 'MariaDB 主机地址',
+  'serviceSchema.desc.mariadb.port': 'MariaDB 宿主机端口（留空则自动分配）',
+  'serviceSchema.desc.mariadb.database': '初始应用数据库名',
+  'serviceSchema.desc.mariadb.username': '初始应用用户名',
+  'serviceSchema.desc.mariadb.password':
+    '应用用户密码（至少 8 位，留空则自动生成）',
+  'serviceSchema.desc.mariadb.root_password':
+    '用于管理置备的 Root 密码（至少 8 位，留空则自动生成）',
+  'serviceSchema.desc.mariadb.docker_image': '完整的 MariaDB Docker 镜像地址',
+  'serviceSchema.desc.mariadb.env':
+    '附加容器环境变量，例如 MALLOC_ARENA_MAX=2。平台托管变量（MARIADB_*、MYSQL_*、TZ、AWS_*、WALG_*）会被拒绝。',
+
+  'serviceSchema.desc.mysql.host': 'MySQL 主机地址',
+  'serviceSchema.desc.mysql.port': 'MySQL 端口（留空则自动分配）',
+  'serviceSchema.desc.mysql.database': '默认 MySQL 数据库名称',
+  'serviceSchema.desc.mysql.username': '应用连接 MySQL 用户名',
+  'serviceSchema.desc.mysql.password': '应用用户密码（留空则自动生成）',
+  'serviceSchema.desc.mysql.root_password':
+    'MySQL Root 管理员密码（留空则自动生成）',
+  'serviceSchema.desc.mysql.docker_image':
+    '完整的 Docker 镜像地址（例如 mysql:8.4、mysql:9.7）',
+  'serviceSchema.desc.mysql.env':
+    '传递给容器的附加环境变量。平台托管变量（MYSQL_*）会被拒绝。',
+
+  'serviceSchema.desc.mongodb.host': 'MongoDB 主机地址',
+  'serviceSchema.desc.mongodb.port': 'MongoDB 端口（留空则自动分配）',
+  'serviceSchema.desc.mongodb.database': 'MongoDB 数据库名称',
+  'serviceSchema.desc.mongodb.username': 'MongoDB 用户名',
+  'serviceSchema.desc.mongodb.password': 'MongoDB 密码（留空则自动生成）',
+  'serviceSchema.desc.mongodb.docker_image':
+    '使用的 MongoDB Docker 镜像（默认为官方 MongoDB + WAL-G 镜像）',
+  'serviceSchema.desc.mongodb.env':
+    '附加容器环境变量，例如 TZ=UTC。平台托管变量（MONGO_*、AWS_*、WALG_*）会被拒绝。',
+
+  'serviceSchema.desc.redis.host': 'Redis 主机地址',
+  'serviceSchema.desc.redis.port': 'Redis 端口（留空则自动分配）',
+  'serviceSchema.desc.redis.password':
+    'Redis 密码（至少 8 位，留空则自动生成）',
+  'serviceSchema.desc.redis.docker_image':
+    '完整的 Redis Docker 镜像地址（默认为官方 Redis + WAL-G 镜像）',
+  'serviceSchema.desc.redis.env':
+    '附加容器环境变量，例如 TZ=UTC。平台托管变量（REDIS*、AWS_*、WALG_*）会被拒绝。',
+
+  'serviceSchema.desc.valkey.host': 'Valkey 主机地址',
+  'serviceSchema.desc.valkey.port': 'Valkey 端口（留空则自动分配）',
+  'serviceSchema.desc.valkey.password':
+    'Valkey 密码（至少 8 位，留空则自动生成）',
+  'serviceSchema.desc.valkey.docker_image':
+    '完整的 Docker 镜像地址（例如 valkey/valkey:8.1）',
+  'serviceSchema.desc.valkey.env':
+    '传递给容器的附加环境变量。平台托管变量（VALKEY_*、REDIS_*）会被拒绝。',
+
+  'serviceSchema.desc.tursodb.host': 'TursoDB 主机地址',
+  'serviceSchema.desc.tursodb.port':
+    'TursoDB HTTP/libSQL 端口（留空则自动分配）',
+  'serviceSchema.desc.tursodb.auth_token':
+    '客户端 Bearer JWT 认证令牌（留空则自动生成 EdDSA JWT）',
+  'serviceSchema.desc.tursodb.docker_image':
+    '完整的 Docker 镜像地址（例如 ghcr.io/tursodatabase/libsql-server:latest）',
+  'serviceSchema.desc.tursodb.env':
+    '传递给容器的附加环境变量。平台托管变量（SQLD_*）会被拒绝。',
+
+  // Managed service schema enum display labels (submitted values remain raw)
+  'serviceSchema.enum.size_profile.small':
+    '小型（512 MB 内存，0.75 vCPU，50 最大连接）',
+  'serviceSchema.enum.size_profile.standard':
+    '标准（1 GB 内存，1.5 vCPU，100 最大连接）',
+  'serviceSchema.enum.size_profile.dedicated':
+    '独享（不限宿主机内存/CPU，200 最大连接）',
+  'serviceSchema.enum.binlog_archive_interval.1m':
+    '每 1 分钟（RPO 最低，上传最频繁）',
+  'serviceSchema.enum.binlog_archive_interval.5m': '每 5 分钟（默认）',
+  'serviceSchema.enum.binlog_archive_interval.15m': '每 15 分钟',
+  'serviceSchema.enum.binlog_archive_interval.60m':
+    '每 60 分钟（上传开销最低，RPO 最高）',
+  'serviceSchema.enum.ssl_mode.disable': '禁用（不使用 SSL）',
+  'serviceSchema.enum.ssl_mode.allow': '允许（优先非 SSL 连接）',
+  'serviceSchema.enum.ssl_mode.prefer': '优先（优先使用 SSL，默认）',
+  'serviceSchema.enum.ssl_mode.require': '强制（始终加密连接）',
+  'serviceSchema.enum.ssl_mode.verify-ca': '验证 CA 证书',
+  'serviceSchema.enum.ssl_mode.verify-full': '验证 CA 证书与主机名',
+
+  // ProviderMetadata descriptions
+  'serviceProvider.description.postgres': '开源关系型数据库管理系统',
+  'serviceProvider.description.mariadb':
+    '共享 MariaDB 服务器，为每个项目提供独立数据库',
+  'serviceProvider.description.mysql': '广泛使用的开源关系型 SQL 数据库',
+  'serviceProvider.description.mongodb': 'NoSQL 文档型数据库',
+  'serviceProvider.description.redis': '高性能内存数据结构存储',
+  'serviceProvider.description.valkey':
+    '高性能开源 Redis 兼容键值存储',
+  'serviceProvider.description.tursodb':
+    '自托管 libSQL / SQLite HTTP 服务，内置 JWT 认证',
+  'serviceProvider.description.s3': '兼容 S3 的对象存储（RustFS）',
+  'serviceProvider.description.minio':
+    '兼容 S3 的对象存储（已弃用，请改用 S3 / RustFS）',
+  'serviceProvider.description.rustfs': '高性能 S3 兼容对象存储',
+  'serviceProvider.description.kv': '基于 Redis 的托管键值存储',
+  'serviceProvider.description.blob': '基于 RustFS 的托管 S3 兼容对象存储',
 } as const satisfies Record<keyof typeof enServicesCreate, string>

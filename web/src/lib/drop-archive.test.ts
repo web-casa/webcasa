@@ -181,6 +181,7 @@ describe('drop archive preparation', () => {
     expect(new DataView(bytes.buffer).getUint32(0, true)).toBe(0x04034b50)
     expect(archiveText).toContain('landing.html')
     expect(archiveText).toContain('index.html')
+    expect(prepared.file.name).toBe('webcasa-drop.zip')
     expect(prepared.rootPage).toBe('landing.html')
   })
 

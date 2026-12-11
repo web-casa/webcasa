@@ -54,34 +54,22 @@ const STEPS: TourStep[] = [
     bodyKey: 'projectTour.step.overview.body',
   },
   {
-    route: 'analytics',
-    anchor: 'analytics',
-    titleKey: 'projectTour.step.analytics.title',
-    bodyKey: 'projectTour.step.analytics.body',
-  },
-  {
-    route: 'traces',
-    anchor: 'traces',
-    titleKey: 'projectTour.step.traces.title',
-    bodyKey: 'projectTour.step.traces.body',
-  },
-  {
-    route: 'errors',
-    anchor: 'errors',
-    titleKey: 'projectTour.step.errors.title',
-    bodyKey: 'projectTour.step.errors.body',
-  },
-  {
-    route: 'metrics',
-    anchor: 'metrics',
-    titleKey: 'projectTour.step.metrics.title',
-    bodyKey: 'projectTour.step.metrics.body',
+    route: 'deployments',
+    anchor: 'deployments',
+    titleKey: 'projectTour.step.deployments.title',
+    bodyKey: 'projectTour.step.deployments.body',
   },
   {
     route: 'runtime',
     anchor: 'logs',
     titleKey: 'projectTour.step.logs.title',
     bodyKey: 'projectTour.step.logs.body',
+  },
+  {
+    route: 'environment-variables',
+    anchor: 'variables',
+    titleKey: 'projectTour.step.variables.title',
+    bodyKey: 'projectTour.step.variables.body',
   },
 ]
 

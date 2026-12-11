@@ -90,6 +90,33 @@ describe('navigation search', () => {
     const urls = fuse.search('temps.local').map((result) => result.item.url)
     expect(urls).toContain(CLUSTER_DNS_URL)
   })
+
+  test('SSH Servers and MCP server are directly searchable while removed 404 entries are absent', () => {
+    const allTopLevel = [...indexedMainNavItems, ...indexedSettingsNavItems]
+    const allUrls = allTopLevel.map((item) => item.url)
+
+    for (const removedUrl of [
+      '/sandboxes',
+      '/email',
+      '/ai-gateway',
+      '/chat',
+      '/ai-gateway/usage',
+      '/ai-gateway/models',
+      '/ai-gateway/limits',
+      '/ai-gateway/activity',
+      '/settings/plugins',
+      '/settings/cloud',
+    ]) {
+      expect(allUrls).not.toContain(removedUrl)
+    }
+
+    expect(allUrls).toContain('/servers/ssh')
+    expect(allUrls).toContain('/settings/mcp-server')
+
+    const fuse = new Fuse(allTopLevel, NAV_FUSE_OPTIONS)
+    expect(fuse.search('SSH Servers')[0]?.item.url).toBe('/servers/ssh')
+    expect(fuse.search('MCP server')[0]?.item.url).toBe('/settings/mcp-server')
+  })
 })
 
 describe('project pages in the palette', () => {

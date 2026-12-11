@@ -20,7 +20,7 @@ const INSTALLATIONS = [
   { id: 'apt', label: 'Ubuntu / Debian' },
   { id: 'rpm', label: 'Fedora / RHEL' },
   { id: 'desktop', label: 'Docker Desktop' },
-  { id: 'container', label: 'Temps in Docker' },
+  { id: 'container', label: 'Web.Casa in Docker' },
 ] as const
 
 type Installation = (typeof INSTALLATIONS)[number]['id']

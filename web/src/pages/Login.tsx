@@ -44,24 +44,18 @@ const OIDC_ERROR_MESSAGES: Record<string, string> = {
   email_not_verified:
     'Your identity provider has not confirmed your email. Verify it at the IdP, then try again.',
   user_not_provisioned:
-    'No Temps account exists for this email. Ask an administrator to create one.',
+    'No Web.Casa account exists for this email. Ask an administrator to create one.',
   provider_disabled: 'This SSO provider is currently disabled.',
   credentials_changed:
     'Your password was reset by an administrator while you were signing in. Start sign-in again.',
   provider_not_found: 'The SSO provider configuration was not found.',
   no_provider_configured:
-    'No SSO provider is configured on this Temps instance.',
+    'No SSO provider is configured on this Web.Casa instance.',
   issuer_invalid: 'The SSO provider URL is invalid.',
   return_to_invalid: 'Invalid post-login redirect target.',
   role_invalid: 'The role assigned by the SSO provider is invalid.',
   role_mapping_not_found: 'No matching SSO role mapping.',
   provider_conflict: 'SSO provider configuration conflict.',
-  provider_managed_by_cloud:
-    'This SSO provider is managed by Temps Cloud and cannot be edited here.',
-  insufficient_role:
-    "Your Temps Cloud account doesn't have the owner or admin role on this instance. Ask an instance owner or admin to grant it, then try again.",
-  issuer_managed_by_cloud:
-    'This issuer is already used by the Temps Cloud-managed sign-in provider. Use "Continue with Temps Cloud" to sign in, or remove the Cloud link before adding a custom provider with this issuer.',
   internal_error:
     'An internal error occurred while processing the SSO callback.',
 }

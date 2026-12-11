@@ -1,6 +1,6 @@
 # Metrics
 
-Temps ingests standard OTLP/HTTP (protobuf) metrics exports — counters, gauges, histograms, summaries — through the same ingestion pipeline as traces and logs. Use a standard OpenTelemetry metrics SDK/exporter; there is no Temps-specific metrics SDK.
+Web.Casa ingests standard OTLP/HTTP (protobuf) metrics exports — counters, gauges, histograms, summaries — through the same ingestion pipeline as traces and logs. Use a standard OpenTelemetry metrics SDK/exporter; there is no Web.Casa-specific metrics SDK.
 
 ## Endpoints
 
@@ -23,7 +23,7 @@ This is **not** a curated allowlist like Prometheus recording rules — any name
 
 - Max 64 labels per data point (`MAX_LABELS_PER_POINT`).
 - Max 1024 bytes per label key or value.
-- Any label whose key starts with `temps.` is silently stripped before storage — this namespace is reserved for Temps' own internal routing attributes, so don't rely on setting `temps.*` labels from app code; they will not persist.
+- Any label whose key starts with `temps.` is silently stripped before storage — this namespace is reserved for Web.Casa's own internal routing attributes, so don't rely on setting `temps.*` labels from app code; they will not persist.
 - Use a small allowlist of bounded dimensions. Never use user IDs, session IDs, request IDs, UUIDs, emails, raw URLs/queries, or error messages as labels.
 - For HTTP metrics, use route templates such as `/users/:id`, not raw request paths.
 

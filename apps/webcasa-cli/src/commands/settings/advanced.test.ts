@@ -94,7 +94,7 @@ describe('settings apply helpers', () => {
     for (const field of ['supplied_external_url', 'telemetry_consent_bootstrapped']) {
       for (const document of [current, { ...current, cloud: { [field]: null } }]) {
         expect(() => mergeSettings(document, undefined, settingsAssignments([`cloud.${field}=x`], undefined))).toThrow(
-          `"cloud.${field}" is recorded by Temps itself and cannot be set`,
+          `"cloud.${field}" is recorded by Web.Casa itself and cannot be set`,
         )
       }
     }

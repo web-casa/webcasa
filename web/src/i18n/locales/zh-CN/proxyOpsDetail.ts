@@ -115,7 +115,7 @@ export const zhCNProxyOpsDetail = {
     'WebSocket/SSE 会话从建立到关闭的平均保持时长',
   'proxyMetrics.panels.fdInUse.title': '文件描述符使用率',
   'proxyMetrics.panels.fdInUse.description':
-    '衡量主机距离耗尽文件描述符（即耗尽套接字）的接近程度。系统级依据 /proc/sys/fs/file-nr 计算；进程级依据控制平面 temps 进程自身的 RLIMIT_NOFILE 计算',
+    '衡量主机距离耗尽文件描述符（即耗尽套接字）的接近程度。系统级依据 /proc/sys/fs/file-nr 计算；进程级依据控制平面 webcasa 进程自身的 RLIMIT_NOFILE 计算',
   'proxyMetrics.panels.fdOpen.title': '已打开文件描述符数',
   'proxyMetrics.panels.fdOpen.description':
     '用于容量规划的绝对计数。进程打开数始终上报；仅当 RLIMIT_NOFILE 为有限值时才会计算进程占比',
@@ -165,7 +165,7 @@ export const zhCNProxyOpsDetail = {
   'proxyMetrics.fdSection.linkText': '在监控设置中调整阈值',
   'proxyMetrics.fdSection.descriptionSuffix': '。',
   'proxyMetrics.fdSection.empty':
-    '当前时间窗口内暂无文件描述符采样。该指标读取自 /proc，仅在 temps 运行于 Linux 时采集。',
+    '当前时间窗口内暂无文件描述符采样。该指标读取自 /proc，仅在 Web.Casa 运行于 Linux 时采集。',
 
   // Proxy log detail page & component
   'proxyLogDetail.breadcrumbRoot': '代理日志',

@@ -50,7 +50,7 @@ List proxy logs
 | `--visitor-id <n>` | Only requests of this visitor | - | No |
 | `--exclude-bots` | Leave out requests from bots | - | No |
 | `--no-exclude-bots` | Set exclude_bots to false | - | No |
-| `--exclude-synthetic` | Leave out synthetic traffic (uptime checks, Temps itself) | - | No |
+| `--exclude-synthetic` | Leave out synthetic traffic (uptime checks, Web.Casa itself) | - | No |
 | `--no-exclude-synthetic` | Set exclude_synthetic to false | - | No |
 | `--is-ai-agent` | Only (or, with --no-is-ai-agent, never) AI agent requests | - | No |
 | `--no-is-ai-agent` | Set is_ai_agent to false | - | No |

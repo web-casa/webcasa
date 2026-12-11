@@ -452,7 +452,7 @@ describe('SshEnrollNode i18n', () => {
     )
 
     await waitFor(() => {
-      expect(view.container.textContent).toContain('正在安装 temps')
+      expect(view.container.textContent).toContain('正在安装 Web.Casa')
     })
 
     // Secrets must be cleared after enrollment creation succeeds.
@@ -468,7 +468,7 @@ describe('SshEnrollNode i18n', () => {
     expect(stepItems[0].textContent).toBe('正在连接')
     expect(stepItems[1].textContent).toBe('正在认证')
     expect(stepItems[2].textContent).toBe('正在检查服务器')
-    expect(stepItems[3].textContent).toBe('正在安装 temps')
+    expect(stepItems[3].textContent).toBe('正在安装 Web.Casa')
     expect(stepItems[3].querySelector('span')?.className).toContain(
       'text-foreground'
     )
@@ -481,7 +481,7 @@ describe('SshEnrollNode i18n', () => {
       fireEvent.click(view.getByText('switch-en'))
     })
     const enSteps = Array.from(view.container.querySelectorAll('ol li'))
-    expect(enSteps[3].textContent).toBe('installing temps')
+    expect(enSteps[3].textContent).toBe('installing Web.Casa')
     expect(enSteps[3].querySelector('span')?.className).toContain(
       'text-foreground'
     )
@@ -581,14 +581,14 @@ describe('SshEnrollNode i18n', () => {
     await waitFor(() => {
       expect(view.container.textContent).toContain('已添加 worker-ok')
     })
-    expect(view.container.textContent).toContain('temps-agent.service')
+    expect(view.container.textContent).toContain('webcasa-agent.service')
 
     fireEvent.click(screen.getByText('worker-detached'))
     await waitFor(() => {
       expect(view.container.textContent).toContain('已添加 worker-detached')
     })
     expect(view.container.textContent).toContain('该服务器未安装 systemd')
-    expect(view.container.textContent).toContain('temps agent')
+    expect(view.container.textContent).toContain('webcasa agent')
 
     fireEvent.click(screen.getByText('worker-fail'))
     await waitFor(() => {

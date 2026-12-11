@@ -1,11 +1,11 @@
 ---
 name: webcasa-cli
-description: Operate Temps through the published `@webcasa/cli` package with bunx or npx. Use when the user mentions Temps CLI, `@webcasa/cli`, a CLI command, or asks to deploy, configure, inspect, automate, or administer Temps from a terminal. Covers contexts, projects, deployments, environments, services, domains, monitoring, backups, telemetry, browser Performance Insights/Core Web Vitals, Cloud, platform administration, and read-only managed-data browsing. Apply the target-context, secret-handling, confirmation, and verification rules for every agentic CLI operation.
+description: Operate Web.Casa through the published `@webcasa/cli` package with bunx or npx. Use when the user mentions Web.Casa CLI, `@webcasa/cli`, a CLI command, or asks to deploy, configure, inspect, automate, or administer Web.Casa from a terminal. Covers contexts, projects, deployments, environments, services, domains, monitoring, backups, analytics, browser Performance Insights/Core Web Vitals, platform administration, and read-only managed-data browsing. Apply the target-context, secret-handling, confirmation, and verification rules for every agentic CLI operation.
 ---
 
-# Temps CLI
+# Web.Casa CLI
 
-Use the zero-install package invocation below to operate a Temps server. Prefer
+Use the zero-install package invocation below to operate a Web.Casa server. Prefer
 `bunx @webcasa/cli@beta`; use `npx @webcasa/cli@beta` when Bun is not
 available. Treat this skill as procedural guidance and command documentation,
 not as authorization to mutate a server.
@@ -114,44 +114,41 @@ Use these routing hints:
 | Copy an external database into a managed service | `services import-data` (check `services import-data-availability` first) |
 | Configure traffic and TLS | `domains`, `custom-domains`, `dns`, `dns-provider` |
 | Inspect runtime behavior | `containers`, `runtime-logs`, `proxy-logs`, `services` |
-| Operate observability or review desktop/mobile Web Vitals | `analytics`, `errors`, `traces`, `session-replay`, `monitors`, `incidents` |
-| Configure telemetry forwarding | `otel-forward` |
-| Manage Cloud integration | `cloud` |
-| Manage agent capabilities | `sandbox`, `skills`, `mcp-servers`, `secrets`, `workflow`, `ai` |
-| Administer the platform | `platform`, `settings`, `users`, `audit` |
+| Operate observability or review desktop/mobile Web Vitals | `analytics`, `monitors`, `alarms` |
+| Manage agent capabilities | `mcp`, `skills`, `mcp-servers`, `secrets`, `workflow`, `plugin` |
+| Administer the platform | `platform`, `settings`, `users`, `audit`, `nodes` |
 
 ## Addresses: which one goes where
 
-A Temps server has several addresses, and each works from a different place.
+A Web.Casa server has several addresses, and each works from a different place.
 Pick by who will open it, not by which one answered for you.
 
 | Address | Works from | Use it for | Check |
 |---|---|---|---|
-| External URL (Settings) | Operators, the CLI, and containers | The console and API. Every deployment gets it as `TEMPS_API_URL` (with `/api`), and sends telemetry and error reports there | `platform reach` |
+| External URL (Settings) | Operators, the CLI, and containers | The console and API. Every deployment gets it as `WEBCASA_API_URL` / `TEMPS_API_URL` (with `/api`) | `platform reach` |
 | An environment's domain | Visitors | Opening a deployed app | The deploy result and its reachability warning |
-| `<environment>.<project>.temps.local`, `<service>.temps.local` | Containers on the same Temps network only | App-to-app and app-to-database calls | Never opens from a laptop or a browser |
+| `<environment>.<project>.temps.local`, `<service>.temps.local` | Containers on the same Web.Casa network only | App-to-app and app-to-database calls | Never opens from a laptop or a browser |
 
 - `localhost`, `127.0.0.1` and names under `localho.st` mean the machine a
   request starts on. Inside a container that is the container itself: never
-  give one to an app as the address of Temps or of another app, and never set
+  give one to an app as the address of Web.Casa or of another app, and never set
   one as the external URL of a server that runs deployments.
 - After a deploy, run `platform reach --json`. `state: "not_reachable"` means
-  the check found that containers cannot reach Temps at that address, so apps
-  that use it lose their calls to Temps, their telemetry and their error
-  reports; `reason` and `fix` say why and what to change, `cause` says whether
-  it is the address (`address`) or the network path (`connection`). `unknown`
-  is never a pass: the check has not run yet (also just after the external URL
-  changes), found no running container to try from (which is also what it
-  reports when the container runtime cannot be listed), or could not try a
-  connection from one; `reason` says which. The connection is tried from one
-  container on the control-plane host: `reachable` says nothing about apps on
-  worker nodes.
+  the check found that containers cannot reach Web.Casa at that address, so apps
+  that use it lose their calls to Web.Casa; `reason` and `fix` say why and what
+  to change, `cause` says whether it is the address (`address`) or the network
+  path (`connection`). `unknown` is never a pass: the check has not run yet
+  (also just after the external URL changes), found no running container to try
+  from (which is also what it reports when the container runtime cannot be
+  listed), or could not try a connection from one; `reason` says which. The
+  connection is tried from one container on the control-plane host: `reachable`
+  says nothing about apps on worker nodes.
 - Changing the external URL is a mutation of platform settings: confirm it
   first, and redeploy the apps that need the new address afterwards.
 
 ## Target contexts
 
-Use one named context per Temps server. Inspect contexts read-only before a
+Use one named context per Web.Casa server. Inspect contexts read-only before a
 write:
 
 ```bash
@@ -174,12 +171,12 @@ state for subsequent commands.
 Use interactive browser login for a person:
 
 ```bash
-bunx @webcasa/cli@beta login https://temps.example.com --context production
+bunx @webcasa/cli@beta login https://webcasa.example.com --context production
 bunx @webcasa/cli@beta --target-context production whoami
 ```
 
-For CI, inject `TEMPS_TOKEN` and `TEMPS_API_URL` from the CI secret store. Do
-not print them or persist them in repository files.
+For CI, inject `TEMPS_TOKEN` and `WEBCASA_API_URL` (or `TEMPS_API_URL`) from the
+CI secret store. Do not print them or persist them in repository files.
 
 Configuration commands manage non-secret CLI preferences:
 
@@ -193,7 +190,8 @@ Relevant environment variables:
 
 | Variable | Purpose |
 |---|---|
-| `TEMPS_API_URL` | Override the API endpoint |
+| `WEBCASA_API_URL` / `TEMPS_API_URL` | Override the API endpoint (`WEBCASA_API_URL` takes precedence) |
+| `WEBCASA_CONTEXT` / `TEMPS_CONTEXT` | Override the active context |
 | `TEMPS_TOKEN` | Supply the preferred authentication token |
 | `TEMPS_API_TOKEN` | Supply a CI authentication token |
 | `TEMPS_API_KEY` | Supply an API key when required |

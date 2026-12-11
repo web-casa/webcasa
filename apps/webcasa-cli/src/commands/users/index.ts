@@ -374,7 +374,7 @@ async function removeUser(options: RemoveOptions): Promise<void> {
   })
 
   success('User deleted')
-  info(`The user can be restored using: temps users restore --id ${id}`)
+  info(`The user can be restored using: webcasa users restore --id ${id}`)
 }
 
 async function restoreUserAction(options: RestoreOptions): Promise<void> {
@@ -562,7 +562,7 @@ async function manageRoles(options: RoleOptions): Promise<void> {
   }
 
   if (!options.add && !options.remove) {
-    info('Usage: temps users role --id <user_id> --add <role> or --remove <role>')
+    info('Usage: webcasa users role --id <user_id> --add <role> or --remove <role>')
     info(`Available roles: ${AVAILABLE_ROLES.join(', ')}`)
   }
 }

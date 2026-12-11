@@ -3,7 +3,7 @@
 
 # Edge rules: block, allow, challenge, redirect or log requests
 
-Edge rules are a project's ordered list of request rules. The Temps proxy
+Edge rules are a project's ordered list of request rules. The Web.Casa proxy
 checks them before a request reaches any container: top to bottom, and the
 first matching rule that decides (block, allow, challenge, redirect) ends the
 evaluation. A request no rule decides goes to the app.

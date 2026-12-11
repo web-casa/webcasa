@@ -139,7 +139,7 @@ pub use visitor::{SESSION_ID_COOKIE, VISITOR_ID_COOKIE};
 
 pub const ROUTE_PREFIX_TEMPS: &str = "/api/_temps";
 
-pub const SERVER_NAME: &[u8; 5] = b"Temps";
+pub const SERVER_NAME: &[u8; 8] = b"Web.Casa";
 pub const LB_SEED: u64 = 42;
 pub const MAX_WEBHOOK_BODY_SIZE: usize = 16 * 1024;
 pub const LOG_STATIC_ASSETS: bool = false;
@@ -2357,9 +2357,9 @@ const PREVIEW_UNAVAILABLE_PAGE: &str = concat!(
     "margin:0 0 .5rem}p{color:#a3a3a3;margin:.5rem 0;font-size:.9rem}</style></head>",
     "<body><div><h1>Preview Unavailable</h1>",
     "<p>The preview gateway that serves workspace previews is not reachable right now. ",
-    "Temps keeps trying to start it; reload in a minute.</p>",
+    "Web.Casa keeps trying to start it; reload in a minute.</p>",
     "<p style=\"color:#737373;font-size:.8rem\">If this persists, an administrator can see why ",
-    "and restart it in the Temps console under AI runtime settings &rarr; Preview Gateway ",
+    "and restart it in the Web.Casa console under AI runtime settings &rarr; Preview Gateway ",
     "(<code>/agent-sandbox/preview</code>).</p>",
     "</div></body></html>"
 );
@@ -2374,8 +2374,8 @@ const PREVIEW_DISABLED_PAGE: &str = concat!(
     "margin:0 0 .5rem}p{color:#a3a3a3;margin:.5rem 0;font-size:.9rem}</style></head>",
     "<body><div><h1>Previews Turned Off</h1>",
     "<p>Workspace previews are not served because the preview gateway is turned off on this ",
-    "Temps server.</p>",
-    "<p style=\"color:#737373;font-size:.8rem\">An administrator can turn it on in the Temps ",
+    "Web.Casa server.</p>",
+    "<p style=\"color:#737373;font-size:.8rem\">An administrator can turn it on in the Web.Casa ",
     "console under AI runtime settings &rarr; Preview Gateway ",
     "(<code>/agent-sandbox/preview</code>).</p>",
     "</div></body></html>"

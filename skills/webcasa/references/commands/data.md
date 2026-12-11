@@ -80,7 +80,7 @@ Read rows from an entity
 | Flag | Description | Default | Required |
 |------|-------------|---------|----------|
 | `--path <path>` | Container path, slash-separated (e.g. mydb/public) | - | Yes |
-| `--filter <json>` | Backend-specific filter as JSON (SQL: '{"where":"id > 5"}'). See: temps data info <service> | - | No |
+| `--filter <json>` | Backend-specific filter as JSON (SQL: '{"where":"id > 5"}'). See: webcasa data info <service> | - | No |
 | `--limit <n>` | Maximum rows to return (default: 20) | - | No |
 | `--offset <n>` | Rows to skip (default: 0) | - | No |
 | `--sort-by <field>` | Field to sort by | - | No |

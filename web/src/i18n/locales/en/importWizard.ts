@@ -133,7 +133,7 @@ export const enImportWizard = {
 
   // ImportPlanScope
   'importPlan.startChoice.fallbackNotice':
-    'Executing this import starts the application in temps with the copied variables. A bot, queue consumer or scheduler inside it then runs in both places until you stop the old copy.',
+    'Executing this import starts the application in Web.Casa with the copied variables. A bot, queue consumer or scheduler inside it then runs in both places until you stop the old copy.',
   'importPlan.startChoice.willStartTitle': 'The application will start',
   'importPlan.startChoice.willNotStartTitle': 'The application will not start',
   'importPlan.startChoice.notStartDescription':

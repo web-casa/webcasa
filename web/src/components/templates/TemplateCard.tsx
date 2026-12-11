@@ -8,6 +8,10 @@ import { Badge } from '@/components/ui/badge'
 import { Star, Database, Server } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useI18n, type TranslateFn } from '@/i18n'
+import {
+  localizeTemplateDescription,
+  localizeTemplateTag,
+} from '@/lib/template-catalog-i18n'
 import { TemplateImage } from './TemplateImage'
 
 interface TemplateCardProps {
@@ -128,7 +132,11 @@ export function TemplateCard({
       <CardContent className="space-y-3">
         {template.description && (
           <p className="text-sm text-muted-foreground line-clamp-2">
-            {template.description}
+            {localizeTemplateDescription(
+              template.slug,
+              template.description,
+              t
+            )}
           </p>
         )}
 
@@ -137,7 +145,7 @@ export function TemplateCard({
           <div className="flex flex-wrap gap-1">
             {template.tags.slice(0, 4).map((tag) => (
               <Badge key={tag} variant="secondary" className="text-xs">
-                {tag}
+                {localizeTemplateTag(tag, t)}
               </Badge>
             ))}
             {template.tags.length > 4 && (

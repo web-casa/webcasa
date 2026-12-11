@@ -503,7 +503,7 @@ fn private_remote_bind_address(address: &str) -> Result<String, WorkflowError> {
     };
     if !is_private {
         return Err(WorkflowError::JobExecutionFailed(format!(
-            "Worker address '{address}' is public; refusing to publish an app container outside the Temps proxy"
+            "Worker address '{address}' is public; refusing to publish an app container outside the Web.Casa proxy"
         )));
     }
     Ok(address.to_string())

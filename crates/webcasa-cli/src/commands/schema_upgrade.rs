@@ -101,7 +101,7 @@ pub enum SchemaUpgradeError {
         "Refusing to apply {pending} pending database migration(s) because the automatic \
          pre-migration backup failed: {source}. Nothing was changed. Fix the cause and start \
          again, or take your own database backup and start without {flag} (accepted by \
-         `temps serve` and `temps migrate`) to migrate without the automatic backup."
+         `webcasa serve` and `webcasa migrate`) to migrate without the automatic backup."
     )]
     BackupFailed {
         pending: usize,

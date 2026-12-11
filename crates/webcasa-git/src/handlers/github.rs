@@ -337,7 +337,7 @@ async fn fetch_manifest_app(api_url: &str, code: &str) -> Result<serde_json::Val
     let response = reqwest::Client::new()
         .post(&conversions_url)
         .header("Accept", "application/vnd.github+json")
-        .header("User-Agent", "Temps")
+        .header("User-Agent", "WebCasa-Engine/2.0")
         .send()
         .await
         .map_err(|e| {

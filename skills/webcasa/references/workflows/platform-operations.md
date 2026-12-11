@@ -1,4 +1,4 @@
-# Temps CLI workflows
+# Web.Casa CLI workflows
 
 Use these recipes after applying the safety contract in
 [the CLI runtime](../cli-runtime.md). Confirm
@@ -21,7 +21,7 @@ Create a named context interactively, then prove which account and server it
 targets:
 
 ```bash
-bunx @webcasa/cli@beta login https://temps.example.com --context staging
+bunx @webcasa/cli@beta login https://webcasa.example.com --context staging
 bunx @webcasa/cli@beta --target-context staging whoami --json
 bunx @webcasa/cli@beta context show staging
 ```
@@ -149,7 +149,7 @@ needed, and stop it before continuing with unrelated work.
 
 ## Automate in CI
 
-Store `TEMPS_TOKEN` and `TEMPS_API_URL` in the CI provider's secret store. Use
+Store `TEMPS_TOKEN` and `WEBCASA_API_URL` (or `TEMPS_API_URL`) in the CI provider's secret store. Use
 `@webcasa/cli@beta`, the channel these commands document. Record `--version` in
 the job output and check command `--help` before relying on flags.
 

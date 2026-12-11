@@ -160,7 +160,7 @@ export function registerNodesAdminCommands(nodes: Command): void {
     }
     if (!(await confirmRisk([`Draining node ${node} redeploys every environment with replicas on it.`], `Drain node ${node}?`, options.yes))) return
     const result = await call(`Could not drain node ${node}`, () => adminDrainNode({ client, path: { node_id: node } }))
-    output(result, options, undefined, `Node ${node} is draining. Follow it with: temps nodes drain ${node} --status`)
+    output(result, options, undefined, `Node ${node} is draining. Follow it with: webcasa nodes drain ${node} --status`)
   })
 
   nodes

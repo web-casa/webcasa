@@ -2211,15 +2211,64 @@ mod tests {
 
     #[test]
     fn workflow_engine_templates_translate_without_relaxed_capabilities() {
+        const RESTATE_COMPOSE: &str = r#"
+services:
+  restate:
+    image: docker.restate.dev/restatedev/restate:1.3
+    volumes:
+      - restate-data:/restate-data
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 1024M
+  gateway:
+    build:
+      context: .
+    environment:
+      ENGINE_USER: "${ENGINE_USER:-admin}"
+      ENGINE_PASSWORD: "${ENGINE_PASSWORD:?ENGINE_PASSWORD is required}"
+    depends_on:
+      - restate
+    ports:
+      - "8080"
+      - "8081"
+volumes:
+  restate-data:
+"#;
+        const TEMPORAL_COMPOSE: &str = r#"
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: temporal
+      POSTGRES_PASSWORD: "${DATABASE_PASSWORD:?DATABASE_PASSWORD is required}"
+    volumes:
+      - temporal-db:/var/lib/postgresql/data
+  temporal:
+    image: temporalio/auto-setup:1.27
+    environment:
+      DB: postgres12
+      POSTGRES_SEEDS: postgres
+      POSTGRES_PWD: "${DATABASE_PASSWORD:?DATABASE_PASSWORD is required}"
+    depends_on:
+      - postgres
+  gateway:
+    build:
+      context: .
+    environment:
+      ENGINE_USER: "${ENGINE_USER:-admin}"
+      ENGINE_PASSWORD: "${ENGINE_PASSWORD:?ENGINE_PASSWORD is required}"
+    depends_on:
+      - temporal
+    ports:
+      - "8080"
+volumes:
+  temporal-db:
+"#;
         for (engine, source) in [
-            (
-                "restate",
-                include_str!("../../../examples/workflow-engines/restate.compose.yaml"),
-            ),
-            (
-                "temporal",
-                include_str!("../../../examples/workflow-engines/temporal.compose.yaml"),
-            ),
+            ("restate", RESTATE_COMPOSE),
+            ("temporal", TEMPORAL_COMPOSE),
         ] {
             // The build stage assigns images to source-built services before translation.
             let mut model: Value = yaml_serde::from_str(source).unwrap();

@@ -23,7 +23,7 @@ import {
 import { nodeSchedulingRole } from '@/lib/node-role'
 import { formatBytesBinary } from '@/lib/server-monitoring'
 
-const REGION_COMMAND = 'temps agent labels set region=us-east'
+const REGION_COMMAND = 'webcasa agent labels set region=us-east'
 
 function Row({ label, children }: { label: string; children: ReactNode }) {
   return (

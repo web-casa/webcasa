@@ -295,6 +295,7 @@ function ComposeFileSelector({
     baseUrl?: string
   } | null
 }) {
+  const { t } = useI18n()
   const [isCustomPath, setIsCustomPath] = useState(false)
   const rootDirectory =
     useWatch({ control: form.control, name: 'rootDirectory' }) || './'
@@ -347,7 +348,7 @@ function ComposeFileSelector({
 
   // Live-parses the selected compose file's services so the user can exclude
   // one before the project is even created (e.g. a raw `postgres` container,
-  // which never gets Temps backup/restore, in favor of a managed database).
+  // which never gets Web.Casa backup/restore, in favor of a managed database).
   // Two data sources, same split as the preset/env-example queries above:
   // `repositoryId` for connected repos, `publicRepo` for "git URL" imports.
   const {
@@ -431,7 +432,9 @@ function ComposeFileSelector({
 
   const serviceChecklist = composeServices.length > 0 && (
     <div className="space-y-2 rounded-lg border p-3">
-      <p className="text-sm font-medium">Services in this file</p>
+      <p className="text-sm font-medium">
+        {t('projectConfigurator.compose.servicesInFile')}
+      </p>
       <TooltipProvider>
         <div className="space-y-1.5">
           {composeServices.map((service) => {
@@ -468,9 +471,7 @@ function ComposeFileSelector({
                       </span>
                     </TooltipTrigger>
                     <TooltipContent className="max-w-xs">
-                      This looks like a database container — it won&apos;t have
-                      Temps backup/restore. Consider excluding it and using a
-                      Temps-managed database instead.
+                      {t('projectConfigurator.compose.databaseTooltip')}
                     </TooltipContent>
                   </Tooltip>
                 )}
@@ -480,7 +481,7 @@ function ComposeFileSelector({
         </div>
       </TooltipProvider>
       <p className="text-xs text-muted-foreground">
-        Unchecked services are excluded from deployment entirely.
+        {t('projectConfigurator.compose.uncheckedExcludedHint')}
       </p>
     </div>
   )
@@ -494,7 +495,9 @@ function ComposeFileSelector({
           render={({ field }) => (
             <FormItem>
               <div className="flex items-center justify-between">
-                <FormLabel>Compose file path</FormLabel>
+                <FormLabel>
+                  {t('projectConfigurator.compose.filePathLabel')}
+                </FormLabel>
                 {composeFiles.length > 0 && (
                   <Button
                     type="button"
@@ -503,7 +506,7 @@ function ComposeFileSelector({
                     onClick={() => setIsCustomPath(false)}
                     className="h-auto py-1 px-2 text-xs"
                   >
-                    Back to detected files
+                    {t('projectConfigurator.compose.backToDetected')}
                   </Button>
                 )}
               </div>
@@ -515,8 +518,7 @@ function ComposeFileSelector({
                 />
               </FormControl>
               <p className="text-xs text-muted-foreground">
-                Path to your compose file (e.g., docker-compose.yml,
-                compose.yaml).
+                {t('projectConfigurator.compose.filePathHint')}
               </p>
               <FormMessage />
             </FormItem>
@@ -525,7 +527,7 @@ function ComposeFileSelector({
         {isLoadingComposeServices && (
           <p className="text-xs text-muted-foreground flex items-center gap-1.5">
             <Loader2 className="h-3 w-3 animate-spin" />
-            Reading services from compose file…
+            {t('projectConfigurator.compose.readingServices')}
           </p>
         )}
         {serviceChecklist}
@@ -541,7 +543,9 @@ function ComposeFileSelector({
         render={({ field }) => (
           <FormItem>
             <div className="flex items-center justify-between">
-              <FormLabel>Compose file</FormLabel>
+              <FormLabel>
+                {t('projectConfigurator.compose.fileLabel')}
+              </FormLabel>
               <Button
                 type="button"
                 variant="ghost"
@@ -549,7 +553,7 @@ function ComposeFileSelector({
                 onClick={() => setIsCustomPath(true)}
                 className="h-auto py-1 px-2 text-xs"
               >
-                Enter custom path
+                {t('projectConfigurator.compose.enterCustomPath')}
               </Button>
             </div>
             <div className="space-y-2">
@@ -570,9 +574,13 @@ function ComposeFileSelector({
               ))}
             </div>
             <p className="text-xs text-muted-foreground">
-              {composeFiles.length} compose file
-              {composeFiles.length !== 1 ? 's' : ''} found. Each service with
-              exposed ports gets a subdomain automatically.
+              {composeFiles.length === 1
+                ? t('projectConfigurator.compose.filesFoundOne', {
+                    count: composeFiles.length,
+                  })
+                : t('projectConfigurator.compose.filesFoundOther', {
+                    count: composeFiles.length,
+                  })}
             </p>
             <FormMessage />
           </FormItem>
@@ -581,7 +589,7 @@ function ComposeFileSelector({
       {isLoadingComposeServices && (
         <p className="text-xs text-muted-foreground flex items-center gap-1.5">
           <Loader2 className="h-3 w-3 animate-spin" />
-          Reading services from compose file…
+          {t('projectConfigurator.compose.readingServices')}
         </p>
       )}
       {serviceChecklist}
@@ -1547,9 +1555,10 @@ export function ProjectConfigurator({
       )
       if (blockedIndex >= 0) {
         form.setError(`environmentVariables.${blockedIndex}.key`, {
-          message: 'Temps provides this variable automatically at deployment',
+          message:
+            'Web.Casa provides this variable automatically at deployment',
         })
-        toast.error('Remove the environment variable managed by Temps.')
+        toast.error('Remove the environment variable managed by Web.Casa.')
         return
       }
       setIsSubmitting(true)
@@ -2032,7 +2041,7 @@ export function ProjectConfigurator({
                   <AlertCircle className="h-4 w-4" />
                   <AlertDescription>
                     This Dockerfile exposes port {effectiveDetectedPort}, but
-                    the service is configured for port {selectedPort}. Temps
+                    the service is configured for port {selectedPort}. Web.Casa
                     routes to the exposed image port after the build, so an app
                     that listens on the configured PORT value may fail its
                     health check. Make these ports match unless your startup
@@ -2489,7 +2498,7 @@ export function ProjectConfigurator({
             form.setValue('environmentVariables', [...currentVars, ...newVars])
             if (skippedCount > 0) {
               toast.info(
-                `Skipped ${skippedCount} variable${skippedCount === 1 ? '' : 's'} provided automatically by Temps`
+                `Skipped ${skippedCount} variable${skippedCount === 1 ? '' : 's'} provided automatically by Web.Casa`
               )
             }
           }}

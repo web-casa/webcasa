@@ -109,7 +109,6 @@ export const enBase = {
   'auth.signingIn': 'Signing in…',
   'auth.orContinueWith': 'Or continue with',
   'auth.continueWith': 'Continue with {{provider}}',
-  'auth.continueWithCloud': 'Continue with Web.Casa Cloud',
   'auth.passwordRequired': 'Password is required',
   'auth.passwordLoginDisabled':
     'Password sign-in is disabled. Use an SSO provider above.',
@@ -163,18 +162,85 @@ export const enBase = {
   // Setup onboarding
   'setup.title': 'Setup',
   'setup.subtitle': 'Finish setting up your Web.Casa instance step by step.',
+  'setup.continueWelcome': 'Continue welcome wizard',
+  'setup.heroKicker': 'Continue setup — up next',
+  'setup.markCompleted': 'Mark as completed',
+  'setup.markCompletedTitle':
+    'Save this checklist acknowledgment for your account in this browser',
+  'setup.progressCount': '{{completed}} of {{total}} done',
+  'setup.toast.harnessMarked':
+    'AI assistant setup marked as completed in this browser.',
+  'setup.toast.progressSaveFailed': 'Could not save checklist progress.',
   'setup.upNext': 'Up next',
   'setup.done': 'Done',
   'setup.leftForLater': 'Left for later: {{reason}}',
   'setup.recommendations': 'Recommendations',
-  'setup.rec.aiTitle': 'Enable built-in AI',
-  'setup.rec.aiBody':
-    'Separately connect a model provider for Web.Casa chat, autofix, and AI summaries.',
-  'setup.rec.aiCta': 'Choose provider',
+  'setup.noRecommendations':
+    'No recommendations right now — you’re following the best-practice defaults. New ones appear here as your setup evolves.',
+  'setup.rec.mcpTitle': 'Connect MCP AI assistant',
+  'setup.rec.mcpBody':
+    'Enable the built-in MCP server so Claude, Cursor, or Codex can manage deployments with the embedded Turso ops memory store.',
+  'setup.rec.mcpCta': 'Configure MCP',
+  'setup.rec.sshTitle': 'Add an agentless SSH server',
+  'setup.rec.sshBody':
+    'Manage remote Linux hosts over SSH with TOFU host-key fingerprint pinning and zero remote agents.',
+  'setup.rec.sshCta': 'Add SSH server',
   'setup.rec.backupsTitle': 'Protect your databases',
   'setup.rec.backupsBody':
     'You have managed databases but no backup schedule — one failure could mean data loss.',
   'setup.rec.backupsCta': 'Schedule backups',
+  'setup.rec.externalUrlTitle': 'Set your external URL',
+  'setup.rec.externalUrlBody':
+    'OAuth login callbacks, Git webhooks, and container callbacks use this public URL. Until it is set, generated links fall back to this machine’s local address.',
+  'setup.rec.externalUrlCta': 'Configure',
+  'setup.rec.dnsAutoTitle': 'Automate SSL renewals',
+  'setup.rec.dnsAutoBody':
+    'Connect a DNS provider so wildcard certificates renew automatically via DNS-01.',
+  'setup.rec.dnsAutoCta': 'Connect DNS',
+  'setup.rec.alertsTitle': 'Never miss a failed deploy',
+  'setup.rec.alertsBody':
+    'Wire up Slack, email, or a webhook so you hear about failures before your users do.',
+  'setup.rec.alertsCta': 'Set up alerts',
+  'setup.step.deploy.label': 'Deploy your first app',
+  'setup.step.deploy.desc':
+    'Choose a starter template, configure your project, and follow its first deployment to a live URL.',
+  'setup.step.deploy.cta': 'Deploy an app',
+  'setup.step.ai.label': 'Connect your AI assistant',
+  'setup.step.ai.desc':
+    'Create a dedicated admin key, install the Web.Casa skill, and verify access from your coding agent.',
+  'setup.step.ai.cta': 'Connect agent',
+  'setup.step.git.label': 'Connect a Git provider',
+  'setup.step.git.desc':
+    'Link GitHub, GitLab, or Bitbucket to enable git-push deploys.',
+  'setup.step.git.cta': 'Connect Git',
+  'setup.step.domain.label': 'Make your apps reachable',
+  'setup.step.domain.desc':
+    'Configure a wildcard preview domain pointed at this server so new deployments get automatic HTTPS addresses.',
+  'setup.step.domain.cta': 'Set up',
+  'setup.step.externalUrl.label': 'Set external Web.Casa URL',
+  'setup.step.externalUrl.desc':
+    'Set the external URL used for OAuth callbacks, Git webhooks, and container callbacks (your domain or LAN address, not localhost).',
+  'setup.step.externalUrl.cta': 'Set address',
+  'setup.step.notifications.label': 'Configure notifications',
+  'setup.step.notifications.desc':
+    'Get alerted on Slack, email, or webhook when deployments fail.',
+  'setup.step.notifications.cta': 'Set up',
+  'setup.step.dns.label': 'Add a DNS provider',
+  'setup.step.dns.desc':
+    'Connect Cloudflare or Route53 for automatic DNS-01 wildcard SSL certificates.',
+  'setup.step.dns.cta': 'Connect',
+  'setup.step.database.label': 'Add a database',
+  'setup.step.database.desc':
+    'Provision a managed PostgreSQL, MariaDB, MongoDB, or Redis service to attach to an app.',
+  'setup.step.database.cta': 'Add database',
+  'setup.step.backups.label': 'Set up backups',
+  'setup.step.backups.desc':
+    'Schedule automatic encrypted S3 backups so your databases are protected.',
+  'setup.step.backups.cta': 'Set up',
+  'setup.step.team.label': 'Invite your team',
+  'setup.step.team.desc':
+    'Add teammates so they can manage services and deployments.',
+  'setup.step.team.cta': 'Invite',
 
   // Projects list & cards
   'projects.title': 'Projects',
@@ -776,6 +842,30 @@ export const enBase = {
   'aiOnboarding.step3.verifyProjects': 'Verify service access',
   'aiOnboarding.prompts.title': 'Prompts to try',
   'aiOnboarding.prompts.moreSkills': 'More skills',
+  'aiOnboarding.prompts.copyAria': 'Copy {{title}} prompt',
+  'aiOnboarding.prompt1.title': 'Verify access',
+  'aiOnboarding.prompt1.body':
+    'Use the Web.Casa skill to verify my connection and list the services (Web.Casa services) on this instance. Do not make any changes.',
+  'aiOnboarding.prompt2.title': 'Create a service',
+  'aiOnboarding.prompt2.body':
+    'Use the Web.Casa skill to create a manual project (a single deployable service) named api-playground. Explain the target and ask for confirmation before creating it, then verify it appears in the service list.',
+  'aiOnboarding.prompt3.title': 'Create PostgreSQL',
+  'aiOnboarding.prompt3.body':
+    'Use the Web.Casa skill to create a PostgreSQL service named app-db. Explain the target and ask for confirmation before creating it, then verify the service is running.',
+  'aiOnboarding.breadcrumbConnect': 'Connect',
+  'aiOnboarding.copyCommandAria': 'Copy {{label}}',
+  'aiOnboarding.step1.regionAria': 'Admin key, scrollable',
+  'aiOnboarding.step1.copyKeyAria': 'Copy admin key',
+  'aiOnboarding.toast.createFailed': 'Failed to create the AI harness key',
+  'aiOnboarding.toast.keyCreated': 'Admin key created',
+  'aiOnboarding.toast.removeFailed':
+    'Failed to remove the pending AI harness key',
+  'aiOnboarding.toast.markFailed': 'Could not mark the harness step as done',
+  'aiOnboarding.toast.pendingRemoved': 'Pending key removed',
+  'aiOnboarding.removeDialog.resourceType': 'API key',
+  'aiOnboarding.removeDialog.verb': 'Remove',
+  'aiOnboarding.removeDialog.consequences':
+    'The unused admin key stops working and this setup step is marked done. An agent already connected with another credential keeps working. The removal is recorded in the audit log.',
   'aiOnboarding.doneSrOnly': ', done',
 
   // Batch 2 UX: Action Center (2A)
@@ -926,4 +1016,15 @@ export const enBase = {
   'webcasaConfig.field.healthcheckPath': 'Healthcheck path',
   'webcasaConfig.field.env': 'Declared env variables (keys only)',
   'webcasaConfig.envRequired': 'Required',
+
+  // SshServersPage - Advanced Compose & port binding
+  'ssh.composeAdvanced.summary': 'Advanced Compose & port binding (optional)',
+  'ssh.composeAdvanced.publishedBindIpLabel': 'Private / VPN published bind IP',
+  'ssh.composeAdvanced.publishedBindIpHint':
+    "Optional RFC 1918 / Tailscale (100.64.0.0/10) / IPv6 ULA interface used when publishing Compose ports and routing proxy traffic. Defaults to the SSH host's private IP.",
+  'ssh.composeAdvanced.rootDirLabel': 'Remote Compose root directory',
+  'ssh.composeAdvanced.rootDirHint':
+    'Leave empty to auto-select /opt/webcasa-managed/compose (for root) or $HOME/.local/share/webcasa-managed/compose (for non-root SSH users).',
+  'ssh.composeAdvanced.allowPublicPortBindLabel':
+    'Allow publishing Compose ports on a public-only SSH host (opt-in). Only enable this if your host firewall restricts ephemeral ports to the Web.Casa control plane.',
 } as const

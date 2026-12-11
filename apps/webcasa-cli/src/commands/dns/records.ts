@@ -203,7 +203,7 @@ export function registerDnsRecordsCommands(dns: Command): void {
     .command('records')
     .alias('record')
     .description(
-      `Manage ${MANAGED_TYPES_TEXT} records on managed domains (ownership-guarded: Temps only changes records it owns)`
+      `Manage ${MANAGED_TYPES_TEXT} records on managed domains (ownership-guarded: Web.Casa only changes records it owns)`
     )
 
   const recordTypes = MANAGED_DNS_RECORD_TYPES.join(', ')
@@ -211,7 +211,7 @@ export function registerDnsRecordsCommands(dns: Command): void {
   records
     .command('ownership')
     .alias('owner')
-    .description('Show whether Temps owns a DNS record and may change it')
+    .description('Show whether Web.Casa owns a DNS record and may change it')
     .requiredOption(
       '-d, --domain <domain>',
       'Domain under a managed zone, e.g. example.com'
@@ -227,7 +227,7 @@ export function registerDnsRecordsCommands(dns: Command): void {
   records
     .command('set')
     .alias('create')
-    .description('Create or update a Temps-owned DNS record')
+    .description('Create or update a Web.Casa-owned DNS record')
     .requiredOption(
       '-d, --domain <domain>',
       'Domain under a managed zone, e.g. example.com'
@@ -264,7 +264,7 @@ export function registerDnsRecordsCommands(dns: Command): void {
   records
     .command('import')
     .alias('adopt')
-    .description('Adopt an existing DNS record into Temps management')
+    .description('Adopt an existing DNS record into Web.Casa management')
     .requiredOption(
       '-d, --domain <domain>',
       'Domain under a managed zone, e.g. example.com'
@@ -289,7 +289,7 @@ export function registerDnsRecordsCommands(dns: Command): void {
     .command('remove')
     .alias('rm')
     .alias('delete')
-    .description('Delete a Temps-owned DNS record')
+    .description('Delete a Web.Casa-owned DNS record')
     .requiredOption(
       '-d, --domain <domain>',
       'Domain under a managed zone, e.g. example.com'
@@ -341,7 +341,7 @@ async function ownershipAction(options: RecordKeyOptions): Promise<void> {
   )
   keyValue('Status', statusBadge(ownership.status))
   keyValue(
-    'Writable by Temps',
+    'Writable by Web.Casa',
     ownership.writable ? colors.success('yes') : colors.warning('no')
   )
   if (ownership.owner_instance) {
@@ -362,12 +362,12 @@ async function ownershipAction(options: RecordKeyOptions): Promise<void> {
     ownership.status !== 'unmanaged'
   ) {
     newline()
-    warning(`Temps will not modify this record (status: ${ownership.status})`)
+    warning(`Web.Casa will not modify this record (status: ${ownership.status})`)
   }
   if (ownership.status === 'unmanaged') {
     newline()
     info(
-      `Adopt it with: temps dns records import --domain ${key.value.domain} --name ${key.value.name} --type ${key.value.record_type}`
+      `Adopt it with: webcasa dns records import --domain ${key.value.domain} --name ${key.value.name} --type ${key.value.record_type}`
     )
   }
   newline()
@@ -474,7 +474,7 @@ async function importAction(options: ImportOptions): Promise<void> {
   }
 
   success(
-    `${imported.record_type} ${imported.name} on ${key.value.domain} is now managed by Temps`
+    `${imported.record_type} ${imported.name} on ${key.value.domain} is now managed by Web.Casa`
   )
 }
 

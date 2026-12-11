@@ -767,7 +767,7 @@ pub async fn check_explorer_support(
 
     // Check if service type supports querying
     let (supported, capabilities, filter_schema, hierarchy, reason) = match service.service_type {
-        crate::externalsvc::ServiceType::Mariadb => {
+        crate::externalsvc::ServiceType::Mariadb | crate::externalsvc::ServiceType::Mysql => {
             let filter_schema = app_state
                 .query_service
                 .get_filter_schema(service_id)
@@ -912,6 +912,20 @@ pub async fn check_explorer_support(
 
             (true, vec!["key-value".to_string()], None, hierarchy, None)
         }
+        crate::externalsvc::ServiceType::Valkey => (
+            false,
+            vec![],
+            None,
+            vec![],
+            Some("Interactive data explorer is not yet enabled for Valkey".to_string()),
+        ),
+        crate::externalsvc::ServiceType::Tursodb => (
+            false,
+            vec![],
+            None,
+            vec![],
+            Some("Interactive data explorer is not yet enabled for TursoDB".to_string()),
+        ),
         // Temps Blob: Same as S3 (object store)
         crate::externalsvc::ServiceType::Blob => {
             let hierarchy = vec![

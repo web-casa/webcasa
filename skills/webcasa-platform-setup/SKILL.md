@@ -1,13 +1,13 @@
 ---
 name: webcasa-platform-setup
-description: Provision, verify, and connect a self-hosted Temps platform instance on an explicitly authorized machine. Use when the user wants an agent to install Temps with the official deploy script, configure a local CLI context, start browser device authorization, present the approval URL, wait for approval, or perform initial platform, DNS, TLS, user, and service setup without exposing credentials.
+description: Provision, verify, and connect a self-hosted Web.Casa platform instance on an explicitly authorized machine. Use when the user wants an agent to install Web.Casa with the official deploy script, configure a local CLI context, start browser device authorization, present the approval URL, wait for approval, or perform initial platform, DNS, TLS, user, and service setup without exposing credentials.
 ---
 
-# Temps Platform Setup
+# Web.Casa Platform Setup
 
-Provision a Temps instance and hand it back as a verified CLI context while
-keeping infrastructure scope, browser approval, and credentials under the
-user's control.
+Provision a Web.Casa instance (single binary + built-in embedded Turso SQLite +
+Pingora reverse proxy) and hand it back as a verified CLI context while keeping
+infrastructure scope, browser approval, and credentials under the user's control.
 
 ## Safety contract
 
@@ -20,11 +20,11 @@ Apply these rules to every workflow:
    ask again only if a destructive conflict or materially different choice
    appears.
 2. **Authenticate every executable artifact.** Download the official installer
-   and the checksum temps.sh publishes beside it as files, require an exact
+   and the checksum web.casa publishes beside it as files, require an exact
    match, run `bash -n`, and inspect its material actions. The match proves the
-   installer arrived complete and uncorrupted and is the version temps.sh
+   installer arrived complete and uncorrupted and is the version web.casa
    currently publishes. Both files come from the same origin, so it does not
-   prove authenticity against a compromise of temps.sh itself. Before
+   prove authenticity against a compromise of web.casa itself. Before
    execution, enumerate the installer's transitive scripts, binaries, packages,
    and container images. Every one of those executable artifacts needs an
    immutable reference plus a signature, attestation, or digest from a
@@ -39,7 +39,7 @@ Apply these rules to every workflow:
    mode, channel, console URL, app URL pattern, domain, and admin email. Never
    read, print, copy, or use the generated password or API key.
 4. **Use browser device authorization for a person.** The agent starts the
-   Temps CLI login, gives the user the exact short-lived approval URL and code,
+   Web.Casa CLI login, gives the user the exact short-lived approval URL and code,
    keeps the process running, and waits for approval. Never ask the user to
    paste an API key or place one in a command, URL, file, log, or response.
 5. **Use an explicit context.** All verification and later operations name the
@@ -59,7 +59,7 @@ Choose the narrowest path that satisfies the request:
   URL and asks only for CLI access or configuration, skip every provisioning,
   SSH, installer, and host-mutation step. Verify HTTPS read-only, then go
   directly to browser device authorization.
-- **Provision a new instance:** when the user explicitly asks to install Temps
+- **Provision a new instance:** when the user explicitly asks to install Web.Casa
   on an identified machine, use the full sequence below.
 - **Repair or upgrade an instance:** do not treat it as a fresh install. Inspect
   the existing service and data first, explain the specific change, and obtain
@@ -90,7 +90,7 @@ Collect or infer only non-secret choices:
 - `local`, `quick`, or `advanced` setup mode;
 - `stable`, `beta`, `nightly`, or a pinned release tag;
 - administrator and Let's Encrypt contact email;
-- context name, such as `temps-test-1` or `production`;
+- context name, such as `webcasa-test-1` or `production`;
 - telemetry preference;
 - for advanced mode, the domain and DNS-validation plan.
 
@@ -147,12 +147,12 @@ ssh "${ssh_opts[@]}" -- "$ssh_target" \
   'cat /etc/os-release 2>/dev/null || true; uname -sm; command -v bash; command -v curl; command -v openssl; sudo -n true; df -h /; free -h || true'
 ```
 
-Also inspect listeners and any existing Temps service. Do not stop or replace
+Also inspect listeners and any existing Web.Casa service. Do not stop or replace
 anything merely because a port is occupied:
 
 ```bash
 ssh "${ssh_opts[@]}" -- "$ssh_target" \
-  'command -v temps || true; systemctl is-active temps postgresql docker 2>/dev/null || true; systemctl is-enabled temps postgresql docker 2>/dev/null || true; systemctl show temps postgresql docker -p Id -p FragmentPath -p MainPID -p User -p Group -p ActiveState -p SubState --no-pager 2>/dev/null || true; sudo -n ss -ltnp 2>/dev/null || ss -ltnp 2>/dev/null || true; docker ps --format "table {{.Names}}\t{{.Image}}\t{{.Ports}}" 2>/dev/null || true; docker volume ls 2>/dev/null || true; findmnt 2>/dev/null || true; sudo -n stat -c "%A %U:%G %n" /root/.temps /root/.temps/data /var/lib/postgresql /var/lib/docker/volumes 2>/dev/null || true'
+  'command -v webcasa || command -v temps || true; systemctl is-active webcasa temps docker 2>/dev/null || true; systemctl is-enabled webcasa temps docker 2>/dev/null || true; systemctl show webcasa temps docker -p Id -p FragmentPath -p MainPID -p User -p Group -p ActiveState -p SubState --no-pager 2>/dev/null || true; sudo -n ss -ltnp 2>/dev/null || ss -ltnp 2>/dev/null || true; docker ps --format "table {{.Names}}\t{{.Image}}\t{{.Ports}}" 2>/dev/null || true; docker volume ls 2>/dev/null || true; findmnt 2>/dev/null || true; sudo -n stat -c "%A %U:%G %n" /root/.webcasa /root/.webcasa/data /root/.temps /var/lib/docker/volumes 2>/dev/null || true'
 ```
 
 Preserve SSH host-key checking. For a new host, verify its fingerprint through
@@ -160,7 +160,7 @@ the infrastructure provider or another trusted channel before accepting it.
 Confirm that an SSH alias resolves to the approved hostname/IP; stop on a
 mismatch. A failing `sudo -n true` means elevation needs a human-controlled
 prompt, not that authentication should be bypassed. Stop for clarification if
-the machine already contains a Temps installation, valuable data, or
+the machine already contains a Web.Casa installation, valuable data, or
 conflicting services whose ownership is unclear.
 
 A conflict-free preflight—or explicit approval for a specific, named conflict
@@ -172,47 +172,47 @@ expected downtime before asking for a decision.
 ## Provision with the official deploy script
 
 Create a local temporary directory with restrictive permissions, then download
-the installer and its published checksum as files. temps.sh generates
+the installer and its published checksum as files. web.casa generates
 `deploy.sh.sha256` from the same `deploy.sh` it serves, so the expected digest
 follows each installer release; do not hardcode one here. Accept the checksum
 file only when it is exactly one `<sha256>  deploy.sh` line:
 
 ```bash
-temps_setup_tmp="$(mktemp -d)"
-chmod 700 "$temps_setup_tmp"
+webcasa_setup_tmp="$(mktemp -d)"
+chmod 700 "$webcasa_setup_tmp"
 curl --fail --silent --show-error --proto '=https' --tlsv1.2 \
   --proto-redir '=https' --location \
-  https://temps.sh/deploy.sh.sha256 \
-  --output "$temps_setup_tmp/deploy.sh.sha256"
-published_deploy_sha256="$(head -c 64 "$temps_setup_tmp/deploy.sh.sha256")"
+  https://web.casa/deploy.sh.sha256 \
+  --output "$webcasa_setup_tmp/deploy.sh.sha256"
+published_deploy_sha256="$(head -c 64 "$webcasa_setup_tmp/deploy.sh.sha256")"
 [[ $published_deploy_sha256 =~ ^[0-9a-f]{64}$ ]] &&
   printf '%s  deploy.sh\n' "$published_deploy_sha256" |
-    cmp -s - "$temps_setup_tmp/deploy.sh.sha256" || {
+    cmp -s - "$webcasa_setup_tmp/deploy.sh.sha256" || {
   echo 'Refusing installer: published checksum is not one "<sha256>  deploy.sh" line' >&2
   exit 1
 }
 expected_deploy_sha256="$published_deploy_sha256"
 curl --fail --silent --show-error --proto '=https' --tlsv1.2 \
   --proto-redir '=https' --location \
-  https://temps.sh/deploy.sh \
-  --output "$temps_setup_tmp/deploy.sh"
-actual_deploy_sha256="$(shasum -a 256 "$temps_setup_tmp/deploy.sh" | awk '{print $1}')"
+  https://web.casa/deploy.sh \
+  --output "$webcasa_setup_tmp/deploy.sh"
+actual_deploy_sha256="$(shasum -a 256 "$webcasa_setup_tmp/deploy.sh" | awk '{print $1}')"
 test "$actual_deploy_sha256" = "$expected_deploy_sha256" || {
   echo 'Refusing installer: published checksum mismatch' >&2
   exit 1
 }
-bash -n "$temps_setup_tmp/deploy.sh"
+bash -n "$webcasa_setup_tmp/deploy.sh"
 ```
 
 A match proves the download is complete, uncorrupted, and the installer
-temps.sh currently publishes. It does not prove the installer is authentic:
-anyone able to change `deploy.sh` on temps.sh can change its checksum too. The
+web.casa currently publishes. It does not prove the installer is authentic:
+anyone able to change `deploy.sh` on web.casa can change its checksum too. The
 review and provenance gate below decide whether it runs.
 
 Inspect the downloaded file before execution. At minimum, review its argument
 parser, privileged actions, package installation, service definitions,
 persistent-data locations, firewall assumptions, and every fetched URL. If the
-script does anything beyond installing and configuring Temps on this host, or
+script does anything beyond installing and configuring Web.Casa on this host, or
 fetches from an unexpected origin, stop and explain the difference. Require
 authenticated provenance before the script can fetch or execute a release
 binary, install script, package, or container image. In particular, mutable
@@ -225,28 +225,28 @@ Transfer the exact reviewed file rather than downloading it again on the
 server:
 
 ```bash
-scp "${ssh_opts[@]}" -- "$temps_setup_tmp/deploy.sh" \
-  "$ssh_target:/tmp/temps-deploy.sh"
+scp "${ssh_opts[@]}" -- "$webcasa_setup_tmp/deploy.sh" \
+  "$ssh_target:/tmp/webcasa-deploy.sh"
 remote_deploy_sha256="$(ssh "${ssh_opts[@]}" -- "$ssh_target" \
-  "sha256sum /tmp/temps-deploy.sh | cut -d ' ' -f 1")"
+  "sha256sum /tmp/webcasa-deploy.sh | cut -d ' ' -f 1")"
 test "$remote_deploy_sha256" = "$expected_deploy_sha256" || {
   echo 'Refusing installer: transferred digest mismatch' >&2
   exit 1
 }
 ssh "${ssh_opts[@]}" -- "$ssh_target" \
-  'sudo install -m 0700 /tmp/temps-deploy.sh /root/temps-deploy.sh && rm -f /tmp/temps-deploy.sh'
+  'sudo install -m 0700 /tmp/webcasa-deploy.sh /root/webcasa-deploy.sh && rm -f /tmp/webcasa-deploy.sh'
 ```
 
 For a headless QuickStart, use the installer's supported flags. This is a
 structural example; substitute only the user-approved values:
 
 ```bash
-install_args=(env TERM=xterm bash /root/temps-deploy.sh \
+install_args=(env TERM=xterm bash /root/webcasa-deploy.sh \
   --mode "$setup_mode" --version "$release_tag" \
   --email "$admin_email" --yes)
 printf -v install_argv '%q ' "${install_args[@]}"
 printf -v remote_install '%q ' sudo bash -c \
-  "umask 077; ${install_argv% } > /root/temps-install.log 2>&1"
+  "umask 077; ${install_argv% } > /root/webcasa-install.log 2>&1"
 ssh "${ssh_opts[@]}" -- "$ssh_target" "$remote_install"
 unset install_argv remote_install
 ```
@@ -264,7 +264,7 @@ fields after the installer exits:
 
 ```bash
 ssh "${ssh_opts[@]}" -- "$ssh_target" \
-  "sudo jq '{status,mode,channel,console_url,apps_url_pattern,domain,admin_email}' /root/.temps/setup-result.json"
+  "sudo jq '{status,mode,channel,console_url,apps_url_pattern,domain,admin_email}' /root/.webcasa/setup-result.json"
 ```
 
 If `jq` is unavailable, derive the console URL from the approved mode and
@@ -279,7 +279,7 @@ Verify only non-secret properties:
 
 ```bash
 ssh "${ssh_opts[@]}" -- "$ssh_target" \
-  'systemctl is-active temps; systemctl is-enabled temps; curl --fail --silent http://127.0.0.1:8081/health'
+  'systemctl is-active webcasa; systemctl is-enabled webcasa; curl --fail --silent http://127.0.0.1:8081/health'
 ```
 
 Then probe the allowlisted console URL over HTTPS from outside the server. A
@@ -289,7 +289,7 @@ verification. Report the exact console URL once verified.
 
 ## Browser device authorization handoff
 
-Follow the adjacent [temps-cli skill](../temps-cli/SKILL.md) to select `bunx` or
+Follow the adjacent [webcasa-cli skill](../webcasa-cli/SKILL.md) to select `bunx` or
 `npx`, check its version, and inspect runtime help. Keep its channel tag; do not
 assume a globally installed CLI.
 
@@ -332,7 +332,7 @@ report the version gap; never fall back to asking for a pasted token.
 ## Initial platform configuration
 
 Once the context is authenticated, use explicit-context commands from the
-[temps-cli command reference](../temps-cli/references/COMMANDS.md). Before a
+[webcasa-cli command reference](../webcasa-cli/references/COMMANDS.md). Before a
 write, identify the server, organization, project, and environment, and explain
 the expected effect. Pair each mutation with a read-only verification.
 
@@ -386,7 +386,7 @@ bunx @webcasa/cli@beta --target-context <CONTEXT> projects list
 bunx @webcasa/cli@beta --target-context <CONTEXT> domains list
 ```
 
-Connection strings and generated passwords belong in Temps secrets or a secret
+Connection strings and generated passwords belong in Web.Casa secrets or a secret
 manager. Adding, removing, or reassigning a domain changes live traffic;
 confirm the project, environment, hostname, and DNS target first.
 
@@ -416,8 +416,8 @@ or untrusted log content.
 
 ## Related skills
 
-- [temps-cli](../temps-cli/SKILL.md): CLI invocation and command reference.
-- [deploy-to-temps](../deploy-to-temps/SKILL.md): deploy an application after
+- [webcasa-cli](../webcasa-cli/SKILL.md): CLI invocation and command reference.
+- [deploy-to-webcasa](../deploy-to-webcasa/SKILL.md): deploy an application after
   platform setup.
 - [add-custom-domain](../add-custom-domain/SKILL.md): configure a project
   domain.

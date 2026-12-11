@@ -172,7 +172,7 @@ fn expiring_wildcard_certificate(domain_id: i32) -> Certificate {
 #[tokio::test(flavor = "multi_thread")]
 #[serial_test::serial(dns_renewal_db)]
 async fn scheduled_wildcard_dns01_renewal_through_the_zone_provider_end_to_end() {
-    use temps_test_containers::TestContainerExt;
+    use webcasa_test_utils::TestContainerExt;
     use testcontainers::core::{IntoContainerPort, WaitFor};
     use testcontainers::{runners::AsyncRunner, GenericImage, ImageExt};
 

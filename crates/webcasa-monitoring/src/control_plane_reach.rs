@@ -53,7 +53,7 @@ const CONNECT_TIMEOUT: Duration = Duration::from_secs(3);
 /// Addresses of the name tried per pass.
 pub const MAX_TARGETS: usize = 4;
 
-const ALARM_TITLE: &str = "Deployed containers cannot reach Temps";
+const ALARM_TITLE: &str = "Deployed containers cannot reach Web.Casa";
 /// `metadata.cause` of an alarm raised for the address itself.
 const CAUSE_ADDRESS: &str = "address";
 /// `metadata.cause` of an alarm raised for a connection that did not open.
@@ -261,14 +261,14 @@ pub enum ControlPlaneReachCause {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 pub struct ControlPlaneReachStatus {
     /// What every deployment receives as `TEMPS_API_URL`.
-    #[schema(example = "https://temps.example.com/api")]
+    #[schema(example = "https://panel.example.com/api")]
     pub api_url: String,
     pub state: ControlPlaneReachState,
     /// Why, when `state` is `not_reachable`.
     pub cause: Option<ControlPlaneReachCause>,
     /// One or two sentences: what was found.
     #[schema(
-        example = "A connection from inside a running container to temps.example.com:443 opened."
+        example = "A connection from inside a running container to panel.example.com:443 opened."
     )]
     pub reason: String,
     /// What to do, when something is wrong.
@@ -598,7 +598,7 @@ fn describe(address: &WorkloadApiAddress, observed: Option<&Observed>) -> Contro
         .unwrap_or_default();
     let Some(observed) = observed else {
         status.reason = format!(
-            "Not checked yet. Temps tries a connection to {endpoint} from inside a running \
+            "Not checked yet. Web.Casa tries a connection to {endpoint} from inside a running \
              container every few minutes."
         );
         return status;
@@ -630,14 +630,14 @@ fn describe(address: &WorkloadApiAddress, observed: Option<&Observed>) -> Contro
         }
         Finding::Unverified { reason, .. } => {
             status.reason = format!(
-                "Not checked: Temps cannot try {endpoint} from inside a container on this \
+                "Not checked: Web.Casa cannot try {endpoint} from inside a container on this \
                  machine ({reason}). The address itself looks usable."
             );
         }
         // The address was wrong on that pass and is fine now.
         Finding::Address { .. } => {
             status.reason = format!(
-                "Not checked yet since the external URL changed. Temps tries a connection to \
+                "Not checked yet since the external URL changed. Web.Casa tries a connection to \
                  {endpoint} from inside a running container every few minutes."
             );
         }
@@ -656,12 +656,12 @@ fn connection_reason(
     match tried_from {
         Some(tried_from) => format!(
             "Containers are given TEMPS_API_URL={api_url}, and a connection to it from inside \
-             {tried_from} did not open ({error}). Calls to the Temps API, telemetry and error \
+             {tried_from} did not open ({error}). Calls to the Web.Casa API, telemetry and error \
              reports from deployed apps are not arriving."
         ),
         None => format!(
             "Containers are given TEMPS_API_URL={api_url}, which cannot be connected to \
-             ({error}). Calls to the Temps API, telemetry and error reports from deployed apps \
+             ({error}). Calls to the Web.Casa API, telemetry and error reports from deployed apps \
              will not arrive."
         ),
     }
@@ -683,7 +683,7 @@ fn connection_fix(address: &WorkloadApiAddress) -> String {
 
 #[derive(Debug, thiserror::Error)]
 pub enum ControlPlaneReachError {
-    #[error("Could not read the external URL of this Temps instance: {reason}")]
+    #[error("Could not read the external URL of this Web.Casa instance: {reason}")]
     Settings { reason: String },
 }
 

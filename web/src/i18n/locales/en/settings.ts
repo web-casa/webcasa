@@ -18,11 +18,11 @@ export const enSettings = {
   'settingsPage.externalUrl.label': 'External URL',
   'settingsPage.externalUrl.helpLabel': 'About the external URL',
   'settingsPage.externalUrl.helpContent':
-    'The address of this Web.Casa instance. Deployed apps are given it as TEMPS_API_URL and send their telemetry and error reports to it, so it must be reachable from inside a container: use this machine’s domain or LAN address, not localhost. Also used for OAuth callbacks, webhooks and external integrations.',
+    'The public or LAN URL of this Web.Casa console (for example https://panel.your-domain.com). Used for OAuth/SSO callbacks, Git provider webhooks, and container-to-control-plane callbacks, so use this machine’s domain or LAN IP rather than localhost.',
   'settingsPage.publicIngress.label': 'Public ingress URL',
   'settingsPage.publicIngress.helpLabel': 'About the public ingress URL',
   'settingsPage.publicIngress.helpContent':
-    'The address third parties call back: email open and click tracking, git provider webhooks, SES delivery events, revenue webhooks and error-tracking DSNs. Set it when the console is restricted (VPN, firewall, allowlist), so only this hostname has to be public. Web.Casa serves nothing but those callback routes on it. Use a hostname outside the preview domain, which is reserved for the names Web.Casa generates.',
+    'Optional dedicated public callback origin for Git provider webhooks and external deployment triggers when the main console URL is restricted behind a firewall, VPN, or IP allowlist. Web.Casa exposes only callback routes on this hostname. Choose a hostname outside the preview domain.',
   'settingsPage.publicIngress.callbacksSentPrefix':
     'Callbacks are currently sent to ',
   'settingsPage.publicIngress.callbacksFallbackSuffix':
@@ -40,23 +40,16 @@ export const enSettings = {
   'settingsPage.previewDomain.noWayInTitle': 'Not reachable from the internet',
   'settingsPage.previewDomain.usableTitle': 'Anyone can open these names',
   'settingsPage.previewDomain.tunnelPrefix':
-    'Tunnel {{hosts}} gives every environment an address, so apps are reachable without this domain. {{reason}} ',
-  'settingsPage.previewDomain.manageTunnels': 'Manage tunnels',
+    'Environment hosts {{hosts}} give every environment an address, so apps are reachable without this domain. {{reason}} ',
+  'settingsPage.previewDomain.manageTunnels': 'Domains',
   'settingsPage.previewDomain.unresolvedHintPrefix':
-    'Point the wildcard DNS for this domain here, or let a tunnel publish each environment from ',
-  'settingsPage.previewDomain.ingressLink': 'Ingress',
+    'Point the wildcard DNS for this domain to this server, or manage domains and certificates under ',
+  'settingsPage.previewDomain.ingressLink': 'Domains',
   'settingsPage.previewDomain.hintSuffix': '.',
   'settingsPage.previewDomain.privateHintPrefix':
-    ' To publish them, set a wildcard domain whose DNS points here, or use a tunnel from ',
-  'settingsPage.cloudUrl.managed':
-    'Managed by Web.Casa Cloud. Save another URL to use your own instead.',
-  'settingsPage.cloudUrl.unset':
-    'Not set. The address from Web.Casa Cloud is filled in again by the next upgrade, or sooner if Web.Casa Cloud restarts this control plane.',
-  'settingsPage.cloudUrl.custom':
-    'You set this yourself. The address from Web.Casa Cloud is {{supplied}}.',
+    ' To publish them externally, point a wildcard domain to this server under ',
   'settingsPage.reach.resource': 'Reach check for deployed apps',
-  'settingsPage.reach.appsCallPrefix':
-    'Deployed apps call Web.Casa, send telemetry and report errors at ',
+  'settingsPage.reach.appsCallPrefix': 'Deployed containers reach Web.Casa at ',
   'settingsPage.reach.appsCallSuffix': '.',
   'settingsPage.reach.unreachableTitle': 'Deployed apps cannot reach Web.Casa',
   'settingsPage.advancedNetworking.title': 'Advanced networking',
@@ -71,7 +64,7 @@ export const enSettings = {
     'Automatic redirects HTTP requests only after Web.Casa has issued a certificate for the console hostname. HTTP-only installations keep working.',
   'settingsPage.internalUrl.label': 'Internal URL',
   'settingsPage.internalUrl.helpPrefix':
-    'How service containers reach the Web.Casa API from inside the Docker network (OTLP metrics ingest, agent callbacks). Leave blank to use ',
+    'How service containers and local agents reach the Web.Casa API from inside the Docker network. Leave blank to use ',
   'settingsPage.internalUrl.helpSuffix': '.',
   'settingsPage.certificates.heading': 'Certificates',
   'settingsPage.certificates.emailLabel': 'Contact email',
@@ -554,4 +547,57 @@ export const enSettings = {
     'Two-factor authentication is currently enabled for your account.',
   'account.mfa.disable': 'Disable 2FA',
   'account.mfa.setup': 'Set up 2FA',
+  'settingsMonitoring.turso.sectionTitle': 'Storage architecture',
+  'settingsMonitoring.turso.sectionDesc':
+    'How Web.Casa 2.0 persists host metrics, proxy request logs, container logs, and alert rules.',
+  'settingsMonitoring.turso.cardTitle': 'Embedded Turso (SQLite) engine',
+  'settingsMonitoring.turso.cardDesc':
+    'Web.Casa 2.0 runs as a single self-contained binary backed by embedded Turso (SQLite) — no external time-series database cluster required.',
+  'settingsMonitoring.turso.activeBadge': 'Active: Embedded Turso (SQLite)',
+  'settingsMonitoring.turso.logsSectionTitle': 'Proxy & container logs',
+  'settingsMonitoring.turso.logsSectionDesc':
+    'Retention windows and per-container ingestion budgets for HTTP proxy requests and container stdout/stderr.',
+  'settingsMonitoring.turso.retentionDesc':
+    'Configure how long sampled host/container metrics and request logs are retained in local storage before automatic pruning.',
+
+  // Account page - residual forms & MFA dialogs
+  'account.err.nameMin': 'Name must be at least 2 characters',
+  'account.err.invalidEmail': 'Invalid email address',
+  'account.err.codeSixDigits': 'Code must be 6 digits',
+  'account.err.codeOrRecovery': 'Enter a 6-digit code or a recovery code',
+  'account.toast.updateFailed': 'Failed to update account',
+  'account.toast.updated': 'Account updated successfully',
+  'account.toast.passwordFailed': 'Failed to change password',
+  'account.toast.passwordChanged': 'Password changed successfully',
+  'account.toast.mfaSetupFailed': 'Failed to setup MFA',
+  'account.toast.mfaEnableFailed': 'Failed to enable MFA',
+  'account.toast.mfaEnabled': 'MFA enabled successfully',
+  'account.toast.mfaDisableFailed': 'Failed to disable MFA',
+  'account.toast.mfaDisabled': 'MFA disabled successfully',
+  'account.field.name': 'Name',
+  'account.field.email': 'Email',
+  'account.mfa.confirmIdentityTitle': 'Confirm identity to setup 2FA',
+  'account.mfa.confirmIdentityDesc':
+    'Enter your current password to begin two-factor authentication setup. If your account uses SSO and has no local password, leave this field empty.',
+  'account.mfa.currentPasswordLabel': 'Current password',
+  'account.mfa.currentPasswordPlaceholder': 'Enter current password',
+  'account.mfa.setupDialogTitle': 'Set up two-factor authentication',
+  'account.mfa.setupDialogDesc':
+    'Scan the QR code with your authenticator app and enter the verification code below.',
+  'account.mfa.qrAlt': 'QR Code for 2FA',
+  'account.mfa.manualEntryHint':
+    "If you can't scan the QR code, enter this code manually:",
+  'account.mfa.recoveryCodesTitle': 'Recovery codes',
+  'account.mfa.recoveryCodesDesc':
+    'Save these somewhere secure before enabling MFA. Each code can be used once.',
+  'account.mfa.recoveryCodesUnavailable':
+    'Recovery codes could not be prepared. Close this dialog and restart MFA setup.',
+  'account.mfa.verificationCodeLabel': 'Verification Code',
+  'account.mfa.verificationCodePlaceholder': 'Enter 6-digit code',
+  'account.mfa.verifyAndEnable': 'Verify and enable',
+  'account.mfa.disableDialogTitle': 'Disable two-factor authentication',
+  'account.mfa.disableDialogDesc':
+    'Enter a code from your authenticator app, or one of your recovery codes, to confirm disabling two-factor authentication. This will make your account less secure.',
+  'account.mfa.disableCodePlaceholder': '6-digit code or recovery code',
+  'account.mfa.disableConfirm': 'Disable 2FA',
 } as const

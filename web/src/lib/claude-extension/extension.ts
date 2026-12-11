@@ -6,7 +6,7 @@ import { mcpKeyName } from '@/lib/mcp-clients'
 import { createZip } from '@/lib/zip'
 
 /**
- * The Temps desktop extension for the Claude app (an MCP Bundle, `.mcpb`).
+ * The Web.Casa desktop extension for the Claude app (an MCP Bundle, `.mcpb`).
  *
  * It is built in the browser from this console's own address, so the server
  * never derives a download from request headers, and it carries no
@@ -54,9 +54,9 @@ export function claudeExtensionManifest(serverOrigin: string) {
     display_name: 'Web.Casa',
     version: CLAUDE_EXTENSION_VERSION,
     description:
-      'Work with your Web.Casa projects, deployments, logs and errors from Claude.',
+      'Work with your Web.Casa projects, deployments and logs from Claude.',
     long_description:
-      "Connects Claude to your Web.Casa server through its MCP endpoint. Claude runs the extension on this computer, so it reaches a Web.Casa console on localhost or a tailnet. Changes are proposed first and run when Claude calls confirm_action, so keep Claude asking you before it runs confirm_action or temps_deploy_folder; the API key's role decides which changes are allowed. Claude can also deploy a project folder from this computer, but only from folders you allow, and never .env files, keys or what .gitignore lists. It sends the key only to the server address you set, over HTTPS, or plain HTTP to this computer or a Tailscale address.",
+      "Connects Claude to your Web.Casa server through its MCP endpoint. Claude runs the extension on this computer, so it reaches a Web.Casa console on localhost or a tailnet. Changes are proposed first and run when Claude calls confirm_action, so keep Claude asking you before it runs confirm_action or webcasa_deploy_folder; the API key's role decides which changes are allowed. Claude can also deploy a project folder from this computer, but only from folders you allow, and never .env files, keys or what .gitignore lists. It sends the key only to the server address you set, over HTTPS, or plain HTTP to this computer or a Tailscale address.",
     author: { name: 'Web.Casa', url: 'https://github.com/web-casa/webcasa' },
     homepage: 'https://github.com/web-casa/webcasa',
     license: 'MIT OR Apache-2.0',
@@ -68,8 +68,8 @@ export function claudeExtensionManifest(serverOrigin: string) {
         // A setting with several values becomes several arguments.
         args: ['${__dirname}/server/index.js', '${user_config.deploy_folders}'],
         env: {
-          TEMPS_URL: '${user_config.server_url}',
-          TEMPS_API_KEY: '${user_config.api_key}',
+          WEBCASA_URL: '${user_config.server_url}',
+          WEBCASA_API_KEY: '${user_config.api_key}',
         },
       },
     },
@@ -101,8 +101,7 @@ export function claudeExtensionManifest(serverOrigin: string) {
     tools: [
       {
         name: 'webcasa',
-        description:
-          'Read Web.Casa: projects, deployments, logs, errors and more.',
+        description: 'Read Web.Casa: projects, deployments, logs and more.',
       },
       {
         name: 'webcasa_write',
@@ -115,7 +114,7 @@ export function claudeExtensionManifest(serverOrigin: string) {
           'Run a proposed change after you approve it, if the API key allows it.',
       },
       {
-        name: 'temps_deploy_folder',
+        name: 'webcasa_deploy_folder',
         description:
           'Deploy a project folder from this computer, from the folders you allow.',
       },

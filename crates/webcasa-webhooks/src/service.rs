@@ -189,7 +189,7 @@ pub struct UpdateWebhookRequest {
 fn webhook_client_builder() -> reqwest::ClientBuilder {
     reqwest::Client::builder()
         .timeout(std::time::Duration::from_secs(30))
-        .user_agent("Temps-Webhook/1.0")
+        .user_agent("WebCasa-Webhook/2.0")
         .redirect(reqwest::redirect::Policy::none())
 }
 

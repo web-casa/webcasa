@@ -134,7 +134,7 @@ export function registerNodesResourcesCommands(nodes: Command): void {
   const resources = nodes
     .command('resources')
     .description(
-      'What the scheduler keeps for the OS and Temps on a node, and whether a placement that does ' +
+      'What the scheduler keeps for the OS and Web.Casa on a node, and whether a placement that does ' +
         'not fit the remaining capacity is refused'
     )
 
@@ -151,8 +151,8 @@ export function registerNodesResourcesCommands(nodes: Command): void {
         '--reserve-memory keeps the node\'s current value for the other'
     )
     .option('--policy <policy>', 'best_effort (reservations not checked) or enforced (placements that do not fit are refused)')
-    .option('--reserve-cpu <millis>', 'CPU kept for the OS and Temps, in millicores (1000 = one core)')
-    .option('--reserve-memory <mb>', 'Memory kept for the OS and Temps, in MB')
+    .option('--reserve-cpu <millis>', 'CPU kept for the OS and Web.Casa, in millicores (1000 = one core)')
+    .option('--reserve-memory <mb>', 'Memory kept for the OS and Web.Casa, in MB')
     .option('--reset-reserved', "Go back to the default reservation for the node's role")
     .option('--json', 'Output in JSON format')
     .action(resourcesSetAction)

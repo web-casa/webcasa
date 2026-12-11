@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: 2024-2026 Temps Contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-// The least-privilege Cloudflare API token Temps needs, as the operator
-// creates it in the Cloudflare dashboard. Temps only lists zones, edits DNS
+// The least-privilege Cloudflare API token Web.Casa needs, as the operator
+// creates it in the Cloudflare dashboard. Web.Casa only lists zones, edits DNS
 // records and, for tunnels, manages the account's Cloudflare Tunnels.
 
 import { CheckCircle2, CircleHelp, ExternalLink, XCircle } from 'lucide-react'
@@ -37,7 +37,7 @@ export const CLOUDFLARE_API_TOKENS_URL =
 const tokenTemplateUrl = (keys: { key: string; type: string }[]) =>
   `${CLOUDFLARE_API_TOKENS_URL}?permissionGroupKeys=${encodeURIComponent(
     JSON.stringify(keys)
-  )}&accountId=*&zoneId=all&name=Temps`
+  )}&accountId=*&zoneId=all&name=Web.Casa`
 
 /* eslint-disable react-refresh/only-export-components */
 /**
@@ -90,7 +90,7 @@ export const CLOUDFLARE_TOKEN_PERMISSIONS = [
  * saved.
  */
 export const TUNNEL_SCOPE_NOTE =
-  "Covers every tunnel in this Cloudflare account, not only the ones Temps creates: if this token leaks, all of them are exposed. If other tunnels live in this account, use a separate Cloudflare account for Temps. When the control plane has a fixed outgoing IP address, you can also limit the token to it with Cloudflare's optional Client IP Address Filtering."
+  "Covers every tunnel in this Cloudflare account, not only the ones Web.Casa creates: if this token leaks, all of them are exposed. If other tunnels live in this account, use a separate Cloudflare account for Web.Casa. When the control plane has a fixed outgoing IP address, you can also limit the token to it with Cloudflare's optional Client IP Address Filtering."
 
 export function TunnelScopeNote({ className }: { className?: string }) {
   const { t } = useI18n()
@@ -278,7 +278,7 @@ export function TokenPermissionList({
 
 /**
  * Checks a pasted token as soon as it is pasted and marks each permission
- * present or missing. The token is sent to Temps for the check only.
+ * present or missing. The token is sent to Web.Casa for the check only.
  */
 export function CloudflareTokenCheck(_props: {
   token: string

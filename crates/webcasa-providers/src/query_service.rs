@@ -444,7 +444,7 @@ impl QueryService {
 
         // Create connection based on service type
         let connection: Arc<dyn DataSource> = match service.service_type {
-            crate::externalsvc::ServiceType::Mariadb => {
+            crate::externalsvc::ServiceType::Mariadb | crate::externalsvc::ServiceType::Mysql => {
                 let config: MariaDbInputConfig = serde_json::from_value(service.parameters.clone())
                     .map_err(|e| {
                         DataError::InvalidConfiguration(format!(
@@ -596,6 +596,16 @@ impl QueryService {
             | crate::externalsvc::ServiceType::Minio => {
                 return Err(DataError::OperationNotSupported(
                     "S3/RustFS/MinIO query service is not enabled in this build".to_string(),
+                ));
+            }
+            crate::externalsvc::ServiceType::Valkey => {
+                return Err(DataError::OperationNotSupported(
+                    "Interactive data explorer is not yet enabled for Valkey".to_string(),
+                ));
+            }
+            crate::externalsvc::ServiceType::Tursodb => {
+                return Err(DataError::OperationNotSupported(
+                    "Interactive data explorer is not yet enabled for TursoDB".to_string(),
                 ));
             }
             crate::externalsvc::ServiceType::Mongodb => {
@@ -819,7 +829,7 @@ impl QueryService {
 
         // Determine which database/identifier to connect to based on service type and path depth
         let database = match service.service_type {
-            crate::externalsvc::ServiceType::Mariadb => {
+            crate::externalsvc::ServiceType::Mariadb | crate::externalsvc::ServiceType::Mysql => {
                 if path.depth() == 0 {
                     let config: MariaDbInputConfig =
                         serde_json::from_value(service.parameters.clone()).map_err(|e| {
@@ -859,11 +869,11 @@ impl QueryService {
                 // The actual database listing happens in MongoDBSource::list_containers
                 "_mongodb_root".to_string()
             }
-            crate::externalsvc::ServiceType::Redis => {
-                // For Redis, use a dummy identifier
-                // The actual database listing happens in RedisSource::list_containers
+            crate::externalsvc::ServiceType::Redis | crate::externalsvc::ServiceType::Valkey => {
+                // For Redis/Valkey, use a dummy identifier
                 "_redis_root".to_string()
             }
+            crate::externalsvc::ServiceType::Tursodb => "_tursodb_root".to_string(),
             // Temps KV uses Redis backend
             crate::externalsvc::ServiceType::Kv => "_kv_root".to_string(),
             // Temps Blob uses S3-compatible storage
@@ -1112,7 +1122,7 @@ impl QueryService {
             .map_err(|e| DataError::ConnectionFailed(format!("Service not found: {}", e)))?;
 
         let database = match service.service_type {
-            crate::externalsvc::ServiceType::Mariadb => {
+            crate::externalsvc::ServiceType::Mariadb | crate::externalsvc::ServiceType::Mysql => {
                 let config: MariaDbInputConfig = serde_json::from_value(service.parameters.clone())
                     .map_err(|e| {
                         DataError::InvalidConfiguration(format!(

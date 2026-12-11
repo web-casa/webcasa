@@ -409,15 +409,15 @@ export class VercelAdapter implements PlatformAdapter {
       dataImplications.push({
         severity: 'data-not-migrated' as const,
         message: `${svc.type} data is NOT migrated. Only the service container is created.`,
-        recommendedAction: `Export data from the source ${svc.type} and import it into the new Temps service after migration.`,
+        recommendedAction: `Export data from the source ${svc.type} and import it into the new Web.Casa service after migration.`,
       })
     }
 
     if (svc.connectionUrl) {
       dataImplications.push({
         severity: 'warning' as const,
-        message: `The source connection URL references an external ${svc.type} instance. Temps will create a NEW local instance.`,
-        recommendedAction: 'Update your application to use the new connection URL provided by Temps, or choose "link-external" to keep using the existing service.',
+        message: `The source connection URL references an external ${svc.type} instance. Web.Casa will create a NEW local instance.`,
+        recommendedAction: 'Update your application to use the new connection URL provided by Web.Casa, or choose "link-external" to keep using the existing service.',
       })
     }
 
@@ -426,7 +426,7 @@ export class VercelAdapter implements PlatformAdapter {
       type: svc.type,
       version: svc.version,
       action: 'create',
-      actionDescription: `Create a new ${svc.type} service in Temps (data NOT migrated)`,
+      actionDescription: `Create a new ${svc.type} service in Web.Casa (data NOT migrated)`,
       envVarKeys: svc.envVarKeys,
       dataImplications,
     }
@@ -440,7 +440,7 @@ export class VercelAdapter implements PlatformAdapter {
     if (meta?.framework === null && !meta?.buildCommand) {
       unsupported.push({
         feature: 'Serverless Functions (API Routes without framework)',
-        reason: 'Temps runs containers, not serverless functions. Your app needs a build command.',
+        reason: 'Web.Casa runs containers, not serverless functions. Your app needs a build command.',
         alternative: 'Add a build command and entry point, or use a framework like Next.js.',
       })
     }
@@ -456,7 +456,7 @@ export class VercelAdapter implements PlatformAdapter {
     unsupported.push({
       feature: 'Vercel Analytics / Speed Insights',
       reason: 'Vercel Analytics is a proprietary service.',
-      alternative: 'Use Temps built-in analytics or integrate an alternative like Plausible or PostHog.',
+      alternative: 'Use Web.Casa built-in analytics or integrate an alternative like Plausible or PostHog.',
     })
 
     // Vercel Blob / KV / Postgres (managed services)
@@ -466,7 +466,7 @@ export class VercelAdapter implements PlatformAdapter {
       unsupported.push({
         feature: `Vercel managed services (${foundVercelServices.map((e) => e.key).join(', ')})`,
         reason: 'Vercel Blob/KV/Postgres/Edge Config are proprietary managed services.',
-        alternative: 'Use Temps external services (PostgreSQL, Redis, S3) as replacements.',
+        alternative: 'Use Web.Casa external services (PostgreSQL, Redis, S3) as replacements.',
       })
     }
 

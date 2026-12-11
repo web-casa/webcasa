@@ -426,7 +426,7 @@ describe('SharedShellWidgets live en -> zh-CN -> en localization', () => {
     expect(otherView.getByText('tk_abc12_secret')).toBeTruthy()
     const expectedJson = {
       servers: {
-        temps: {
+        webcasa: {
           type: 'http',
           url: `${window.location.origin}/mcp?write=1`,
           headers: { Authorization: 'Bearer tk_abc12_secret' },
@@ -613,7 +613,7 @@ describe('SharedShellWidgets live en -> zh-CN -> en localization', () => {
       { queryClient }
     )
 
-    // ConnectAgentPanel: UI translates, generated prompt remains untouched
+    // ConnectAgentPanel: UI and generated prompt both translate with locale
     const promptBefore = (await view.findByTestId('connect-agent-prompt'))
       .textContent
     expect(view.getByText('Paste this prompt into your agent')).toBeTruthy()
@@ -631,8 +631,11 @@ describe('SharedShellWidgets live en -> zh-CN -> en localization', () => {
     })
     expect(view.getByText('将此提示词粘贴到你的智能体中')).toBeTruthy()
     expect(view.getByText('MCP 服务器未开启')).toBeTruthy()
-    expect(view.getByTestId('connect-agent-prompt').textContent).toBe(
+    expect(view.getByTestId('connect-agent-prompt').textContent).not.toBe(
       promptBefore
+    )
+    expect(view.getByTestId('connect-agent-prompt').textContent).toContain(
+      'Web.Casa'
     )
     expect(view.getByLabelText('测试版功能。查看详情')).toBeTruthy()
     expect(view.getByRole('button', { name: '列' })).toBeTruthy()
@@ -644,6 +647,9 @@ describe('SharedShellWidgets live en -> zh-CN -> en localization', () => {
       fireEvent.click(view.getByText('switch-en'))
     })
     expect(view.getByText('Paste this prompt into your agent')).toBeTruthy()
+    expect(view.getByTestId('connect-agent-prompt').textContent).toBe(
+      promptBefore
+    )
     expect(view.getByLabelText('Beta feature. Show details')).toBeTruthy()
     expect(view.getByRole('button', { name: 'Columns' })).toBeTruthy()
     expect(view.getByText('Reconnect provider')).toBeTruthy()

@@ -1729,7 +1729,7 @@ mod tests {
         assert_eq!(conflicts[1].reason, "owned_by_temps_route");
         assert!(conflicts[1].winner_container_name.is_none());
         assert!(
-            conflicts[1].detail.contains("Temps-managed route"),
+            conflicts[1].detail.contains("Web.Casa-managed route"),
             "the conflict must explain itself, got {:?}",
             conflicts[1].detail
         );

@@ -1,6 +1,6 @@
 # Use a plugin's tools from a coding agent
 
-A plugin added to a Temps instance can declare tools (Agent Board, for example,
+A plugin added to a Web.Casa instance can declare tools (Agent Board, for example,
 declares `list_channels`, `reply` and `claim_task`). An agent reaches them
 through the instance's own MCP server; there is nothing to install per plugin.
 
@@ -29,17 +29,17 @@ that key's user, with that key's permissions and the plugin's own checks.
 
 ## Call a tool
 
-The MCP server has one read tool, `temps`, and with `--write` also `temps_write`
+The MCP server has one read tool, `webcasa`, and with `--write` also `webcasa_write`
 and `confirm_action`. Plugin operations are in the section `plugin.<name>`.
 Discover them before calling; never guess a name or a parameter.
 
 | Step | Tool | `command` |
 |---|---|---|
-| List the plugin's reads | `temps` | `plugin.agent-board --help` |
-| See one operation's parameters | `temps` | `plugin.agent-board list_channels --help` |
-| Read | `temps` | `plugin.agent-board list_channels` |
-| List the plugin's writes | `temps_write` | `plugin.agent-board --help` |
-| Propose a write | `temps_write` | `plugin.agent-board create_channel ...` |
+| List the plugin's reads | `webcasa` | `plugin.agent-board --help` |
+| See one operation's parameters | `webcasa` | `plugin.agent-board list_channels --help` |
+| Read | `webcasa` | `plugin.agent-board list_channels` |
+| List the plugin's writes | `webcasa_write` | `plugin.agent-board --help` |
+| Propose a write | `webcasa_write` | `plugin.agent-board create_channel ...` |
 
 A write only proposes. Show the proposal to the user, and call `confirm_action`
 with its token after they agree. The token works once, for five minutes.
@@ -48,7 +48,7 @@ with its token after they agree. The token works once, for five minutes.
 
 Some plugins (Agent Board is one) also answer MCP at
 `<console-url>/api/x/<plugin>/mcp`, where their tools appear by name. Neither AI
-access nor the instance's MCP server has to be on, and Temps does not ask before
+access nor the instance's MCP server has to be on, and Web.Casa does not ask before
 a write: the key's permissions and the plugin's own checks are all there is.
 
 After `login`, connect the client. The command checks that the plugin answers
@@ -59,7 +59,7 @@ MCP, creates a 90-day key limited to `projects:read` (and `projects:write` with
 bunx @webcasa/cli@beta mcp add claude-code --plugin agent-board --url <console-url>
 ```
 
-Every client above but `codex` has this; Codex connects through Temps. Undo it
+Every client above but `codex` has this; Codex connects through Web.Casa. Undo it
 with `mcp remove claude-code --plugin agent-board`, which deletes the key too.
 
 ## When it does not work
@@ -68,7 +68,7 @@ with `mcp remove claude-code --plugin agent-board`, which deletes the key too.
   update turned it off. Ask an administrator to allow it again.
 - **The section is missing**: the plugin declares no tools, or only write tools
   and the client is connected read only.
-- **`temps_write` is missing**: the client was connected without `--write`. Run
+- **`webcasa_write` is missing**: the client was connected without `--write`. Run
   `mcp add` again with it. Claude Code keeps the entry it has: once the user
   agreed, run `mcp remove claude-code` first.
 - **403**: the API key or the plugin refuses the caller. Name the permission;

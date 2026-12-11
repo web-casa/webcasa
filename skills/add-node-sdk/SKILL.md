@@ -1,12 +1,14 @@
 ---
 name: add-node-sdk
 description: |
-  Integrate the Temps Node.js SDKs for server-side platform access, KV storage, and Blob storage. Use when the user wants to: (1) Call the Temps platform API from Node.js (deployments, projects, analytics, session replay, etc.), (2) Use Temps KV (key-value) storage, (3) Use Temps Blob storage for files, (4) Server-side integration with a Temps project, (5) Backend access to Temps resources. Triggers: "temps node sdk", "temps kv", "temps blob", "backend integration", "node.js temps", "@webcasa/node-sdk".
+  Integrate the Web.Casa Node.js SDKs for server-side platform access, KV storage, and Blob storage. Use when the user wants to: (1) Call the Web.Casa platform API from Node.js (deployments, projects, analytics, etc.), (2) Use compatible KV (key-value) storage, (3) Use compatible Blob storage for files, (4) Server-side integration with a Web.Casa project, (5) Backend access to Web.Casa resources. Triggers: "webcasa node sdk", "webcasa kv", "webcasa blob", "backend integration", "node.js webcasa", "@webcasa/node-sdk".
 ---
 
 # Add Node.js SDKs
 
-Integrate Temps platform features in Node.js / TypeScript apps.
+Integrate Web.Casa platform features in Node.js / TypeScript apps.
+
+> **Note (Web.Casa 2.0 compatibility):** This guide applies to compatible `@webcasa/*` Node SDK scenarios. Keep exported TypeScript symbols (`TempsClient`, `KV`, `BlobClient`, `TEMPS_*` env vars) unchanged in code blocks so existing SDK packages compile cleanly; for managed Redis or S3-compatible services in Web.Casa 2.0, prefer native connection env vars (`REDIS_URL`, `S3_ENDPOINT`) where appropriate.
 
 > **Verified against the real published packages.** A prior version of this skill referenced `@webcasa/node` (which does not exist), `new Temps({ apiKey, projectId })`, `temps.track()`, `new KV({ apiKey, namespace })`, `kv.has()`, `blob.get()`, `blob.getSignedUrl()`, `TempsError` — **none of those exist**. Confirm any API before changing it:
 > ```bash
@@ -32,13 +34,13 @@ npm install @webcasa/blob       # optional: blob storage
 
 ## Platform API client — `@webcasa/node-sdk`
 
-`TempsClient` is a generated client (hey-api) over the Temps OpenAPI surface. Construct it with a `baseUrl` and `apiKey`, then call resource sub-namespaces.
+`TempsClient` is a generated client (hey-api) over the Web.Casa OpenAPI surface. Construct it with a `baseUrl` and `apiKey`, then call resource sub-namespaces.
 
 ```typescript
 import { TempsClient } from '@webcasa/node-sdk';
 
 const temps = new TempsClient({
-  baseUrl: process.env.TEMPS_API_URL!,   // e.g. https://app.temps.sh
+  baseUrl: (process.env.WEBCASA_API_URL ?? process.env.TEMPS_API_URL)!, // e.g. https://console.example.com/api
   apiKey: process.env.TEMPS_API_KEY,     // create under Settings → API Keys
 });
 
@@ -64,7 +66,7 @@ The node SDK re-exports a **Sentry-compatible** error-tracking API as the `Error
 import { ErrorTracking } from '@webcasa/node-sdk';
 
 ErrorTracking.init({
-  dsn: process.env.SENTRY_DSN!,            // Temps DSN, from Error Tracking → DSN & Setup
+  dsn: process.env.SENTRY_DSN!,            // Sentry-compatible DSN
   environment: process.env.NODE_ENV,
   release: process.env.GIT_SHA,
   tracesSampleRate: 1.0,
@@ -83,7 +85,7 @@ const tx = ErrorTracking.startTransaction({ name: 'checkout', op: 'http.server' 
 // … tx.startChild(...), tx.finish()
 ```
 
-> For **most** error-tracking work, prefer the dedicated `add-error-tracking` skill: Temps is Sentry wire-compatible, so the official `@sentry/node` SDK pointed at a Temps DSN is the recommended path. Use `ErrorTracking` from `@webcasa/node-sdk` only when you specifically want the bundled implementation (no extra dependency).
+> For **most** error-tracking work, prefer the dedicated `add-error-tracking` skill: official `@sentry/node` pointed at a Sentry-compatible DSN is the standard path. Use `ErrorTracking` from `@webcasa/node-sdk` only when you specifically want the bundled implementation (no extra dependency).
 
 ## KV storage — `@webcasa/kv`
 
@@ -169,13 +171,13 @@ const store = new BlobClient({
 
 | Variable | Used by | Notes |
 |---|---|---|
-| `TEMPS_API_URL` | node-sdk (`baseUrl`), kv, blob | Base URL of the Temps API, e.g. `https://app.temps.sh` |
+| `WEBCASA_API_URL` / `TEMPS_API_URL` | node-sdk (`baseUrl`), kv, blob | Base URL of the Web.Casa API, e.g. `https://console.example.com/api` |
 | `TEMPS_API_KEY` | node-sdk `TempsClient` | Create under **Settings → API Keys** |
 | `TEMPS_TOKEN` | kv, blob | API key **or** deployment token |
 | `TEMPS_PROJECT_ID` | kv, blob | Numeric project id; required with API keys, inferred from deployment tokens |
-| `SENTRY_DSN` | node-sdk `ErrorTracking` | Temps DSN from **Error Tracking → DSN & Setup** |
+| `SENTRY_DSN` | node-sdk `ErrorTracking` | Sentry-compatible DSN |
 
-On Temps deployments these may be injected automatically when you link a KV/Blob service to the project — check the project's environment variables before hardcoding.
+On Web.Casa deployments these may be injected automatically when you link a service to the project — check the project's environment variables before hardcoding.
 
 ## Best Practices
 

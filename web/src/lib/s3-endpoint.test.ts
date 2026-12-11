@@ -55,10 +55,14 @@ describe('previewPathStyle', () => {
   })
 
   test('a managed object store forces path style', () => {
-    expect(previewPathStyle('http://rustfs-store:9000', false, true)).toEqual({
+    const style = previewPathStyle('http://rustfs-store:9000', false, true)
+    expect(style).toEqual({
       forcePathStyle: true,
       reason: 'managed_object_store',
     })
+    expect(describePathStyleReason(style.reason)).toContain(
+      'Web.Casa-managed object store'
+    )
   })
 
   test('a hostname keeps the operator choice', () => {

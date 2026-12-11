@@ -60,7 +60,7 @@ function useAnalytics(options: { client: AnalyticsClient; defaultContext?: Recor
 };
 ```
 
-This is a generic wrapper around an arbitrary `AnalyticsClient` you supply. It is **not** wired to the Temps provider and **requires a `client` argument** (calling `useAnalytics()` with no args throws). For app analytics use `useTempsAnalytics()` instead. Only reach for `useAnalytics` if you are adapting a custom client.
+This is a generic wrapper around an arbitrary `AnalyticsClient` you supply. It is **not** wired to the Web.Casa provider (`TempsAnalyticsProvider`) and **requires a `client` argument** (calling `useAnalytics()` with no args throws). For app analytics use `useTempsAnalytics()` instead. Only reach for `useAnalytics` if you are adapting a custom client.
 
 ## useTrackPageview
 

@@ -81,7 +81,7 @@ export async function probePluginMcp(url: string, apiKey: string, timeoutMs = 10
         jsonrpc: '2.0',
         id: 1,
         method: 'initialize',
-        params: { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'temps-cli', version: '1' } },
+        params: { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'webcasa-cli', version: '2' } },
       }),
     })
     if (!response.ok) {

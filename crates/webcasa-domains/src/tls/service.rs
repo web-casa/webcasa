@@ -1031,7 +1031,7 @@ impl TlsService {
             severity: AlarmSeverity::Critical,
             title: format!("Certificate Renewal Failed: {}", domain),
             message: format!(
-                "Failed to automatically renew certificate for {}.\n\nError: {}\n\nPlease renew this certificate manually in the Temps dashboard.",
+                "Failed to automatically renew certificate for {}.\n\nError: {}\n\nPlease renew this certificate manually in the Web.Casa Dashboard.",
                 domain, error
             ),
             metadata: Some(serde_json::json!({
@@ -1075,7 +1075,7 @@ impl TlsService {
             },
             title: format!("Action Required: Renew Certificate for {}", cert.domain),
             message: format!(
-                "Your {} for {} will expire in {} days.\n\nOpen Temps Dashboard → Domains → {} to check renewal status. {} Your current certificate remains active during renewal.",
+                "Your {} for {} will expire in {} days.\n\nOpen Web.Casa Dashboard → Domains → {} to check renewal status. {} Your current certificate remains active during renewal.",
                 cert_type,
                 cert.domain,
                 days_remaining,
@@ -3514,7 +3514,7 @@ mod tests {
     // ============================================================================
 
     use crate::tls::providers::LetsEncryptProvider;
-    use temps_test_containers::TestContainerExt;
+    use webcasa_test_utils::TestContainerExt;
     use testcontainers::{runners::AsyncRunner, GenericImage, ImageExt};
 
     /// Test HTTP-01 challenge flow with Pebble ACME server

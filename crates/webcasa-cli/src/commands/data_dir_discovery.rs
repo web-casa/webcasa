@@ -29,7 +29,7 @@ impl DataDirSource {
         match self {
             DataDirSource::Explicit => "from --data-dir / TEMPS_DATA_DIR".to_string(),
             DataDirSource::RunningServer { pid } => {
-                format!("detected from the running `temps serve` (pid {pid})")
+                format!("detected from the running `webcasa serve` (pid {pid})")
             }
             DataDirSource::InstallLayout => "detected from the install layout".to_string(),
         }
@@ -75,7 +75,7 @@ pub(super) fn resolve_with(
                 if !same_path(dir, server_dir) {
                     server_disagrees = true;
                     warnings.push(format!(
-                        "the running `temps serve` (pid {pid}) uses {}, not {}; it will not \
+                        "the running `webcasa serve` (pid {pid}) uses {}, not {}; it will not \
                          see anything installed there. Use `--data-dir {}` to set up the \
                          directory that server reads",
                         server_dir.display(),
@@ -101,11 +101,11 @@ pub(super) fn resolve_with(
 
     if !looks_like_data_dir(&dir) {
         warnings.push(format!(
-            "{} contains no Temps data (no encryption_key or auth_secret), so it is probably \
-             not the directory your server uses. If `temps serve` runs with a different \
+            "{} contains no Web.Casa data (no encryption_key or auth_secret), so it is probably \
+             not the directory your server uses. If `webcasa serve` runs with a different \
              TEMPS_DATA_DIR, what is installed here will not be seen by it: re-run with \
              `--data-dir <that directory>`. (Expected only on a machine that has not started \
-             Temps yet.)",
+             Web.Casa yet.)",
             dir.display()
         ));
     }
@@ -191,13 +191,13 @@ fn absolute_against(dir: PathBuf, cwd: Option<&Path>) -> Option<PathBuf> {
     }
 }
 
-/// The data directory a `temps serve` process runs with, from its raw
-/// `/proc/<pid>/cmdline` and `/proc/<pid>/environ` (both NUL-separated).
-/// `None` when the process is not `temps serve`, or the directory cannot be
-/// determined.
+/// The data directory a `webcasa serve` (or legacy `temps serve`) process runs
+/// with, from its raw `/proc/<pid>/cmdline` and `/proc/<pid>/environ` (both
+/// NUL-separated). `None` when the process is not `webcasa serve` /
+/// `temps serve`, or the directory cannot be determined.
 ///
 /// Mirrors the server's own resolution: `--data-dir` wins, then
-/// `TEMPS_DATA_DIR`, then `$HOME/.temps`.
+/// `WEBCASA_DATA_DIR` / `TEMPS_DATA_DIR`, then `$HOME/.temps`.
 #[cfg(any(target_os = "linux", test))]
 fn server_data_dir_from_process(cmdline: &[u8], environ: &[u8]) -> Option<PathBuf> {
     let args: Vec<&str> = cmdline
@@ -206,7 +206,7 @@ fn server_data_dir_from_process(cmdline: &[u8], environ: &[u8]) -> Option<PathBu
         .filter_map(|part| std::str::from_utf8(part).ok())
         .collect();
     let program = Path::new(args.first()?).file_name()?.to_str()?;
-    if program != "temps" || !args[1..].contains(&"serve") {
+    if (program != "webcasa" && program != "temps") || !args[1..].contains(&"serve") {
         return None;
     }
 
@@ -228,7 +228,9 @@ fn server_data_dir_from_process(cmdline: &[u8], environ: &[u8]) -> Option<PathBu
             .filter(|value| !value.is_empty())
             .map(PathBuf::from)
     };
-    env("TEMPS_DATA_DIR").or_else(|| env("HOME").map(|home| home.join(".temps")))
+    env("WEBCASA_DATA_DIR")
+        .or_else(|| env("TEMPS_DATA_DIR"))
+        .or_else(|| env("HOME").map(|home| home.join(".temps")))
 }
 
 #[cfg(test)]
@@ -303,12 +305,53 @@ mod tests {
     }
 
     #[test]
-    fn only_temps_serve_processes_match() {
+    fn webcasa_and_temps_serve_processes_both_match() {
+        let cmdline_wc = nul(&[
+            "/usr/local/bin/webcasa",
+            "serve",
+            "--data-dir",
+            "/srv/webcasa",
+        ]);
+        assert_eq!(
+            server_data_dir_from_process(&cmdline_wc, &[]),
+            Some(PathBuf::from("/srv/webcasa"))
+        );
+
+        let cmdline_wc_env = nul(&["webcasa", "serve", "--address", "0.0.0.0:80"]);
+        assert_eq!(
+            server_data_dir_from_process(
+                &cmdline_wc_env,
+                &nul(&["WEBCASA_DATA_DIR=/srv/wc-data", "TEMPS_DATA_DIR=/srv/old"])
+            ),
+            Some(PathBuf::from("/srv/wc-data"))
+        );
+        assert_eq!(
+            server_data_dir_from_process(
+                &cmdline_wc_env,
+                &nul(&["HOME=/home/u", "TEMPS_DATA_DIR=/home/u/.temps/data"])
+            ),
+            Some(PathBuf::from("/home/u/.temps/data"))
+        );
+
+        // Legacy `temps serve` compatibility preserved.
+        let cmdline_legacy = nul(&["/usr/local/bin/temps", "serve", "--data-dir=/srv/temps"]);
+        assert_eq!(
+            server_data_dir_from_process(&cmdline_legacy, &[]),
+            Some(PathBuf::from("/srv/temps"))
+        );
+    }
+
+    #[test]
+    fn only_webcasa_or_temps_serve_processes_match() {
         let environ = nul(&["TEMPS_DATA_DIR=/d"]);
         for cmdline in [
+            nul(&["webcasa", "doctor"]),
+            nul(&["webcasa", "proxy"]),
             nul(&["temps", "microsandbox", "setup"]),
             nul(&["temps", "proxy"]),
+            nul(&["bash", "-c", "webcasa serve"]),
             nul(&["bash", "-c", "temps serve"]),
+            nul(&["/usr/bin/other-webcasa", "serve"]),
             nul(&["/usr/bin/other-temps", "serve"]),
         ] {
             assert_eq!(server_data_dir_from_process(&cmdline, &environ), None);
@@ -368,7 +411,7 @@ mod tests {
         assert_eq!(resolved.source, DataDirSource::InstallLayout);
         assert_eq!(resolved.warnings.len(), 1);
         let warning = &resolved.warnings[0];
-        assert!(warning.contains("contains no Temps data"), "{warning}");
+        assert!(warning.contains("contains no Web.Casa data"), "{warning}");
         assert!(warning.contains("--data-dir"), "{warning}");
 
         // A real data dir is quiet.

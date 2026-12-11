@@ -60,7 +60,7 @@ export async function failureReportPreviewAction(
   if (preview.error_message) {
     keyValue('Error', preview.error_message)
   }
-  keyValue('Reporting to Temps enabled', preview.reporting_enabled ? 'yes' : 'no')
+  keyValue('Reporting to Web.Casa enabled', preview.reporting_enabled ? 'yes' : 'no')
   newline()
   info('Redacted log (review before sending — see "deployments failure-report send"):')
   newline()
@@ -101,7 +101,7 @@ export async function failureReportSendAction(
     })
   }
 
-  await withSpinner('Sending failure report to the Temps team...', async () => {
+  await withSpinner('Sending failure report to the Web.Casa team...', async () => {
     const { error } = await sendFailureReport({
       client,
       path: { project_id: projId, deployment_id: deplId, job_id: options.jobId },

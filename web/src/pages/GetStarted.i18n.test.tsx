@@ -83,8 +83,8 @@ test('GetStarted switches heading, title, breadcrumbs, and choices live across e
     mountedContainer.querySelector('[data-testid="breadcrumbs"]')?.textContent
   ).toBe('Get started')
   expect(document.title).toContain('Get started')
-  expect(mountedContainer.textContent).toContain('Deploy an app')
-  expect(mountedContainer.textContent).toContain('Run a sandbox')
+  expect(mountedContainer.textContent).toContain('Deploy your first app')
+  expect(mountedContainer.textContent).toContain('Add an agentless SSH server')
 
   const zhBtn = Array.from(mountedContainer.querySelectorAll('button')).find(
     (b) => b.textContent === 'switch-zh'
@@ -100,8 +100,8 @@ test('GetStarted switches heading, title, breadcrumbs, and choices live across e
     mountedContainer.querySelector('[data-testid="breadcrumbs"]')?.textContent
   ).toBe('快速开始')
   expect(document.title).toContain('快速开始')
-  expect(mountedContainer.textContent).toContain('部署应用')
-  expect(mountedContainer.textContent).toContain('运行沙箱')
+  expect(mountedContainer.textContent).toContain('部署首个应用')
+  expect(mountedContainer.textContent).toContain('接入无 Agent SSH 服务器')
 
   const enBtn = Array.from(mountedContainer.querySelectorAll('button')).find(
     (b) => b.textContent === 'switch-en'
@@ -117,8 +117,8 @@ test('GetStarted switches heading, title, breadcrumbs, and choices live across e
     mountedContainer.querySelector('[data-testid="breadcrumbs"]')?.textContent
   ).toBe('Get started')
   expect(document.title).toContain('Get started')
-  expect(mountedContainer.textContent).toContain('Deploy an app')
-  expect(mountedContainer.textContent).toContain('Run a sandbox')
+  expect(mountedContainer.textContent).toContain('Deploy your first app')
+  expect(mountedContainer.textContent).toContain('Add an agentless SSH server')
 
   client.clear()
 })

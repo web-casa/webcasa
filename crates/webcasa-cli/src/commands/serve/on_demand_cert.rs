@@ -391,7 +391,7 @@ pub async fn build_on_demand_cert_manager(
             "on-demand TLS is enabled but no Let's Encrypt contact email is set \
              (settings.letsencrypt.email is empty). Certificate issuance cannot \
              proceed until one is set in the console (Settings → Certificates) \
-             or with `temps setup --letsencrypt-email you@example.com`; no \
+             or with `webcasa setup --letsencrypt-email you@example.com`; no \
              restart is needed."
         );
     }

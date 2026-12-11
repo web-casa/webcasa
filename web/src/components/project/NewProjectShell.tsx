@@ -26,7 +26,6 @@ import {
   UploadCloud,
   Boxes,
   RefreshCw,
-  Activity,
 } from 'lucide-react'
 import { useTargetGroup } from '@/components/project-groups/useJoinGroupAfterCreate'
 import { groupHref } from '@/lib/terminology'
@@ -36,17 +35,11 @@ import Gitlab from '@/icons/Gitlab'
 import Gitea from '@/icons/Gitea'
 
 export type ProjectSource =
-  | 'templates'
-  | 'services'
-  | 'browse'
-  | 'git-url'
-  | 'manual'
-  | 'drop'
-  | 'monitor'
+  'templates' | 'services' | 'browse' | 'git-url' | 'manual' | 'drop'
 
-export type ProjectSourceGroup = 'code' | 'templates' | 'artifact' | 'monitor'
+export type ProjectSourceGroup = 'code' | 'templates' | 'artifact'
 
-/** Map any of the 7 `?source=` values to its converged top-level group. */
+/** Map any of the 6 `?source=` values to its converged top-level group. */
 export function projectSourceGroup(
   source: ProjectSource | null
 ): ProjectSourceGroup | '' {
@@ -60,8 +53,6 @@ export function projectSourceGroup(
     case 'manual':
     case 'drop':
       return 'artifact'
-    case 'monitor':
-      return 'monitor'
     default:
       return ''
   }
@@ -78,8 +69,6 @@ export function defaultSourceForGroup(
       return 'templates'
     case 'artifact':
       return 'manual'
-    case 'monitor':
-      return 'monitor'
   }
 }
 
@@ -136,7 +125,7 @@ export function NewProjectShell({
   }
 
   const primaryTabs: Array<{
-    group: Exclude<ProjectSourceGroup, 'monitor'>
+    group: ProjectSourceGroup
     icon: ComponentType<{ className?: string }>
     title: string
   }> = [
@@ -211,65 +200,41 @@ export function NewProjectShell({
         description={t('newService.description')}
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            {activeSource !== 'monitor' && (
-              <>
-                {connectionsQuery.isError && connectionCount === 0 ? (
-                  <span className="inline-flex items-center gap-1.5 text-sm text-muted-foreground">
-                    <CircleHelp
-                      className="h-4 w-4 shrink-0"
-                      aria-hidden="true"
-                    />
-                    {t('newService.gitUnavailable')}
-                  </span>
-                ) : connections === undefined ? (
-                  <Skeleton className="h-7 w-40 rounded-full" />
-                ) : connectionCount > 0 ? (
-                  connections!.connections.slice(0, 3).map((conn) => (
-                    <span
-                      key={conn.id}
-                      className="inline-flex items-center gap-2 rounded-full border py-1 pr-1 pl-3 text-sm"
-                    >
-                      <ProviderLogo
-                        providerType={providerTypeForConnectionId(
-                          conn.provider_id
-                        )}
-                        className="h-4 w-4 shrink-0"
-                      />
-                      <span className="max-w-40 truncate">
-                        {conn.account_name}
-                      </span>
-                      <Badge
-                        variant="secondary"
-                        className="gap-1 py-0.5 pr-2 pl-1"
-                      >
-                        <CheckCircle2 className="h-3 w-3" />
-                        {t('newService.gitConnected')}
-                      </Badge>
-                    </span>
-                  ))
-                ) : (
-                  <span className="text-sm text-muted-foreground">
-                    {t('newService.noGitConnected')}
-                  </span>
-                )}
-                <Link
-                  to="/git-providers"
-                  className="text-xs text-muted-foreground underline underline-offset-2 hover:text-foreground transition-colors"
+            {connectionsQuery.isError && connectionCount === 0 ? (
+              <span className="inline-flex items-center gap-1.5 text-sm text-muted-foreground">
+                <CircleHelp className="h-4 w-4 shrink-0" aria-hidden="true" />
+                {t('newService.gitUnavailable')}
+              </span>
+            ) : connections === undefined ? (
+              <Skeleton className="h-7 w-40 rounded-full" />
+            ) : connectionCount > 0 ? (
+              connections!.connections.slice(0, 3).map((conn) => (
+                <span
+                  key={conn.id}
+                  className="inline-flex items-center gap-2 rounded-full border py-1 pr-1 pl-3 text-sm"
                 >
-                  {t('newService.manageGit')}
-                </Link>
-              </>
+                  <ProviderLogo
+                    providerType={providerTypeForConnectionId(conn.provider_id)}
+                    className="h-4 w-4 shrink-0"
+                  />
+                  <span className="max-w-40 truncate">{conn.account_name}</span>
+                  <Badge variant="secondary" className="gap-1 py-0.5 pr-2 pl-1">
+                    <CheckCircle2 className="h-3 w-3" />
+                    {t('newService.gitConnected')}
+                  </Badge>
+                </span>
+              ))
+            ) : (
+              <span className="text-sm text-muted-foreground">
+                {t('newService.noGitConnected')}
+              </span>
             )}
-            <Button
-              type="button"
-              size="sm"
-              variant={activeSource === 'monitor' ? 'secondary' : 'outline'}
-              aria-pressed={activeSource === 'monitor'}
-              onClick={() => onSelectSource('monitor')}
+            <Link
+              to="/git-providers"
+              className="text-xs text-muted-foreground underline underline-offset-2 hover:text-foreground transition-colors"
             >
-              <Activity className="mr-1.5 h-4 w-4 shrink-0" aria-hidden="true" />
-              {t('newService.monitorExternal')}
-            </Button>
+              {t('newService.manageGit')}
+            </Link>
           </div>
         }
       />
@@ -277,9 +242,13 @@ export function NewProjectShell({
       <TargetGroupNotice target={target} />
 
       <Tabs
-        value={activeGroup === 'monitor' ? '' : activeGroup}
+        value={activeGroup}
         onValueChange={(value) => {
-          if (value === 'code' || value === 'templates' || value === 'artifact') {
+          if (
+            value === 'code' ||
+            value === 'templates' ||
+            value === 'artifact'
+          ) {
             onSelectSource(defaultSourceForGroup(value))
           }
         }}
@@ -315,11 +284,7 @@ export function NewProjectShell({
           )}
         </div>
 
-        {activeGroup === 'monitor' ? (
-          <div>{children}</div>
-        ) : (
-          <TabsContent value={activeGroup}>{children}</TabsContent>
-        )}
+        <TabsContent value={activeGroup}>{children}</TabsContent>
       </Tabs>
     </div>
   )

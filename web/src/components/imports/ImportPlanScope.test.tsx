@@ -44,7 +44,7 @@ test('still warns when the plan carries no notice', () => {
   const view = render(
     <StartChoice notice={null} start onStartChange={() => {}} />
   )
-  expect(view.getByText(/starts the application in temps/)).toBeTruthy()
+  expect(view.getByText(/starts the application in Web\.Casa/)).toBeTruthy()
   expect(view.getByText(/runs in both places/)).toBeTruthy()
 })
 

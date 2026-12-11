@@ -36,7 +36,7 @@ use crate::workflow::WorkflowContext;
 
 /// Where the console and the deploy log send someone who wants the fix.
 pub(crate) const NON_ROOT_USER_DOCS_URL: &str =
-    "https://temps.sh/docs/docker-containers#non-root-user";
+    "https://docs.web.casa/docker-containers#non-root-user";
 
 /// The whole advisory step, so an unresponsive node or a locked deployment
 /// row cannot hold up the deploy it only advises on.
@@ -185,7 +185,7 @@ const NON_ROOT_USER_EXAMPLE: &str = "e.g. `RUN useradd -r -u 10001 app` and `USE
 pub(super) fn root_user_warning(origin: &ImageOrigin, variant: Option<&str>) -> String {
     let advice = match origin {
         ImageOrigin::Preset(preset) => format!(
-            "The Temps '{preset}' preset that built it does not set a non-root USER. To run \
+            "The Web.Casa '{preset}' preset that built it does not set a non-root USER. To run \
              as a non-root user, add your own Dockerfile to the repository with a non-root \
              USER, {NON_ROOT_USER_EXAMPLE}"
         ),

@@ -39,7 +39,7 @@ env_vars:
     secret: true
     default_generator: random_secret
   - name: EXTERNAL
-    description: Public Temps URL used when Browserless generates HTTP and WebSocket endpoints
+    description: Public Web.Casa URL used when Browserless generates HTTP and WebSocket endpoints
     required: true
     default_generator: app_url
   - name: CONCURRENT

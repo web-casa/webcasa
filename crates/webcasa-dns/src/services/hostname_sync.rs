@@ -753,7 +753,7 @@ fn analyze_conflict(
     let registry_name = registry_record_name(name, record_type);
     let occupied_registry = || {
         format!(
-            "a TXT record that is not a Temps ownership marker occupies the registry name '{registry_name}' this record's marker needs; remove that TXT record at the provider"
+            "a TXT record that is not a Web.Casa ownership marker occupies the registry name '{registry_name}' this record's marker needs; remove that TXT record at the provider"
         )
     };
     let blocked = |reason: String, current: Option<DnsRecord>| ConflictAnalysis {
@@ -767,7 +767,7 @@ fn analyze_conflict(
             if count > 1 {
                 return blocked(
                     format!(
-                        "{count} {record_type} records exist at this name, and Temps manages exactly one record per name and type; remove the extra records at the provider"
+                        "{count} {record_type} records exist at this name, and Web.Casa manages exactly one record per name and type; remove the extra records at the provider"
                     ),
                     None,
                 );
@@ -775,21 +775,21 @@ fn analyze_conflict(
             match snapshot.registry_state(name, record_type, instance_id, signing_key) {
                 SnapshotRegistry::Absent => ConflictAnalysis {
                     reason: format!(
-                        "an existing {record_type} record at this name has no Temps ownership marker (for example one created by hand, or by an earlier Temps DNS sync that did not mark its records), and Temps never overwrites a record it does not manage"
+                        "an existing {record_type} record at this name has no Web.Casa ownership marker (for example one created by hand, or by an earlier Web.Casa DNS sync that did not mark its records), and Web.Casa never overwrites a record it does not manage"
                     ),
                     current: Some(record),
                     adoptable: true,
                 },
                 SnapshotRegistry::Owned(marker) if is_generated(&marker) && host_scope.permits(&marker) => {
                     ConflictAnalysis {
-                        reason: "the record was changed at the provider after Temps wrote it, so its ownership marker no longer covers its value".to_string(),
+                        reason: "the record was changed at the provider after Web.Casa wrote it, so its ownership marker no longer covers its value".to_string(),
                         current: Some(record),
                         adoptable: true,
                     }
                 }
                 SnapshotRegistry::Owned(marker) if is_generated(&marker) => blocked(
                     format!(
-                        "Temps wrote this record for {} and it was changed at the provider since; remove it at the provider",
+                        "Web.Casa wrote this record for {} and it was changed at the provider since; remove it at the provider",
                         marker
                             .environment_id
                             .map(|environment_id| format!("environment {environment_id}"))
@@ -799,14 +799,14 @@ fn analyze_conflict(
                 ),
                 SnapshotRegistry::Owned(marker) => blocked(
                     format!(
-                        "the record belongs to {}, which this sync never takes over, and it was changed at the provider after Temps wrote it",
+                        "the record belongs to {}, which this sync never takes over, and it was changed at the provider after Web.Casa wrote it",
                         marker_owner(&marker)
                     ),
                     Some(record),
                 ),
                 SnapshotRegistry::Foreign(marker) => blocked(
                     format!(
-                        "the record is owned by another Temps installation ('{}')",
+                        "the record is owned by another Web.Casa installation ('{}')",
                         marker.instance
                     ),
                     Some(record),
@@ -830,14 +830,14 @@ fn analyze_conflict(
         ),
         RecordOwnership::OwnedByOther(record, marker) => blocked(
             format!(
-                "the record is owned by another Temps installation ('{}')",
+                "the record is owned by another Web.Casa installation ('{}')",
                 marker.instance
             ),
             Some(record),
         ),
         RecordOwnership::BlockedByOther(marker) => blocked(
             format!(
-                "another Temps installation ('{}') holds the ownership marker for this name",
+                "another Web.Casa installation ('{}') holds the ownership marker for this name",
                 marker.instance
             ),
             None,
@@ -2630,7 +2630,7 @@ mod tests {
                     "{error}"
                 );
                 assert!(
-                    conflicts[0].contains("no Temps ownership marker"),
+                    conflicts[0].contains("no Web.Casa ownership marker"),
                     "{error}"
                 );
             }
@@ -3291,7 +3291,7 @@ mod tests {
             }]
         );
         assert!(
-            conflict.reason.contains("no Temps ownership marker"),
+            conflict.reason.contains("no Web.Casa ownership marker"),
             "{}",
             conflict.reason
         );
@@ -3363,7 +3363,7 @@ mod tests {
         assert!(
             summary[2]
                 .2
-                .contains("owned by another Temps installation ('other-install')"),
+                .contains("owned by another Web.Casa installation ('other-install')"),
             "{summary:?}"
         );
         assert!(
@@ -3470,7 +3470,7 @@ mod tests {
         assert!(
             reviewed[0]
                 .reason
-                .contains("changed at the provider after Temps wrote it"),
+                .contains("changed at the provider after Web.Casa wrote it"),
             "{reviewed:?}"
         );
 

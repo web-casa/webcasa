@@ -245,7 +245,7 @@ describe('the plan in words', () => {
         way_in: 'direct:edge-1',
         steps: [step('set_dns_record')],
       })
-    ).toContain('Temps writes the DNS record')
+    ).toContain('Web.Casa writes the DNS record')
     expect(
       dnsHandling({
         kind: 'existing_tunnel',

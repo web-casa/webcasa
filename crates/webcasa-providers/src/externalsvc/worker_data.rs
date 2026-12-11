@@ -462,6 +462,10 @@ fn storage_backend(
                 .to_string(),
         )),
         ServiceType::Mongodb => Err(unsupported("the service is not storage".to_string())),
+        ServiceType::Mysql | ServiceType::Valkey | ServiceType::Tursodb => Err(unsupported(
+            "worker-node S3 backup/restore is not yet implemented for this database engine"
+                .to_string(),
+        )),
     }
 }
 

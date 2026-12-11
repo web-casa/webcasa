@@ -200,8 +200,8 @@ async function listAction(options: ListOptions): Promise<void> {
     info('No MCP servers defined yet.')
     info(
       isProject
-        ? `Run: temps mcp-servers create --project ${options.project} --name "My Server" --slug my-server --config @./mcp.json`
-        : 'Run: temps mcp-servers create --global --name "My Server" --slug my-server --config @./mcp.json',
+        ? `Run: webcasa mcp-servers create --project ${options.project} --name "My Server" --slug my-server --config @./mcp.json`
+        : 'Run: webcasa mcp-servers create --global --name "My Server" --slug my-server --config @./mcp.json',
     )
     newline()
     return

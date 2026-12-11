@@ -129,6 +129,7 @@ export function createProgram(): Command {
           )
           process.exit(1)
         }
+        process.env.WEBCASA_CONTEXT = opts.targetContext
         process.env.TEMPS_CONTEXT = opts.targetContext
       }
       if (actionCommand?.opts().json) {

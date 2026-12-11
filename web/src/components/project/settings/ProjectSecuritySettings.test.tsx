@@ -56,15 +56,16 @@ test('the page has one Save, enabled by a change in any group and cleared by sav
   expect(save.disabled).toBe(true)
   expect(view.getByText('All changes saved')).toBeTruthy()
 
-  fireEvent.click(
-    view.getByRole('switch', { name: 'Enable vulnerability scanning' })
-  )
+  expect(view.container.querySelector('#ai-assistance')).toBeNull()
+  expect(view.container.querySelector('#vulnerability-scanning')).toBeNull()
+
+  fireEvent.click(view.getByRole('radio', { name: 'Off' }))
   expect(save.disabled).toBe(false)
   expect(view.getByText('You have unsaved changes')).toBeTruthy()
 
   fireEvent.click(save)
   await waitFor(() => expect(saved).toHaveLength(1))
-  expect(saved[0]).toEqual({ vulnerability_scanning_enabled: true })
+  expect(saved[0]).toEqual({ shield_mode: 'off' })
   await waitFor(() => expect(save.disabled).toBe(true))
   expect(view.getByText('All changes saved')).toBeTruthy()
 })

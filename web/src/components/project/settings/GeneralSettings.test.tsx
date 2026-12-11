@@ -89,44 +89,19 @@ test('service name and slug inputs are named by their visible labels', () => {
   expect(labelFor(markup, slugInput?.id ?? '')).toBe('Service slug')
 })
 
-test('the settings switches are named by their labels', () => {
+test('removed telemetry switches and OpenTelemetry hints do not appear', () => {
   const markup = render()
 
-  expect(markup).toContain('id="cross-project-trace-sharing"')
-  expect(markup).toContain('role="switch"')
-  expect(labelFor(markup, 'cross-project-trace-sharing')).toBe(
-    'Cross-service trace sharing'
-  )
-  expect(markup).toContain('id="error-source-context"')
-  expect(labelFor(markup, 'error-source-context')).toBe(
-    'Source code in stack traces'
-  )
-  expect(markup).toContain('id="serves-own-temps-api"')
-  expect(labelFor(markup, 'serves-own-temps-api')).toBe(
-    'App serves its own Web.Casa API'
-  )
-})
-
-test('the Web.Casa API routing switch is off by default and says what it moves', () => {
-  const markup = render()
-  const tag = /<button\b[^>]*id="serves-own-temps-api"[^>]*>/.exec(markup)?.[0]
-  expect(tag).toContain('aria-checked="false"')
-  expect(markup).toContain('<code>/api/_temps</code>')
-  expect(markup).toContain('<code>/api/otel</code>')
-})
-
-test('every switch on the page is reachable through a label or a name', () => {
-  const markup = render()
-  const switches = [...markup.matchAll(/<button\b[^>]*role="switch"[^>]*>/g)]
-  expect(switches.length).toBeGreaterThan(0)
-
-  for (const [tag] of switches) {
-    const id = /\bid="([^"]+)"/.exec(tag)?.[1]
-    const named =
-      /aria-label="[^"]+"|aria-labelledby="[^"]+"/.test(tag) ||
-      (id !== undefined && labelFor(markup, id) !== undefined)
-    expect(named).toBe(true)
+  for (const removedId of [
+    'performance-metrics',
+    'session-recording',
+    'cross-project-trace-sharing',
+    'error-source-context',
+    'serves-own-temps-api',
+  ]) {
+    expect(markup).not.toContain(`id="${removedId}"`)
   }
+  expect(markup).not.toContain('OpenTelemetry')
 })
 
 /** The tag of the "Delete service" button. */

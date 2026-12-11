@@ -6,7 +6,6 @@ import { isForbiddenRead } from '@/lib/read-failure'
 import { Button, Disclosure, Field, FormErrors, SaveRow } from '@webcasa/ds'
 
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
-import { CloudSuppliedUrlNote } from '@/components/settings/CloudSuppliedUrlNote'
 import { ControlPlaneReachSummary } from '@/components/settings/ControlPlaneReachSummary'
 import { SettingsSection } from '@/components/ui/settings-section'
 import { Input } from '@/components/ui/input'
@@ -19,7 +18,6 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
-import { Switch } from '@/components/ui/switch'
 import type { PublicIngressStatusResponse } from '@/api/client/types.gen'
 import { useBreadcrumbs } from '@/contexts/BreadcrumbContext'
 import { usePageTitle } from '@/hooks/usePageTitle'
@@ -42,7 +40,6 @@ import { useForm, useWatch } from 'react-hook-form'
 import { useLocation } from 'react-router'
 import { toast } from 'sonner'
 import { PageHeader } from '@/components/layout/PageContainer'
-import { LocalScreenshotNote } from '@/components/settings/LocalScreenshotNote'
 import { scrollToElementId } from '@/lib/scroll-to-element'
 import { useI18n, type TranslateFn } from '@/i18n'
 
@@ -168,7 +165,6 @@ export function Settings() {
     },
   })
 
-  const screenshots = useWatch({ control, name: 'screenshots' })
   const consoleForceHttps = useWatch({ control, name: 'console_force_https' })
   // Tri-state, so a Switch can't represent it: null ("inherit the certificate
   // heuristic") is a genuinely different answer from false ("never redirect").
@@ -243,6 +239,8 @@ export function Settings() {
         ...data,
         edge_target: optionalString(data.edge_target),
         public_ingress_url: optionalString(data.public_ingress_url),
+        // Preserve backend screenshots configuration without silently clearing it.
+        screenshots: settings?.screenshots ?? data.screenshots,
       }
       await updateSettings.mutateAsync(normalized)
       reset({
@@ -309,7 +307,7 @@ export function Settings() {
                   <Input
                     {...fieldProps}
                     type="url"
-                    placeholder="https://your-domain.com"
+                    placeholder="https://panel.your-domain.com"
                     {...register('external_url', {
                       validate: (value) => {
                         if (!value) return true // optional
@@ -333,10 +331,6 @@ export function Settings() {
                   />
                 )}
               </Field>
-              <CloudSuppliedUrlNote
-                current={settings?.external_url}
-                supplied={settings?.cloud?.supplied_external_url}
-              />
               <ControlPlaneReachSummary />
             </div>
 
@@ -576,99 +570,6 @@ export function Settings() {
                 </p>
               </div>
             </SettingsSection>
-          </div>
-        </section>
-
-        <section
-          id="screenshots"
-          aria-labelledby="screenshot-settings-heading"
-          className="grid min-w-0 gap-5 md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] md:gap-10"
-        >
-          <h2
-            id="screenshot-settings-heading"
-            className="text-base font-semibold"
-          >
-            {t('settingsPage.screenshots.heading')}
-          </h2>
-          <div className="min-w-0 space-y-5">
-            <div className="space-y-4">
-              <div className="flex items-center justify-between">
-                <div className="space-y-0.5">
-                  <Label htmlFor="screenshots-enabled">
-                    {t('settingsPage.screenshots.enableLabel')}
-                  </Label>
-                  <p className="text-sm text-muted-foreground">
-                    {t('settingsPage.screenshots.enableDescription')}
-                  </p>
-                </div>
-                <Switch
-                  id="screenshots-enabled"
-                  checked={screenshots?.enabled}
-                  onCheckedChange={(checked) =>
-                    setValue('screenshots.enabled', checked, {
-                      shouldDirty: true,
-                    })
-                  }
-                />
-              </div>
-
-              {screenshots?.enabled && (
-                <>
-                  <div className="space-y-2">
-                    <Label htmlFor="screenshot-provider">
-                      {t('settingsPage.screenshots.providerLabel')}
-                    </Label>
-                    <Select
-                      value={screenshots?.provider}
-                      onValueChange={(value: 'local' | 'external') =>
-                        setValue('screenshots.provider', value, {
-                          shouldDirty: true,
-                        })
-                      }
-                    >
-                      <SelectTrigger id="screenshot-provider">
-                        <SelectValue
-                          placeholder={t(
-                            'settingsPage.screenshots.providerPlaceholder'
-                          )}
-                        />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="local">
-                          {t('settingsPage.screenshots.providerLocal')}
-                        </SelectItem>
-                        <SelectItem value="external">
-                          {t('settingsPage.screenshots.providerExternal')}
-                        </SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
-
-                  {screenshots.provider === 'local' && <LocalScreenshotNote />}
-
-                  {screenshots.provider === 'external' && (
-                    <div className="space-y-2">
-                      <Label htmlFor="screenshot-url">
-                        {t('settingsPage.screenshots.apiUrlLabel')}
-                      </Label>
-                      <Input
-                        id="screenshot-url"
-                        type="url"
-                        placeholder="https://<your-domain>/api/screenshot?url={url}&width=1920&height=1080"
-                        {...register('screenshots.url')}
-                      />
-                      <p className="text-sm text-muted-foreground">
-                        {t('settingsPage.screenshots.apiUrlHelpPrefix')}
-                        <code className="px-1 py-0.5 bg-muted rounded text-xs">
-                          {'{url}'}
-                        </code>
-                        {t('settingsPage.screenshots.apiUrlHelpSuffix')}
-                      </p>
-                    </div>
-                  )}
-                </>
-              )}
-            </div>
           </div>
         </section>
 

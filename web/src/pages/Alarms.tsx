@@ -129,26 +129,84 @@ interface BulkTotals {
 
 function bulkSuccessMessage(
   action: BulkAlarmActionRequest,
-  totals: BulkTotals
+  totals: BulkTotals,
+  t: (
+    key: TranslationKey,
+    values?: Record<string, string | number>
+  ) => string
 ): string {
-  const verb = action === 'acknowledge' ? 'Acknowledged' : 'Resolved'
   if (totals.updated === 0) {
     return action === 'acknowledge'
-      ? 'No firing alarms to acknowledge'
-      : 'No active alarms to resolve'
+      ? t('alarms.bulk.noneToAcknowledge')
+      : t('alarms.bulk.noneToResolve')
   }
-  return `${verb} ${totals.updated} alarm${totals.updated === 1 ? '' : 's'}`
+  if (action === 'acknowledge') {
+    return totals.updated === 1
+      ? t('alarms.bulk.acknowledgedOne', { count: totals.updated })
+      : t('alarms.bulk.acknowledgedOther', { count: totals.updated })
+  }
+  return totals.updated === 1
+    ? t('alarms.bulk.resolvedOne', { count: totals.updated })
+    : t('alarms.bulk.resolvedOther', { count: totals.updated })
 }
 
-function selectionLabel(selection: AlarmSelection): string {
+function selectionLabel(
+  selection: AlarmSelection,
+  t: (
+    key: TranslationKey,
+    values?: Record<string, string | number>
+  ) => string
+): string {
   const count = selectionCount(selection)
-  if (count == null) return 'All active alarms matching the current filters'
-  return `${count} selected`
+  if (count == null) return t('alarms.selection.allMatching')
+  return t('alarms.selection.count', { count })
 }
 
 // ── Display helpers (no IFEs in JSX) ──────────────────────────────────────
 
-function humanizeType(alarmType: string): string {
+const ALARM_TYPE_KEYS = new Map<string, TranslationKey>([
+  ['container_restart', 'alarms.type.container_restart'],
+  ['container_oom_killed', 'alarms.type.container_oom_killed'],
+  ['container_crash', 'alarms.type.container_crash'],
+  ['high_response_time', 'alarms.type.high_response_time'],
+  ['outage', 'alarms.type.outage'],
+  ['high_cpu', 'alarms.type.high_cpu'],
+  ['high_memory', 'alarms.type.high_memory'],
+  ['deployment_failed', 'alarms.type.deployment_failed'],
+  ['health_check_failed', 'alarms.type.health_check_failed'],
+  ['database_metric_threshold', 'alarms.type.database_metric_threshold'],
+  ['container_metric_threshold', 'alarms.type.container_metric_threshold'],
+  ['deployment_metric_threshold', 'alarms.type.deployment_metric_threshold'],
+  ['node_metric_threshold', 'alarms.type.node_metric_threshold'],
+  ['otel_rate_limited', 'alarms.type.otel_rate_limited'],
+  ['external_service_down', 'alarms.type.external_service_down'],
+  ['backup_failed', 'alarms.type.backup_failed'],
+  ['tls_renewal_failed', 'alarms.type.tls_renewal_failed'],
+  ['tls_cert_expiring', 'alarms.type.tls_cert_expiring'],
+  ['git_provider_connection_down', 'alarms.type.git_provider_connection_down'],
+  ['error_tracking_threshold', 'alarms.type.error_tracking_threshold'],
+  ['vulnerability_found', 'alarms.type.vulnerability_found'],
+  ['disk_space_low', 'alarms.type.disk_space_low'],
+  ['node_offline', 'alarms.type.node_offline'],
+  ['node_failover', 'alarms.type.node_failover'],
+  ['node_resource_pressure', 'alarms.type.node_resource_pressure'],
+  ['traefik_container_drift', 'alarms.type.traefik_container_drift'],
+  ['cron_job_failed', 'alarms.type.cron_job_failed'],
+  ['runtime_probe_failed', 'alarms.type.runtime_probe_failed'],
+  ['runtime_monitoring_lost', 'alarms.type.runtime_monitoring_lost'],
+  ['dns_resolver_down', 'alarms.type.dns_resolver_down'],
+  ['dns_sync_stale', 'alarms.type.dns_sync_stale'],
+  ['dns_query_failures', 'alarms.type.dns_query_failures'],
+  ['dns_internal_proxy_down', 'alarms.type.dns_internal_proxy_down'],
+  ['control_plane_unreachable', 'alarms.type.control_plane_unreachable'],
+])
+
+function humanizeType(
+  alarmType: string,
+  t: (key: TranslationKey) => string
+): string {
+  const key = ALARM_TYPE_KEYS.get(alarmType.trim().toLowerCase())
+  if (key) return t(key)
   return alarmType
     .split('_')
     .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
@@ -494,7 +552,7 @@ export function Alarms({ embedded = false }: { embedded?: boolean } = {}) {
           // Earlier rounds already committed; say how far it got.
           if (totals.updated === 0) throw error
           throw new Error(
-            `${bulkSuccessMessage(body.action, totals)}, then failed: ${getErrorMessage(error)}`,
+            `${bulkSuccessMessage(body.action, totals, t)}, then failed: ${getErrorMessage(error)}`,
             { cause: error }
           )
         }
@@ -502,7 +560,7 @@ export function Alarms({ embedded = false }: { embedded?: boolean } = {}) {
       return totals
     },
     onSuccess: (totals, { body }) => {
-      toast.success(bulkSuccessMessage(body.action, totals), {
+      toast.success(bulkSuccessMessage(body.action, totals, t), {
         description:
           totals.remaining > 0
             ? `${totals.remaining} more matching alarm(s) remain — run it again to continue.`
@@ -758,7 +816,7 @@ export function Alarms({ embedded = false }: { embedded?: boolean } = {}) {
                   <SelectItem value={ALL}>{t('alarms.allTypes')}</SelectItem>
                   {typeOptions.map((itemType) => (
                     <SelectItem key={itemType} value={itemType}>
-                      {humanizeType(itemType)}
+                      {humanizeType(itemType, t)}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -786,7 +844,7 @@ export function Alarms({ embedded = false }: { embedded?: boolean } = {}) {
         {hasSelection && (
           <div className="flex flex-col gap-2 border-b bg-muted/40 px-3 py-2 sm:flex-row sm:items-center">
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
-              <span className="font-medium">{selectionLabel(selection)}</span>
+              <span className="font-medium">{selectionLabel(selection, t)}</span>
               {canSelectAllMatching(selection, items, total) && (
                 <Button
                   variant="link"
@@ -970,7 +1028,7 @@ export function Alarms({ embedded = false }: { embedded?: boolean } = {}) {
                         </div>
                       )}
                       <div className="mt-0.5 font-mono text-[11px] text-muted-foreground">
-                        {humanizeType(alarm.alarm_type)}
+                        {humanizeType(alarm.alarm_type, t)}
                       </div>
                     </TableCell>
                     <TableCell className="hidden text-xs text-muted-foreground lg:table-cell">

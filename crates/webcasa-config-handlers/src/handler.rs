@@ -1720,7 +1720,7 @@ async fn require_cluster_ca_rotation_authorization(
     if !auth.is_session() || auth.session_id().is_none() {
         return Err(ErrorBuilder::new(StatusCode::FORBIDDEN)
             .title("Persisted Browser Session Required")
-            .detail("Cluster CA rotation cannot be performed with an API key, CLI token, deployment token, or non-persisted session. Sign in to the Temps console as an administrator.")
+            .detail("Cluster CA rotation cannot be performed with an API key, CLI token, deployment token, or non-persisted session. Sign in to the Web.Casa console as an administrator.")
             .value("error_code", "CLUSTER_CA_ROTATION_BROWSER_SESSION_REQUIRED")
             .build());
     }
@@ -1728,7 +1728,7 @@ async fn require_cluster_ca_rotation_authorization(
     if !auth.is_admin() {
         return Err(ErrorBuilder::new(StatusCode::FORBIDDEN)
             .title("Administrator Required")
-            .detail("Only a full Temps administrator may rotate the cluster CA. Platform administrators and delegated roles are not sufficient.")
+            .detail("Only a full Web.Casa administrator may rotate the cluster CA. Platform administrators and delegated roles are not sufficient.")
             .value("error_code", "CLUSTER_CA_ROTATION_ADMIN_REQUIRED")
             .build());
     }
@@ -2132,12 +2132,12 @@ fn updater_unavailable_response(allowed: bool) -> UpdateCapabilityResponse {
         allowed,
         blocker: Some(webcasa_core::SelfUpdateBlocker::NotSupported),
         reason: Some(
-            "This process does not manage the temps binary, so it cannot apply an update. \
+            "This process does not manage the webcasa binary, so it cannot apply an update. \
              Upgrade from the command line on the host instead."
                 .to_string(),
         ),
         caveat: None,
-        manual_command: "temps upgrade".to_string(),
+        manual_command: "webcasa upgrade".to_string(),
         current_version: String::new(),
         worker_install: webcasa_core::worker_install::WorkerInstall::Latest,
         channel: "unknown".to_string(),
@@ -2294,8 +2294,8 @@ async fn start_update(
         return Err(ErrorBuilder::new(StatusCode::NOT_IMPLEMENTED)
             .title("Self-Update Not Supported Here")
             .detail(
-                "This process does not manage the temps binary. Upgrade from the command line \
-                 on the host with `temps upgrade`.",
+                "This process does not manage the webcasa binary. Upgrade from the command line \
+                 on the host with `webcasa upgrade`.",
             )
             .build());
     };
@@ -2877,7 +2877,7 @@ async fn validate_public_ingress_url(
             .title("Public Ingress Hostname In Use")
             .detail(format!(
                 "'{host}' is already used by {owner}. The public ingress hostname is \
-                 reserved for Temps itself, so setting it would take that application \
+                 reserved for Web.Casa itself, so setting it would take that application \
                  offline. Choose a hostname no application uses, or remove the route first."
             ))
             .value("field", "public_ingress_url")
@@ -3335,7 +3335,7 @@ fn validate_bulk_activation_guards(cloud: &CloudSettings) -> Result<(), Problem>
                 "cloud.telemetry_bulk_anomaly_factor must be between \
                  {MIN_CLOUD_TELEMETRY_BULK_ANOMALY_FACTOR} and \
                  {MAX_CLOUD_TELEMETRY_BULK_ANOMALY_FACTOR} (got {factor}). This is the multiple \
-                 of its own estimate a project may ship before a bulk Temps Cloud activation \
+                 of its own estimate a project may ship before a bulk Web.Casa Cloud activation \
                  stops it, so it is a tuning range and not an off switch. A project that needs a \
                  wider margin than {MAX_CLOUD_TELEMETRY_BULK_ANOMALY_FACTOR}x should be activated \
                  from the Cloud telemetry status card, which estimates it and shows the number \
@@ -3386,7 +3386,7 @@ fn authorize_bulk_activation_guard_change(
         .title("Instance Administrator Required")
         .detail(format!(
             "Raising cloud.telemetry_bulk_anomaly_factor from {} to {} widens the byte budget a \
-             bulk Temps Cloud telemetry activation may spend on a project before it stops, on a \
+             bulk Web.Casa Cloud telemetry activation may spend on a project before it stops, on a \
              path that spends without a human confirming it. Loosening that guard is restricted \
              to an instance administrator, the same bar the bulk activation endpoints \
              themselves use. Lowering it, or leaving it alone, needs only settings:write.",
@@ -3743,7 +3743,7 @@ async fn update_settings(
             return Err(ErrorBuilder::new(StatusCode::INTERNAL_SERVER_ERROR)
                 .title("Settings Save Aborted")
                 .detail(format!(
-                    "Could not read the current Temps Cloud settings, so a change to the bulk \
+                    "Could not read the current Web.Casa Cloud settings, so a change to the bulk \
                      activation guards could be neither authorized nor recorded, and the fields \
                      this client did not send could not be preserved; the save was aborted \
                      rather than applied unchecked. Retry the save; if this persists, check \
@@ -4288,7 +4288,7 @@ async fn update_settings(
                 .title("Public Ingress Hostname In Use")
                 .detail(format!(
                     "'{hostname}' is already used by a status page custom domain. The public \
-                     ingress hostname is reserved for Temps itself. Choose another hostname, or \
+                     ingress hostname is reserved for Web.Casa itself. Choose another hostname, or \
                      remove it from the status page first."
                 ))
                 .value("field", "public_ingress_url")
@@ -6214,7 +6214,7 @@ mod tests {
             serde_json::json!({
                 "cloud": {
                     "telemetry_bulk_anomaly_factor": 7.5,
-                    "backend_url": "https://app.temps.sh",
+                    "backend_url": "https://web.casa",
                 }
             }),
             &current,
@@ -6222,7 +6222,7 @@ mod tests {
 
         assert_eq!(merged.cloud.telemetry_bulk_anomaly_factor, Some(7.5));
         // Explicitly restoring the default destination is a real write.
-        assert_eq!(merged.cloud.backend_url, "https://app.temps.sh");
+        assert_eq!(merged.cloud.backend_url, "https://web.casa");
         // The two keys this body did not name are still preserved.
         assert_eq!(
             merged.cloud.telemetry_bulk_rate_limit_spans_per_sec,

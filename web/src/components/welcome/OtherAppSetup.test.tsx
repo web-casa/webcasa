@@ -71,7 +71,7 @@ test('the settings appear once the server is on and a key exists, with the key i
   expect(sent.role_type).toBe('user')
   expect(JSON.parse(settings.textContent ?? '')).toEqual({
     servers: {
-      temps: {
+      webcasa: {
         type: 'http',
         url: `${window.location.origin}/mcp?write=1`,
         headers: { Authorization: 'Bearer tk_abc12_secret' },

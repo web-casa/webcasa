@@ -110,7 +110,10 @@ impl PlatformFeatures {
         self
     }
 
-    /// A fully-capable single-binary process: every subsystem enabled.
+    /// A single-binary Web.Casa 2.0 process: every supported subsystem enabled.
+    ///
+    /// Subsystems removed in Web.Casa 2.0 (`sandboxes`, `sandboxes_local`,
+    /// `kv`, `vulnerability_scanning`) are honestly reported as `false`.
     ///
     /// `docker` is supplied by the caller because only the serve bootstrap
     /// has pinged the daemon at startup and knows whether it answered.
@@ -125,12 +128,12 @@ impl PlatformFeatures {
             managed_services: true,
             backups_local: true,
             backups_remote: true,
-            sandboxes: true,
-            sandboxes_local: true,
-            kv: true,
+            sandboxes: false,
+            sandboxes_local: false,
+            kv: false,
             imports: true,
             log_aggregation: true,
-            vulnerability_scanning: true,
+            vulnerability_scanning: false,
         }
     }
 
@@ -239,7 +242,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn full_constructor_sets_all_fields_true_except_docker_arg() {
+    fn full_constructor_sets_supported_fields_true_and_removed_features_false() {
         let features = PlatformFeatures::full(true);
         assert_eq!(features.profile, webcasa_core::PROFILE_FULL);
         assert!(features.docker);
@@ -248,12 +251,12 @@ mod tests {
         assert!(features.managed_services);
         assert!(features.backups_local);
         assert!(features.backups_remote);
-        assert!(features.sandboxes);
-        assert!(features.sandboxes_local);
-        assert!(features.kv);
+        assert!(!features.sandboxes);
+        assert!(!features.sandboxes_local);
+        assert!(!features.kv);
         assert!(features.imports);
         assert!(features.log_aggregation);
-        assert!(features.vulnerability_scanning);
+        assert!(!features.vulnerability_scanning);
     }
 
     #[test]

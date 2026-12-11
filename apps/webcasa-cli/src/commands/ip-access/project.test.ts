@@ -133,7 +133,7 @@ describe('monitorBlockLines', () => {
     })
     expect(lines).toEqual([
       block.message,
-      'To allow it: temps ip-access project set --project-id 4 --mode allow --cidr 198.51.100.7/32 --cidr 127.0.0.1/32 --cidr 203.0.113.10/32',
+      'To allow it: webcasa ip-access project set --project-id 4 --mode allow --cidr 198.51.100.7/32 --cidr 127.0.0.1/32 --cidr 203.0.113.10/32',
     ])
   })
 
@@ -145,13 +145,13 @@ describe('monitorBlockLines', () => {
       revision: 17,
     })
     expect(lines[1]).toBe(
-      'To allow it: temps ip-access project set --project-id 4 --mode allow --cidr 198.51.100.7/32 --cidr 203.0.113.10/32 --expected-revision 17',
+      'To allow it: webcasa ip-access project set --project-id 4 --mode allow --cidr 198.51.100.7/32 --cidr 203.0.113.10/32 --expected-revision 17',
     )
   })
 
   test('points an inheriting environment at the project list', () => {
     const lines = monitorBlockLines(block, { mode: 'disabled', cidrs: [], isEnvironment: true })
-    expect(lines[1]).toBe('Fix it on the project list: temps ip-access project show --project-id 4')
+    expect(lines[1]).toBe('Fix it on the project list: webcasa ip-access project show --project-id 4')
   })
 
   test('a deny-list block has nothing to add', () => {

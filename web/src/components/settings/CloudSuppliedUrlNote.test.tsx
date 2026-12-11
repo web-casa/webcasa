@@ -7,40 +7,12 @@ import { CloudSuppliedUrlNote } from './CloudSuppliedUrlNote'
 
 afterEach(cleanup)
 
-const supplied = 'https://plane.console.example.com'
-
-test('a value Web.Casa Cloud supplied says so', () => {
-  const view = render(
-    <CloudSuppliedUrlNote current={supplied} supplied={supplied} />
-  )
-  expect(view.getByText(/Managed by Web.Casa Cloud/)).toBeTruthy()
-})
-
-test("the operator's own value says what the Cloud one is", () => {
+test('renders nothing in self-hosted Web.Casa 2.0', () => {
   const view = render(
     <CloudSuppliedUrlNote
-      current="https://temps.example.org"
-      supplied={supplied}
+      current="https://panel.example.org"
+      supplied="https://plane.console.example.com"
     />
-  )
-  expect(
-    view.getByText(new RegExp(`You set this yourself.*${supplied}`))
-  ).toBeTruthy()
-})
-
-test.each([null, '', '  '])(
-  'a cleared value (%p) says it comes back',
-  (current) => {
-    const view = render(
-      <CloudSuppliedUrlNote current={current} supplied={supplied} />
-    )
-    expect(view.getByText(/^Not set/)).toBeTruthy()
-  }
-)
-
-test('a self-hosted instance says nothing', () => {
-  const view = render(
-    <CloudSuppliedUrlNote current="https://temps.example.org" supplied={null} />
   )
   expect(view.container.textContent).toBe('')
 })

@@ -3,9 +3,8 @@
   <!-- An open isometric box whose chevron lid doubles as an up arrow: the
        container image autopack produces, caught mid-pack. The open lid is what
        separates it from the closed package cube every registry uses.
-       Deliberately not a triangle — that is Vercel's, and temps competes with
-       them — and not a letter "A", which is Astro's and sits three tiles away
-       in the same preset picker.
+       Deliberately not a triangle and not a letter "A", which is Astro's and
+       sits three tiles away in the same preset picker.
        Teal, not green: Node.js owns green in that picker, and autopack builds
        24 ecosystems, so reading as a Node tool is actively wrong. Teal is also
        clear of Docker/Nixpacks blue and Astro purple.

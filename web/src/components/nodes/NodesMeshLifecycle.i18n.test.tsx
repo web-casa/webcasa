@@ -772,11 +772,11 @@ describe('Mesh & lifecycle components i18n', () => {
     expect(view.container.textContent).toContain('节点标签')
     expect(view.container.textContent).toContain('temps.sh/role=dedicated')
     expect(view.container.textContent).toContain('gpu=a100')
-    expect(view.container.textContent).toContain('temps agent labels list')
+    expect(view.container.textContent).toContain('webcasa agent labels list')
     expect(view.container.textContent).toContain('--labels')
-    expect(view.container.textContent).toContain('TEMPS_NODE_LABELS')
+    expect(view.container.textContent).toContain('WEBCASA_NODE_LABELS')
     expect(view.container.textContent).toContain(
-      'temps agent labels unset temps.sh/role'
+      'webcasa agent labels unset temps.sh/role'
     )
   })
 

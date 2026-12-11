@@ -14,7 +14,7 @@ use std::{
 
 use async_trait::async_trait;
 use chrono::{Duration, Utc};
-use sea_orm::sea_query::{extension::postgres::PgExpr, Expr, OnConflict};
+use sea_orm::sea_query::{Expr, OnConflict};
 use sea_orm::{
     ActiveModelTrait, ColumnTrait, ConnectionTrait, DatabaseBackend, DatabaseConnection,
     DatabaseTransaction, EntityTrait, Order, PaginatorTrait, QueryFilter, QueryOrder, QuerySelect,
@@ -142,7 +142,7 @@ impl DeliveryAdapter for CloudflareAdapter {
     ) -> Result<DeliveryRequirements, DnsError> {
         let (name, record_type, content) =
             DomainDeliveryService::record(zone, hostname, origin_target)?;
-        Ok(DeliveryRequirements{record:DeliveryRecordRequirement{name,record_type,content,value:origin_target.into(),proxied:true,ttl:None},origin_tls:OriginTlsPolicy::ExistingCertificate,warnings:vec!["Temps preserves the current origin certificate and Cloudflare zone TLS mode. Full (strict) requires a certificate trusted by Cloudflare.".into()]})
+        Ok(DeliveryRequirements{record:DeliveryRecordRequirement{name,record_type,content,value:origin_target.into(),proxied:true,ttl:None},origin_tls:OriginTlsPolicy::ExistingCertificate,warnings:vec!["Web.Casa preserves the current origin certificate and Cloudflare zone TLS mode. Full (strict) requires a certificate trusted by Cloudflare.".into()]})
     }
 }
 
@@ -223,7 +223,7 @@ impl BunnyZone {
             )));
         }
         if !self.add_host_header {
-            return Err(DnsError::Validation(format!("Enable 'Add Host Header' on Bunny Pull Zone {expected_id} so Temps can route each project hostname")));
+            return Err(DnsError::Validation(format!("Enable 'Add Host Header' on Bunny Pull Zone {expected_id} so Web.Casa can route each project hostname")));
         }
         let origin = self
             .origin_url
@@ -233,7 +233,7 @@ impl BunnyZone {
             .as_ref()
             .is_some_and(|url| matches!(url.scheme(), "http" | "https") && url.host_str().is_some())
         {
-            return Err(DnsError::Validation(format!("Bunny Pull Zone {expected_id} needs an HTTP or HTTPS origin URL pointing at the Temps edge")));
+            return Err(DnsError::Validation(format!("Bunny Pull Zone {expected_id} needs an HTTP or HTTPS origin URL pointing at the Web.Casa edge")));
         }
         self.hostnames
             .iter()
@@ -254,7 +254,7 @@ impl BunnyZone {
             .and_then(|value| reqwest::Url::parse(value).ok());
         let host = origin.as_ref().and_then(|url| url.host_str());
         if !host.is_some_and(|host| host.eq_ignore_ascii_case(target.trim_end_matches('.'))) {
-            return Err(DnsError::Validation(format!("Bunny Pull Zone {} origin is {:?}, but the requested Temps edge target is '{target}'; set the Pull Zone origin to that target before previewing delivery", self.id, host)));
+            return Err(DnsError::Validation(format!("Bunny Pull Zone {} origin is {:?}, but the requested Web.Casa edge target is '{target}'; set the Pull Zone origin to that target before previewing delivery", self.id, host)));
         }
         if target.trim_end_matches('.').eq_ignore_ascii_case(hostname)
             || self.hostnames.iter().any(|entry| {
@@ -622,10 +622,10 @@ pub struct DomainDeliveryBindingResponse {
     pub origin_target: String,
     pub record_type: DnsRecordType,
     pub proxied: bool,
-    /// Whether Temps added this hostname to the Bunny Pull Zone. Only then
+    /// Whether Web.Casa added this hostname to the Bunny Pull Zone. Only then
     /// does removing the binding also detach the hostname, and its edge
     /// certificate, from the Pull Zone. `false` when the hostname was already
-    /// on the Pull Zone before Temps set up delivery: removal leaves it
+    /// on the Pull Zone before Web.Casa set up delivery: removal leaves it
     /// attached. Always `false` for Cloudflare and direct bindings.
     pub bunny_hostname_owned: bool,
     pub status: String,
@@ -1192,7 +1192,7 @@ impl DomainDeliveryService {
                     .is_some(),
                 requirements: vec![
                     "A Bunny API key and an active Pull Zone with Add Host Header enabled".into(),
-                    "A Pull Zone origin pointing to the Temps edge target".into(),
+                    "A Pull Zone origin pointing to the Web.Casa edge target".into(),
                     "A verified, auto-managed DNS zone for each domain".into(),
                 ],
                 setup_path: Some("/delivery-profiles".into()),
@@ -1278,6 +1278,7 @@ impl DomainDeliveryService {
         let (page, page_size) = params.normalize();
         let mut query = delivery_profiles::Entity::find();
         if let Some(term) = search {
+            use sea_orm::sea_query::extension::postgres::PgExpr;
             // No ESCAPE clause: backslash is already PostgreSQL's LIKE escape
             // character, and sea-query's rendering of one after the PostgreSQL
             // ILIKE operator is a syntax error.

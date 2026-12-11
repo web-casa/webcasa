@@ -264,7 +264,7 @@ export function registerEnvironmentWorkloadCommands(environments: Command): void
 
   const ingress = environments
     .command('ingress')
-    .description('Whether visitors must sign in to Temps to open an environment')
+    .description('Whether visitors must sign in to Web.Casa to open an environment')
 
   ingress
     .command('show <environment>')
@@ -275,7 +275,7 @@ export function registerEnvironmentWorkloadCommands(environments: Command): void
 
   ingress
     .command('set <environment>')
-    .description('Require visitors to sign in to Temps, or stop requiring it')
+    .description('Require visitors to sign in to Web.Casa, or stop requiring it')
     .option('-p, --project <project>', 'Project slug')
     .option('--require-login', 'Require sign-in only when ingress mode is enforce. Check login_enforced in JSON output or Enforced now in text output')
     .option('--no-require-login', 'Visitors do not need to sign in')
@@ -701,7 +701,7 @@ async function volumesRemoveCmd(
 function printIngress(target: Target, settings: IngressSettingsResponse): void {
   newline()
   header(`${icons.globe} Ingress for ${target.projectSlug}/${target.environmentSlug}`)
-  keyValue('Require Temps login', settings.require_login ? colors.success('yes') : 'no')
+  keyValue('Require Web.Casa login', settings.require_login ? colors.success('yes') : 'no')
   keyValue('Enforced now', settings.login_enforced ? colors.success('yes') : colors.muted('no'))
   if (settings.login_permission) keyValue('Permission needed', settings.login_permission)
   keyValue('Ingress mode', colors.muted(settings.mode))
@@ -751,6 +751,6 @@ async function ingressSetCmd(
     json(settings)
     return
   }
-  success(parsed.requireLogin ? 'Visitors must now sign in to Temps' : 'Visitors no longer need to sign in')
+  success(parsed.requireLogin ? 'Visitors must now sign in to Web.Casa' : 'Visitors no longer need to sign in')
   printIngress(target, settings)
 }

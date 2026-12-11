@@ -164,7 +164,7 @@
             "type": "string"
           },
           "counts_capped": {
-            "description": "True when at least one underlying source hit its per-source cap (20) or the total exceeded the requested page limit.",
+            "description": "True when at least one underlying source hit its per-source cap (20)\nor the total exceeded the requested page limit.",
             "type": "boolean"
           },
           "critical_count": {
@@ -1778,7 +1778,7 @@
           "cloud": {
             "$ref": "#/components/schemas/CloudSettings",
             "default": {
-              "backend_url": "https://app.temps.sh",
+              "backend_url": "https://web.casa",
               "backups_enabled": false,
               "console_access_enabled": false,
               "notifications_enabled": false,
@@ -4403,12 +4403,12 @@
           },
           "verification_uri": {
             "description": "Base verification URL — the CLI may display this when the\npre-filled URL is too long to be useful.",
-            "example": "https://temps.example.com/cli-login",
+            "example": "https://panel.example.com/cli-login",
             "type": "string"
           },
           "verification_uri_complete": {
             "description": "`verification_uri` with `user_code` pre-filled. Open this directly.",
-            "example": "https://temps.example.com/cli-login/ABCD-1234",
+            "example": "https://panel.example.com/cli-login/ABCD-1234",
             "type": "string"
           }
         },
@@ -4624,7 +4624,7 @@
         "description": "Non-secret managed control-plane settings stored with application settings.\n\n`PartialEq` but deliberately **not** `Eq`: `telemetry_bulk_anomaly_factor` is\na float, and the total-equality contract `Eq` promises is one `f32` cannot\nkeep. Nothing compares two `CloudSettings` for equality outside this module's\nown tests, so the weaker bound costs nothing.",
         "properties": {
           "backend_url": {
-            "default": "https://app.temps.sh",
+            "default": "https://web.casa",
             "description": "HTTPS origin used for enrollment and telemetry mirroring.",
             "type": "string"
           },
@@ -7668,7 +7668,7 @@
           },
           "api_url": {
             "description": "What every deployment receives as `TEMPS_API_URL`.",
-            "example": "https://temps.example.com/api",
+            "example": "https://panel.example.com/api",
             "type": "string"
           },
           "cause": {
@@ -7699,7 +7699,7 @@
           },
           "reason": {
             "description": "One or two sentences: what was found.",
-            "example": "A connection from inside a running container to temps.example.com:443 opened.",
+            "example": "A connection from inside a running container to panel.example.com:443 opened.",
             "type": "string"
           },
           "setup_path": {
@@ -7850,13 +7850,12 @@
       "CreatableServiceTypeRoute": {
         "enum": [
           "mariadb",
+          "mysql",
           "mongodb",
           "postgres",
           "redis",
-          "s3",
-          "kv",
-          "blob",
-          "rustfs"
+          "valkey",
+          "tursodb"
         ],
         "type": "string"
       },
@@ -9326,7 +9325,7 @@
             "type": "array"
           },
           "target_ssh_server_id": {
-            "description": "Optional agentless SSH server ID to deploy this project to instead of local/worker Docker nodes. Requires unscoped system:admin human authentication.",
+            "description": "Optional agentless SSH server ID to deploy this project to instead of\nlocal/worker Docker nodes. Requires unscoped `system:admin` human\nauthentication (rejected for non-admins, project-scoped API keys,\ndeployment tokens, and AI tool calls).",
             "format": "int32",
             "type": [
               "integer",
@@ -15493,7 +15492,7 @@
             "type": "string"
           },
           "bunny_hostname_owned": {
-            "description": "Whether Temps added this hostname to the Bunny Pull Zone. Only then\ndoes removing the binding also detach the hostname, and its edge\ncertificate, from the Pull Zone. `false` when the hostname was already\non the Pull Zone before Temps set up delivery: removal leaves it\nattached. Always `false` for Cloudflare and direct bindings.",
+            "description": "Whether Web.Casa added this hostname to the Bunny Pull Zone. Only then\ndoes removing the binding also detach the hostname, and its edge\ncertificate, from the Pull Zone. `false` when the hostname was already\non the Pull Zone before Web.Casa set up delivery: removal leaves it\nattached. Always `false` for Cloudflare and direct bindings.",
             "type": "boolean"
           },
           "created_at": {
@@ -20188,7 +20187,7 @@
         "type": "object"
       },
       "ImportManagedRecordRequest": {
-        "description": "Request to import (adopt) an existing record into temps management",
+        "description": "Request to import (adopt) an existing record into Web.Casa management",
         "properties": {
           "domain": {
             "description": "Domain (any FQDN under a managed zone)",
@@ -20229,7 +20228,7 @@
         "type": "object"
       },
       "ImportManagedRecordResponse": {
-        "description": "Result of importing a record into temps management",
+        "description": "Result of importing a record into Web.Casa management",
         "properties": {
           "environment_id": {
             "description": "Environment stamped in the ownership marker",
@@ -30081,7 +30080,7 @@
             "type": "string"
           },
           "icon_url": {
-            "example": "https://cdn.simpleicons.org/postgresql",
+            "example": "/providers/postgresql.svg",
             "type": "string"
           },
           "service_type": {
@@ -30898,7 +30897,7 @@
             "type": "integer"
           },
           "effective_public_address": {
-            "description": "The address DNS should point at, as far as Temps can tell.",
+            "description": "The address DNS should point at, as far as Web.Casa can tell.",
             "type": [
               "string",
               "null"
@@ -30986,7 +30985,7 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/IngressMode",
-                "description": "What the worker allows, as it last reported: `off` (no public ports),\n`fixed` (the worker chose its listen address and ports) or `delegated`\n(Temps picks among the worker's addresses). `None` from agents that\npredate ingress modes."
+                "description": "What the worker allows, as it last reported: `off` (no public ports),\n`fixed` (the worker chose its listen address and ports) or `delegated`\n(Web.Casa picks among the worker's addresses). `None` from agents that\npredate ingress modes."
               },
               {
                 "type": "null"
@@ -31130,15 +31129,15 @@
             "type": "array"
           },
           "webcasa_config": {
-            "anyOf": [
+            "oneOf": [
               {
-                "$ref": "#/components/schemas/WebcasaConfigSuggestion"
+                "$ref": "#/components/schemas/WebcasaConfigSuggestion",
+                "description": "Optional commit-bound advisory configuration parsed from root `webcasa.json`."
               },
               {
                 "type": "null"
               }
-            ],
-            "description": "Optional commit-bound advisory configuration parsed from root webcasa.json."
+            ]
           }
         },
         "required": [
@@ -31726,7 +31725,7 @@
             ]
           },
           "owner_instance": {
-            "description": "Owning install's instance ID when owned by a different temps install",
+            "description": "Owning install's instance ID when owned by a different Web.Casa install",
             "type": [
               "string",
               "null"
@@ -31757,7 +31756,7 @@
             "type": "string"
           },
           "writable": {
-            "description": "Whether this temps install may modify the record",
+            "description": "Whether this Web.Casa install may modify the record",
             "type": "boolean"
           }
         },
@@ -32497,7 +32496,7 @@
             "type": "string"
           },
           "orphaned_containers": {
-            "description": "Containers Temps could not confirm were removed from the node before\nit was removed (only with `force=true`). They are recorded as\norphaned; remove them on that host by hand if it still exists.",
+            "description": "Containers Web.Casa could not confirm were removed from the node before\nit was removed (only with `force=true`). They are recorded as\norphaned; remove them on that host by hand if it still exists.",
             "items": {
               "type": "string"
             },
@@ -32761,15 +32760,15 @@
             "type": "integer"
           },
           "webcasa_config": {
-            "anyOf": [
+            "oneOf": [
               {
-                "$ref": "#/components/schemas/WebcasaConfigSuggestion"
+                "$ref": "#/components/schemas/WebcasaConfigSuggestion",
+                "description": "Optional commit-bound advisory configuration parsed from root `webcasa.json`."
               },
               {
                 "type": "null"
               }
-            ],
-            "description": "Optional commit-bound advisory configuration parsed from root webcasa.json."
+            ]
           }
         },
         "required": [
@@ -37087,9 +37086,12 @@
       "ServiceTypeRoute": {
         "enum": [
           "mariadb",
+          "mysql",
           "mongodb",
           "postgres",
           "redis",
+          "valkey",
+          "tursodb",
           "s3",
           "kv",
           "blob",
@@ -45215,7 +45217,7 @@
       },
       "WebcasaConfig": {
         "additionalProperties": false,
-        "description": "Strong-typed advisory configuration parsed from repository webcasa.json.",
+        "description": "Strong-typed advisory configuration parsed from repository `webcasa.json`.",
         "properties": {
           "$schema": {
             "description": "Optional JSON Schema identifier for editor tooling; never fetched.",
@@ -45232,7 +45234,6 @@
             ]
           },
           "env": {
-            "default": [],
             "description": "Declared environment variable names & descriptions (default values are forbidden).",
             "items": {
               "$ref": "#/components/schemas/WebcasaEnvVarSpec"
@@ -45261,7 +45262,7 @@
             ]
           },
           "port": {
-            "description": "Optional container exposed port (1..=65535).",
+            "description": "Optional container exposed port (`1..=65535`).",
             "format": "int32",
             "minimum": 0,
             "type": [
@@ -45270,7 +45271,7 @@
             ]
           },
           "preset": {
-            "description": "Optional framework/build preset hint.",
+            "description": "Optional framework/build preset hint (e.g. `nextjs`, `vite`, `dockerfile`, `nixpacks`, `static`).",
             "type": [
               "string",
               "null"
@@ -45287,7 +45288,7 @@
         "type": "object"
       },
       "WebcasaConfigSuggestion": {
-        "description": "Commit-bound advisory suggestion returned alongside repository preset detection. Never persisted automatically.",
+        "description": "Commit-bound advisory suggestion returned alongside repository preset detection.\n\nThe server NEVER persists these values automatically; the UI renders them\nwith the exact `commit_sha` and requires explicit user confirmation.",
         "properties": {
           "commit_sha": {
             "description": "Immutable commit SHA the file bytes were fetched from, when resolvable.",
@@ -45297,31 +45298,29 @@
             ]
           },
           "config": {
-            "anyOf": [
+            "oneOf": [
               {
-                "$ref": "#/components/schemas/WebcasaConfig"
+                "$ref": "#/components/schemas/WebcasaConfig",
+                "description": "Parsed and validated advisory configuration (`None` if validation failed)."
               },
               {
                 "type": "null"
               }
-            ],
-            "description": "Parsed and validated advisory configuration (None if validation failed)."
+            ]
           },
           "config_conflicts": {
-            "default": [],
-            "description": "Coexisting build configuration files at the repository root (e.g. autopack.json, nixpacks.toml).",
+            "description": "Coexisting build configuration files at the repository root (e.g. `autopack.json`, `nixpacks.toml`).",
             "items": {
               "type": "string"
             },
             "type": "array"
           },
           "source_path": {
-            "description": "Repository-relative path where the file was read (always webcasa.json).",
+            "description": "Repository-relative path where the file was read (always `webcasa.json`).",
             "type": "string"
           },
           "validation_errors": {
-            "default": [],
-            "description": "Validation errors encountered while parsing webcasa.json.",
+            "description": "Validation errors encountered while parsing `webcasa.json`.",
             "items": {
               "type": "string"
             },
@@ -45335,7 +45334,7 @@
       },
       "WebcasaEnvVarSpec": {
         "additionalProperties": false,
-        "description": "Declared environment variable metadata (names & descriptions only — never default values).",
+        "description": "Declared environment variable metadata (names & descriptions only — NEVER values).",
         "properties": {
           "description": {
             "description": "Optional human-readable description shown in the setup wizard.",
@@ -45345,11 +45344,10 @@
             ]
           },
           "key": {
-            "description": "Environment variable name (POSIX identifier, e.g. DATABASE_URL).",
+            "description": "Environment variable name (POSIX identifier, e.g. `DATABASE_URL`).",
             "type": "string"
           },
           "required": {
-            "default": false,
             "description": "Whether the operator must provide this variable before deployment.",
             "type": "boolean"
           }
@@ -46353,16 +46351,16 @@
   },
   "info": {
     "contact": {
-      "name": "Temps Support",
-      "url": "https://temps.sh"
+      "name": "Web.Casa",
+      "url": "https://web.casa"
     },
     "description": "An API for managing projects, deployments, and infrastructure resources",
-    "title": "Temps",
+    "title": "Web.Casa",
     "version": "1.0.0"
   },
   "openapi": "3.1.0",
   "paths": {
-    "/.well-known/temps.json": {
+    "/.well-known/webcasa.json": {
       "get": {
         "description": "Readable by any authenticated caller, whatever its permissions: a tool\nthat only needs to know \"is this server new enough\" must not need a\npermission that reads instance settings. It carries the version, OS and\narchitecture, nothing per-tenant.",
         "operationId": "get_platform_info",
@@ -47925,7 +47923,7 @@
         ],
         "responses": {
           "302": {
-            "description": "Redirect to the Temps Cloud authorize URL"
+            "description": "Redirect to the Web.Casa Cloud authorize URL"
           },
           "404": {
             "description": "This instance has no Cloud-managed console-access provider"
@@ -53170,7 +53168,7 @@
             "description": "Domain not managed by any DNS provider"
           },
           "409": {
-            "description": "Record is not managed by temps, is owned by another workflow, or is busy"
+            "description": "Record is not managed by Web.Casa, is owned by another workflow, or is busy"
           }
         },
         "security": [
@@ -53219,7 +53217,7 @@
             "description": "Domain not managed by any DNS provider"
           },
           "409": {
-            "description": "Record exists and is not managed by temps"
+            "description": "Record exists and is not managed by Web.Casa"
           }
         },
         "security": [
@@ -53267,7 +53265,7 @@
             "description": "Record or managed domain not found"
           },
           "409": {
-            "description": "Record is owned by another temps install"
+            "description": "Record is owned by another Web.Casa install"
           }
         },
         "security": [
@@ -53275,7 +53273,7 @@
             "bearer_auth": []
           }
         ],
-        "summary": "Import an existing DNS record into temps management (explicit adoption)",
+        "summary": "Import an existing DNS record into Web.Casa management (explicit adoption)",
         "tags": [
           "DNS Records"
         ]
@@ -65422,7 +65420,7 @@
             }
           },
           {
-            "description": "Remove the node even if containers Temps placed on it could not be\nconfirmed removed (e.g. the host is gone for good). Those containers\nare recorded as orphaned instead of being re-homed. On a node the\ncontrol plane can no longer reach (no heartbeat for 90 seconds) this\nalso covers containers deployments still serve from it:\nthey are recorded as orphaned too and their environments listed in\n`lost_environments` (ADR 057).",
+            "description": "Remove the node even if containers Web.Casa placed on it could not be\nconfirmed removed (e.g. the host is gone for good). Those containers\nare recorded as orphaned instead of being re-homed. On a node the\ncontrol plane can no longer reach (no heartbeat for 90 seconds) this\nalso covers containers deployments still serve from it:\nthey are recorded as orphaned too and their environments listed in\n`lost_environments` (ADR 057).",
             "in": "query",
             "name": "force",
             "required": false,
@@ -65449,7 +65447,7 @@
             "description": "Node not found"
           },
           "409": {
-            "description": "Node still has active containers, live sandboxes, or containers Temps could not confirm were removed (retry with force=true only if the host is gone), or it is the only target node of an environment's placement (`placements` names them; change their target nodes first). For a node the control plane cannot reach that live deployments still serve from, `force_removes_serving` is set and `serving_environments` names them: force=true removes it anyway (ADR 057)"
+            "description": "Node still has active containers, live sandboxes, or containers Web.Casa could not confirm were removed (retry with force=true only if the host is gone), or it is the only target node of an environment's placement (`placements` names them; change their target nodes first). For a node the control plane cannot reach that live deployments still serve from, `force_removes_serving` is set and `serving_environments` names them: force=true removes it anyway (ADR 057)"
           },
           "500": {
             "description": "Internal server error"
@@ -76484,7 +76482,6 @@
     },
     "/projects/{project_id}/deployments/{deployment_id}/pin": {
       "post": {
-        "description": "Pin or unpin a stable deployment to protect its image from scheduled control-plane GC.",
         "operationId": "pin_deployment",
         "parameters": [
           {
@@ -76553,6 +76550,7 @@
             "bearer_auth": []
           }
         ],
+        "summary": "Pin or unpin a stable deployment to protect its image from scheduled control-plane GC.",
         "tags": [
           "Deployments"
         ]
@@ -76623,7 +76621,6 @@
     },
     "/projects/{project_id}/deployments/{deployment_id}/restore-plan": {
       "get": {
-        "description": "Preview how rolling back to a deployment would execute without mutating state.",
         "operationId": "get_deployment_restore_plan",
         "parameters": [
           {
@@ -76676,6 +76673,7 @@
             "bearer_auth": []
           }
         ],
+        "summary": "Preview how rolling back to a deployment would execute without mutating state.",
         "tags": [
           "Deployments"
         ]
@@ -77233,7 +77231,7 @@
         ],
         "responses": {
           "204": {
-            "description": "DNS record and binding removed; a Bunny hostname is detached only when Temps added it to the Pull Zone (see bunny_hostname_owned)"
+            "description": "DNS record and binding removed; a Bunny hostname is detached only when Web.Casa added it to the Pull Zone (see bunny_hostname_owned)"
           },
           "401": {
             "content": {
@@ -91972,7 +91970,7 @@
                 }
               }
             },
-            "description": "Whether deployed containers reach this Temps instance"
+            "description": "Whether deployed containers reach this Web.Casa instance"
           },
           "401": {
             "description": "Unauthorized"
@@ -91989,7 +91987,7 @@
             "bearer_auth": []
           }
         ],
-        "summary": "Whether deployed containers can reach this Temps instance.",
+        "summary": "Whether deployed containers can reach this Web.Casa instance.",
         "tags": [
           "Alarms"
         ]

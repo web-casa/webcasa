@@ -514,7 +514,7 @@ async function listAction(options: ListOptions): Promise<void> {
 
   if (providers.length === 0) {
     info('No DNS providers configured')
-    info('Run: temps dns-providers create')
+    info('Run: webcasa dns-providers create')
     newline()
     return
   }
@@ -843,7 +843,7 @@ async function createAction(rawOptions: CreateOptions): Promise<void> {
   })
 
   success(`${providerType} DNS provider "${name}" created successfully`)
-  info('Run: temps dns-providers test --id <id> to verify the connection')
+  info('Run: webcasa dns-providers test --id <id> to verify the connection')
 }
 
 async function showAction(options: ShowOptions): Promise<void> {
@@ -1184,7 +1184,7 @@ async function domainsListAction(options: DomainsListOptions): Promise<void> {
 
   if (domainsData.length === 0) {
     info('No managed domains for this provider')
-    info(`Run: temps dns-providers domains add --id ${id} --domain example.com`)
+    info(`Run: webcasa dns-providers domains add --id ${id} --domain example.com`)
     newline()
     return
   }
@@ -1238,7 +1238,7 @@ async function domainsAddAction(options: DomainsAddOptions): Promise<void> {
   success(`Domain "${options.domain}" added to provider #${id}`)
 
   if (result && !result.verified) {
-    info(`Run: temps dns-providers domains verify --provider-id ${id} --domain ${options.domain}`)
+    info(`Run: webcasa dns-providers domains verify --provider-id ${id} --domain ${options.domain}`)
   }
 }
 

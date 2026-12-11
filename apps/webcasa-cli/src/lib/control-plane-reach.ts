@@ -32,7 +32,7 @@ export function controlPlaneReachWarningLines(
   webUrl?: string | null,
 ): string[] {
   if (!status || status.state !== 'not_reachable') return []
-  const lines = ['⚠ Deployed containers cannot reach this Temps instance:', `  ${status.reason}`]
+  const lines = ['⚠ Deployed containers cannot reach this Web.Casa instance:', `  ${status.reason}`]
   if (status.fix) lines.push(`    • ${status.fix}`)
   if (webUrl && status.setup_path) {
     lines.push(`    • Settings: ${webUrl.replace(/\/+$/, '')}${status.setup_path}`)

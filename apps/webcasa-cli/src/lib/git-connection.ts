@@ -45,7 +45,7 @@ export async function selectGitConnection(): Promise<ConnectionResponse | null> 
   if (connections.length === 0) {
     newline()
     warning('No git connections found.')
-    info('Set up a git provider by running: temps providers add')
+    info('Set up a git provider by running: webcasa providers add')
     return null
   }
 

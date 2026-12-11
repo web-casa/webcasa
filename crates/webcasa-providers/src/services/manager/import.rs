@@ -286,6 +286,15 @@ impl ExternalServiceManager {
                     )
                     .await?
             }
+            ServiceType::Mysql | ServiceType::Valkey | ServiceType::Tursodb => {
+                return Err(ExternalServiceError::ParameterValidationFailed {
+                    service_id: 0,
+                    reason: format!(
+                        "Container import for '{}' is not yet supported; create a new managed instance instead",
+                        request.service_type
+                    ),
+                });
+            }
             ServiceType::S3 | ServiceType::Blob | ServiceType::Rustfs | ServiceType::Minio => {
                 return Err(ExternalServiceError::ParameterValidationFailed {
                     service_id: 0,

@@ -416,4 +416,72 @@ export const zhCNGitDeliveryDetail = {
   'addClusterMember.step.done.label': '加入集群',
   'addClusterMember.step.done.desc':
     'pg_autoctl 向监控节点注册；协调器将在下一次周期（≤30 秒）刷新按角色映射的 VIP 记录。',
+
+  // GitProviderFlow toasts & validation notices
+  'gitProviderFlow.toast.settingUpInstall': '正在配置 GitHub App 安装…',
+  'gitProviderFlow.toast.waitingWebhook':
+    '正在等待 Webhook 处理，通常只需几秒钟。',
+  'gitProviderFlow.toast.installDetected': '已检测到 GitHub App 安装！',
+  'gitProviderFlow.toast.stoppedWaiting': '已停止等待安装',
+  'gitProviderFlow.toast.manualRefresh': '如有需要可手动刷新',
+  'gitProviderFlow.toast.appCreated': 'GitHub App 创建成功！',
+  'gitProviderFlow.toast.installProcessed': '您的安装已完成处理',
+  'gitProviderFlow.toast.nowInstall': '现在请安装该应用以连接代码仓库',
+  'gitProviderFlow.httpWarning':
+    'GitHub App 需要 HTTPS。请使用安全连接或配置 HTTPS 地址。',
+  'gitProviderFlow.err.startManifest': '启动 GitHub App 配置流程失败',
+  'gitProviderFlow.err.addGithub': '添加 GitHub 托管平台失败',
+  'gitProviderFlow.err.addGitlab': '添加 GitLab 托管平台失败',
+  'gitProviderFlow.err.addGitlabOauth': '添加 GitLab OAuth 托管平台失败',
+  'gitProviderFlow.err.addGitea': '添加 Gitea 托管平台失败',
+  'gitProviderFlow.err.addBitbucket': '添加 Bitbucket 托管平台失败',
+  'gitProviderFlow.err.addGeneric': '添加 Git 托管平台失败',
+  'gitProviderFlow.toast.addedGeneric': 'Git 托管平台添加成功！',
+  'gitProviderFlow.toast.addedGitlab': 'GitLab 托管平台添加成功！',
+  'gitProviderFlow.toast.addedGitlabOauth':
+    'GitLab OAuth 托管平台添加成功！',
+  'gitProviderFlow.toast.addedGitea': 'Gitea 托管平台添加成功！',
+  'gitProviderFlow.toast.addedBitbucket': 'Bitbucket 托管平台添加成功！',
+  'gitProviderFlow.toast.webhookRegistered': '已自动注册 Webhook。',
+  'gitProviderFlow.err.callbackLoadFailed': '无法加载公网回调地址',
+  'gitProviderFlow.err.callbackStillLoading': '公网回调地址仍在加载中',
+  'gitProviderFlow.err.callbackNeededDesc':
+    'GitHub App 需要接收 Webhook 的公网回调地址，请稍后重试。',
+  'gitProviderFlow.err.httpsRequired': 'GitHub App 需要 HTTPS',
+  'gitProviderFlow.err.localhostManual':
+    '本地环境请使用手动配置，或提供公网 HTTPS 地址',
+  'gitProviderFlow.err.openWindowFailed': '无法打开 GitHub 窗口',
+  'gitProviderFlow.err.openWindowBlocked':
+    '窗口被拦截或已关闭。请允许此站点弹出窗口后重试。',
+  'gitProviderFlow.toast.openingAppCreation': '正在打开 GitHub App 创建页面…',
+  'gitProviderFlow.toast.completeInNewTab':
+    '请在新标签页完成配置后返回此页面',
+  'gitProviderFlow.toast.watchingInstalls': '正在监听新的应用安装…',
+  'gitProviderFlow.toast.autoDetectSetup': '配置完成后将自动检测',
+  'gitProviderFlow.err.networkError': '网络错误',
+  'gitProviderFlow.err.networkGithub':
+    '无法连接到 GitHub，请检查您的网络连接。',
+  'gitProviderFlow.err.popupBlocked': '浏览器拦截了弹窗',
+  'gitProviderFlow.err.allowPopups': '请允许此站点弹出窗口后重试。',
+  'gitProviderFlow.err.createAppFailed': '创建 GitHub App 失败',
+  'gitProviderFlow.err.unexpected': '发生未知错误，请重试。',
+  'gitProviderFlow.toast.openingGitlabApps': '正在打开 GitLab Applications 页面…',
+  'gitProviderFlow.toast.fillGitlabForm': '请按下方所示信息填写表单',
+  'gitProviderFlow.err.noExistingApp': '未找到已有的 GitHub App',
+  'gitProviderFlow.err.installUrlMissing': '尚未配置 GitHub App 安装地址',
+  'gitProviderFlow.err.loadInstallsFailed':
+    '无法加载已有的 GitHub 安装记录，请重试。',
+  'gitProviderFlow.toast.installsLoading':
+    '正在加载已有安装记录，请稍后重试。',
+  'gitProviderFlow.toast.openingInstall': '正在打开 GitHub App 安装页面…',
+  'gitProviderFlow.toast.completeInstallInNewTab':
+    '请在新标签页完成安装后返回此页面',
+  'gitProviderFlow.err.enterPat': '请输入个人访问令牌（PAT）',
+  'gitProviderFlow.err.enterClientCreds': '请同时填写 Client ID 与 Client Secret',
+  'gitProviderFlow.err.enterGiteaUrl': '请输入有效的 HTTPS Gitea 地址',
+  'gitProviderFlow.err.enterAccessToken': '请输入访问令牌',
+  'gitProviderFlow.err.enterBitbucketCreds': '请同时填写用户名和应用密码',
+  'gitProviderFlow.err.enterCloneUrl': '请输入有效的 HTTPS 仓库克隆地址',
+  'gitProviderFlow.err.enterPrivateToken': '请为私有仓库输入访问令牌',
+  'gitProviderFlow.toast.copied': '已复制到剪贴板！',
 } as const satisfies Record<keyof typeof enGitDeliveryDetail, string>

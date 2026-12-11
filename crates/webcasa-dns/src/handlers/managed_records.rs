@@ -69,7 +69,7 @@ pub struct SetManagedRecordRequest {
     pub environment_id: Option<i32>,
 }
 
-/// Request to import (adopt) an existing record into temps management
+/// Request to import (adopt) an existing record into Web.Casa management
 #[derive(Debug, Clone, Deserialize, ToSchema)]
 pub struct ImportManagedRecordRequest {
     /// Domain (any FQDN under a managed zone)
@@ -95,9 +95,9 @@ pub struct RecordOwnershipResponse {
     pub status: String,
     /// The record at the provider, when one exists
     pub record: Option<DnsRecord>,
-    /// Whether this temps install may modify the record
+    /// Whether this Web.Casa install may modify the record
     pub writable: bool,
-    /// Owning install's instance ID when owned by a different temps install
+    /// Owning install's instance ID when owned by a different Web.Casa install
     pub owner_instance: Option<String>,
     /// Project stamped in the ownership marker, when owned
     pub project_id: Option<i32>,
@@ -168,7 +168,7 @@ impl From<RecordOwnership> for RecordOwnershipResponse {
     }
 }
 
-/// Result of importing a record into temps management
+/// Result of importing a record into Web.Casa management
 #[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct ImportManagedRecordResponse {
     /// Record name that was imported
@@ -341,7 +341,7 @@ pub(super) async fn get_record_ownership(
         (status = 401, description = "Unauthorized"),
         (status = 403, description = "Insufficient permissions"),
         (status = 404, description = "Domain not managed by any DNS provider"),
-        (status = 409, description = "Record exists and is not managed by temps"),
+        (status = 409, description = "Record exists and is not managed by Web.Casa"),
     ),
     security(("bearer_auth" = []))
 )]
@@ -428,7 +428,7 @@ pub(super) async fn set_managed_record(
         (status = 401, description = "Unauthorized"),
         (status = 403, description = "Insufficient permissions"),
         (status = 404, description = "Domain not managed by any DNS provider"),
-        (status = 409, description = "Record is not managed by temps, is owned by another workflow, or is busy"),
+        (status = 409, description = "Record is not managed by Web.Casa, is owned by another workflow, or is busy"),
     ),
     security(("bearer_auth" = []))
 )]
@@ -488,7 +488,7 @@ pub(super) async fn remove_managed_record(
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// Import an existing DNS record into temps management (explicit adoption)
+/// Import an existing DNS record into Web.Casa management (explicit adoption)
 #[utoipa::path(
     tag = "DNS Records",
     post,
@@ -499,7 +499,7 @@ pub(super) async fn remove_managed_record(
         (status = 401, description = "Unauthorized"),
         (status = 403, description = "Insufficient permissions"),
         (status = 404, description = "Record or managed domain not found"),
-        (status = 409, description = "Record is owned by another temps install"),
+        (status = 409, description = "Record is owned by another Web.Casa install"),
     ),
     security(("bearer_auth" = []))
 )]

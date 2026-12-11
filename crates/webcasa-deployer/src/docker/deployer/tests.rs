@@ -807,7 +807,7 @@ fn memory_usage_handles_cache_larger_than_usage() {
 
 mod health_probe_exec_tests {
     use super::*;
-    use temps_test_containers::TestContainerExt;
+    use webcasa_test_utils::TestContainerExt;
     use testcontainers::{runners::AsyncRunner, GenericImage, ImageExt};
 
     #[tokio::test]

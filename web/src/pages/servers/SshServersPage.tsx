@@ -1373,12 +1373,12 @@ export function SshServersPage({ apiBase = '/api' }: SshServersPageProps) {
 
             <details className="rounded-md border p-3 text-xs space-y-3">
               <summary className="cursor-pointer font-medium text-foreground">
-                Advanced Compose &amp; port binding (optional)
+                {t('ssh.composeAdvanced.summary')}
               </summary>
               <div className="space-y-3 pt-2">
                 <div className="space-y-1">
                   <Label htmlFor="ssh-published-bind-ip" className="text-xs">
-                    Private / VPN published bind IP
+                    {t('ssh.composeAdvanced.publishedBindIpLabel')}
                   </Label>
                   <Input
                     id="ssh-published-bind-ip"
@@ -1387,15 +1387,13 @@ export function SshServersPage({ apiBase = '/api' }: SshServersPageProps) {
                     onChange={(e) => setPublishedBindIp(e.target.value)}
                   />
                   <p className="text-[11px] text-muted-foreground">
-                    Optional RFC 1918 / Tailscale (100.64.0.0/10) / IPv6 ULA
-                    interface used when publishing Compose ports and routing
-                    proxy traffic. Defaults to the SSH host&apos;s private IP.
+                    {t('ssh.composeAdvanced.publishedBindIpHint')}
                   </p>
                 </div>
 
                 <div className="space-y-1">
                   <Label htmlFor="ssh-compose-root-dir" className="text-xs">
-                    Remote Compose root directory
+                    {t('ssh.composeAdvanced.rootDirLabel')}
                   </Label>
                   <Input
                     id="ssh-compose-root-dir"
@@ -1404,9 +1402,7 @@ export function SshServersPage({ apiBase = '/api' }: SshServersPageProps) {
                     onChange={(e) => setComposeRootDir(e.target.value)}
                   />
                   <p className="text-[11px] text-muted-foreground">
-                    Leave empty to auto-select /opt/webcasa-managed/compose (for
-                    root) or $HOME/.local/share/webcasa-managed/compose (for
-                    non-root SSH users).
+                    {t('ssh.composeAdvanced.rootDirHint')}
                   </p>
                 </div>
 
@@ -1422,9 +1418,7 @@ export function SshServersPage({ apiBase = '/api' }: SshServersPageProps) {
                     htmlFor="ssh-allow-public-port-bind"
                     className="text-[11px] font-normal leading-snug cursor-pointer"
                   >
-                    Allow publishing Compose ports on a public-only SSH host
-                    (opt-in). Only enable this if your host firewall restricts
-                    ephemeral ports to the Web.Casa control plane.
+                    {t('ssh.composeAdvanced.allowPublicPortBindLabel')}
                   </Label>
                 </div>
               </div>

@@ -151,10 +151,10 @@ export const enTemplatesMultiAndGlobal = {
     'Inside a container this name is the container itself. Use this machine’s domain or LAN address.',
   'globalAlerts.reach.toastTitle': 'External URL saved',
   'globalAlerts.reach.toastDescription':
-    'Redeploy the apps that call Web.Casa, send telemetry or report errors so they get the new address.',
+    'Redeploy services that call the Web.Casa API so they pick up the updated external URL.',
   'globalAlerts.reach.title': 'Deployed apps cannot reach Web.Casa',
   'globalAlerts.reach.description':
-    'their calls to the Web.Casa API, telemetry and error reports are not arriving.',
+    'callbacks from deployed containers to the Web.Casa API are not arriving.',
   'globalAlerts.reach.askAdmin':
     'Ask an administrator to change the external URL.',
   'globalAlerts.reach.why': 'Why?',

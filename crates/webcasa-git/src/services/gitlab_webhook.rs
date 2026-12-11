@@ -136,7 +136,7 @@ impl GitLabWebhookClient {
     /// the auth method that determines which HTTP header is used.
     pub fn new(base_url: String, access_token: String, auth_method: WebhookAuthMethod) -> Self {
         let http = reqwest::Client::builder()
-            .user_agent("Temps-Engine/1.0")
+            .user_agent("WebCasa-Engine/2.0")
             .timeout(std::time::Duration::from_secs(30))
             .build()
             .map_err(|e| e.to_string());

@@ -501,6 +501,35 @@ mod tests {
         assert_eq!(body["can_create_domains"], true);
     }
 
+    #[tokio::test]
+    async fn platform_features_reports_removed_subsystems_as_false() {
+        let app = configure_platform_routes::<TestState>()
+            .with_state(Arc::new(TestState(PlatformInfoService::without_docker())));
+        let mut request = Request::builder()
+            .uri("/platform/features")
+            .body(Body::empty())
+            .expect("request");
+        if let Some(auth) = admin() {
+            request.extensions_mut().insert(auth);
+        }
+        let response = app.oneshot(request).await.expect("response");
+        assert_eq!(response.status(), StatusCode::OK);
+        let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
+            .await
+            .expect("body");
+        let body: serde_json::Value = serde_json::from_slice(&bytes).expect("json");
+        assert_eq!(body["deployments_local"], true);
+        assert_eq!(body["managed_services"], true);
+        assert_eq!(body["backups_local"], true);
+        assert_eq!(body["backups_remote"], true);
+        assert_eq!(body["imports"], true);
+        assert_eq!(body["log_aggregation"], true);
+        assert_eq!(body["sandboxes"], false);
+        assert_eq!(body["sandboxes_local"], false);
+        assert_eq!(body["kv"], false);
+        assert_eq!(body["vulnerability_scanning"], false);
+    }
+
     #[test]
     fn network_interfaces_not_found_maps_to_500() {
         let err = PlatformInfoError::NetworkInterfaces(std::io::Error::new(

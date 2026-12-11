@@ -1,6 +1,6 @@
 # Deploy an application
 
-Use this journey for a repository that should become a Temps project or a new
+Use this journey for a repository that should become a Web.Casa project or a new
 deployment of an existing project.
 
 If the request is to provision a named application rather than deploy the user's
@@ -16,7 +16,7 @@ source-deployment workflow.
 2. Run the router's capability checkpoint. Offer missing observability once;
    continue when the user declines.
 3. Inspect the named target context and existing projects with the current CLI.
-   A target context identifies a Temps server; it does not prove which project
+   A target context identifies a Web.Casa server; it does not prove which project
    environment is production. Never guess the server, project, environment,
    branch, or commit.
 4. If no project exists, read
@@ -25,7 +25,7 @@ source-deployment workflow.
 5. Explain the exact repository, project, environment, context, and health
    check before creating or deploying.
 6. Preserve the application's package manager and lockfile. Put secrets in the
-   Temps environment manager, never in `.temps.yaml` or source.
+   Web.Casa environment manager, never in `.temps.yaml` or source.
 7. Verify with the deployment list/status, bounded logs, and the deployment URL
    returned by structured output. Request the configured health endpoint on
    that host. A successful CLI exit alone is insufficient.

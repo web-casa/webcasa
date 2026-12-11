@@ -342,7 +342,7 @@ impl GitProviderManager {
                 let user_response = client
                     .get("https://api.github.com/user")
                     .header("Authorization", format!("Bearer {}", access_token))
-                    .header("User-Agent", "WebCasa-Engine")
+                    .header("User-Agent", "WebCasa-Engine/2.0")
                     .send()
                     .await
                     .map_err(|e| {

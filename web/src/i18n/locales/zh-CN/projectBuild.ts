@@ -82,7 +82,8 @@ export const zhCNProjectBuild = {
     '正在更新源码上下文设置…',
   'projectSettings.general.toast.sourceContextUpdated':
     '错误追踪源码上下文已更新',
-  'projectSettings.general.toast.tempsApiUpdating': '正在更新 Web.Casa API 路由…',
+  'projectSettings.general.toast.tempsApiUpdating':
+    '正在更新 Web.Casa API 路由…',
   'projectSettings.general.toast.tempsApiEnabled':
     'Web.Casa API 路径现已路由到此服务',
   'projectSettings.general.toast.tempsApiDisabled':
@@ -92,10 +93,10 @@ export const zhCNProjectBuild = {
   'projectSettings.general.toast.deleted': '服务已删除',
   'projectSettings.general.identity.title': '身份标识',
   'projectSettings.general.identity.description':
-    '此服务在控制台、URL、告警与链路追踪中的名称。',
+    '此服务在控制台、URL 与告警中的显示名称。',
   'projectSettings.general.nameLabel': '服务名称',
   'projectSettings.general.nameDescription':
-    '同时作为后续部署的 OpenTelemetry 服务名称，重命名后会在链路追踪和指标中开启新的序列。',
+    '在控制台、部署列表与告警通知中展示的名称。',
   'projectSettings.general.slugLabel': '服务标识（Slug）',
   'projectSettings.general.slugDescription': '用于此服务的访问 URL。',
   'projectSettings.general.telemetry.title': '遥测',
@@ -144,7 +145,8 @@ export const zhCNProjectBuild = {
   'projectDeploy.hosting.externalLabel': '在其他平台运行',
   'projectDeploy.hosting.externalDescription':
     '应用托管在 Web.Casa 之外（如 Vercel、Netlify、VPS）。Web.Casa 仅接收其分析、错误与链路数据，不会执行部署，并将其标记为外部服务。',
-  'projectDeploy.hosting.toastExternal': '{{name}} 已标记为在 Web.Casa 外部运行',
+  'projectDeploy.hosting.toastExternal':
+    '{{name}} 已标记为在 Web.Casa 外部运行',
   'projectDeploy.hosting.toastHosted': 'Web.Casa 现已恢复对 {{name}} 的部署',
   'projectDeploy.hosting.toastError': '无法更改运行位置',
   'projectDeploy.hosting.externalHintBefore':
@@ -193,7 +195,8 @@ export const zhCNProjectBuild = {
 
   // BuildConfigurationCard & project-directory.ts
   'projectBuild.config.title': '构建配置',
-  'projectBuild.config.description': 'Web.Casa 构建所使用的框架以及代码所在路径。',
+  'projectBuild.config.description':
+    'Web.Casa 构建所使用的框架以及代码所在路径。',
   'projectBuild.config.frameworkLabel': '框架',
   'projectBuild.config.noneSelected': '未选择',
   'projectBuild.config.changeButton': '更改',

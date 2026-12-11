@@ -522,7 +522,7 @@ impl BunnyProvider {
             port: 0,
             flags: 0,
             tag: String::new(),
-            comment: Some("Managed by Temps".into()),
+            comment: Some("Managed by Web.Casa".into()),
             disabled: false,
             accelerated: false,
             extra: HashMap::new(),
@@ -680,7 +680,7 @@ impl DnsProvider for BunnyProvider {
                     name: wanted,
                     record_type: record_type.to_string(),
                     reason: format!(
-                        "Bunny DNS {} record {} already occupies this name and cannot be managed through temps",
+                        "Bunny DNS {} record {} already occupies this name and cannot be managed through Web.Casa",
                         Self::bunny_kind_label(blocking.kind),
                         blocking.id
                     ),
@@ -743,7 +743,7 @@ impl DnsProvider for BunnyProvider {
             .find(|r| r.id == id)
             .ok_or_else(|| DnsError::RecordNotFound(id.to_string()))?;
         if existing.accelerated || existing.disabled {
-            return Err(DnsError::Validation(format!("Bunny DNS record {id} in {domain} is accelerated or disabled; change these settings in Bunny before updating through Temps")));
+            return Err(DnsError::Validation(format!("Bunny DNS record {id} in {domain} is accelerated or disabled; change these settings in Bunny before updating through Web.Casa")));
         }
         body.id = id;
         body.comment = existing.comment;
@@ -1101,7 +1101,7 @@ mod tests {
         let mut existing = fixture_record(20, 0);
         existing["MonitorType"] = json!(2);
         zone_mocks(&server, vec![existing.clone()]).await;
-        Mock::given(method("PUT")).and(path("/dnszone/10/records")).and(body_partial_json(json!({"Type":0,"Name":"www","Value":"192.0.2.2","Ttl":300,"Comment":"Managed by Temps"}))).respond_with(ResponseTemplate::new(201).set_body_json(fixture_record(21,0))).expect(1).mount(&server).await;
+        Mock::given(method("PUT")).and(path("/dnszone/10/records")).and(body_partial_json(json!({"Type":0,"Name":"www","Value":"192.0.2.2","Ttl":300,"Comment":"Managed by Web.Casa"}))).respond_with(ResponseTemplate::new(201).set_body_json(fixture_record(21,0))).expect(1).mount(&server).await;
         Mock::given(method("POST"))
             .and(path("/dnszone/10/records/20"))
             .and(body_partial_json(

@@ -36,8 +36,8 @@ import type { MigrationPlan, VerificationCheck, VerificationResult, MigrationRes
 const PRE_CHECKS: VerificationCheck[] = [
   {
     id: 'server-reachable',
-    name: 'Temps server reachable',
-    description: 'Verify the Temps server API is accessible',
+    name: 'Web.Casa server reachable',
+    description: 'Verify the Web.Casa server API is accessible',
     phase: 'pre',
   },
   {
@@ -49,7 +49,7 @@ const PRE_CHECKS: VerificationCheck[] = [
   {
     id: 'git-connection-exists',
     name: 'Git repository accessible',
-    description: 'Verify the target repository is accessible through a git provider connection in Temps',
+    description: 'Verify the target repository is accessible through a git provider connection in Web.Casa',
     phase: 'pre',
   },
 ]
@@ -58,7 +58,7 @@ const POST_CHECKS: VerificationCheck[] = [
   {
     id: 'project-created',
     name: 'Project created',
-    description: 'Verify the project was created in Temps',
+    description: 'Verify the project was created in Web.Casa',
     phase: 'post',
   },
   {
@@ -96,7 +96,7 @@ async function checkServerReachable(): Promise<VerificationResult> {
     if (error) {
       return {
         checkId: 'server-reachable',
-        name: 'Temps server reachable',
+        name: 'Web.Casa server reachable',
         passed: false,
         message: `Server responded with error: ${typeof error === 'object' && error !== null && 'detail' in error ? (error as { detail: string }).detail : 'unknown error'}`,
         severity: 'error',
@@ -104,7 +104,7 @@ async function checkServerReachable(): Promise<VerificationResult> {
     }
     return {
       checkId: 'server-reachable',
-      name: 'Temps server reachable',
+      name: 'Web.Casa server reachable',
       passed: true,
       message: 'Server is accessible',
       severity: 'info',
@@ -112,7 +112,7 @@ async function checkServerReachable(): Promise<VerificationResult> {
   } catch (err) {
     return {
       checkId: 'server-reachable',
-      name: 'Temps server reachable',
+      name: 'Web.Casa server reachable',
       passed: false,
       message: `Cannot reach server: ${err instanceof Error ? err.message : String(err)}`,
       severity: 'error',
@@ -202,7 +202,7 @@ async function checkGitRepoAccessible(git: import('./types.js').GitInfo): Promis
       checkId,
       name: checkName,
       passed: false,
-      message: `No ${git.provider} connection found in Temps. Git integration will be skipped. Connect ${git.provider} in Temps settings to enable automatic deployments.`,
+      message: `No ${git.provider} connection found in Web.Casa. Git integration will be skipped. Connect ${git.provider} in Web.Casa settings to enable automatic deployments.`,
       severity: 'warning',
     }
   }

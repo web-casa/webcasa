@@ -120,7 +120,7 @@ const PROVIDER_TYPES: { name: string; value: DnsProviderType }[] = [
 export function registerDnsCommands(program: Command): void {
   const dns = program
     .command('dns')
-    .description('Manage DNS providers and Temps-managed DNS records')
+    .description('Manage DNS providers and Web.Casa-managed DNS records')
 
   dns
     .command('list')
@@ -236,7 +236,7 @@ async function listDnsProviders(options: { json?: boolean }): Promise<void> {
 
   if (providers.length === 0) {
     info('No DNS providers configured')
-    info('Run: temps dns add')
+    info('Run: webcasa dns add')
     newline()
     return
   }
@@ -605,7 +605,7 @@ async function addProvider(rawOptions: AddProviderOptions): Promise<void> {
   })
 
   success(`${providerType} DNS provider created successfully`)
-  info('Run: temps dns test --id <id> to verify the connection')
+  info('Run: webcasa dns test --id <id> to verify the connection')
 }
 
 async function showProvider(options: { id: string; json?: boolean }): Promise<void> {

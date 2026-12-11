@@ -2,17 +2,16 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 /**
- * Internal access (ADR 101, ADR 105): which other projects, and which of the
- * user's sandboxes, may call this project's `*.temps.local` addresses
- * through the internal proxy.
+ * Internal access (ADR 101): which other projects may call this project's
+ * `*.temps.local` addresses through the internal proxy.
  *
  * By default only the project's own environments can call each other; every
- * other caller gets a 403. The card lists every other project and every one
- * of the user's sandboxes, each allowed in one click: all environments of
- * the caller may call this whole project, or the environment this card is
- * for. A narrower scope and a reason sit behind each row's "Limit…". The
- * project card manages every grant; an environment's card manages the grants
- * on that environment and shows the project-wide ones as inherited.
+ * other caller gets a 403. The card lists every other project, each allowed in
+ * one click: all environments of the caller may call this whole project, or
+ * the environment this card is for. A narrower scope and a reason sit behind
+ * each row's "Limit…". The project card manages every grant; an environment's
+ * card manages the grants on that environment and shows the project-wide ones
+ * as inherited.
  */
 import { useQuery } from '@tanstack/react-query'
 import { Waypoints } from 'lucide-react'
@@ -26,7 +25,6 @@ import {
   INTERNAL_ACCESS_SECTION_ID,
   exampleAddress,
   internalAccessWriteBlock,
-  sandboxCurl,
 } from './internal-access'
 
 interface InternalAccessCardProps {
@@ -80,7 +78,7 @@ export function InternalAccessCard({
           <p className="rounded-md border border-dashed p-3 text-sm text-muted-foreground [overflow-wrap:anywhere]">
             {t('projectInternalAccess.card.noGrantsPrefix', { projectName })}{' '}
             <code className="text-xs">
-              {sandboxCurl(projectSlug, environmentSlug)}
+              {`curl -sS ${exampleAddress(projectSlug, environmentSlug)}/`}
             </code>{' '}
             {t('projectInternalAccess.card.noGrantsSuffix')}
           </p>

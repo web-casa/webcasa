@@ -25,7 +25,7 @@ name: Database images
 
 on:
   push:
-    branches: [main]
+    branches: [main, v2]
     paths:
       - 'images/postgres-walg/**'
       - 'images/postgres-ha/**'
@@ -33,6 +33,9 @@ on:
       - 'images/timescaledb-walg/**'
       - 'images/redis-walg/**'
       - 'images/mongodb-walg/**'
+      - 'images/mysql-walg/**'
+      - 'images/valkey-walg/**'
+      - 'images/mariadb-walg/**'
       - '.github/workflows/database-images.yml'
       - '.github/scripts/database_image_matrix.py'
   pull_request:
@@ -43,6 +46,9 @@ on:
       - 'images/timescaledb-walg/**'
       - 'images/redis-walg/**'
       - 'images/mongodb-walg/**'
+      - 'images/mysql-walg/**'
+      - 'images/valkey-walg/**'
+      - 'images/mariadb-walg/**'
       - '.github/workflows/database-images.yml'
       - '.github/scripts/database_image_matrix.py'
       - '.github/scripts/test_database_image_matrix.py'
@@ -135,7 +141,7 @@ jobs:
             git fetch --no-tags --depth=1 origin "$base"
             images=$(git diff --name-only "$base" HEAD \
               | sed -nE 's#^images/([a-z0-9-]+)/.*#\1#p' \
-              | grep -vx 'mariadb-walg' | sort -u | paste -sd, - || true)
+              | sort -u | paste -sd, - || true)
           fi
           echo "Images whose build context changed: ${images:-none}"
           {

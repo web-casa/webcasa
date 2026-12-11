@@ -999,13 +999,13 @@ impl DnsProvider for PowerDnsProvider {
         };
         if rrset.records.iter().any(|record| record.disabled) {
             return Err(conflict(
-                "the PowerDNS record set at this name and type contains a disabled value; temps will not manage a record set it cannot see completely. Enable or remove the disabled value in PowerDNS",
+                "the PowerDNS record set at this name and type contains a disabled value; Web.Casa will not manage a record set it cannot see completely. Enable or remove the disabled value in PowerDNS",
             ));
         }
         let records = Self::convert_rrset(&rrset, &zone.name);
         if records.len() != rrset.records.len() {
             return Err(conflict(
-                "the PowerDNS record set at this name and type contains a value temps cannot read, so temps will not manage it",
+                "the PowerDNS record set at this name and type contains a value Web.Casa cannot read, so Web.Casa will not manage it",
             ));
         }
         Ok(records)

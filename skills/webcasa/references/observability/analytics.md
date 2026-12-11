@@ -1,6 +1,6 @@
 # Analytics
 
-For React apps, use the **add-react-analytics** skill for step-by-step provider/hook setup (`@webcasa/react-analytics`, `TempsAnalyticsProvider`, `useTrackEvent`, `useAnalytics`, session recording). That's currently the only official SDK — there is no Temps analytics SDK for other languages/frameworks. This file covers the underlying ingestion API so any language can send events directly over HTTP, the same way [error tracking](error-tracking.md) and [traces](tracing.md) are protocol-level rather than SDK-locked.
+For React apps, use the **add-react-analytics** skill for step-by-step provider/hook setup (`@webcasa/react-analytics`, `TempsAnalyticsProvider`, `useTrackEvent`, `useAnalytics`, session recording). That's currently the only official SDK — there is no Web.Casa analytics SDK for other languages/frameworks. This file covers the underlying ingestion API so any language can send events directly over HTTP, the same way [error tracking](error-tracking.md) and [traces](tracing.md) are protocol-level rather than SDK-locked.
 
 ## Ingestion endpoints
 
@@ -34,7 +34,7 @@ Implemented in `temps-analytics-events` crate: `src/handlers/events_handler.rs` 
 }
 ```
 
-There is no `project_id` field — the project is resolved server-side from the request's `Host` header via the deployment route table. This means calling `/api/_temps/event` **only works if the request's Host header matches a domain Temps already routes to a deployment** (the deployed app's own domain, or a Temps-assigned preview domain). A backend script running outside that domain can't just POST to the Temps console host and expect this to resolve — use the authenticated endpoint instead for out-of-band server-side event submission.
+There is no `project_id` field — the project is resolved server-side from the request's `Host` header via the deployment route table. This means calling `/api/_temps/event` **only works if the request's Host header matches a domain Web.Casa already routes to a deployment** (the deployed app's own domain, or a Web.Casa-assigned preview domain). A backend script running outside that domain can't just POST to the Web.Casa console host and expect this to resolve — use the authenticated endpoint instead for out-of-band server-side event submission.
 
 ### `ConsoleEventPayload` (authenticated endpoint)
 
@@ -64,14 +64,14 @@ Treat public browser analytics as untrusted input:
 
 - Never drive billing, authorization, entitlements, inventory, or authoritative revenue from `/api/_temps/event`.
 - Send conversion-critical events from authenticated server code after the business transaction commits.
-- Deduplicate in application business storage or an outbox before calling Temps when retries can create duplicates. Temps does not enforce idempotency from an identifier placed in `event_data`.
+- Deduplicate in application business storage or an outbox before calling Web.Casa when retries can create duplicates. Web.Casa does not enforce idempotency from an identifier placed in `event_data`.
 - Validate event names and allowlist bounded properties server-side for authoritative events.
 
 ## Quickstart: send analytics from any language
 
 Since there's no per-language SDK, the pattern is a plain HTTP POST — the same shape regardless of language:
 
-**From a backend already deployed on Temps** (has `TEMPS_API_URL` and `TEMPS_API_TOKEN` auto-injected — see the top-level [SKILL.md](../../SKILL.md) quickstart), record a custom server-side event with any HTTP client:
+**From a backend already deployed on Web.Casa** (has `TEMPS_API_URL` and `TEMPS_API_TOKEN` auto-injected — see the top-level [SKILL.md](../../SKILL.md) quickstart), record a custom server-side event with any HTTP client:
 
 ```bash
 curl -X POST "$TEMPS_API_URL/projects/$TEMPS_PROJECT_ID/events/ingest" \
@@ -89,7 +89,7 @@ curl -X POST "$TEMPS_API_URL/projects/$TEMPS_PROJECT_ID/events/ingest" \
 
 The equivalent in any language is just an authenticated JSON POST — Python (`requests.post(...)`), Go (`net/http` + `encoding/json`), Ruby (`Net::HTTP` or `httparty`), PHP (`curl_init`/Guzzle), Java (`HttpClient`), .NET (`HttpClient`), Rust (`reqwest`): no client library is needed because this is a plain REST call, not a protocol requiring a purpose-built SDK.
 
-`environment_id`/`deployment_id`/`project_id` are **not** currently among the auto-injected env vars (unlike `TEMPS_API_URL`/`TEMPS_API_TOKEN`) — read them from the Temps dashboard (**Project Settings**) or from whatever IDs your deployment automation already has on hand, and set them yourself (e.g. as regular env vars) if a backend needs to call this endpoint repeatedly.
+`environment_id`/`deployment_id`/`project_id` are **not** currently among the auto-injected env vars (unlike `TEMPS_API_URL`/`TEMPS_API_TOKEN`) — read them from the Web.Casa dashboard (**Project Settings**) or from whatever IDs your deployment automation already has on hand, and set them yourself (e.g. as regular env vars) if a backend needs to call this endpoint repeatedly.
 
 For browser-side tracking in a non-React frontend (vanilla JS, Vue, Svelte, a mobile app's WebView), POST directly to `/api/_temps/event` with `fetch`/`XMLHttpRequest`/equivalent using the `EventMetricsPayload` shape above — no auth needed, but it only resolves a project when the request's `Host` matches a routed deployment domain, so this only works called from code actually running on/against the deployed app's own origin.
 
@@ -133,7 +133,7 @@ Do not enable replay until all of these hold:
 - `maskAllInputs` is enabled.
 - Authentication, payment, medical, account, admin, and secrets-management routes/elements are blocked or masked.
 - The recorder that is actually mounted responds to consent changes; a separate control-hook state is not sufficient evidence.
-- A replay containing synthetic sensitive values has been inspected in Temps and the values are absent.
+- A replay containing synthetic sensitive values has been inspected in Web.Casa and the values are absent.
 
 Do not treat the current standalone `useSessionRecordingControl` hook as the consent boundary: it owns state independently from the mounted recorder. Consent must mount/start and stop/unmount the actual recording provider until the SDK exposes one shared control path.
 

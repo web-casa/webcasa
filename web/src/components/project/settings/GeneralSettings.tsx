@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 import { SaveRow, SettingsGroup } from '@webcasa/ds'
-import { SettingToggleRow } from '@/components/settings/SettingToggleRow'
 
 import { ProjectDeletionPreviewResponse, ProjectResponse } from '@/api/client'
 import {
@@ -15,7 +14,6 @@ import { AdminOnlyNote } from '@/components/ui/admin-only-note'
 import { Button } from '@/components/ui/button'
 import { ConfirmDeleteDialog } from '@/components/ui/confirm-delete-dialog'
 import { Skeleton } from '@/components/ui/skeleton'
-import { MonitoringToggles } from './MonitoringCard'
 import { useI18n, type TranslateFn } from '@/i18n'
 import { AlertTriangle, RefreshCw } from 'lucide-react'
 import {
@@ -175,62 +173,6 @@ export function GeneralSettings({ project, refetch }: GeneralSettingsProps) {
     navigate(`/projects/${updated?.slug ?? values.slug}/settings/general`)
   }
 
-  const handleToggleCrossProjectTraceSharing = async (enabled: boolean) => {
-    if (!project?.id) return
-
-    await toast.promise(
-      updateProjectSettings.mutateAsync({
-        path: { project_id: project.id! },
-        body: {
-          cross_project_trace_sharing: enabled,
-        },
-      }),
-      {
-        loading: t('projectSettings.general.toast.traceSharingUpdating'),
-        success: t('projectSettings.general.toast.traceSharingUpdated'),
-      }
-    )
-    refetch()
-  }
-
-  const handleToggleErrorSourceContext = async (enabled: boolean) => {
-    if (!project?.id) return
-
-    await toast.promise(
-      updateProjectSettings.mutateAsync({
-        path: { project_id: project.id! },
-        body: {
-          error_source_context_enabled: enabled,
-        },
-      }),
-      {
-        loading: t('projectSettings.general.toast.sourceContextUpdating'),
-        success: t('projectSettings.general.toast.sourceContextUpdated'),
-      }
-    )
-    refetch()
-  }
-
-  const handleToggleServesOwnTempsApi = async (enabled: boolean) => {
-    if (!project?.id) return
-
-    await toast.promise(
-      updateProjectSettings.mutateAsync({
-        path: { project_id: project.id! },
-        body: {
-          serves_own_temps_api: enabled,
-        },
-      }),
-      {
-        loading: t('projectSettings.general.toast.tempsApiUpdating'),
-        success: enabled
-          ? t('projectSettings.general.toast.tempsApiEnabled')
-          : t('projectSettings.general.toast.tempsApiDisabled'),
-      }
-    )
-    refetch()
-  }
-
   // `projects:delete` is held by the `admin` role alone: `platform_admin` is
   // read-only on deployable resources, so `useIsInstanceAdmin` would offer it
   // a button the server refuses. Gate on the exact role instead of letting the
@@ -340,49 +282,6 @@ export function GeneralSettings({ project, refetch }: GeneralSettingsProps) {
             />
           </form>
         </Form>
-      </SettingsGroup>
-
-      <SettingsGroup
-        title={t('projectSettings.general.telemetry.title')}
-        description={t('projectSettings.general.telemetry.description')}
-      >
-        <div className="divide-y">
-          {project.source_type !== 'external' && (
-            <MonitoringToggles project={project} refetch={refetch} />
-          )}
-          <SettingToggleRow
-            id="cross-project-trace-sharing"
-            label={t('projectSettings.general.traceSharingLabel')}
-            description={t('projectSettings.general.traceSharingDescription')}
-            checked={project?.cross_project_trace_sharing ?? true}
-            onCheckedChange={handleToggleCrossProjectTraceSharing}
-            disabled={updateProjectSettings.isPending}
-          />
-          <SettingToggleRow
-            id="error-source-context"
-            label={t('projectSettings.general.sourceContextLabel')}
-            description={t('projectSettings.general.sourceContextDescription')}
-            checked={project?.error_source_context_enabled ?? false}
-            onCheckedChange={handleToggleErrorSourceContext}
-            disabled={updateProjectSettings.isPending}
-          />
-          <SettingToggleRow
-            id="serves-own-temps-api"
-            label={t('projectSettings.general.servesOwnTempsApiLabel')}
-            description={
-              <>
-                {t('projectSettings.general.servesOwnTempsApiDescStart')}{' '}
-                <code>/api/_temps</code>{' '}
-                {t('projectSettings.general.servesOwnTempsApiDescMid')}{' '}
-                <code>/api/otel</code>{' '}
-                {t('projectSettings.general.servesOwnTempsApiDescEnd')}
-              </>
-            }
-            checked={project?.serves_own_temps_api ?? false}
-            onCheckedChange={handleToggleServesOwnTempsApi}
-            disabled={updateProjectSettings.isPending}
-          />
-        </div>
       </SettingsGroup>
 
       <SettingsGroup

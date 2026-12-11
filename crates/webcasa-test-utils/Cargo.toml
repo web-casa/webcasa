@@ -16,6 +16,7 @@ bollard = { workspace = true }
 sea-orm = { workspace = true }
 sea-orm-migration = { workspace = true }
 tempfile = { workspace = true }
+testcontainers = { workspace = true }
 webcasa-database = { path = "../webcasa-database" }
 webcasa-migrations = { path = "../webcasa-migrations" }
 thiserror = { workspace = true }

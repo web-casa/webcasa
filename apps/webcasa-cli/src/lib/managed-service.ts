@@ -32,7 +32,7 @@ export function printManagedServiceStatus(title: string, command: string, status
   keyValue('Healthy', status.enabled ? (status.healthy ? colors.success('yes') : colors.error('no')) : '-')
   keyValue('Image', status.docker_image ?? '-')
   keyValue('Version', status.version ?? '-')
-  if (!status.enabled) info(`Not enabled on this instance. Run: temps ${command} enable`)
+  if (!status.enabled) info(`Not enabled on this instance. Run: webcasa ${command} enable`)
   newline()
 }
 

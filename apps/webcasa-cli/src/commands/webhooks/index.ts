@@ -291,7 +291,7 @@ async function listWebhooksAction(options: ListOptions): Promise<void> {
 
   if (webhooksData.length === 0) {
     info('No webhooks configured')
-    info(`Run: temps webhooks create --project-id ${id} --url https://example.com/webhook --events all -y`)
+    info(`Run: webcasa webhooks create --project-id ${id} --url https://example.com/webhook --events all -y`)
     newline()
     return
   }

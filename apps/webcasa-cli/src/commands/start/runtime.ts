@@ -83,20 +83,20 @@ export function localPaths(home: string = homedir()): LocalPaths {
 }
 
 export function binaryPath(paths: LocalPaths, version: string): string {
-  return join(paths.bin, version, 'temps')
+  return join(paths.bin, version, 'webcasa')
 }
 
 /**
- * Whether a process's command line is the server `temps start` launched: the
+ * Whether a process's command line is the server `webcasa start` launched: the
  * binary under `~/.temps/local/bin`, running `serve`. A saved pid outlives a
- * reboot and can be reused by an unrelated program, so `temps stop` checks
+ * reboot and can be reused by an unrelated program, so `webcasa stop` checks
  * this before it signals anything.
  */
 export function isLocalServerCommand(command: string, paths: LocalPaths): boolean {
   const line = command.trim()
   const prefix = `${paths.bin}/`
-  // `<bin>/<version>/temps serve …`; the home folder may contain spaces.
-  return line.startsWith(prefix) && /^[^/\s]+\/temps serve(\s|$)/.test(line.slice(prefix.length))
+  // `<bin>/<version>/(webcasa|temps) serve …`; the home folder may contain spaces.
+  return line.startsWith(prefix) && /^[^/\s]+\/(?:webcasa|temps) serve(\s|$)/.test(line.slice(prefix.length))
 }
 
 /** A container on the install's network, as far as a reset needs to know it. */
@@ -165,7 +165,7 @@ export function volumeOwnership(
     return { owned: true }
   }
   const users = mountedBy.map((container) => container.name).join(', ')
-  return { owned: false, reason: `Temps did not create it (it was attached to ${users})` }
+  return { owned: false, reason: `Web.Casa did not create it (it was attached to ${users})` }
 }
 
 /**
@@ -202,8 +202,8 @@ export function releaseTarget(platform: string, arch: string): string {
     throw new StartError(
       'preflight',
       'unsupported_platform',
-      `temps start supports macOS and Linux on x64 or arm64; this machine is ${platform}/${arch}. ` +
-        'Install Temps on a Linux server instead: curl -fsSL https://temps.sh/deploy.sh | bash',
+      `webcasa start supports macOS and Linux on x64 or arm64; this machine is ${platform}/${arch}. ` +
+        'Install Web.Casa on a Linux server instead: curl -fsSL https://web.casa/deploy.sh | bash',
     )
   }
   return `temps-${os}-${cpu}`
@@ -239,7 +239,7 @@ export function manualVerifyCommands(version: string, target: string): string[] 
     `gh release download ${version} --repo ${RELEASE_REPO} --pattern ${archive} --pattern ${archive}.sigstore.json`,
     `cosign verify-blob --bundle ${archive}.sigstore.json --certificate-identity ${releaseIdentity(version)} ` +
       `--certificate-oidc-issuer ${GITHUB_ACTIONS_ISSUER} ${archive}`,
-    target.startsWith('temps-darwin') ? `shasum -a 256 ${archive}` : `sha256sum ${archive}`,
+    target.includes('darwin') ? `shasum -a 256 ${archive}` : `sha256sum ${archive}`,
   ]
 }
 
@@ -350,14 +350,14 @@ export function parseJsonOutput<T>(stdout: string, command: string): T {
   const start = stdout.indexOf('{')
   const end = stdout.lastIndexOf('}')
   if (start < 0 || end < start) {
-    throw new StartError('setup', 'no_json_output', `\`temps ${command}\` printed no JSON result.`)
+    throw new StartError('setup', 'no_json_output', `\`webcasa ${command}\` printed no JSON result.`)
   }
   try {
     return JSON.parse(stdout.slice(start, end + 1)) as T
   } catch {
     // Without the parser's message: Node quotes the text around the error, and
     // this output carries a password or an API key.
-    throw new StartError('setup', 'bad_json_output', `\`temps ${command}\` printed JSON that could not be parsed.`)
+    throw new StartError('setup', 'bad_json_output', `\`webcasa ${command}\` printed JSON that could not be parsed.`)
   }
 }
 

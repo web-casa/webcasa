@@ -393,7 +393,7 @@ mod tests {
     use super::*;
     use crate::{PortMapping, Protocol, ResourceLimits, RestartPolicy};
     use webcasa_runtime_health::Probe;
-    use temps_test_containers::TestContainerExt;
+    use webcasa_test_utils::TestContainerExt;
     use testcontainers::{
         core::{IntoContainerPort, WaitFor},
         runners::AsyncRunner,

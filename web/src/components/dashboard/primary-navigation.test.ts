@@ -4,38 +4,16 @@
 import { describe, expect, test } from 'bun:test'
 import {
   AUDIT_LOGS_URL,
-  PLUGINS_MANAGEMENT_URL,
   SETTINGS_OVERVIEW_URL,
-  isPluginsManagementRoute,
   isSettingsSidebarRoute,
   setupMenuEntry,
 } from './primary-navigation'
 
-describe('plugin management route', () => {
-  test('covers the list and the pages under it', () => {
-    expect(isPluginsManagementRoute(PLUGINS_MANAGEMENT_URL)).toBe(true)
-    expect(isPluginsManagementRoute('/settings/plugins/install')).toBe(true)
-  })
-
-  test('is not the pages a plugin adds', () => {
-    expect(isPluginsManagementRoute('/plugins/some-plugin')).toBe(false)
-    expect(isPluginsManagementRoute('/plugins/some-plugin/settings')).toBe(
-      false
-    )
-  })
-
-  test('does not match a similar prefix', () => {
-    expect(isPluginsManagementRoute('/settings/plugins-extra')).toBe(false)
-  })
-})
-
 describe('settings sidebar swap', () => {
-  test('swaps for settings pages, their overview and extensions', () => {
+  test('swaps for settings pages and their overview', () => {
     expect(isSettingsSidebarRoute('/settings')).toBe(true)
     expect(isSettingsSidebarRoute(SETTINGS_OVERVIEW_URL)).toBe(true)
     expect(isSettingsSidebarRoute('/settings/security')).toBe(true)
-    expect(isSettingsSidebarRoute(PLUGINS_MANAGEMENT_URL)).toBe(true)
-    expect(isSettingsSidebarRoute('/settings/plugins/install')).toBe(true)
   })
 
   test('swaps for the audit log, a settings page outside /settings', () => {
@@ -81,17 +59,16 @@ describe('settings sidebar swap', () => {
       expect(isSettingsSidebarRoute(path)).toBe(true)
   })
 
-  test('does not swap on what the tree holds, or on the assistant', () => {
+  test('does not swap on what the tree holds', () => {
     for (const path of [
       '/projects',
-      '/p/shop/logs',
+      '/p/shop/databases',
       '/projects/web/deployments',
-      '/logs',
       '/monitoring/alarms',
       '/storage/4',
       '/domains',
+      '/servers/ssh',
       '/monitoring/server',
-      '/chat',
     ])
       expect(isSettingsSidebarRoute(path)).toBe(false)
   })

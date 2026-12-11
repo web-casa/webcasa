@@ -31,7 +31,7 @@ function runConnect(shell: string, typedKey: string) {
   const { connectCli } = buildAiHarnessCommands('https://temps.example.com')
   // The trailing line runs in the user's shell after the block: the key must
   // not be left behind there.
-  const stdin = `${STUB_BUNX}\n${connectCli}\n${typedKey}\necho "AFTER[\${TEMPS_API_KEY-unset}]"\n`
+  const stdin = `${STUB_BUNX}\n${connectCli}\n${typedKey}\necho "AFTER[\${WEBCASA_TOKEN-unset}]"\n`
   const result = Bun.spawnSync([shell], {
     stdin: new TextEncoder().encode(stdin),
     env: { PATH: process.env.PATH ?? '/usr/bin:/bin', HOME: '/tmp' },
@@ -111,7 +111,7 @@ describe('AI harness onboarding commands', () => {
     expect(commands.connectCli).toContain(
       `bunx @webcasa/cli@${TEMPS_CLI_VERSION} login https://temps.example.com`
     )
-    expect(commands.connectCli).toContain('--api-key "$TEMPS_API_KEY"')
+    expect(commands.connectCli).toContain('--api-key "$WEBCASA_TOKEN"')
     expect(commands.connectCli).toContain('--context temps-example-com')
     // A subshell: the key and the cleanup traps end with the block.
     expect(commands.connectCli.startsWith('(')).toBe(true)

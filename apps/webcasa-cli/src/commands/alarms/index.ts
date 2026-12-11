@@ -75,7 +75,7 @@ export type AlarmScope = { kind: 'project'; projectId: number } | { kind: 'syste
 
 function addScopeOptions(command: Command): Command {
   return command
-    .option('-p, --project <slug>', 'Project slug (auto-detected from .temps/config.json or TEMPS_PROJECT)')
+    .option('-p, --project <slug>', 'Project slug (auto-detected from .temps/config.json or WEBCASA_PROJECT)')
     .option('--project-id <id>', 'Project ID (instead of --project)')
     .option('--system', 'Target host-wide system alarms (disk space, worker nodes) instead of a project')
 }
@@ -303,7 +303,7 @@ export function backlogCleanupCommand(scope: AlarmScope, since?: string): string
   if (since !== undefined && ageMinutes(since) <= ageMinutes(STALE_AGE)) return undefined
   const window = since === undefined ? '' : ` --since ${since}`
   const target = scope.kind === 'system' ? '--system' : `--project-id ${scope.projectId}`
-  return `temps alarms resolve --all --older-than ${STALE_AGE}${window} ${target}`
+  return `webcasa alarms resolve --all --older-than ${STALE_AGE}${window} ${target}`
 }
 
 function scopeLabel(scope: AlarmScope): string {

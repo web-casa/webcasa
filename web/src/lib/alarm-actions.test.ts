@@ -35,7 +35,7 @@ describe('alarmScopeLinks', () => {
       { label: 'deploy #30', href: '/projects/app/deployments/30' },
       {
         label: 'web-app-1',
-        href: '/projects/app/environments/containers/f00dcafe?env=4',
+        href: '/projects/app/environments/containers/f00dcafe?environment=4',
       },
     ])
   })
@@ -54,7 +54,7 @@ describe('alarmScopeLinks', () => {
     expect(links[1]).toEqual({ label: 'container #9', href: undefined })
   })
 
-  test('links an error-tracking alarm to its error group', () => {
+  test('keeps an error-tracking alarm scope unlinked without dead /errors route', () => {
     const links = alarmScopeLinks(
       alarm({
         alarm_type: 'error_tracking_threshold',
@@ -62,9 +62,7 @@ describe('alarmScopeLinks', () => {
       }),
       'app'
     )
-    expect(links).toEqual([
-      { label: 'error group #77', href: '/projects/app/errors/77' },
-    ])
+    expect(links).toEqual([{ label: 'error group #77' }])
   })
 
   test('reads project-wide when the alarm has no scope', () => {
@@ -111,7 +109,7 @@ describe('alarmQuickAction', () => {
     ).toEqual({ kind: 'redeploy', deploymentId: 30 })
   })
 
-  test('offers autofix for an error-tracking alarm', () => {
+  test('offers no autofix dead link for an error-tracking alarm', () => {
     expect(
       alarmQuickAction(
         alarm({
@@ -120,7 +118,7 @@ describe('alarmQuickAction', () => {
         }),
         'app'
       )
-    ).toEqual({ kind: 'autofix', href: '/projects/app/errors/77' })
+    ).toBe(null)
   })
 
   test('offers nothing for resolved alarms or types without a fix', () => {

@@ -23,7 +23,7 @@ describe('openGithubAppWindow', () => {
     const githubWindow = { opener: {} as unknown }
 
     const result = openGithubAppWindow(
-      'temps-github-app-abc',
+      'webcasa-github-app-abc',
       (url, target) => {
         opened.push([url, target])
         return githubWindow
@@ -31,7 +31,7 @@ describe('openGithubAppWindow', () => {
     )
 
     expect(result).toBe(githubWindow)
-    expect(opened).toEqual([['', 'temps-github-app-abc']])
+    expect(opened).toEqual([['', 'webcasa-github-app-abc']])
     expect(githubWindow.opener).toBeNull()
   })
 
@@ -47,9 +47,9 @@ describe('openGithubAppWindow', () => {
       },
     }
 
-    expect(openGithubAppWindow('temps-github-app-abc', () => crossOrigin)).toBe(
-      crossOrigin
-    )
+    expect(
+      openGithubAppWindow('webcasa-github-app-abc', () => crossOrigin)
+    ).toBe(crossOrigin)
   })
 
   test('a reused cross-origin window does not break the next attempt', () => {
@@ -70,11 +70,11 @@ describe('openGithubAppWindow', () => {
     }
 
     const first = tracker.begin(() =>
-      openGithubAppWindow('temps-github-app-abc', () => crossOrigin)
+      openGithubAppWindow('webcasa-github-app-abc', () => crossOrigin)
     )
     tracker.manifestPosted()
     const second = tracker.begin(() =>
-      openGithubAppWindow('temps-github-app-abc', () => crossOrigin)
+      openGithubAppWindow('webcasa-github-app-abc', () => crossOrigin)
     )
 
     expect(second.window).toBe(crossOrigin)
@@ -85,7 +85,7 @@ describe('openGithubAppWindow', () => {
   test('a blocked popup is passed through as null', () => {
     expect(
       openGithubAppWindow<{ opener: unknown }>(
-        'temps-github-app-abc',
+        'webcasa-github-app-abc',
         () => null
       )
     ).toBeNull()
@@ -126,9 +126,9 @@ describe('submitGitHubManifest', () => {
   })
 
   test('posts the manifest with the given state into the named window', () => {
-    const manifest = { name: 'temps-example', public: true }
+    const manifest = { name: 'webcasa-example', public: true }
 
-    submitGitHubManifest(manifest, 'issued-state', 'temps-github-app')
+    submitGitHubManifest(manifest, 'issued-state', 'webcasa-github-app')
 
     expect(submitted).toHaveLength(1)
     const form = submitted[0]
@@ -136,7 +136,7 @@ describe('submitGitHubManifest', () => {
     expect(form.action).toBe(
       'https://github.com/settings/apps/new?state=issued-state'
     )
-    expect(form.target).toBe('temps-github-app')
+    expect(form.target).toBe('webcasa-github-app')
     const field = form.querySelector(
       'input[name="manifest"]'
     ) as HTMLInputElement
@@ -149,7 +149,7 @@ describe('submitGitHubManifest', () => {
     }
 
     expect(() =>
-      submitGitHubManifest({}, 'issued-state', 'temps-github-app')
+      submitGitHubManifest({}, 'issued-state', 'webcasa-github-app')
     ).toThrow('blocked')
     expect(document.querySelectorAll('form')).toHaveLength(0)
   })
@@ -302,13 +302,14 @@ describe('githubAppWindowName', () => {
 
 describe('githubAppManifest', () => {
   const manifest = githubAppManifest({
-    name: 'temps-abc123',
-    origin: 'https://temps.example.test',
-    eventsUrl: 'https://temps.example.test/api/webhook/git/github/events',
+    name: 'webcasa-abc123',
+    origin: 'https://panel.example.test',
+    eventsUrl: 'https://panel.example.test/api/webhook/git/github/events',
   })
 
   test('asks for the permission to open issues from an error group', () => {
     expect(manifest.default_permissions.issues).toBe('write')
+    expect(manifest.description).toBe('Web.Casa deployment platform')
   })
 
   test('keeps the permissions deployments need', () => {
@@ -324,19 +325,19 @@ describe('githubAppManifest', () => {
   })
 
   test('points GitHub back at this server', () => {
-    expect(manifest.url).toBe('https://temps.example.test')
+    expect(manifest.url).toBe('https://panel.example.test')
     expect(manifest.redirect_url).toBe(
-      'https://temps.example.test/api/webhook/git/github/auth'
+      'https://panel.example.test/api/webhook/git/github/auth'
     )
     expect(manifest.callback_urls).toEqual([
-      'https://temps.example.test/api/webhook/git/github/auth',
-      'https://temps.example.test/api/webhook/git/github/callback',
+      'https://panel.example.test/api/webhook/git/github/auth',
+      'https://panel.example.test/api/webhook/git/github/callback',
     ])
     expect(manifest.setup_url).toBe(
-      'https://temps.example.test/api/webhook/git/github/install'
+      'https://panel.example.test/api/webhook/git/github/install'
     )
     expect(manifest.hook_attributes).toEqual({
-      url: 'https://temps.example.test/api/webhook/git/github/events',
+      url: 'https://panel.example.test/api/webhook/git/github/events',
       active: true,
     })
   })

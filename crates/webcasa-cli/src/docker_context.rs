@@ -84,7 +84,7 @@ fn endpoint_from(
     let docker_host = docker_host.map(str::trim).filter(|host| !host.is_empty());
     let context_note = match adoption {
         Some(Err(DockerContextSkip::NotLocalUnixSocket { name, host })) => Some(format!(
-            "the active Docker context '{name}' points at {host}, which Temps cannot use; \
+            "the active Docker context '{name}' points at {host}, which Web.Casa cannot use; \
              only local unix:// sockets are adopted"
         )),
         Some(Err(DockerContextSkip::SocketMissing { name, socket })) => Some(format!(

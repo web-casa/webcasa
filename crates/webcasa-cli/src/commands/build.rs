@@ -83,7 +83,7 @@ impl BuildCommand {
         use futures::StreamExt;
         use std::collections::HashMap;
 
-        println!("{}", "Temps Build".bright_blue().bold());
+        println!("{}", "Web.Casa Build".bright_blue().bold());
         println!();
 
         // Validate context path exists
@@ -379,11 +379,11 @@ impl BuildCommand {
         println!();
         println!("{}", "Build complete!".bright_green().bold());
         println!();
-        println!("To deploy this image to Temps, run:");
+        println!("To deploy this image to Web.Casa, run:");
         println!(
             "  {}",
             format!(
-                "temps deploy image --image {} --project <project> --environment <env>",
+                "webcasa deploy image --image {} --project <project> --environment <env>",
                 self.tag
             )
             .bright_cyan()

@@ -53,7 +53,7 @@ pub enum PublicIngressUrlError {
 
     #[error(
         "Public ingress URL host '{host}' is inside the preview domain '{preview_domain}'. \
-         Temps generates the hostnames directly under it (environments, deployments, \
+         Web.Casa generates the hostnames directly under it (environments, deployments, \
          services and workspace previews), so a callback hostname there can collide with \
          an application now or later. Use a hostname outside '{preview_domain}'"
     )]

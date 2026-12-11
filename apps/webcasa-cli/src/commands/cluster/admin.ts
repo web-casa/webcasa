@@ -269,7 +269,7 @@ export function registerClusterAdminCommands(cluster: Command, dns: Command): vo
         rotateClusterCa({ client, body: { expected_fingerprint: options.expectedFingerprint, confirmation: ROTATE_CONFIRMATION } }),
       )
       output(result, options, undefined, 'Cluster CA rotated')
-      if (!options.json) info('Re-enroll every node with a new enrollment token: temps cluster enrollment-tokens create')
+      if (!options.json) info('Re-enroll every node with a new enrollment token: webcasa cluster enrollment-tokens create')
     })
 
 }

@@ -163,7 +163,7 @@ async function createExternalProject(options: CreateOptions, skipPrompts: boolea
   newline()
   header(`${icons.check} Service Created`)
   keyValue('Slug', project.slug)
-  keyValue('Hosting', 'external (runs outside Temps, never deployed)')
+  keyValue('Hosting', 'external (runs outside Web.Casa, never deployed)')
   newline()
   info(`Send its analytics: bunx @webcasa/cli analytics keys create --project ${project.slug}`)
 }
@@ -416,8 +416,8 @@ export async function create(options: CreateOptions): Promise<void> {
     }
 
     newline()
-    info(`View your project: temps projects show ${project.slug}`)
-    info(`Deploy your project: temps deploy -p ${project.slug}`)
+    info(`View your project: webcasa projects show ${project.slug}`)
+    info(`Deploy your project: webcasa deploy -p ${project.slug}`)
   } catch (err) {
     error(getErrorMessage(err))
   }
@@ -565,14 +565,14 @@ async function createManualProject(
     }
 
     newline()
-    info(`View your project: temps projects show ${project.slug}`)
+    info(`View your project: webcasa projects show ${project.slug}`)
     if (sourceType === 'static_files') {
-      info(`Deploy static files: temps deploy:static -p ${project.slug} --path <path>`)
+      info(`Deploy static files: webcasa deploy:static -p ${project.slug} --path <path>`)
     } else {
       const imageHint = dockerImage ?? '<image>'
-      info(`Deploy a Docker image: temps deploy:image -p ${project.slug} --image ${imageHint}`)
+      info(`Deploy a Docker image: webcasa deploy:image -p ${project.slug} --image ${imageHint}`)
       if (sourceType === 'manual') {
-        info(`Or deploy static files: temps deploy:static -p ${project.slug} --path <path>`)
+        info(`Or deploy static files: webcasa deploy:static -p ${project.slug} --path <path>`)
       }
     }
   } catch (err) {

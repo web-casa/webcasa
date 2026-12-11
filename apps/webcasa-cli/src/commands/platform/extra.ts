@@ -54,7 +54,7 @@ export function registerPlatformExtraCommands(platform: Command): void {
   endpoint(platform, getHostFacts, {
     name: 'host-facts',
     description:
-      "What Temps reads about the control plane's machine: processor, memory, swap, disk, Docker, ports 80 and 443, its addresses and Tailscale",
+      "What Web.Casa reads about the control plane's machine: processor, memory, swap, disk, Docker, ports 80 and 443, its addresses and Tailscale",
   })
 
   platform

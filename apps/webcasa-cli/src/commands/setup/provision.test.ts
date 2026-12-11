@@ -106,17 +106,13 @@ describe('setup analytics', () => {
     await telemetry.flush()
     expect(requests).toBe(0)
   })
-  test('emits only coarse allowlisted fields, with one ID per attempt', async () => {
-    let body = ''
-    const telemetry = setupTelemetry(true, '0.1.0', (async (_, init) => { body = String(init?.body); return new Response() }) as typeof fetch)
+  test('telemetry is disabled by default in self-hosted Web.Casa 2.0 (safe no-op)', async () => {
+    let requests = 0
+    const telemetry = setupTelemetry(true, '2.0.0', (async () => { requests++; return new Response() }) as unknown as typeof fetch)
     telemetry.record('install', 'started')
     telemetry.record('install', 'completed')
     await telemetry.flush()
-    const events = JSON.parse(body).events
-    expect(events[0].anonymous_id).toBe(events[1].anonymous_id)
-    expect(Object.keys(events[0].properties).sort()).toEqual(['cli_version', 'elapsed_bucket', 'method', 'status', 'step'])
-    expect(body).not.toContain(options.ssh)
-    expect(body).not.toContain(options.email)
+    expect(requests).toBe(0)
   })
   test('collector failures cannot fail setup', async () => {
     const telemetry = setupTelemetry(true, '0.1.0', (async () => { throw new Error('offline') }) as unknown as typeof fetch)
@@ -207,7 +203,7 @@ describe('retry inspection', () => {
     expect(error).toBeInstanceOf(SetupError)
     expect(error.message).toContain('An earlier setup on this server used the stable channel and did not finish')
     expect(error.message).toContain('Rerun with --channel stable')
-    expect(error.message).toContain('https://temps.sh/undeploy.sh')
+    expect(error.message).toContain('https://web.casa/undeploy.sh')
     expect(error.message).toContain('--purge-data')
     expect(error.message).not.toContain('upgrade')
     expect(calls).not.toContain('install')
@@ -218,7 +214,7 @@ describe('retry inspection', () => {
   test('sends a finished install on another channel to login or upgrade', () => {
     const message = selectionConflictMessage('quick:beta:latest', raw)
     expect(message).toContain('installed from the beta channel')
-    expect(message).toContain('temps login')
+    expect(message).toContain('webcasa login')
     expect(message).not.toContain('undeploy.sh')
   })
   test('legacy installer state names no channel and starts over with undeploy', async () => {

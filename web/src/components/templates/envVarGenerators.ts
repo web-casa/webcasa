@@ -109,7 +109,7 @@ function parseExternalUrl(
  *      origin the user is configured to use.
  *   3. The current browser location, when it's not localhost — covers
  *      self-hosted installs that haven't completed onboarding yet.
- *   4. `https://temps.sh` as a final fallback for unconfigured local dev.
+ *   4. `https://web.casa` as a final fallback for unconfigured local dev.
  */
 export function resolveDeploymentUrlBase(opts?: {
   previewDomain?: string | null
@@ -152,7 +152,7 @@ export function resolveDeploymentUrlBase(opts?: {
     }
   }
 
-  return { scheme: 'https', host: 'temps.sh' }
+  return { scheme: 'https', host: 'web.casa' }
 }
 
 /**

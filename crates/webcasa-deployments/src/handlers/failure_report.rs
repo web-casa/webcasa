@@ -154,7 +154,7 @@ impl From<FailureReportError> for Problem {
                 .with_detail(
                     "This instance has outbound failure reporting disabled (TEMPS_TELEMETRY \
                      opt-out). No report was sent. You can still open a GitHub issue from the \
-                     deployment's failure view — that path never contacts a Temps server.",
+                     deployment's failure view — that path never contacts a Web.Casa server.",
                 ),
             FailureReportError::EmptyReport => problemdetails::new(
                 StatusCode::UNPROCESSABLE_ENTITY,

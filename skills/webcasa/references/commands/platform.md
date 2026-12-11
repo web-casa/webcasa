@@ -10,23 +10,22 @@ View platform and server information
 
 **Subcommands:**
 
-- `host-facts` - What Temps reads about the control plane's machine: processor, memory, swap, disk, Docker, ports 80 and 443, its addresses and Tailscale
+- `host-facts` - What Web.Casa reads about the control plane's machine: processor, memory, swap, disk, Docker, ports 80 and 443, its addresses and Tailscale
 - `operations` (`ops`) - List recent and in-flight operations: deployments, rollbacks, promotions, restores, backups, autofixes
 - `maturity` - Show the compatibility promise (stable, beta, experimental) for every feature
-- `geo` - Look up the location of an IP address in the server's geolocation database
 - `file` - Print a file from the server's static directory (or save it with -o)
 - `info` - Get platform information
 - `features` - Show which capabilities the server process actually provides
 - `access` - Get access and networking information
-- `reach` - Check whether deployed apps can reach Temps at the address they are given (TEMPS_API_URL). The connection is tried from one container on the control-plane host; apps on worker nodes are not tried
+- `reach` - Check whether deployed apps can reach Web.Casa at the address they are given (TEMPS_API_URL). The connection is tried from one container on the control-plane host; apps on worker nodes are not tried
 - `private-ip` - Get the server private IP address
 - `public-ip` - Get the server public IP address
-- `update` - Check for and apply temps releases on the server
+- `update` - Check for and apply Web.Casa releases on the server
 - `alert-rules` - Inspect and retune the control-plane's own monitoring alert rules
 
 ### `platform host-facts`
 
-What Temps reads about the control plane's machine: processor, memory, swap, disk, Docker, ports 80 and 443, its addresses and Tailscale
+What Web.Casa reads about the control plane's machine: processor, memory, swap, disk, Docker, ports 80 and 443, its addresses and Tailscale
 
 **Options:**
 
@@ -52,18 +51,6 @@ List recent and in-flight operations: deployments, rollbacks, promotions, restor
 ### `platform maturity`
 
 Show the compatibility promise (stable, beta, experimental) for every feature
-
-**Options:**
-
-| Flag | Description | Default | Required |
-|------|-------------|---------|----------|
-| `--json` | Output in JSON format | - | No |
-
-### `platform geo`
-
-Look up the location of an IP address in the server's geolocation database
-
-**Usage:** `platform geo <ip> [options]`
 
 **Options:**
 
@@ -115,7 +102,7 @@ Get access and networking information
 
 ### `platform reach`
 
-Check whether deployed apps can reach Temps at the address they are given (TEMPS_API_URL). The connection is tried from one container on the control-plane host; apps on worker nodes are not tried
+Check whether deployed apps can reach Web.Casa at the address they are given (TEMPS_API_URL). The connection is tried from one container on the control-plane host; apps on worker nodes are not tried
 
 **Options:**
 
@@ -133,7 +120,7 @@ Get the server public IP address
 
 ### `platform update`
 
-Check for and apply temps releases on the server
+Check for and apply Web.Casa releases on the server
 
 **Subcommands:**
 

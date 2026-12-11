@@ -66,7 +66,8 @@ async function listAction(options: { json?: boolean }): Promise<void> {
   // the active marker (and JSON `isActive`) must reflect the env selection,
   // not just the on-disk flag — otherwise `context ls` lies about what the
   // next command will actually use.
-  const envContext = process.env.TEMPS_CONTEXT?.trim() || null
+  const envContextVar = process.env.WEBCASA_CONTEXT?.trim() ? 'WEBCASA_CONTEXT' : 'TEMPS_CONTEXT'
+  const envContext = process.env.WEBCASA_CONTEXT?.trim() || process.env.TEMPS_CONTEXT?.trim() || null
   const envContextExists = envContext
     ? contexts.some((c) => c.name === envContext)
     : false
@@ -79,7 +80,7 @@ async function listAction(options: { json?: boolean }): Promise<void> {
     }
     newline()
     info('No contexts configured.')
-    info(`Run ${colors.bold('temps login <url>')} to create one.`)
+    info(`Run ${colors.bold('webcasa login <url>')} to create one.`)
     info(`Storage path: ${colors.muted(contextsPath())}`)
     newline()
     return
@@ -104,10 +105,10 @@ async function listAction(options: { json?: boolean }): Promise<void> {
 
   if (envContext) {
     if (envContextExists) {
-      info(`Active context pinned by ${colors.bold('TEMPS_CONTEXT')}=${colors.primary(envContext)}`)
+      info(`Active context pinned by ${colors.bold(envContextVar)}=${colors.primary(envContext)}`)
     } else {
       warning(
-        `${colors.bold('TEMPS_CONTEXT')}=${envContext} does not match any context below — the CLI will be unauthenticated.`,
+        `${colors.bold(envContextVar)}=${envContext} does not match any context below — the CLI will be unauthenticated.`,
       )
     }
   }
@@ -157,10 +158,11 @@ async function useAction(name: string): Promise<void> {
   // `setActiveContext` updated the on-disk flag, but a live `TEMPS_CONTEXT`
   // env var still wins at resolution time. Warn so the user isn't surprised
   // that their switch appears to have no effect.
-  const envContext = process.env.TEMPS_CONTEXT?.trim() || null
+  const envContextVar = process.env.WEBCASA_CONTEXT?.trim() ? 'WEBCASA_CONTEXT' : 'TEMPS_CONTEXT'
+  const envContext = process.env.WEBCASA_CONTEXT?.trim() || process.env.TEMPS_CONTEXT?.trim() || null
   if (envContext && envContext !== name) {
     warning(
-      `${colors.bold('TEMPS_CONTEXT')}=${envContext} is set and overrides this switch. ` +
+      `${colors.bold(envContextVar)}=${envContext} is set and overrides this switch. ` +
         `Unset it for "${name}" to take effect.`,
     )
   }
@@ -190,7 +192,7 @@ async function removeAction(name: string): Promise<void> {
   }
   success(`Removed context "${name}"`)
   warning(
-    'Server-side API key was NOT revoked. Run `temps logout --context <name>` first if you want to revoke it on the server.',
+    'Server-side API key was NOT revoked. Run `webcasa logout --context <name>` first if you want to revoke it on the server.',
   )
   const remaining = await getActiveContext()
   if (remaining) {
@@ -216,11 +218,12 @@ async function renameAction(oldName: string, newName: string): Promise<void> {
     }
     return
   }
-  const envContext = process.env.TEMPS_CONTEXT?.trim() || null
+  const envContextVar = process.env.WEBCASA_CONTEXT?.trim() ? 'WEBCASA_CONTEXT' : 'TEMPS_CONTEXT'
+  const envContext = process.env.WEBCASA_CONTEXT?.trim() || process.env.TEMPS_CONTEXT?.trim() || null
   success(`Renamed context "${oldName}" → "${newName}"`)
   if (envContext === oldName) {
     warning(
-      `${colors.bold('TEMPS_CONTEXT')}=${oldName} is set in your environment. ` +
+      `${colors.bold(envContextVar)}=${oldName} is set in your environment. ` +
         `Update it to "${newName}" for the change to take effect in this shell.`,
     )
   }
@@ -233,7 +236,7 @@ async function currentAction(options: { json?: boolean }): Promise<void> {
       jsonOutput(null)
       return
     }
-    info('No active context. Run `temps login <url>` first.')
+    info('No active context. Run `webcasa login <url>` first.')
     return
   }
   if (options.json) {
@@ -246,14 +249,14 @@ async function currentAction(options: { json?: boolean }): Promise<void> {
     })
     return
   }
-  // Just print the name — friendly for shell scripting (`echo $(temps context current)`).
+  // Just print the name — friendly for shell scripting (`echo $(webcasa context current)`).
   console.log(active.name)
 }
 
 export function registerContextCommands(program: Command): void {
   const ctx = program
     .command('context')
-    .description('Manage CLI contexts (one set of credentials per Temps server)')
+    .description('Manage CLI contexts (one set of credentials per Web.Casa server)')
 
   ctx
     .command('list')

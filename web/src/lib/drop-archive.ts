@@ -393,7 +393,7 @@ export async function prepareDrop(
 
   const archive = await createStoredZip(entries, signal)
   return {
-    file: new File([archive], 'temps-drop.zip', { type: 'application/zip' }),
+    file: new File([archive], 'webcasa-drop.zip', { type: 'application/zip' }),
     fileCount: files.length,
     rootPage,
     leftOut,

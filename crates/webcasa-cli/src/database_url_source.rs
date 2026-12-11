@@ -440,7 +440,7 @@ fn resolve_with(
                     }
                     Ok(None) => {
                         let mut outcome =
-                            "found, but it sets no database URL for `temps serve`".to_string();
+                            "found, but it sets no database URL for `webcasa serve`".to_string();
                         for problem in &definition.problems {
                             outcome.push_str("; ");
                             outcome.push_str(problem);
@@ -532,13 +532,13 @@ where
 pub fn command_line_warning() -> String {
     format!(
         "The database URL was passed with {DATABASE_URL_FLAG}, so its password is visible \
-         in the service definition (e.g. `systemctl cat temps`) and briefly in process \
+         in the service definition (e.g. `systemctl cat webcasa`) and briefly in process \
          listings. Move it out of the command line: put \
          `{DATABASE_URL_ENV}=postgres://...` in a root-owned 0600 file such as \
-         /etc/temps/temps.env and reference it with `EnvironmentFile=/etc/temps/temps.env`, \
+         /etc/webcasa/webcasa.env and reference it with `EnvironmentFile=/etc/webcasa/webcasa.env`, \
          or store the bare URL in a 0600 file and use \
-         `LoadCredential={DATABASE_URL_CREDENTIAL}:/etc/temps/database-url` \
-         (or {DATABASE_URL_FILE_ENV}=/etc/temps/database-url). Then drop \
+         `LoadCredential={DATABASE_URL_CREDENTIAL}:/etc/webcasa/database-url` \
+         (or {DATABASE_URL_FILE_ENV}=/etc/webcasa/database-url). Then drop \
          {DATABASE_URL_FLAG} from ExecStart."
     )
 }

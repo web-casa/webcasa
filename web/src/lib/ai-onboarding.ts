@@ -6,6 +6,7 @@ import type {
   AiHarnessState,
   AiHarnessStatusResponse,
 } from '@/api/client'
+import type { Locale } from '@/i18n'
 
 export const AI_HARNESS_KEY_NAME = 'Web.Casa AI harness'
 /**
@@ -167,9 +168,20 @@ export function shouldShowHarnessPendingBanner({
 
 /** One line naming the credential that proved the harness connected. */
 export function describeHarnessConnection(
-  via: AiHarnessCredential | null | undefined
+  via: AiHarnessCredential | null | undefined,
+  locale: Locale = 'en'
 ): string | null {
   if (!via) return null
+  if (locale === 'zh-CN') {
+    switch (via.kind) {
+      case 'dedicated_key':
+        return `已使用「${AI_HARNESS_KEY_NAME}」专用密钥认证`
+      case 'cli_login':
+        return `已通过浏览器批准的 CLI 登录认证（密钥前缀 ${via.key_prefix}…）`
+      case 'mcp_client':
+        return `已通过 MCP 客户端密钥认证（密钥前缀 ${via.key_prefix}…）`
+    }
+  }
   switch (via.kind) {
     case 'dedicated_key':
       return `Authenticated with the “${AI_HARNESS_KEY_NAME}” key`
@@ -223,9 +235,9 @@ export function buildAiHarnessCommands(origin: string): AiHarnessCommands {
       '  trap restore_tty EXIT',
       "  trap 'restore_tty; exit 130' INT TERM HUP",
       "  printf 'Web.Casa API key: '; stty -echo 2>/dev/null",
-      '  IFS= read -r TEMPS_API_KEY; restore_tty; echo',
-      '  if [ -n "$TEMPS_API_KEY" ]; then',
-      `    ${cli} login ${instanceOrigin} --api-key "$TEMPS_API_KEY" --context ${context}`,
+      '  IFS= read -r WEBCASA_TOKEN; restore_tty; echo',
+      '  if [ -n "$WEBCASA_TOKEN" ]; then',
+      `    ${cli} login ${instanceOrigin} --api-key "$WEBCASA_TOKEN" --context ${context}`,
       '  else',
       "    echo 'No API key entered; the CLI was not logged in.' >&2",
       '  fi',

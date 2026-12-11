@@ -126,7 +126,7 @@ if [ -f /root/.temps/setup-result.json ]; then
 fi
 installer=$(mktemp /root/.temps/cli-installer.XXXXXX)
 trap 'rm -f "$installer"' EXIT
-curl --proto '=https' --tlsv1.2 -fsSL --connect-timeout 15 --max-time 60 https://temps.sh/deploy.sh -o "$installer"
+curl --proto '=https' --tlsv1.2 -fsSL --connect-timeout 15 --max-time 60 https://web.casa/deploy.sh -o "$installer"
 # Installer output includes credentials. Keep it on the server with mode 0600.
 touch /root/.temps/cli-setup.log
 chmod 600 /root/.temps/cli-setup.log
@@ -168,7 +168,7 @@ export function runSsh(options: SetupOptions, script: string, step: SetupStep): 
           10: 'This PoC requires Linux.',
           11: 'This PoC requires x86_64 or ARM64.',
           12: 'Install curl, flock and cksum on the server, then retry.',
-          13: 'An existing installation was found without wizard state. Connect with temps login instead; no installation was changed.',
+          13: 'An existing installation was found without wizard state. Connect with webcasa login instead; no installation was changed.',
           14: 'A required port (80, 443, 5432 or 8080) is occupied. Choose a clean VPS or resolve the conflict; no service was stopped.',
         }
         if (step === 'preflight' && code !== null && preflightReasons[code]) {
@@ -204,7 +204,7 @@ export function parseResult(raw: string): SetupResult {
 // selection, the installer's .wizard-state (which it resumes from), the binary
 // it kept, /root/.temps/data and the database container holding port 5432,
 // or preflight refuses the server. undeploy.sh --purge-data removes all of it.
-const START_OVER = 'download https://temps.sh/undeploy.sh on the server and run it with --purge-data (it removes that run\'s service, database container and /root/.temps)'
+const START_OVER = 'download https://web.casa/undeploy.sh on the server and run it with --purge-data (it removes that run\'s service, database container and /root/.temps)'
 
 /**
  * Explains a channel/version mismatch with what an earlier run recorded. A run
@@ -221,7 +221,7 @@ export function selectionConflictMessage(recordedSelection: string, cachedRaw: s
   let completed = false
   try { parseResult(cachedRaw); completed = true } catch { /* No finished install. */ }
   if (completed) {
-    return `Temps on this server was installed from ${recorded}. Setup does not change an existing installation: connect to it with temps login, or upgrade it on the server.`
+    return `Web.Casa on this server was installed from ${recorded}. Setup does not change an existing installation: connect to it with webcasa login, or upgrade it on the server.`
   }
   return `An earlier setup on this server used ${recorded} and did not finish. Rerun with --channel ${channel}${version === 'latest' ? '' : ` --runtime-version ${version}`}, or, to switch, ${START_OVER} first.`
 }
@@ -254,7 +254,7 @@ export async function provision(options: SetupOptions, deps: SetupDependencies):
     let metadata: { mode?: string; channel?: string } | undefined
     try { metadata = JSON.parse(cachedRaw) } catch { /* Incomplete result: resume installer. */ }
     if (metadata && ((metadata.mode !== undefined && metadata.mode !== 'quick') || (metadata.channel !== undefined && metadata.channel !== options.channel))) {
-      throw new SetupError('preflight', 'selection_conflict', 'Existing setup mode or channel does not match QuickStart. Use temps login to connect or the server upgrade workflow to reconfigure it.')
+      throw new SetupError('preflight', 'selection_conflict', 'Existing setup mode or channel does not match QuickStart. Use webcasa login to connect or the server upgrade workflow to reconfigure it.')
     }
     if (!recordedSelection && snapshot !== 'absent' && (options.runtimeVersion || metadata?.mode !== 'quick' || metadata?.channel !== options.channel)) {
       throw new SetupError('preflight', 'unknown_selection', 'Cannot establish the previous runtime selection. Inspect the legacy installer state on the server before reconfiguration; no installation was changed.')

@@ -1198,15 +1198,15 @@ impl PluginManager {
         let mut combined_openapi = OpenApiBuilder::new()
             .info(
                 InfoBuilder::new()
-                    .title("Temps")
+                    .title("Web.Casa")
                     .description(Some(
                         "An API for managing projects, deployments, and infrastructure resources",
                     ))
                     .version("1.0.0")
                     .contact(Some(
                         ContactBuilder::new()
-                            .name(Some("Temps Support"))
-                            .url(Some("https://temps.sh"))
+                            .name(Some("Web.Casa"))
+                            .url(Some("https://web.casa"))
                             .build(),
                     ))
                     .build(),

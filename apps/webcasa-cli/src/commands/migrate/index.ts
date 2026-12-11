@@ -234,7 +234,7 @@ async function runMigrationWizard(options: { from?: string }): Promise<void> {
   // Step 10: Final confirmation
   newline()
   const confirmed = await promptConfirm({
-    message: `Execute migration? This will create the project "${modifiedPlan.project.name}" in Temps.`,
+    message: `Execute migration? This will create the project "${modifiedPlan.project.name}" in Web.Casa.`,
     default: false,
   })
 
@@ -270,7 +270,7 @@ async function runMigrationWizard(options: { from?: string }): Promise<void> {
   if (result.success) {
     success('Migration completed successfully!')
     if (result.projectSlug) {
-      info(`View your project: temps projects show ${result.projectSlug}`)
+      info(`View your project: webcasa projects show ${result.projectSlug}`)
     }
   } else {
     warning('Migration completed with errors. Review the results above.')

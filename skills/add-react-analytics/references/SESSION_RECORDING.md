@@ -1,6 +1,8 @@
 # Session Recording
 
-Privacy-aware session recording (rrweb under the hood) with visual replay in the Temps dashboard.
+> **Note (Web.Casa 2.0 compatibility):** Session-replay ingestion was pruned from the slimmed Web.Casa 2.0 single-binary core; this reference applies to compatible `@webcasa/react-analytics` SDK session-recording setups.
+
+Privacy-aware session recording (rrweb under the hood) with `@webcasa/react-analytics`.
 
 > **Verified against the real package.** There are **two distinct ways** to record, with different APIs. A prior version of this doc invented `<SessionRecordingProvider enabled maskAllInputs blockClass>` and a `/api/_temps/recordings` endpoint — both wrong.
 
@@ -36,7 +38,7 @@ import { TempsAnalyticsProvider } from '@webcasa/react-analytics';
 
 `sessionRecordingConfig` is the `TempsAnalyticsProviderProps["sessionRecordingConfig"]` shape — confirm the full field list in `package/dist/types.d.ts`.
 
-Recording events POST to `${basePath}/session-replay` (i.e. `/api/_temps/session-replay` for Temps-hosted apps), captured by the `temps-analytics-session-replay` backend.
+Recording events POST to `${basePath}/session-replay` (i.e. `/api/_temps/session-replay` for Web.Casa-hosted apps with compatible session-replay ingestion).
 
 ## Optional: user-toggleable recording (consent flows)
 
@@ -151,7 +153,7 @@ If you set custom class names in `sessionRecordingConfig`, use those instead.
 
 1. Open DevTools → Network and look for POSTs to `/api/_temps/session-replay`.
 2. Interact with the app to generate events.
-3. Open the session replay in the Temps dashboard.
+3. Open the session replay in the compatible replay dashboard.
 4. Confirm masked/blocked elements are obscured in the replay.
 
 ## Troubleshooting

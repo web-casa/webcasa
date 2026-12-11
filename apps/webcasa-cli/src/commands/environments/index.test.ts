@@ -497,8 +497,8 @@ describe('vars set value sources', () => {
     let help = ''
     set.configureOutput({ writeOut: (text) => { help += text } })
     set.outputHelp()
-    expect(help).toContain('temps environments vars set DB_PASSWORD --secret --value-file ./db-password.txt')
-    expect(help).toContain('op read op://vault/db/password | temps environments vars set DB_PASSWORD --secret --value-stdin')
+    expect(help).toContain('webcasa environments vars set DB_PASSWORD --secret --value-file ./db-password.txt')
+    expect(help).toContain('op read op://vault/db/password | webcasa environments vars set DB_PASSWORD --secret --value-stdin')
     expect(help.indexOf('--value-file ./db-password.txt')).toBeLessThan(help.indexOf('LOG_LEVEL'))
   })
 })

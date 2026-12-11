@@ -32,11 +32,6 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Switch } from '@/components/ui/switch'
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from '@/components/ui/tooltip'
 import { useBreadcrumbs } from '@/contexts/BreadcrumbContext'
 import { useSensitiveActionVerification } from '@/hooks/useSensitiveActionVerification'
 import { usePageTitle } from '@/hooks/usePageTitle'
@@ -70,8 +65,6 @@ function providerIcon(
     case 'google':
       return SiGoogle
     case 'azure-ad':
-      return Cloud
-    case 'temps_cloud':
       return Cloud
     case 'generic':
     default:
@@ -133,7 +126,10 @@ export function AuthSettingsPage() {
     ])
   }, [setBreadcrumbs, t])
 
-  const providers = providersQuery.data ?? []
+  const providers = (providersQuery.data ?? []).filter(
+    (provider) =>
+      provider.template !== 'temps_cloud' && !provider.managed_by_cloud
+  )
   // The "no providers" empty state is a statement about the installation, so
   // it needs a read that succeeded. A refused or failed read knows nothing.
   const providersUnknown =
@@ -145,8 +141,6 @@ export function AuthSettingsPage() {
       body: { enabled },
     })
   }
-
-  const managedByCloudTooltip = t('settingsAuth.managedByCloudTooltip')
 
   return (
     <div className="space-y-6">
@@ -244,12 +238,6 @@ export function AuthSettingsPage() {
                       <Badge variant="outline" className="shrink-0">
                         {formatOidcTemplateLabel(provider.template, t)}
                       </Badge>
-                      {provider.managed_by_cloud && (
-                        <Badge className="shrink-0 gap-1">
-                          <Cloud className="h-3 w-3" aria-hidden="true" />
-                          {t('settingsAuth.managedByCloudBadge')}
-                        </Badge>
-                      )}
                       {!provider.enabled && (
                         <Badge variant="secondary" className="shrink-0">
                           {t('settingsAuth.disabledBadge')}
@@ -262,39 +250,22 @@ export function AuthSettingsPage() {
                   </div>
                 </Link>
                 <div className="flex shrink-0 items-center gap-2">
-                  {provider.managed_by_cloud ? (
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <span tabIndex={0}>
-                          <Switch
-                            checked={provider.enabled}
-                            disabled
-                            aria-label={t('settingsAuth.managedByCloudAria', {
-                              name: provider.name,
-                            })}
-                          />
-                        </span>
-                      </TooltipTrigger>
-                      <TooltipContent>{managedByCloudTooltip}</TooltipContent>
-                    </Tooltip>
-                  ) : (
-                    <Switch
-                      checked={provider.enabled}
-                      disabled={togglingThis}
-                      onCheckedChange={(checked) =>
-                        handleToggle(provider, checked)
-                      }
-                      aria-label={
-                        provider.enabled
-                          ? t('settingsAuth.disableProviderAria', {
-                              name: provider.name,
-                            })
-                          : t('settingsAuth.enableProviderAria', {
-                              name: provider.name,
-                            })
-                      }
-                    />
-                  )}
+                  <Switch
+                    checked={provider.enabled}
+                    disabled={togglingThis}
+                    onCheckedChange={(checked) =>
+                      handleToggle(provider, checked)
+                    }
+                    aria-label={
+                      provider.enabled
+                        ? t('settingsAuth.disableProviderAria', {
+                            name: provider.name,
+                          })
+                        : t('settingsAuth.enableProviderAria', {
+                            name: provider.name,
+                          })
+                    }
+                  />
                   <DropdownMenu>
                     <DropdownMenuTrigger asChild>
                       <Button
@@ -309,40 +280,19 @@ export function AuthSettingsPage() {
                     <DropdownMenuContent align="end">
                       <DropdownMenuItem asChild>
                         <Link to={`/settings/auth/providers/${provider.id}`}>
-                          {provider.managed_by_cloud
-                            ? t('settingsAuth.viewAction')
-                            : t('settingsAuth.configureAction')}
+                          {t('settingsAuth.configureAction')}
                         </Link>
                       </DropdownMenuItem>
-                      {provider.managed_by_cloud ? (
-                        <Tooltip>
-                          <TooltipTrigger asChild>
-                            <span>
-                              <DropdownMenuItem
-                                disabled
-                                className="text-destructive focus:text-destructive"
-                              >
-                                <Trash2 className="mr-2 h-4 w-4" />
-                                {t('common.delete')}
-                              </DropdownMenuItem>
-                            </span>
-                          </TooltipTrigger>
-                          <TooltipContent side="left">
-                            {managedByCloudTooltip}
-                          </TooltipContent>
-                        </Tooltip>
-                      ) : (
-                        <DropdownMenuItem
-                          className="text-destructive focus:text-destructive"
-                          onSelect={(event) => {
-                            event.preventDefault()
-                            setDeleteTarget(provider)
-                          }}
-                        >
-                          <Trash2 className="mr-2 h-4 w-4" />
-                          {t('common.delete')}
-                        </DropdownMenuItem>
-                      )}
+                      <DropdownMenuItem
+                        className="text-destructive focus:text-destructive"
+                        onSelect={(event) => {
+                          event.preventDefault()
+                          setDeleteTarget(provider)
+                        }}
+                      >
+                        <Trash2 className="mr-2 h-4 w-4" />
+                        {t('common.delete')}
+                      </DropdownMenuItem>
                     </DropdownMenuContent>
                   </DropdownMenu>
                   <Link

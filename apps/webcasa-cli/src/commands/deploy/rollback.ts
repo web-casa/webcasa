@@ -167,5 +167,5 @@ export async function rollback(options: RollbackOptions): Promise<void> {
   keyValue('Status', newDeployment.status)
   newline()
 
-  info(`Track progress with: temps deployments status --project ${resolved.slug} --deployment-id ${newDeployment.id}`)
+  info(`Track progress with: webcasa deployments status --project ${resolved.slug} --deployment-id ${newDeployment.id}`)
 }

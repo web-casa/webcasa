@@ -188,19 +188,19 @@ function generateHeader(
   const channel = npmChannel(version)
   const mdxMetadata = `export const metadata = {
   title: 'CLI Reference',
-  description: 'Complete reference for the Temps CLI - all commands, options, and usage examples.',
+  description: 'Complete reference for the Web.Casa CLI - all commands, options, and usage examples.',
 }
 
 `
 
-  return `${format === 'mdx' ? mdxMetadata : ''}# Temps CLI Reference
+  return `${format === 'mdx' ? mdxMetadata : ''}# Web.Casa CLI Reference
 
-> Auto-generated documentation for the Temps CLI.
+> Auto-generated documentation for the Web.Casa CLI.
 >
 > Generated from: \`@webcasa/cli@${version}\`
 >
 > Apply the authorization, target-context, and secret-handling rules in
-> [the Temps CLI skill](../SKILL.md) before executing a command.
+> [the Web.Casa CLI skill](../SKILL.md) before executing a command.
 
 ## Installation
 
@@ -246,7 +246,7 @@ function generateFooter(version: string): string {
 ### Basic Workflow
 
 \`\`\`bash
-# Login to Temps
+# Login to Web.Casa
 bunx @webcasa/cli@${channel} login
 
 # Create a new project on the intended server
@@ -304,9 +304,10 @@ The CLI respects the following environment variables:
 
 | Variable | Description |
 |----------|-------------|
-| \`TEMPS_API_URL\` | API endpoint URL |
-| \`TEMPS_API_TOKEN\` | API authentication token |
-| \`TEMPS_API_KEY\` | API key (alternative to token) |
+| \`WEBCASA_API_URL\` | API endpoint URL (also accepts legacy \`TEMPS_API_URL\`) |
+| \`WEBCASA_API_TOKEN\` | API authentication token (also accepts legacy \`TEMPS_API_TOKEN\`) |
+| \`WEBCASA_API_KEY\` | API key (alternative to token; also accepts legacy \`TEMPS_API_KEY\`) |
+| \`WEBCASA_CONTEXT\` | Target CLI context override for the current invocation (also accepts \`TEMPS_CONTEXT\`) |
 | \`NO_COLOR\` | Disable colored output |
 
 ## Configuration
@@ -319,7 +320,7 @@ Use \`bunx @webcasa/cli@${channel} configure show\` to view current configuratio
 
 ## Support
 
-- Documentation: https://web.casa/en/docs/
+- Documentation: https://docs.web.casa
 - Issues: https://github.com/web-casa/webcasa/issues
 `
 }

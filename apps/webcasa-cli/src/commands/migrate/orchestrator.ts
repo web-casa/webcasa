@@ -292,12 +292,15 @@ async function executeCreateService(
     }
   }
 
-  // Map service type to Temps ServiceTypeRoute
+  // Map service type to Web.Casa CreatableServiceTypeRoute
   const serviceTypeMap: Record<string, CreatableServiceTypeRoute> = {
     postgres: 'postgres',
+    mariadb: 'mariadb',
+    mysql: 'mysql',
     redis: 'redis',
+    valkey: 'valkey',
     mongodb: 'mongodb',
-    s3: 's3',
+    tursodb: 'tursodb',
   }
 
   const serviceType = serviceTypeMap[svc.type]
@@ -392,7 +395,7 @@ async function executeConfigureGit(
         title: stepTitle,
         success: false,
         skipped: false,
-        message: result.errorMessage ?? `No ${git.provider} connection found in Temps.`,
+        message: result.errorMessage ?? `No ${git.provider} connection found in Web.Casa.`,
       }
     }
   }
@@ -555,13 +558,13 @@ async function resolveGitConnection(
     }
   } catch {
     return {
-      errorMessage: 'Could not list git connections. Connect a git provider in Temps settings.',
+      errorMessage: 'Could not list git connections. Connect a git provider in Web.Casa settings.',
     }
   }
 
   if (matchingConnections.length === 0) {
     return {
-      errorMessage: `No ${git.provider} connection found in Temps. Go to Temps settings -> Git Providers to connect your ${git.provider} account.`,
+      errorMessage: `No ${git.provider} connection found in Web.Casa. Go to Web.Casa settings -> Git Providers to connect your ${git.provider} account.`,
     }
   }
 
@@ -587,7 +590,7 @@ async function resolveGitConnection(
       `Possible causes:`,
       `  - The GitHub/GitLab App installation does not include this repository`,
       `  - The repository owner "${git.owner}" is not in the connected account's scope`,
-      `Action: Go to Temps settings -> Git Providers -> update your ${git.provider} App installation to include "${repoFullName}".`,
+      `Action: Go to Web.Casa settings -> Git Providers -> update your ${git.provider} App installation to include "${repoFullName}".`,
     ].join('\n'),
   }
 }

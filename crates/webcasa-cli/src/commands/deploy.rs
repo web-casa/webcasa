@@ -44,11 +44,11 @@ struct DeployImageArgs {
     #[arg(short, long, default_value = "production")]
     environment: String,
 
-    /// Temps API URL
+    /// Web.Casa API URL
     #[arg(long, env = "TEMPS_API_URL")]
     api_url: String,
 
-    /// Temps API token
+    /// Web.Casa API token
     #[arg(long, env = "TEMPS_API_TOKEN")]
     api_token: String,
 
@@ -79,11 +79,11 @@ struct DeployStaticArgs {
     #[arg(short, long, default_value = "production")]
     environment: String,
 
-    /// Temps API URL
+    /// Web.Casa API URL
     #[arg(long, env = "TEMPS_API_URL")]
     api_url: String,
 
-    /// Temps API token
+    /// Web.Casa API token
     #[arg(long, env = "TEMPS_API_TOKEN")]
     api_token: String,
 
@@ -122,11 +122,11 @@ struct DeployGitArgs {
     #[arg(short, long, group = "git_ref")]
     tag: Option<String>,
 
-    /// Temps API URL
+    /// Web.Casa API URL
     #[arg(long, env = "TEMPS_API_URL")]
     api_url: String,
 
-    /// Temps API token
+    /// Web.Casa API token
     #[arg(long, env = "TEMPS_API_TOKEN")]
     api_token: String,
 

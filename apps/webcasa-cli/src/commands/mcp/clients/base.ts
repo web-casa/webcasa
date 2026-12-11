@@ -246,7 +246,9 @@ export function entryApiKey(entry: unknown): string | undefined {
 }
 
 /** The server name written into every client's config file/registry. */
-export const MCP_SERVER_NAME = 'temps'
+export const MCP_SERVER_NAME = 'webcasa'
+/** Legacy server name kept for backwards-compatible status and removal. */
+export const LEGACY_MCP_SERVER_NAME = 'temps'
 
 /** Strips an Authorization header value before it can reach a log, screen, or thrown error. */
 export function redactSecrets(text: string): string {
@@ -355,7 +357,12 @@ export abstract class JsonConfigMcpClientAdapter implements McpClientAdapter {
       const content = await fs.promises.readFile(configPath, 'utf8')
       const config = jsonc.parse(content) as Record<string, any> | undefined
       const prop = this.getServerPropertyName()
-      return ownEntry(config?.[prop], this.serverName) ?? null
+      const current = ownEntry(config?.[prop], this.serverName)
+      if (current) return current
+      if (this.serverName === MCP_SERVER_NAME) {
+        return ownEntry(config?.[prop], LEGACY_MCP_SERVER_NAME) ?? null
+      }
+      return null
     } catch {
       return null
     }
@@ -453,14 +460,23 @@ export abstract class JsonConfigMcpClientAdapter implements McpClientAdapter {
       const content = await fs.promises.readFile(configPath, 'utf8')
       const prop = this.getServerPropertyName()
       const existing = jsonc.parse(content) as Record<string, any> | undefined
-      if (!ownEntry(existing?.[prop], this.serverName)) {
+      const namesToRemove =
+        this.serverName === MCP_SERVER_NAME
+          ? [this.serverName, LEGACY_MCP_SERVER_NAME].filter((name) => Boolean(ownEntry(existing?.[prop], name)))
+          : ownEntry(existing?.[prop], this.serverName)
+            ? [this.serverName]
+            : []
+      if (namesToRemove.length === 0) {
         return { success: true, alreadyInstalled: true }
       }
 
-      const edits = jsonc.modify(content, [prop, this.serverName], undefined, {
-        formattingOptions: { tabSize: 2, insertSpaces: true },
-      })
-      const updated = jsonc.applyEdits(content, edits)
+      let updated = content
+      for (const name of namesToRemove) {
+        const edits = jsonc.modify(updated, [prop, name], undefined, {
+          formattingOptions: { tabSize: 2, insertSpaces: true },
+        })
+        updated = jsonc.applyEdits(updated, edits)
+      }
       await replaceConfig(configPath, updated)
       return { success: true }
     } catch (error) {

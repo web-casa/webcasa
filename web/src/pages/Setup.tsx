@@ -7,6 +7,7 @@ import { toast } from 'sonner'
 import {
   ArrowRight,
   Bell,
+  Bot,
   CheckCircle2,
   ChevronRight,
   Database,
@@ -18,7 +19,7 @@ import {
   Rocket,
   ShieldCheck,
   Sparkles,
-  Bot,
+  Terminal,
   Users,
   type LucideIcon,
 } from 'lucide-react'
@@ -27,7 +28,7 @@ import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { cn } from '@/lib/utils'
 import { useBreadcrumbs } from '@/contexts/BreadcrumbContext'
-import { useI18n } from '@/i18n'
+import { useI18n, type TranslateFn } from '@/i18n'
 import { usePageTitle } from '@/hooks/usePageTitle'
 import {
   useGettingStarted,
@@ -44,6 +45,7 @@ const STEP_ICONS: Record<string, LucideIcon> = {
   ai: Bot,
   git: GitBranch,
   domain: Globe,
+  'temps-address': Globe,
   notifications: Bell,
   dns: ShieldCheck,
   database: Database,
@@ -62,22 +64,25 @@ interface Recommendation {
 }
 
 // Context-aware, best-practice nudges derived from real activation signals.
-// Distinct from the fixed setup checklist: these only surface when the
-// current state actually warrants them (e.g. databases with no backups).
-function buildRecommendations(
-  s: ReturnType<typeof useActivationSignals>
+export function buildRecommendations(
+  s: ReturnType<typeof useActivationSignals>,
+  t: TranslateFn
 ): Recommendation[] {
   const recs: Recommendation[] = []
 
-  if (!s.aiProviderConfigured) {
+  if (
+    !s.unreadable.externalUrl &&
+    !s.mcpServerEnabled &&
+    !s.aiHarnessConfigured
+  ) {
     recs.push({
-      key: 'ai-provider',
-      icon: Sparkles,
+      key: 'mcp-server',
+      icon: Bot,
       tone: 'default',
-      title: 'Enable built-in AI',
-      body: 'Separately connect a model provider for Web.Casa chat, autofix, and AI summaries.',
-      href: '/ai-gateway',
-      cta: 'Choose provider',
+      title: t('setup.rec.mcpTitle'),
+      body: t('setup.rec.mcpBody'),
+      href: '/settings/mcp-server',
+      cta: t('setup.rec.mcpCta'),
     })
   }
 
@@ -86,10 +91,10 @@ function buildRecommendations(
       key: 'backups',
       icon: DatabaseBackup,
       tone: 'warning',
-      title: 'Protect your databases',
-      body: 'You have managed databases but no backup schedule — one failure could mean data loss.',
+      title: t('setup.rec.backupsTitle'),
+      body: t('setup.rec.backupsBody'),
       href: '/backups',
-      cta: 'Schedule backups',
+      cta: t('setup.rec.backupsCta'),
     })
   }
 
@@ -98,10 +103,10 @@ function buildRecommendations(
       key: 'external-url',
       icon: Globe,
       tone: 'default',
-      title: 'Set your external URL',
-      body: 'Deployed apps call Temps, send telemetry and report errors at this address, and OAuth callbacks, webhooks and integrations use it too. Until it is set, apps are given an address that only works on this machine.',
+      title: t('setup.rec.externalUrlTitle'),
+      body: t('setup.rec.externalUrlBody'),
       href: '/settings#external-url',
-      cta: 'Configure',
+      cta: t('setup.rec.externalUrlCta'),
     })
   }
 
@@ -114,10 +119,10 @@ function buildRecommendations(
       key: 'dns-auto',
       icon: ShieldCheck,
       tone: 'default',
-      title: 'Automate SSL renewals',
-      body: 'Connect a DNS provider so wildcard certificates renew automatically via DNS-01.',
+      title: t('setup.rec.dnsAutoTitle'),
+      body: t('setup.rec.dnsAutoBody'),
       href: '/dns-providers/add',
-      cta: 'Connect DNS',
+      cta: t('setup.rec.dnsAutoCta'),
     })
   }
 
@@ -126,10 +131,22 @@ function buildRecommendations(
       key: 'alerts',
       icon: Bell,
       tone: 'default',
-      title: 'Never miss a failed deploy',
-      body: 'Wire up Slack, email, or a webhook so you hear about failures before your users do.',
+      title: t('setup.rec.alertsTitle'),
+      body: t('setup.rec.alertsBody'),
       href: '/settings/notifications',
-      cta: 'Set up alerts',
+      cta: t('setup.rec.alertsCta'),
+    })
+  }
+
+  if (!s.unreadable.externalUrl) {
+    recs.push({
+      key: 'ssh-servers',
+      icon: Terminal,
+      tone: 'default',
+      title: t('setup.rec.sshTitle'),
+      body: t('setup.rec.sshBody'),
+      href: '/servers/ssh',
+      cta: t('setup.rec.sshCta'),
     })
   }
 
@@ -149,17 +166,18 @@ export function Setup() {
     welcomeOpen,
   } = useGettingStarted()
   const signals = useActivationSignals()
-
   const { t } = useI18n()
+
   useEffect(() => {
-    setBreadcrumbs([{ label: 'Setup', kind: 'static' }])
-  }, [setBreadcrumbs])
+    setBreadcrumbs([{ label: t('setup.title'), kind: 'static' }])
+  }, [setBreadcrumbs, t])
 
   usePageTitle(t('setup.title'))
 
-  const pct = Math.round((completedCount / totalCount) * 100)
+  const pct =
+    totalCount > 0 ? Math.round((completedCount / totalCount) * 100) : 0
   const nextStep = nextIncompleteGettingStartedItem(items)
-  const recommendations = buildRecommendations(signals)
+  const recommendations = buildRecommendations(signals, t)
 
   function goToStep(item: GettingStartedItem) {
     if (item.done) return
@@ -174,7 +192,7 @@ export function Setup() {
         actions={
           welcomeOpen ? (
             <Button asChild variant="outline" size="sm">
-              <Link to={WELCOME_PATH}>Continue the welcome</Link>
+              <Link to={WELCOME_PATH}>{t('setup.continueWelcome')}</Link>
             </Button>
           ) : undefined
         }
@@ -207,7 +225,6 @@ export function Setup() {
         </Card>
       ) : (
         <>
-          {/* Next-step hero — the single clearest "do this next" action. */}
           {nextStep && (
             <NextStepHero
               step={nextStep}
@@ -220,14 +237,12 @@ export function Setup() {
                   ? () => {
                       try {
                         markHarnessCompleted()
-                        toast.success(
-                          'Harness setup marked as completed in this browser.'
-                        )
+                        toast.success(t('setup.toast.harnessMarked'))
                       } catch (error) {
                         toast.error(
                           error instanceof Error
                             ? error.message
-                            : 'Could not save checklist progress.'
+                            : t('setup.toast.progressSaveFailed')
                         )
                       }
                     }
@@ -237,7 +252,6 @@ export function Setup() {
           )}
 
           <div className="grid gap-6 lg:grid-cols-3">
-            {/* All steps */}
             <section className="lg:col-span-2 space-y-3">
               <h2 className="text-sm font-semibold text-muted-foreground uppercase tracking-wide">
                 {t('setup.allSteps')}
@@ -338,7 +352,6 @@ export function Setup() {
               </Card>
             </section>
 
-            {/* Recommendations rail */}
             <aside className="space-y-3">
               <h2 className="text-sm font-semibold text-muted-foreground uppercase tracking-wide flex items-center gap-1.5">
                 <Sparkles className="h-3.5 w-3.5" />
@@ -382,9 +395,7 @@ export function Setup() {
                   <CardContent className="flex items-start gap-3 p-4">
                     <Lightbulb className="h-4 w-4 shrink-0 text-muted-foreground mt-0.5" />
                     <p className="text-xs text-muted-foreground leading-relaxed">
-                      No recommendations right now — you&apos;re following the
-                      best-practice defaults. New ones appear here as your setup
-                      evolves.
+                      {t('setup.noRecommendations')}
                     </p>
                   </CardContent>
                 </Card>
@@ -410,9 +421,9 @@ function NextStepHero({
   totalCount: number
   pct: number
   onContinue: () => void
-  /** Only for a step Temps cannot check itself (the AI harness). */
   onMarkCompleted?: () => void
 }) {
+  const { t } = useI18n()
   const Icon = STEP_ICONS[step.key] ?? Sparkles
   return (
     <Card className="overflow-hidden border-primary/20">
@@ -431,7 +442,7 @@ function NextStepHero({
               </div>
               <div className="min-w-0">
                 <p className="text-xs font-medium text-primary">
-                  Continue setup — up next
+                  {t('setup.heroKicker')}
                 </p>
                 <h2 className="text-lg font-semibold tracking-tight mt-0.5">
                   {step.label}
@@ -445,10 +456,10 @@ function NextStepHero({
               {onMarkCompleted && (
                 <Button
                   variant="ghost"
-                  title="Save this checklist acknowledgment for your account in this browser"
+                  title={t('setup.markCompletedTitle')}
                   onClick={onMarkCompleted}
                 >
-                  Mark as completed
+                  {t('setup.markCompleted')}
                 </Button>
               )}
               <Button size="lg" onClick={onContinue}>
@@ -466,7 +477,10 @@ function NextStepHero({
               />
             </div>
             <span className="text-xs font-medium tabular-nums text-muted-foreground">
-              {completedCount} of {totalCount} done
+              {t('setup.progressCount', {
+                completed: completedCount,
+                total: totalCount,
+              })}
             </span>
           </div>
         </div>

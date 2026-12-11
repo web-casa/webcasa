@@ -109,7 +109,7 @@ export function describeNetwork(network: NetworkOption): string {
 export function registerIngressCommands(program: Command): void {
   const ingress = program
     .command('ingress')
-    .description('How this Temps machine receives traffic for your apps')
+    .description('How this Web.Casa machine receives traffic for your apps')
 
   ingress
     .command('private')

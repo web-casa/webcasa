@@ -10,6 +10,7 @@ import {
   bridgeKeyFilePath,
   bridgeUrlFromText,
   entryApiKey,
+  LEGACY_MCP_SERVER_NAME,
   localBridgeCommand,
   MCP_SERVER_NAME,
   ownEntry,
@@ -182,14 +183,17 @@ export class ClaudeCodeAdapter implements McpClientAdapter {
     }
   }
 
-  /** The user-scope `temps` entry as Claude Code saved it, or null. */
+  /** The user-scope entry as Claude Code saved it, or null (falls back to legacy `temps`). */
   private installedEntry(): Record<string, unknown> | null {
     const dir = this.profile() || this.home
     try {
       const config = JSON.parse(fs.readFileSync(path.join(dir, '.claude.json'), 'utf8')) as {
         mcpServers?: Record<string, Record<string, unknown>>
       }
-      return ownEntry(config.mcpServers, this.serverName) ?? null
+      const primary = ownEntry(config.mcpServers, this.serverName)
+      if (primary) return primary
+      if (this.isTemps) return ownEntry(config.mcpServers, LEGACY_MCP_SERVER_NAME) ?? null
+      return null
     } catch {
       return null
     }
@@ -236,9 +240,9 @@ export class ClaudeCodeAdapter implements McpClientAdapter {
   // grepping `mcp list` output for this.serverName -- a substring match
   // there false-positives on any unrelated server whose URL merely contains
   // "temps" (e.g. a server hosted at some-app.temps.example.com).
-  private getServerEntry(binary: string): string | null {
+  private getServerEntry(binary: string, name: string = this.serverName): string | null {
     try {
-      return execFileSync(binary, ['mcp', 'get', this.serverName], {
+      return execFileSync(binary, ['mcp', 'get', name], {
         stdio: ['ignore', 'pipe', 'pipe'],
         env: this.env,
       }).toString()
@@ -247,13 +251,20 @@ export class ClaudeCodeAdapter implements McpClientAdapter {
     }
   }
 
+  private getInstalledOrLegacyEntry(binary: string): string | null {
+    return (
+      this.getServerEntry(binary, this.serverName) ??
+      (this.isTemps ? this.getServerEntry(binary, LEGACY_MCP_SERVER_NAME) : null)
+    )
+  }
+
   async isServerInstalled(): Promise<boolean> {
     const binary = this.findBinary()
     if (!binary) return false
     // The user entry, which is what is added and removed: `claude mcp get`
     // answers with a project's when there is one of the same name.
     if (!this.isTemps) return this.installedEntry() !== null
-    return this.getServerEntry(binary) !== null
+    return this.getInstalledOrLegacyEntry(binary) !== null
   }
 
   async getServerUrl(): Promise<string | null> {
@@ -263,7 +274,7 @@ export class ClaudeCodeAdapter implements McpClientAdapter {
       const url = this.installedEntry()?.url
       return typeof url === 'string' ? url : null
     }
-    const entry = this.getServerEntry(binary)
+    const entry = this.getInstalledOrLegacyEntry(binary)
     if (!entry) return null
     return parseClaudeCodeMcpGetOutput(entry)
   }
@@ -309,7 +320,7 @@ export class ClaudeCodeAdapter implements McpClientAdapter {
         const how = sameOrigin(installed, entry.url) ? ', set up differently' : ''
         return {
           success: false,
-          reason: `Claude Code already has a ${this.serverName} server${where}${how}. Run temps mcp remove claude-code, then add it again.`,
+          reason: `Claude Code already has a ${this.serverName} server${where}${how}. Run webcasa mcp remove claude-code, then add it again.`,
         }
       }
       return { success: false, reason }
@@ -371,7 +382,7 @@ export class ClaudeCodeAdapter implements McpClientAdapter {
     return {
       success: false,
       reason: /already exists/i.test(reason)
-        ? `Claude Code already has a server named ${this.serverName}. Run temps mcp remove claude-code --plugin ${this.serverName}, then add it again.`
+        ? `Claude Code already has a server named ${this.serverName}. Run webcasa mcp remove claude-code --plugin ${this.serverName}, then add it again.`
         : reason,
     }
   }
@@ -394,21 +405,23 @@ export class ClaudeCodeAdapter implements McpClientAdapter {
     const binary = this.findBinary()
     if (!binary) return { success: false, reason: 'The claude CLI was not found on PATH.' }
     if (!this.isTemps) return this.removePlugin(binary)
-    try {
-      execFileSync(binary, ['mcp', 'remove', '--scope', 'user', this.serverName], {
-        stdio: ['ignore', 'pipe', 'pipe'],
-        env: this.env,
-      })
-      await removeBridgeKeyFiles(CLAUDE_CODE_ID, this.profile(), this.home)
-      return { success: true }
-    } catch (error) {
-      const reason = redactSecrets(execErrorMessage(error))
-      if (/no such|not found/i.test(reason)) {
-        await removeBridgeKeyFiles(CLAUDE_CODE_ID, this.profile(), this.home).catch(() => undefined)
-        return { success: true, alreadyInstalled: true }
+    let removedAny = false
+    for (const candidateName of [this.serverName, LEGACY_MCP_SERVER_NAME]) {
+      try {
+        execFileSync(binary, ['mcp', 'remove', '--scope', 'user', candidateName], {
+          stdio: ['ignore', 'pipe', 'pipe'],
+          env: this.env,
+        })
+        removedAny = true
+      } catch (error) {
+        const reason = redactSecrets(execErrorMessage(error))
+        if (!/no such|not found|no mcp server/i.test(reason) && !(removedAny && candidateName === LEGACY_MCP_SERVER_NAME)) {
+          return { success: false, reason }
+        }
       }
-      return { success: false, reason }
     }
+    await removeBridgeKeyFiles(CLAUDE_CODE_ID, this.profile(), this.home).catch(() => undefined)
+    return removedAny ? { success: true } : { success: true, alreadyInstalled: true }
   }
 
   async describeTarget(): Promise<string> {

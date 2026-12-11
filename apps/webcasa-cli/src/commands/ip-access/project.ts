@@ -113,7 +113,7 @@ export function monitorBlockLines(
   const ownList = block.policy_scope === (shown.isEnvironment ? 'environment' : 'project')
   if (block.suggested_cidrs.length === 0) return lines
   if (!ownList) {
-    lines.push(`Fix it on the project list: temps ip-access project show --project-id ${block.project_id}`)
+    lines.push(`Fix it on the project list: webcasa ip-access project show --project-id ${block.project_id}`)
     return lines
   }
   const scope =
@@ -130,7 +130,7 @@ export function monitorBlockLines(
   // dropping their entries.
   const revision = shown.revision === undefined ? '' : ` --expected-revision ${shown.revision}`
   lines.push(
-    `To allow it: temps ip-access project set ${scope} --mode ${shown.mode} ${cidrs.map((cidr) => `--cidr ${cidr}`).join(' ')}${revision}`,
+    `To allow it: webcasa ip-access project set ${scope} --mode ${shown.mode} ${cidrs.map((cidr) => `--cidr ${cidr}`).join(' ')}${revision}`,
   )
   return lines
 }

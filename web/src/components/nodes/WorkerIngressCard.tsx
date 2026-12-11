@@ -62,7 +62,6 @@ import { Switch } from '@/components/ui/switch'
 import { WorkerIngressLease } from '@/components/nodes/WorkerIngressLease'
 import { WorkerIngressSummary } from '@/components/nodes/WorkerIngressSummary'
 import { WorkerTunnels } from '@/components/nodes/WorkerTunnels'
-import { ingressSetupUrl } from '@/components/nodes/ingress-setup'
 import { useSensitiveActionVerification } from '@/hooks/useSensitiveActionVerification'
 import { useFormBaseRevision } from '@/hooks/useFormBaseRevision'
 import {
@@ -354,13 +353,7 @@ export function WorkerIngressCard({ node }: { node: NodeInfoResponse }) {
         </h3>
         {!tunnelHere && (
           <p className="text-sm text-muted-foreground">
-            {t('nodesIngress.card.tunnelsIntro')}{' '}
-            <Link
-              className="underline"
-              to={ingressSetupUrl({ worker: node.id, via: 'tunnel' })}
-            >
-              {t('nodesIngress.card.tunnelsSetupLink')}
-            </Link>
+            {t('nodesIngress.card.tunnelsIntro')}
           </p>
         )}
       </div>
@@ -479,10 +472,8 @@ export function WorkerIngressCard({ node }: { node: NodeInfoResponse }) {
               <Alert className="border-amber-500/30 bg-amber-500/5">
                 <AlertDescription className="space-y-2 text-amber-700 dark:text-amber-300">
                   <p>{t('nodesIngress.card.unconfiguredBody')}</p>
-                  <Button asChild size="sm">
-                    <Link to={ingressSetupUrl({ worker: node.id })}>
-                      {t('nodesIngress.card.unconfiguredAction')}
-                    </Link>
+                  <Button size="sm" onClick={() => setDirectOpen(true)}>
+                    {t('nodesIngress.card.unconfiguredAction')}
                   </Button>
                 </AlertDescription>
               </Alert>

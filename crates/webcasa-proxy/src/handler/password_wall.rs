@@ -378,6 +378,7 @@ mod tests {
         );
         assert!(html.contains("Temps console"));
         assert!(!html.contains("Protected by Temps"));
+        assert!(!html.contains("Protected by Web.Casa"));
         assert_eq!(
             generate_password_form_with_identity("/", false, "App", "production", None, false),
             generate_password_form_html("/", false, "App", "production")

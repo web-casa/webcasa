@@ -38,7 +38,7 @@ async function listAction(options: { json?: boolean }): Promise<void> {
   if (instances.length === 0) {
     newline()
     info('No instances configured')
-    info(`Add one with: ${colors.bold('temps login --cloud')}`)
+    info(`Add one with: ${colors.bold('webcasa login --cloud')}`)
     newline()
     return
   }
@@ -49,7 +49,7 @@ async function listAction(options: { json?: boolean }): Promise<void> {
   }
 
   newline()
-  header(`${icons.globe} Temps Instances (${instances.length})`)
+  header(`${icons.globe} Web.Casa Instances (${instances.length})`)
 
   const columns: TableColumn<TempsInstanceDisplay>[] = [
     {
@@ -80,7 +80,7 @@ async function addAction(options: { name?: string; url?: string }): Promise<void
 
   await addInstance({ name, url, isDefault: false })
   success(`Instance "${name}" added`)
-  info(`Login with: ${colors.bold(`temps login --cloud --url ${url}`)}`)
+  info(`Login with: ${colors.bold(`webcasa login --cloud --url ${url}`)}`)
 }
 
 async function removeAction(name: string): Promise<void> {
@@ -181,7 +181,7 @@ export function registerInstancesCommands(program: Command): void {
   const instances = program
     .command('instances')
     .alias('instance')
-    .description('Manage Temps server instances')
+    .description('Manage Web.Casa server instances')
 
   instances
     .command('list')

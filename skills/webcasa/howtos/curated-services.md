@@ -8,13 +8,13 @@ from the managed databases, caches, and object stores in `services` /
 
 ## Discover before building
 
-1. Select the intended Temps instance and inspect existing services and managed
+1. Select the intended Web.Casa instance and inspect existing services and managed
    databases to avoid duplicates. With connected tools, use an instance context
    for a new service; an unrelated workspace project link may inject its own
    environment filters into later queries.
 2. Inspect the live catalog and matching template: image, entrypoint, health
    path, resources, variables, secret generators, and database bindings. Prefer
-   available connected Temps tools. The API exposes `GET /templates` and
+   available connected Web.Casa tools. The API exposes `GET /templates` and
    `GET /templates/{slug}`; the current CLI exposes `templates list --kind app`.
    Read [the CLI safety contract](../references/cli-runtime.md) and
    [template commands](../references/commands/templates.md) when using the CLI;
@@ -26,7 +26,7 @@ from the managed databases, caches, and object stores in `services` /
    the catalog lacks a suitable template or the user explicitly needs it; state
    the reason. Do not invent a template or silently substitute another app.
 
-## Create through Temps
+## Create through Web.Casa
 
 - Use the native template-creation operation, not a generic empty project plus
   a custom build. Connected API tools expose

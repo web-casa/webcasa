@@ -58,7 +58,7 @@ export function registerProjectsCommands(program: Command): void {
       )
       .option('--image <image>', 'Docker image for the first deployment (manual mode)')
       .option('--port <port>', 'Application/container port (manual mode, default: 3000)')
-      .option('--external', 'The app runs elsewhere (Vercel, Netlify, a VPS): Temps only receives its telemetry and never deploys it (needs --name with --yes)')
+      .option('--external', 'The app runs elsewhere (Vercel, Netlify, a VPS): Web.Casa only receives its telemetry and never deploys it (needs --name with --yes)')
       .option(
         '--delivery-provider <provider>',
         'Delivery provider for the new service: none, cloudflare or bunny (default: instance setting; see `projects cloudflare-capability`)'
@@ -159,7 +159,7 @@ export function registerProjectsCommands(program: Command): void {
 
   projects
     .command('hosting [hosting]')
-    .description('Show or set whether Temps runs the app (hosted) or it runs elsewhere (external, labelled External and never deployed)')
+    .description('Show or set whether Web.Casa runs the app (hosted) or it runs elsewhere (external, labelled External and never deployed)')
     .option('-p, --project <project>', 'Project slug or ID')
     .option('--json', 'Output in JSON format')
     .action(projectHostingAction)

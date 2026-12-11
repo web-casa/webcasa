@@ -9,6 +9,7 @@ import {
   bridgeUrlFromArgs,
   bridgeUrlFromText,
   readKeyFile,
+  LEGACY_MCP_SERVER_NAME,
   localBridgeCommand,
   MCP_SERVER_NAME,
   redactSecrets,
@@ -213,10 +214,10 @@ export class CodexAdapter implements McpClientAdapter {
   // false-positives on any unrelated server whose URL merely contains
   // "temps" (e.g. a server hosted at some-app.temps.example.com).
   /** The entry as `codex mcp get --json` gives it; null from a Codex without it. */
-  private getServerJson(binary: string): CodexJsonEntry | null {
+  private getServerJson(binary: string, name: string = MCP_SERVER_NAME): CodexJsonEntry | null {
     try {
       return parseCodexJsonEntry(
-        execFileSync(binary, ['mcp', 'get', MCP_SERVER_NAME, '--json'], {
+        execFileSync(binary, ['mcp', 'get', name, '--json'], {
           stdio: ['ignore', 'pipe', 'pipe'],
           env: this.env,
           timeout: CODEX_TIMEOUT_MS,
@@ -227,9 +228,9 @@ export class CodexAdapter implements McpClientAdapter {
     }
   }
 
-  private getServerEntry(binary: string): string | null {
+  private getServerEntry(binary: string, name: string = MCP_SERVER_NAME): string | null {
     try {
-      return execFileSync(binary, ['mcp', 'get', MCP_SERVER_NAME], {
+      return execFileSync(binary, ['mcp', 'get', name], {
         stdio: ['ignore', 'pipe', 'pipe'],
         env: this.env,
         timeout: CODEX_TIMEOUT_MS,
@@ -239,10 +240,14 @@ export class CodexAdapter implements McpClientAdapter {
     }
   }
 
+  private getInstalledOrLegacyEntry(binary: string): string | null {
+    return this.getServerEntry(binary, MCP_SERVER_NAME) ?? this.getServerEntry(binary, LEGACY_MCP_SERVER_NAME)
+  }
+
   async isServerInstalled(): Promise<boolean> {
     const binary = this.findBinary()
     if (!binary) return false
-    return this.getServerEntry(binary) !== null
+    return this.getInstalledOrLegacyEntry(binary) !== null
   }
 
   /**
@@ -253,17 +258,19 @@ export class CodexAdapter implements McpClientAdapter {
   async installedApiKey(): Promise<string | undefined> {
     const binary = this.findBinary()
     // The file the entry names, which the user may have pointed elsewhere:
-    // the key in the file Temps wrote is then no longer the one sent. An
+    // the key in the file Web.Casa wrote is then no longer the one sent. An
     // older Codex without --json masks the entry's settings, so which file
     // it reads, and the key it sends, is not known.
-    const json = binary ? this.getServerJson(binary) : null
+    const json = binary
+      ? (this.getServerJson(binary, MCP_SERVER_NAME) ?? this.getServerJson(binary, LEGACY_MCP_SERVER_NAME))
+      : null
     return json ? codexBridgeKey(json) : undefined
   }
 
   async getServerUrl(): Promise<string | null> {
     const binary = this.findBinary()
     if (!binary) return null
-    const entry = this.getServerEntry(binary)
+    const entry = this.getInstalledOrLegacyEntry(binary)
     if (!entry) return null
     return parseCodexMcpGetOutput(entry)
   }
@@ -305,7 +312,7 @@ export class CodexAdapter implements McpClientAdapter {
         const other = sameOrigin(installed, entry.url) ? ', set up differently (other folders or transport)' : ''
         return {
           success: false,
-          reason: `Codex already has a ${MCP_SERVER_NAME} server${where}${other}. Run temps mcp remove codex, then add it again.`,
+          reason: `Codex already has a ${MCP_SERVER_NAME} server${where}${other}. Run webcasa mcp remove codex, then add it again.`,
         }
       }
       return { success: false, reason }
@@ -315,22 +322,24 @@ export class CodexAdapter implements McpClientAdapter {
   async removeServer(): Promise<InstallResult> {
     const binary = this.findBinary()
     if (!binary) return { success: false, reason: 'The codex CLI was not found on PATH.' }
-    try {
-      execFileSync(binary, ['mcp', 'remove', MCP_SERVER_NAME], {
-        stdio: ['ignore', 'pipe', 'pipe'],
-        env: this.env,
-        timeout: CODEX_TIMEOUT_MS,
-      })
-      await removeBridgeKeyFiles(CODEX_ID, this.profile(), this.home)
-      return { success: true }
-    } catch (error) {
-      const reason = redactSecrets(execErrorMessage(error))
-      if (/not found|no such/i.test(reason)) {
-        await removeBridgeKeyFiles(CODEX_ID, this.profile(), this.home).catch(() => undefined)
-        return { success: true, alreadyInstalled: true }
+    let removedAny = false
+    for (const candidateName of [MCP_SERVER_NAME, LEGACY_MCP_SERVER_NAME]) {
+      try {
+        execFileSync(binary, ['mcp', 'remove', candidateName], {
+          stdio: ['ignore', 'pipe', 'pipe'],
+          env: this.env,
+          timeout: CODEX_TIMEOUT_MS,
+        })
+        removedAny = true
+      } catch (error) {
+        const reason = redactSecrets(execErrorMessage(error))
+        if (!/not found|no such|no mcp server/i.test(reason) && !(removedAny && candidateName === LEGACY_MCP_SERVER_NAME)) {
+          return { success: false, reason }
+        }
       }
-      return { success: false, reason }
     }
+    await removeBridgeKeyFiles(CODEX_ID, this.profile(), this.home).catch(() => undefined)
+    return removedAny ? { success: true } : { success: true, alreadyInstalled: true }
   }
 
   async describeTarget(): Promise<string> {

@@ -1,7 +1,7 @@
 # Observability onboarding
 
 Use this workflow after the capability detector reports one or more missing
-pillars, or when the user explicitly asks to add Temps observability.
+pillars, or when the user explicitly asks to add Web.Casa observability.
 
 ## 1. Establish scope
 
@@ -13,8 +13,8 @@ Summarize what is already configured and offer only what is missing:
 
 Ask whether to add all recommended capabilities, selected capabilities, or
 continue without changes. Explain that instrumentation changes dependencies and
-source files but Temps supplies destinations to applications deployed through
-Temps.
+source files but Web.Casa supplies destinations to applications deployed through
+Web.Casa.
 
 ## 2. Apply shared hygiene
 
@@ -44,7 +44,7 @@ actually a polyglot service.
 4. Capture a handled exception whose message begins
    `temps-skill-verification` when error tracking was added.
 5. Exercise a normal request and locate its trace when tracing was added.
-6. Query the Temps UI or read-only CLI command for the target project.
+6. Query the Web.Casa UI or read-only CLI command for the target project.
 7. Remove temporary verification triggers from application code while keeping
    the resulting test evidence in the report.
 

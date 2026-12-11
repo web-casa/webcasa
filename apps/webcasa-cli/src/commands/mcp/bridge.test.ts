@@ -115,7 +115,7 @@ describe('temps mcp bridge', () => {
       jsonrpc: '2.0',
       id,
       method: 'tools/call',
-      params: { name: 'temps_deploy_folder', arguments: { path: project, project_id: 4, ...extra } },
+      params: { name: 'webcasa_deploy_folder', arguments: { path: project, project_id: 4, ...extra } },
     })
     const messages: ((lines: string[]) => { id: number })[] = [
       () => ({ jsonrpc: '2.0', id: 1, method: 'initialize', params: {} }),
@@ -153,7 +153,7 @@ describe('temps mcp bridge', () => {
     // Nothing but MCP messages on stdout.
     const replies = lines.map((line) => JSON.parse(line))
     expect(replies.map((r) => r.id)).toEqual([1, 2, 3])
-    expect(replies[1].result.tools.map((t: { name: string }) => t.name)).toEqual(['temps', 'temps_deploy_folder'])
+    expect(replies[1].result.tools.map((t: { name: string }) => t.name)).toEqual(['temps', 'webcasa_deploy_folder'])
     expect(replies[2].result.isError).toBe(false)
     expect(replies[2].result.content[0].text).toContain('Deployment 42 of project 4 (production) started')
     expect(replies[2].result.content[0].text).toContain('Left out: .env.')
@@ -167,11 +167,11 @@ describe('temps mcp bridge', () => {
       '/api/projects/4/environments/7/deploy/source',
     ])
     expect(seen.every((s) => s.auth === `Bearer ${KEY}`)).toBe(true)
-    expect(stderr).toContain(`temps: may deploy from ${join(SCRATCH, 'projects')}`)
+    expect(stderr).toContain(`webcasa: may deploy from ${join(SCRATCH, 'projects')}`)
     expect(stderr).not.toContain(KEY)
   }, 30_000)
 
-  test('with no folder allowed, it says to run temps mcp add, not to open Claude', async () => {
+  test('with no folder allowed, it says to run webcasa mcp add, not to open Claude', async () => {
     const child = Bun.spawn([process.execPath, CLI_ENTRY, 'mcp', 'bridge', '--url', 'https://temps.example.test'], {
       env: { PATH: process.env.PATH ?? '', HOME: join(SCRATCH, 'home'), TEMPS_API_KEY: KEY },
       stdin: 'pipe',
@@ -183,14 +183,14 @@ describe('temps mcp bridge', () => {
         jsonrpc: '2.0',
         id: 1,
         method: 'tools/call',
-        params: { name: 'temps_deploy_folder', arguments: { path: SCRATCH, project_id: 4 } },
+        params: { name: 'webcasa_deploy_folder', arguments: { path: SCRATCH, project_id: 4 } },
       })}\n`,
     )
     child.stdin.end()
     const out = await new Response(child.stdout).text()
     const reply = JSON.parse(out.trim().split('\n')[0] ?? '{}')
     expect(reply.result.isError).toBe(true)
-    expect(reply.result.content[0].text).toContain('temps mcp add <app> --deploy-folder')
+    expect(reply.result.content[0].text).toContain('webcasa mcp add <app> --deploy-folder')
     expect(reply.result.content[0].text).not.toContain('Claude')
   }, 30_000)
 })

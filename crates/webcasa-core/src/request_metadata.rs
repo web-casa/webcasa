@@ -548,23 +548,23 @@ mod tests {
         });
         let metadata = build_from_request(&req, &crypto);
         assert_eq!(metadata.ip_address, "203.0.113.7");
-        assert_eq!(metadata.user_agent, "Mozilla/5.0 (via Temps AI assistant)");
+        assert_eq!(metadata.user_agent, "Mozilla/5.0 (via Web.Casa AI assistant)");
 
         // Marker without an origin still labels the request.
         let mut req = HttpRequest::builder().uri("/").body(Body::empty()).unwrap();
         req.extensions_mut().insert(AiToolCall);
         let metadata = build_from_request(&req, &crypto);
-        assert!(metadata.user_agent.contains("via Temps AI assistant"));
+        assert!(metadata.user_agent.contains("via Web.Casa AI assistant"));
 
         // Only the in-process marker triggers the label; a wire request is
         // recorded exactly as sent.
         let req = HttpRequest::builder()
             .uri("/")
-            .header("user-agent", "curl/8 (via Temps AI assistant)")
+            .header("user-agent", "curl/8 (via Web.Casa AI assistant)")
             .body(Body::empty())
             .unwrap();
         let metadata = build_from_request(&req, &crypto);
-        assert_eq!(metadata.user_agent, "curl/8 (via Temps AI assistant)");
+        assert_eq!(metadata.user_agent, "curl/8 (via Web.Casa AI assistant)");
         assert_eq!(metadata.ip_address, "unknown");
     }
 

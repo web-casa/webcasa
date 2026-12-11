@@ -68,10 +68,7 @@ export function PreviewDomainStatusView({
           {t('settingsPage.previewDomain.tunnelPrefix', {
             hosts: status.tunnel_environment_hosts,
             reason: status.reason,
-          })}
-          <Link className="underline" to="/settings/nodes/ingress">
-            {t('settingsPage.previewDomain.manageTunnels')}
-          </Link>
+          }).trim()}
         </span>
       </p>
     )
@@ -86,7 +83,7 @@ export function PreviewDomainStatusView({
           <p>{status.reason}</p>
           <p>
             {t('settingsPage.previewDomain.unresolvedHintPrefix')}
-            <Link className="underline" to="/settings/nodes/ingress">
+            <Link className="underline" to="/domains">
               {t('settingsPage.previewDomain.ingressLink')}
             </Link>
             {t('settingsPage.previewDomain.hintSuffix')}
@@ -104,7 +101,7 @@ export function PreviewDomainStatusView({
       <span>
         {t(TITLE_KEYS[status.status])}. {status.reason}
         {t('settingsPage.previewDomain.privateHintPrefix')}
-        <Link className="underline" to="/settings/nodes/ingress">
+        <Link className="underline" to="/domains">
           {t('settingsPage.previewDomain.ingressLink')}
         </Link>
         {t('settingsPage.previewDomain.hintSuffix')}

@@ -207,7 +207,7 @@ export const zhCNNodesIngress = {
     '该节点自行管理入口，因此 Web.Casa 无法为其添加隧道。',
   'nodesIngress.setup.controlPlaneName': '控制平面',
   'nodesIngress.setup.offlineWorkerReason':
-    '该节点当前离线，无法运行隧道。请在该机器上启动其代理：若使用 systemd 服务，请运行下方命令；否则请在其进程管理器下重新启动 `temps agent`。约一分钟内此处会显示为活跃。',
+    '该节点当前离线，无法运行隧道。请在该机器上启动其代理：若使用 systemd 服务，请运行下方命令；否则请在其进程管理器下重新启动 `webcasa agent`。约一分钟内此处会显示为活跃。',
   'nodesIngress.setup.inactiveWorkerReason':
     '该节点当前状态为 {{status}}，无法运行隧道。请在“工作节点”下进入其详情页恢复。',
   'nodesIngress.setup.tunnelNotEnabled': '当前构建未启用隧道入口。',
@@ -224,7 +224,7 @@ export const zhCNNodesIngress = {
   'nodesIngress.setup.unavailable.wrongRole':
     '节点“{{name}}”的角色为 {{role}}，并非工作节点；只有工作节点可以运行隧道。',
   'nodesIngress.setup.unavailable.fixOffline':
-    '请在该机器上启动代理（systemd 服务请运行 {{command}}，否则请在进程管理器下运行 `temps agent`）',
+    '请在该机器上启动代理（systemd 服务请运行 {{command}}，否则请在进程管理器下运行 `webcasa agent`）',
   'nodesIngress.setup.unavailable.fixOther': '在“工作节点”下进入其详情页恢复',
   'nodesIngress.setup.unavailable.inactive':
     '工作节点“{{name}}”当前状态为 {{status}}，无法运行隧道。{{fix}}，或在“工作节点”中取消勾选后重试。',
@@ -244,7 +244,8 @@ export const zhCNNodesIngress = {
   'nodesIngress.setup.step.domainAddedAndVerified': '已添加并验证。',
   'nodesIngress.setup.step.tunnelCreating': '正在 Cloudflare 中创建隧道…',
   'nodesIngress.setup.step.tunnelRefused': 'Cloudflare 拒绝了该隧道。',
-  'nodesIngress.setup.step.tunnelCreated': '已创建，其 DNS 记录由 Web.Casa 管理。',
+  'nodesIngress.setup.step.tunnelCreated':
+    '已创建，其 DNS 记录由 Web.Casa 管理。',
   'nodesIngress.setup.step.nodeWaiting': '等待中…',
   'nodesIngress.setup.step.statusUnavailable': '状态暂不可用：{{error}}',
   'nodesIngress.setup.step.waitingControlPlane': '等待控制平面启动隧道',

@@ -58,7 +58,7 @@ describe('codexAddArgs', () => {
     expect(args).toEqual([
       'mcp',
       'add',
-      'temps',
+      'webcasa',
       '--url',
       'https://temps.example.com/mcp',
       '--bearer-token-env-var',
@@ -77,7 +77,7 @@ describe('codexAddArgs', () => {
     expect(args).toEqual([
       'mcp',
       'add',
-      'temps',
+      'webcasa',
       '--env',
       `TEMPS_API_KEY_FILE=${bridgeKeyFilePath('codex', 'https://temps.example.com', codexHome())}`,
       '--',
@@ -224,7 +224,7 @@ describe('CodexAdapter when Codex refuses a second entry', () => {
     }
     const refused = await codex.addServer(elsewhere)
     expect(refused.success).toBe(false)
-    if (!refused.success) expect(refused.reason).toContain('temps mcp remove codex')
+    if (!refused.success) expect(refused.reason).toContain('webcasa mcp remove codex')
     const more = {
       ...bridgeTo(origin, 'key-a'),
       bridge: {

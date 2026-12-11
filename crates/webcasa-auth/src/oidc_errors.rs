@@ -64,12 +64,12 @@ pub enum OidcError {
     InvalidRole { role: String },
 
     #[error(
-        "OIDC provider {provider_id} ('{name}') is managed by Temps Cloud and cannot be edited manually"
+        "OIDC provider {provider_id} ('{name}') is managed by Web.Casa Cloud and cannot be edited manually"
     )]
     ManagedByCloudEdit { provider_id: i32, name: String },
 
     #[error(
-        "OIDC provider {provider_id} ('{name}') is managed by Temps Cloud and cannot be deleted manually"
+        "OIDC provider {provider_id} ('{name}') is managed by Web.Casa Cloud and cannot be deleted manually"
     )]
     ManagedByCloudDelete { provider_id: i32, name: String },
 
@@ -90,7 +90,7 @@ pub enum OidcError {
     /// relying-party registration for that IdP -- see
     /// `OidcService::assert_issuer_not_shadowing_managed_cloud_provider`.
     #[error(
-        "Issuer URL '{issuer_url}' matches the Temps Cloud managed provider's issuer; a second provider on this issuer would not enforce its admin-only role gate"
+        "Issuer URL '{issuer_url}' matches the Web.Casa Cloud managed provider's issuer; a second provider on this issuer would not enforce its admin-only role gate"
     )]
     IssuerMatchesManagedCloudProvider { issuer_url: String },
 
@@ -100,7 +100,7 @@ pub enum OidcError {
     /// sign in. Only `OidcService::sync_managed_cloud_role_mappings` writes
     /// them.
     #[error(
-        "OIDC provider {provider_id} ('{name}') is managed by Temps Cloud; its role mappings define its admin-only sign-in gate and cannot be changed manually"
+        "OIDC provider {provider_id} ('{name}') is managed by Web.Casa Cloud; its role mappings define its admin-only sign-in gate and cannot be changed manually"
     )]
     ManagedByCloudRoleMapping { provider_id: i32, name: String },
 
@@ -110,7 +110,7 @@ pub enum OidcError {
     /// same IdP, so the admin-only gate could be sidestepped simply by
     /// signing in through it.
     #[error(
-        "OIDC provider {provider_id} ('{name}') already uses issuer '{issuer_url}'; remove or repoint it before Temps Cloud can provision console access on that issuer, because a second provider on the same issuer would not enforce the admin-only role gate"
+        "OIDC provider {provider_id} ('{name}') already uses issuer '{issuer_url}'; remove or repoint it before Web.Casa Cloud can provision console access on that issuer, because a second provider on the same issuer would not enforce the admin-only role gate"
     )]
     ManagedIssuerAlreadyUsed {
         provider_id: i32,
@@ -162,7 +162,7 @@ impl From<OidcError> for Problem {
         match err {
             OidcError::NoProviderConfigured => problem_new(StatusCode::NOT_FOUND)
                 .with_title("No OIDC Provider")
-                .with_detail("No OIDC provider is configured on this Temps instance"),
+                .with_detail("No OIDC provider is configured on this Web.Casa instance"),
             OidcError::ProviderAlreadyExists { name } => problem_new(StatusCode::CONFLICT)
                 .with_title("OIDC Provider Already Exists")
                 .with_detail(format!(
@@ -206,7 +206,7 @@ impl From<OidcError> for Problem {
             OidcError::UserNotProvisioned { email } => problem_new(StatusCode::FORBIDDEN)
                 .with_title("User Not Provisioned")
                 .with_detail(format!(
-                    "No Temps account exists for {email} and just-in-time provisioning is disabled. Ask an administrator to create your account first."
+                    "No Web.Casa account exists for {email} and just-in-time provisioning is disabled. Ask an administrator to create your account first."
                 )),
             OidcError::EmailNotVerified { email } => problem_new(StatusCode::FORBIDDEN)
                 .with_title("Email Not Verified")
@@ -233,12 +233,12 @@ impl From<OidcError> for Problem {
             OidcError::InvalidRole { role } => problem_new(StatusCode::BAD_REQUEST)
                 .with_title("Invalid Role")
                 .with_detail(format!(
-                    "Role '{role}' is invalid for Temps SSO mapping (use 'admin' or 'user')"
+                    "Role '{role}' is invalid for Web.Casa SSO mapping (use 'admin' or 'user')"
                 )),
             OidcError::ManagedByCloudEdit { .. }
             | OidcError::ManagedByCloudDelete { .. }
             | OidcError::ManagedByCloudRoleMapping { .. } => problem_new(StatusCode::CONFLICT)
-                .with_title("Managed By Temps Cloud")
+                .with_title("Managed By Web.Casa Cloud")
                 .with_detail(err.to_string()),
             OidcError::ManagedIssuerAlreadyUsed { .. } => problem_new(StatusCode::CONFLICT)
                 .with_title("Issuer Already In Use")

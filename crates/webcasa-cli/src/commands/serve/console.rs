@@ -230,7 +230,7 @@ async fn create_initial_admin_user(
         println!(
             "  {} {}",
             "$".bright_cyan(),
-            "temps reset-admin-password".bright_green()
+            "webcasa reset-admin-password".bright_green()
         );
         println!();
         println!(
@@ -596,7 +596,7 @@ fn prompt_for_admin_email() -> anyhow::Result<Option<String>> {
     );
     println!(
         "{}",
-        "           🚀 Welcome to Temps!".bright_white().bold()
+        "           🚀 Welcome to Web.Casa!".bright_white().bold()
     );
     println!(
         "{}",
@@ -679,7 +679,7 @@ async fn require_auth_for_docs(
     } else {
         Response::builder()
             .status(StatusCode::UNAUTHORIZED)
-            .header(WWW_AUTHENTICATE, "Bearer realm=\"temps\"")
+            .header(WWW_AUTHENTICATE, "Bearer realm=\"webcasa\"")
             .header(header::CONTENT_TYPE, "application/problem+json")
             .body(Body::from(
                 r#"{"type":"about:blank","title":"Unauthorized","status":401,"detail":"Authentication required to access the API documentation."}"#,
@@ -760,10 +760,6 @@ fn with_console_security_headers(mut response: Response) -> Response {
 fn unmatched_api_hint(path: &str) -> Option<Option<&'static str>> {
     if path == "/api" || path.starts_with("/api/") {
         Some(None)
-    } else if path == "/ai/v1" || path.starts_with("/ai/v1/") {
-        Some(Some(
-            "The AI gateway is served under /api/ai/v1, for example /api/ai/v1/chat/completions",
-        ))
     } else {
         None
     }
@@ -773,11 +769,7 @@ fn serve_static_from(site: &'static Dir<'static>, req: Request) -> Response {
     let raw_path = req.uri().path();
 
     // Never serve the SPA for /api/ paths — those should 404 if unmatched
-    // by any API router (including external plugin proxies). The same goes for
-    // `/ai/v1/*`: the AI gateway lives under `/api/ai/v1`, and answering a
-    // client that dropped the `/api` prefix with the console HTML (200) makes
-    // every OpenAI SDK fail with an unparsable body instead of a pointer to
-    // the right URL.
+    // by any API router (including external plugin proxies).
     if let Some(hint) = unmatched_api_hint(raw_path) {
         let mut response =
             webcasa_core::api_problems::route_not_found_with_hint(req.method(), raw_path, hint)

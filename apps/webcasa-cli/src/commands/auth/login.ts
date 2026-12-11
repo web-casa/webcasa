@@ -95,13 +95,13 @@ export function parseResumeWaitSecs(value: string | undefined): number {
  */
 export function debugEnabled(opts: { debug?: boolean } = {}): boolean {
   if (opts.debug) return true
-  const env = process.env.TEMPS_DEBUG
+  const env = process.env.WEBCASA_DEBUG || process.env.TEMPS_DEBUG
   return env === '1' || env === 'true' || env === 'yes'
 }
 
 function debugLog(message: string, payload?: unknown): void {
   if (payload === undefined) {
-    process.stderr.write(`[temps-cli debug] ${message}\n`)
+    process.stderr.write(`[webcasa-cli debug] ${message}\n`)
     return
   }
   let rendered: string
@@ -110,7 +110,7 @@ function debugLog(message: string, payload?: unknown): void {
   } catch {
     rendered = String(payload)
   }
-  process.stderr.write(`[temps-cli debug] ${message} ${rendered}\n`)
+  process.stderr.write(`[webcasa-cli debug] ${message} ${rendered}\n`)
 }
 
 /**
@@ -245,7 +245,7 @@ export async function login(options: LoginOptions): Promise<void> {
   if (!switchingContext && (await credentials.isAuthenticated())) {
     const existingEmail = await credentials.get('email')
     info(`Already logged in as ${colors.bold(existingEmail ?? 'unknown')}`)
-    info('Run "temps logout" first to switch accounts, or pass --url / --context to add another.')
+    info('Run "webcasa logout" first to switch accounts, or pass --url / --context to add another.')
     return
   }
 
@@ -381,7 +381,7 @@ export class ContextTakenError extends CliError {
   constructor(context: string, existingUrl: string, requestedUrl: string) {
     super(
       `Context "${context}" already points to ${existingUrl}, not ${requestedUrl}. Nothing was changed. ` +
-        `Sign in under another name with --context <name>, or run \`temps context remove ${context}\` first if that context is no longer used.`,
+        `Sign in under another name with --context <name>, or run \`webcasa context remove ${context}\` first if that context is no longer used.`,
       'CONTEXT_TAKEN',
       1,
     )
@@ -438,14 +438,14 @@ export function formatPendingLoginInstructions(
   const minutes = Math.max(1, Math.round((Date.parse(pending.expiresAt) - now) / 60_000))
   const webBaseUrl = pending.apiBaseUrl.replace(/\/api$/, '')
   return [
-    'Approve this sign-in in a browser where you are signed in to Temps:',
+    'Approve this sign-in in a browser where you are signed in to Web.Casa:',
     '',
     `  ${pending.verificationUrl}`,
     '',
     `Code: ${pending.userCode} (valid for ${minutes} minute${minutes === 1 ? '' : 's'})`,
     'Nothing is signed in yet. After approving, finish with:',
     '',
-    `  temps login ${webBaseUrl} --context ${pending.context} --resume`,
+    `  webcasa login ${webBaseUrl} --context ${pending.context} --resume`,
   ]
 }
 
@@ -513,7 +513,7 @@ export async function resumeDeviceLogin(
   const contextName =
     opts.context ?? defaultContextName(requestedBase ?? serverBaseUrl(config.get('apiUrl')))
   const pending = await getPendingLogin(contextName)
-  const restart = `temps login ${opts.url ?? '<url>'} --context ${contextName} --no-wait`
+  const restart = `webcasa login ${opts.url ?? '<url>'} --context ${contextName} --no-wait`
   if (!pending) {
     throw new AuthenticationError(
       `No sign-in is waiting for context "${contextName}". Start one with: ${restart}`,
@@ -626,7 +626,7 @@ export async function loginWithDevice(
       `  ${colors.bold(start.user_code)}`,
       `at ${colors.muted(`${webBaseUrl}/cli-login`)}`,
     ].join('\n'),
-    `${icons.sparkles} Authorize the Temps CLI`,
+    `${icons.sparkles} Authorize the Web.Casa CLI`,
   )
 
   // 3. Best-effort browser open. Sandboxes / SSH won't have a browser at
@@ -835,7 +835,7 @@ export async function pollForDeviceApproval(
       case 'expired_token':
         throw new DeviceLoginEndedError(
           'This sign-in has ended: its code expired, or its approval was already collected by an earlier request. ' +
-            'Run `temps login` again.',
+            'Run `webcasa login` again.',
         )
       case 'approved':
         return body
@@ -845,8 +845,8 @@ export async function pollForDeviceApproval(
   throw new AuthenticationError(
     throttledLastPoll
       ? `Timed out waiting for browser approval: the server kept rate limiting ${opts.pollUrl} (HTTP 429). ` +
-          'Run `temps login` again, or ask the server operator to check its rate limits.'
-      : 'Timed out waiting for browser approval. Run `temps login` again.',
+          'Run `webcasa login` again, or ask the server operator to check its rate limits.'
+      : 'Timed out waiting for browser approval. Run `webcasa login` again.',
   )
 }
 
@@ -871,7 +871,7 @@ export function absoluteVerificationUri(
 async function tryOpenBrowser(url: string): Promise<void> {
   // Common headless signals: respect them rather than spawning a process
   // that will print noise to stderr.
-  if (process.env.CI || process.env.TEMPS_NO_BROWSER || !process.stdout.isTTY) {
+  if (process.env.CI || process.env.WEBCASA_NO_BROWSER || process.env.TEMPS_NO_BROWSER || !process.stdout.isTTY) {
     return
   }
 
@@ -970,7 +970,7 @@ export async function loginWithApiKey(
         // key, so nothing may be stored for it.
         if (!isUserObject(data)) {
           throw new AuthenticationError(
-            `The server at ${baseUrl} answered but did not return a Temps user. Check the URL.`
+            `The server at ${baseUrl} answered but did not return a Web.Casa user. Check the URL.`
           )
         }
         return data
@@ -1041,5 +1041,5 @@ export function displayWelcome(
   ]
     .filter(Boolean)
     .join('\n')
-  box(lines, `${icons.sparkles} Welcome to Temps!`)
+  box(lines, `${icons.sparkles} Welcome to Web.Casa!`)
 }

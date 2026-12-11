@@ -54,7 +54,7 @@ export function registerPlatformCommands(program: Command): void {
   platform
     .command('reach')
     .description(
-      'Check whether deployed apps can reach Temps at the address they are given (TEMPS_API_URL). The connection is tried from one container on the control-plane host; apps on worker nodes are not tried'
+      'Check whether deployed apps can reach Web.Casa at the address they are given (TEMPS_API_URL). The connection is tried from one container on the control-plane host; apps on worker nodes are not tried'
     )
     .option('--json', 'Output in JSON format')
     .action(platformReachAction)
@@ -71,7 +71,7 @@ export function registerPlatformCommands(program: Command): void {
 
   const update = platform
     .command('update')
-    .description('Check for and apply temps releases on the server')
+    .description('Check for and apply Web.Casa releases on the server')
 
   update
     .command('status')
@@ -134,9 +134,9 @@ These rules are seeded automatically on server startup and are update-only:
 a deleted rule reappears on the next restart, so use --disable to stop one.
 
 Examples:
-  $ temps platform alert-rules list
-  $ temps platform alert-rules set 39 --threshold 80
-  $ temps platform alert-rules set 39 --disable`
+  $ webcasa platform alert-rules list
+  $ webcasa platform alert-rules set 39 --threshold 80
+  $ webcasa platform alert-rules set 39 --disable`
   )
 }
 
@@ -220,7 +220,7 @@ async function platformFeaturesAction(options: { json?: boolean }): Promise<void
   if (!features.deployments_local) {
     newline()
     info(
-      'This server runs no workloads of its own. Applications run on worker nodes joined with `temps join`.'
+      'This server runs no workloads of its own. Applications run on worker nodes joined with `webcasa join`.'
     )
   }
   newline()
@@ -230,7 +230,7 @@ async function platformReachAction(options: { json?: boolean }): Promise<void> {
   await requireAuth()
   await setupClient()
 
-  const reach = await withSpinner('Checking whether deployed apps reach Temps...', async () => {
+  const reach = await withSpinner('Checking whether deployed apps reach Web.Casa...', async () => {
     const { data, error } = await getControlPlaneReach({ client })
     if (error) {
       throw new Error(getErrorMessage(error))
@@ -239,7 +239,7 @@ async function platformReachAction(options: { json?: boolean }): Promise<void> {
   })
 
   if (!reach) {
-    info('The server did not say whether deployed apps reach Temps')
+    info('The server did not say whether deployed apps reach Web.Casa')
     return
   }
 
@@ -250,7 +250,7 @@ async function platformReachAction(options: { json?: boolean }): Promise<void> {
 
   const label = controlPlaneReachLabel(reach.state)
   newline()
-  header(`${icons.globe} Deployed apps → Temps`)
+  header(`${icons.globe} Deployed apps → Web.Casa`)
   keyValue('TEMPS_API_URL', reach.api_url)
   keyValue(
     'Status',
@@ -410,7 +410,7 @@ async function updateStatusAction(options: { json?: boolean }): Promise<void> {
 
   if (capability?.can_apply && capability.allowed) {
     keyValue('Apply from here', colors.success('Yes'))
-    info(`Run ${colors.primary('temps platform update apply')} to install and restart.`)
+    info(`Run ${colors.primary('webcasa platform update apply')} to install and restart.`)
   } else {
     keyValue('Apply from here', colors.warning('No'))
     if (!capability?.allowed) {
@@ -420,7 +420,7 @@ async function updateStatusAction(options: { json?: boolean }): Promise<void> {
       warning(capability.reason)
     }
     // Never leave the operator without a way forward.
-    info(`Upgrade manually on the host: ${colors.primary(capability?.manual_command ?? 'temps upgrade')}`)
+    info(`Upgrade manually on the host: ${colors.primary(capability?.manual_command ?? 'webcasa upgrade')}`)
   }
 
   if (capability?.caveat) {
@@ -481,7 +481,7 @@ async function updateApplyAction(options: {
     if (capability?.reason) {
       warning(capability.reason)
     }
-    info(`Upgrade manually on the host: ${colors.primary(capability?.manual_command ?? 'temps upgrade')}`)
+    info(`Upgrade manually on the host: ${colors.primary(capability?.manual_command ?? 'webcasa upgrade')}`)
     process.exitCode = 1
     return
   }
@@ -530,12 +530,12 @@ async function updateApplyAction(options: {
   newline()
   if (!outcome) {
     warning('The server did not report an outcome in time.')
-    info('Check the service on the host (systemctl status temps / journalctl -u temps).')
+    info('Check the service on the host (systemctl status webcasa / journalctl -u webcasa).')
     process.exitCode = 1
     return
   }
   if (outcome.status === 'succeeded') {
-    success(`temps is now running ${outcome.to_version} (was ${outcome.from_version}).`)
+    success(`Web.Casa is now running ${outcome.to_version} (was ${outcome.from_version}).`)
     return
   }
   error(outcome.error ?? 'The update did not complete.')
@@ -660,7 +660,7 @@ async function updateCheckAction(options: { json?: boolean }): Promise<void> {
   keyValue('Current', result?.current_version ?? colors.muted('unknown'))
   keyValue('Latest', result?.latest_version ?? colors.muted('none published'))
   if (result?.update_available) {
-    success('An update is available. Run `temps platform update apply` to install it.')
+    success('An update is available. Run `webcasa platform update apply` to install it.')
     if (result.release_url) {
       keyValue('Release notes', result.release_url)
     }
@@ -738,5 +738,5 @@ async function updateChannelAction(
       ? 'Channel now follows the installed version.'
       : `Now tracking the ${requested} channel.`
   )
-  info('Run `temps platform update check` to look for releases on it.')
+  info('Run `webcasa platform update check` to look for releases on it.')
 }

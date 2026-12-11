@@ -5,17 +5,20 @@ import { expect, test } from 'bun:test'
 import {
   DEPLOYMENT_TOKEN_PERMISSIONS,
   deploymentTokenErrorMessage,
+  formatDeploymentTokenPermission,
   validateDeploymentTokenInput,
 } from './deployment-token-form'
 
 test('requires a name and at least one explicit deployment-token permission', () => {
-  expect(validateDeploymentTokenInput('   ', '', ['kv:read'])).toBe(
+  expect(validateDeploymentTokenInput('   ', '', ['analytics:read'])).toBe(
     'Name is required.'
   )
   expect(validateDeploymentTokenInput('Worker', '', [])).toBe(
     'Select at least one permission.'
   )
-  expect(validateDeploymentTokenInput('Worker', '', ['kv:read'])).toBeNull()
+  expect(
+    validateDeploymentTokenInput('Worker', '', ['analytics:read'])
+  ).toBeNull()
 })
 
 test('safely extracts deployment-token API errors', () => {
@@ -32,14 +35,16 @@ test('safely extracts deployment-token API errors', () => {
 
 test('rejects expired credentials before calling the API', () => {
   expect(
-    validateDeploymentTokenInput('Worker', '2000-01-01T00:00', ['kv:read'])
+    validateDeploymentTokenInput('Worker', '2000-01-01T00:00', [
+      'analytics:read',
+    ])
   ).toBe('Expiration must be in the future.')
-  expect(validateDeploymentTokenInput('Worker', 'invalid', ['kv:read'])).toBe(
-    'Expiration must be in the future.'
-  )
+  expect(
+    validateDeploymentTokenInput('Worker', 'invalid', ['analytics:read'])
+  ).toBe('Expiration must be in the future.')
 })
 
-test('offers every permission accepted by the deployment-token service', () => {
+test('offers only active permissions accepted by the deployment-token service', () => {
   expect(DEPLOYMENT_TOKEN_PERMISSIONS.map(({ value }) => value)).toEqual([
     '*',
     'analytics:read',
@@ -49,11 +54,16 @@ test('offers every permission accepted by the deployment-token service', () => {
     'errors:read',
     'ai_gateway:execute',
     'flags:read',
-    'blob:read',
-    'blob:write',
-    'blob:delete',
-    'kv:read',
-    'kv:write',
-    'kv:delete',
   ])
+})
+
+test('keeps legacy blob/kv permission display labels compatible for existing tokens', () => {
+  expect(formatDeploymentTokenPermission('analytics:read')).toBe(
+    'Read analytics'
+  )
+  expect(formatDeploymentTokenPermission('blob:read')).toBe(
+    'Read blobs (legacy)'
+  )
+  expect(formatDeploymentTokenPermission('kv:write')).toBe('Write KV (legacy)')
+  expect(formatDeploymentTokenPermission('custom:scope')).toBe('custom:scope')
 })

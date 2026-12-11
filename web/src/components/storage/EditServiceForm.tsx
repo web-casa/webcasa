@@ -26,6 +26,11 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { useI18n } from '@/i18n'
+import {
+  localizeServiceEnumValue,
+  localizeServiceFieldDescription,
+  localizeServiceFieldLabel,
+} from '@/lib/service-schema-i18n'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -117,6 +122,9 @@ export function EditServiceForm({
             key.toLowerCase().includes('password') ||
             key.toLowerCase().includes('secret'),
           validation_pattern: prop.pattern || undefined,
+          enum_values: Array.isArray(prop.enum)
+            ? (prop.enum as string[])
+            : undefined,
           type:
             prop.type === 'integer' ||
             prop.format === 'uint32' ||
@@ -400,9 +408,22 @@ export function EditServiceForm({
               validation_pattern?: string
               default_value?: string
               description?: string
+              enum_values?: string[]
               type?: string
               x_editable?: boolean
             }
+            const fieldLabel = localizeServiceFieldLabel(
+              service.service_type,
+              paramObj.name,
+              paramObj.name,
+              t
+            )
+            const fieldDescription = localizeServiceFieldDescription(
+              service.service_type,
+              paramObj.name,
+              paramObj.description || undefined,
+              t
+            )
 
             // Render docker_image as a select with custom fallback
             if (
@@ -421,7 +442,7 @@ export function EditServiceForm({
 
                     return (
                       <FormItem>
-                        <FormLabel>{paramObj.name}</FormLabel>
+                        <FormLabel>{fieldLabel}</FormLabel>
                         <Select
                           value={selectValue}
                           onValueChange={(val) => {
@@ -466,9 +487,9 @@ export function EditServiceForm({
                             />
                           </FormControl>
                         )}
-                        {paramObj.description && (
+                        {fieldDescription && (
                           <p className="text-sm text-muted-foreground">
-                            {paramObj.description}
+                            {fieldDescription}
                           </p>
                         )}
                         <FormMessage />
@@ -487,34 +508,73 @@ export function EditServiceForm({
                 render={({ field }) => (
                   <FormItem>
                     <FormLabel>
-                      {paramObj.name}
+                      {fieldLabel}
                       {paramObj.required && (
                         <span className="text-destructive">*</span>
                       )}
                     </FormLabel>
                     <FormControl>
-                      <Input
-                        {...field}
-                        value={field.value as string}
-                        type={
-                          paramObj.encrypted
-                            ? 'password'
-                            : paramObj.type === 'number'
-                              ? 'number'
-                              : 'text'
-                        }
-                        required={paramObj.required}
-                        pattern={paramObj.validation_pattern || undefined}
-                        placeholder={
-                          paramObj.encrypted
-                            ? t('serviceEdit.keepCurrentValue')
-                            : paramObj.default_value || undefined
-                        }
-                      />
+                      {paramObj.enum_values &&
+                      paramObj.enum_values.length > 0 ? (
+                        <Select
+                          value={
+                            (field.value as string) ||
+                            paramObj.default_value ||
+                            undefined
+                          }
+                          onValueChange={field.onChange}
+                        >
+                          <SelectTrigger>
+                            <SelectValue
+                              placeholder={
+                                paramObj.default_value
+                                  ? localizeServiceEnumValue(
+                                      service.service_type,
+                                      paramObj.name,
+                                      paramObj.default_value,
+                                      t
+                                    )
+                                  : t('serviceCreate.form.selectValue')
+                              }
+                            />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {paramObj.enum_values.map((choice) => (
+                              <SelectItem key={choice} value={choice}>
+                                {localizeServiceEnumValue(
+                                  service.service_type,
+                                  paramObj.name,
+                                  choice,
+                                  t
+                                )}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      ) : (
+                        <Input
+                          {...field}
+                          value={field.value as string}
+                          type={
+                            paramObj.encrypted
+                              ? 'password'
+                              : paramObj.type === 'number'
+                                ? 'number'
+                                : 'text'
+                          }
+                          required={paramObj.required}
+                          pattern={paramObj.validation_pattern || undefined}
+                          placeholder={
+                            paramObj.encrypted
+                              ? t('serviceEdit.keepCurrentValue')
+                              : paramObj.default_value || undefined
+                          }
+                        />
+                      )}
                     </FormControl>
-                    {paramObj.description && (
+                    {fieldDescription && (
                       <p className="text-sm text-muted-foreground">
-                        {paramObj.description}
+                        {fieldDescription}
                       </p>
                     )}
                     {paramObj.encrypted && (
@@ -553,7 +613,9 @@ export function EditServiceForm({
                 </FormControl>
                 <FormDescription>
                   {t('serviceEdit.env.descriptionPrefix')}{' '}
-                  {envSchema.description ? `${envSchema.description} ` : null}
+                  {envSchema.description
+                    ? `${localizeServiceFieldDescription(service.service_type, ENV_OVERRIDES_PARAMETER, envSchema.description, t)} `
+                    : null}
                   {t('serviceEdit.env.descriptionSuffix')}
                   <span className="mt-1 block text-xs">
                     {t('serviceEdit.env.secretHint')}

@@ -2,7 +2,7 @@
   "name": "@webcasa/ds",
   "version": "0.1.0",
   "type": "module",
-  "description": "Temps console design system \u2014 page, record, list and settings templates, the status vocabulary, and tokens, built on @webcasa/ui.",
+  "description": "Web.Casa console design system \u2014 page, record, list and settings templates, the status vocabulary, and tokens, built on @webcasa/ui.",
   "license": "MIT OR Apache-2.0",
   "exports": {
     ".": "./src/index.ts",

@@ -1,12 +1,12 @@
 ---
 name: deploy-to-webcasa
 description: |
-  Deploy applications to the Temps platform with automatic framework detection, Dockerfile generation, and container orchestration. Supports Next.js, Vite, React, Node.js, Python, Go, Rust, Java, and C# applications. Use when the user wants to: (1) Deploy their app to Temps, (2) Set up CI/CD with Temps, (3) Configure deployment settings, (4) Create a Dockerfile for Temps, (5) Deploy a containerized application, (6) Set up automatic deployments from Git. Triggers: "deploy to temps", "temps deployment", "push to temps", "containerize for temps", "temps ci/cd".
+  Deploy applications to the Web.Casa platform with automatic framework detection, Dockerfile generation, and container orchestration. Supports Next.js, Vite, React, Node.js, Python, Go, Rust, Java, and C# applications. Use when the user wants to: (1) Deploy their app to Web.Casa, (2) Set up CI/CD with Web.Casa, (3) Configure deployment settings, (4) Create a Dockerfile for Web.Casa, (5) Deploy a containerized application, (6) Set up automatic deployments from Git. Triggers: "deploy to webcasa", "webcasa deployment", "push to webcasa", "containerize for webcasa", "webcasa ci/cd".
 ---
 
-# Deploy to Temps
+# Deploy to Web.Casa
 
-Deploy applications to Temps with automatic framework detection and optimized builds.
+Deploy applications to Web.Casa with automatic framework detection and optimized builds.
 
 ## Supported Frameworks
 
@@ -27,29 +27,29 @@ Deploy applications to Temps with automatic framework detection and optimized bu
 
 ### Via Git Integration
 
-1. Connect your Git provider in Temps dashboard
+1. Connect your Git provider in Web.Casa dashboard
 2. Select repository and branch
-3. Temps auto-detects framework and deploys
+3. Web.Casa auto-detects framework and deploys
 
 ### Via CLI
 
 ```bash
-# Install Temps CLI
+# Install Web.Casa CLI (or run zero-install via bunx @webcasa/cli)
 npm install -g @webcasa/cli
 
 # Login
-temps login
+webcasa login
 
 # Deploy current directory
-temps deploy
+webcasa deploy
 
 # Deploy with specific settings
-temps deploy --project my-app --branch main
+webcasa deploy --project my-app --branch main
 ```
 
 ## Dockerfile Generation
 
-Temps auto-generates optimized Dockerfiles. For custom needs:
+Web.Casa auto-generates optimized Dockerfiles. For custom needs:
 
 ### Next.js (Standalone)
 
@@ -139,17 +139,17 @@ CMD ["./main"]
 
 ## Environment Variables
 
-Configure in Temps dashboard or via CLI:
+Configure in Web.Casa dashboard or via CLI:
 
 ```bash
 # Set environment variable
-temps env set DATABASE_URL="postgres://..."
+webcasa environments vars set DATABASE_URL --secret --value-file ./database-url.txt -p my-app -e production
 
-# Set from .env file
-temps env import .env
+# Push variables from .env file
+webcasa env:push --file .env -p my-app -e production
 
 # List variables
-temps env list
+webcasa environments vars list -p my-app
 ```
 
 ## Build Configuration
@@ -174,7 +174,7 @@ Create `temps.json` in project root:
 
 ### Auto-deploy on Push
 
-1. In Temps dashboard, enable "Auto-deploy"
+1. In Web.Casa dashboard, enable "Auto-deploy"
 2. Select branches to auto-deploy
 3. Each push triggers a new deployment
 
@@ -187,8 +187,8 @@ Enable "Preview deployments" to create unique URLs for each PR.
 Create webhooks for custom CI/CD:
 
 ```bash
-curl -X POST https://your-temps.com/api/projects/123/deploy \
-  -H "Authorization: Bearer $TEMPS_DEPLOY_TOKEN" \
+curl -X POST https://your-webcasa.example.com/api/projects/123/deploy \
+  -H "Authorization: Bearer $WEBCASA_DEPLOY_TOKEN" \
   -H "Content-Type: application/json" \
   -d '{"branch": "main", "commit": "abc123"}'
 ```
@@ -197,13 +197,13 @@ curl -X POST https://your-temps.com/api/projects/123/deploy \
 
 ```bash
 # List deployments
-temps deployments list
+webcasa deployments list -p my-app
 
 # Rollback to specific deployment
-temps rollback --deployment-id 456
+webcasa rollback -p my-app --to 456
 
 # Rollback to previous
-temps rollback --previous
+webcasa rollback -p my-app
 ```
 
 ## Health Checks

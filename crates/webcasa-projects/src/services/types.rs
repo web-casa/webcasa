@@ -656,7 +656,7 @@ pub enum ProjectError {
     },
 
     #[error(
-        "Project {project_id} still delivers {} through a CDN ({binding_count} delivery binding(s)); remove CDN/DNS delivery for these domains before deleting the project, so Temps can clean up their DNS records and CDN hostnames. Delivery is removed from the project's Domains settings and requires DNS management permissions (DNS providers and DNS automation write); ask an administrator with those permissions if you do not have them",
+        "Project {project_id} still delivers {} through a CDN ({binding_count} delivery binding(s)); remove CDN/DNS delivery for these domains before deleting the project, so Web.Casa can clean up their DNS records and CDN hostnames. Delivery is removed from the project's Domains settings and requires DNS management permissions (DNS providers and DNS automation write); ask an administrator with those permissions if you do not have them",
         describe_delivery_bindings(hostnames, binding_ids)
     )]
     DeliveryBindingsExist {

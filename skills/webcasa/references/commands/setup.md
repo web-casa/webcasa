@@ -6,7 +6,7 @@ Apply [the CLI runtime and safety contract](../cli-runtime.md) before executing 
 
 ## `setup`
 
-PoC: install Temps on an existing Linux VPS over SSH and save a client context
+PoC: install Web.Casa on an existing Linux VPS over SSH and save a client context
 
 **Options:**
 

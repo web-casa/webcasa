@@ -26,7 +26,7 @@ export function pluginImageCommand(
   choices: { name?: string; port?: number } = {}
 ): string {
   const named = image?.trim()
-  const command = [`temps plugin add --image ${named ? named : '<image>'}`]
+  const command = [`webcasa plugin add --image ${named ? named : '<image>'}`]
   const name = choices.name?.trim() ?? ''
   if (
     name.length <= PLUGIN_SERVICE_NAME_MAX &&
@@ -74,7 +74,7 @@ export function shortImageId(imageId: string): string {
 
 /**
  * The image of a build, in words: its reference and the content that
- * reference resolved to when Temps recorded it ("the image x (content y)"),
+ * reference resolved to when Web.Casa recorded it ("the image x (content y)"),
  * or "an uploaded image (content y)" for one uploaded from a client. A tag
  * can be moved; the content is what was deployed. Empty when the build is
  * not from an image.

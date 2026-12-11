@@ -42,18 +42,13 @@ import { allTunnelsOptions } from '@/lib/tunnel-domains'
 import { RefreshButton } from '@/components/ui/refresh-button'
 import { queryKeyPrefix } from '@/lib/refresh'
 import { workerIngressWay } from '@/lib/worker-ingress'
-import { ingressSetupUrl } from '@/components/nodes/ingress-setup'
-import { NodeSandboxesPanel } from '@/components/nodes/NodeSandboxesPanel'
 import { EdgeCacheCard } from '@/components/nodes/EdgeCacheCard'
 import { NodeRoleBadge } from '@/components/nodes/NodeRoleBadge'
 import { NodeLabelsCard } from '@/components/nodes/NodeLabelsCard'
 import { NodeRowActions } from '@/components/nodes/NodeRowActions'
 import { useNodeRemoval } from '@/components/nodes/useNodeRemoval'
 import { NODE_ROLE_BADGE, nodeSchedulingRole } from '@/lib/node-role'
-import { canManageSandboxPlacement } from '@/components/sandboxes/helpers'
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { PageTabStrip } from '@/components/navigation/PageTabStrip'
-import { useAuth } from '@/contexts/AuthContext-shared'
 import { problemDetail } from '@/lib/api-problem'
 import {
   MeshConnectionBadge,
@@ -113,7 +108,6 @@ import {
   Box,
   ChevronDown,
   Cpu,
-  Globe,
   HardDrive,
   Key,
   Loader2,
@@ -128,13 +122,7 @@ import {
   Trash2,
 } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import {
-  Link,
-  useLocation,
-  useNavigate,
-  useParams,
-  useSearchParams,
-} from 'react-router'
+import { Link, useLocation, useNavigate, useParams } from 'react-router'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { ConfirmDeleteDialog } from '@/components/ui/confirm-delete-dialog'
@@ -835,176 +823,6 @@ function MetricCard({
   )
 }
 
-// ── Edge Analytics Section ──
-
-interface EdgeOverview {
-  total_requests: number
-  cache_hits: number
-  cache_misses: number
-  cache_bypasses: number
-  cache_hit_rate: number
-  bytes_from_cache: number
-  bytes_from_origin: number
-  bandwidth_savings_rate: number
-  avg_origin_latency_ms: number
-  unique_domains: number
-}
-
-function EdgeAnalyticsSection({ nodeId }: { nodeId: number }) {
-  const { formatNumber } = useI18n()
-  interface EdgeProxyResponse {
-    node_id: number
-    node_name: string
-    region: string
-    data: EdgeOverview
-  }
-
-  const { data, isLoading } = useQuery<EdgeProxyResponse[]>({
-    queryKey: ['edge-analytics-overview', nodeId],
-    queryFn: async () => {
-      const resp = await client.get({
-        url: '/internal/edge/analytics/overview' as never,
-        query: { node_id: nodeId },
-      })
-      return resp.data as EdgeProxyResponse[]
-    },
-    refetchInterval: 15_000,
-  })
-
-  const overview = data?.[0]?.data
-
-  return (
-    <Card>
-      <CardHeader className="py-3 px-4">
-        <CardTitle className="text-sm flex items-center gap-2">
-          <Globe className="h-4 w-4" />
-          Edge analytics
-        </CardTitle>
-        <CardDescription>
-          Cache performance and traffic overview
-        </CardDescription>
-      </CardHeader>
-      <CardContent>
-        {isLoading ? (
-          <div className="flex items-center justify-center py-6">
-            <Loader2 className="h-5 w-5 animate-spin" />
-          </div>
-        ) : !overview ? (
-          <p className="text-sm text-muted-foreground text-center py-6">
-            No analytics data available. The edge node may be offline or hasn’t
-            received traffic yet.
-          </p>
-        ) : (
-          <div className="space-y-4">
-            {/* Cache metrics */}
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-              <MiniStat
-                label="Total requests"
-                value={formatNumber(overview.total_requests)}
-              />
-              <MiniStat
-                label="Cache hits"
-                value={formatNumber(overview.cache_hits)}
-                accent="green"
-              />
-              <MiniStat
-                label="Cache misses"
-                value={formatNumber(overview.cache_misses)}
-                accent="yellow"
-              />
-              <MiniStat
-                label="Bypassed"
-                value={formatNumber(overview.cache_bypasses)}
-              />
-            </div>
-
-            {/* Hit rate bar */}
-            <div className="space-y-1.5">
-              <div className="flex justify-between text-xs">
-                <span className="text-muted-foreground">Cache Hit Rate</span>
-                <span className="font-medium">
-                  {formatPercent(overview.cache_hit_rate * 100)}
-                </span>
-              </div>
-              <div className="h-2 rounded-full bg-muted overflow-hidden">
-                <div
-                  className="h-full rounded-full bg-green-500 transition-all duration-500"
-                  style={{
-                    width: `${Math.min(overview.cache_hit_rate * 100, 100)}%`,
-                  }}
-                />
-              </div>
-            </div>
-
-            {/* Bandwidth */}
-            <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
-              <MiniStat
-                label="Served from cache"
-                value={formatBytes(overview.bytes_from_cache)}
-                accent="green"
-              />
-              <MiniStat
-                label="From origin"
-                value={formatBytes(overview.bytes_from_origin)}
-              />
-              <MiniStat
-                label="Avg origin latency"
-                value={`${overview.avg_origin_latency_ms.toFixed(1)}ms`}
-              />
-            </div>
-
-            {/* Bandwidth savings */}
-            <div className="space-y-1.5">
-              <div className="flex justify-between text-xs">
-                <span className="text-muted-foreground">Bandwidth Savings</span>
-                <span className="font-medium">
-                  {formatPercent(overview.bandwidth_savings_rate * 100)}
-                </span>
-              </div>
-              <div className="h-2 rounded-full bg-muted overflow-hidden">
-                <div
-                  className="h-full rounded-full bg-blue-500 transition-all duration-500"
-                  style={{
-                    width: `${Math.min(overview.bandwidth_savings_rate * 100, 100)}%`,
-                  }}
-                />
-              </div>
-            </div>
-          </div>
-        )}
-      </CardContent>
-    </Card>
-  )
-}
-
-function MiniStat({
-  label,
-  value,
-  accent,
-}: {
-  label: string
-  value: string
-  accent?: 'green' | 'yellow' | 'blue'
-}) {
-  const accentClass =
-    accent === 'green'
-      ? 'text-success-strong'
-      : accent === 'yellow'
-        ? 'text-yellow-700 dark:text-yellow-400'
-        : accent === 'blue'
-          ? 'text-blue-600 dark:text-blue-400'
-          : ''
-
-  return (
-    <div className="rounded-lg border p-3">
-      <p className="text-xs text-muted-foreground">{label}</p>
-      <p className={`text-lg font-semibold tabular-nums ${accentClass}`}>
-        {value}
-      </p>
-    </div>
-  )
-}
-
 // ── Node Detail Page (URL-routed) ──
 
 export function NodeDetailPage() {
@@ -1077,7 +895,6 @@ function NodeDetail({
   onBack: () => void
 }) {
   const { t } = useI18n()
-  const navigate = useNavigate()
   const queryClient = useQueryClient()
   // Draining, removing or reactivating a node changes what this installation
   // can schedule, so the capability every page's banner reads is stale the
@@ -1106,29 +923,6 @@ function NodeDetail({
     refetchInterval: 15_000,
   })
 
-  // Sandboxes are tracked apart from deployment containers (ADR-048). Only
-  // admins may list other users' sandboxes, so others see an explanation.
-  const { user } = useAuth()
-  const canSeeSandboxes = canManageSandboxPlacement(user?.role)
-  // A server that does not serve the sandbox API is not asked (its answer
-  // would be a bare 404); the panel says why instead. Unknown features
-  // (loading, or a server that predates them) still ask, as before.
-  const sandboxesAvailable = false
-  const [sandboxPage, setSandboxPage] = useState(1)
-  const sandboxesQuery = useQuery<
-    import('@/components/nodes/node-eviction').NodeSandboxesResponse
-  >({
-    queryKey: ['node-sandboxes', nodeId, sandboxPage],
-    queryFn: async () => {
-      throw new Error('Sandboxes are not enabled in this build.')
-    },
-    enabled: false,
-    refetchInterval: 15_000,
-  })
-  const liveSandboxes = sandboxesQuery.data?.total ?? 0
-  const [searchParams, setSearchParams] = useSearchParams()
-  const tab =
-    searchParams.get('tab') === 'sandboxes' ? 'sandboxes' : 'containers'
   // The remove flow, shared with the node list's row action.
   const {
     requestRemoval,
@@ -1138,14 +932,9 @@ function NodeDetail({
     nodeId,
     nodeName: node?.name ?? '',
     onRemoved: onBack,
-    // Live sandboxes block removal and draining doesn't move them: point
-    // straight at the tab that can destroy them.
-    onShowSandboxes: () =>
-      navigate(`${nodeSectionUrl(nodeId, 'overview')}?tab=sandboxes`),
   })
 
-  // Drain status decides whether the node can be removed; the server folds
-  // in live sandboxes, which draining does not move. Poll every 5s while
+  // Drain status decides whether the node can be removed. Poll every 5s while
   // draining for live progress.
   const removalRelevant =
     node?.status === 'draining' ||
@@ -1264,11 +1053,6 @@ function NodeDetail({
   // (ADR 060): an empty node in one step, one with workloads after a drain.
   const removal = nodeRemoval(node)
   const removalBlocker = nodeRemovalBlocker(removal)
-  // Draining does not move sandboxes; they have to be destroyed first.
-  const remainingSandboxes =
-    removal.kind === 'sandboxes'
-      ? removal.sandboxes
-      : (drainStatus?.remaining_sandboxes ?? liveSandboxes)
   // A server that reports no counts: decide from the drain status as
   // before. A node the control plane stopped hearing from can be removed
   // whatever its status: a drain cannot finish without its agent (ADR 057).
@@ -1278,12 +1062,7 @@ function NodeDetail({
       (drainStatus?.remaining_containers ?? containers.length) === 0) ||
       node.status === 'offline' ||
       nodeIsUnreachable(node))
-  const canRemove =
-    removal.kind === 'remove' ||
-    (legacyRemovableState && remainingSandboxes === 0)
-  const blockedBySandboxes =
-    removal.kind === 'sandboxes' ||
-    (legacyRemovableState && remainingSandboxes > 0)
+  const canRemove = removal.kind === 'remove' || legacyRemovableState
 
   return (
     <div className="space-y-6">
@@ -1465,26 +1244,6 @@ function NodeDetail({
         </Alert>
       )}
 
-      {blockedBySandboxes && (
-        <Alert>
-          <AlertCircle className="h-4 w-4" />
-          <AlertTitle>
-            This node still hosts {remainingSandboxes} sandbox(es)
-          </AlertTitle>
-          <AlertDescription>
-            Draining does not move sandboxes, so the node can&rsquo;t be removed
-            yet. Destroy them on the{' '}
-            <Link
-              to={`${nodeSectionUrl(nodeId, 'overview')}?tab=sandboxes`}
-              className="underline underline-offset-2"
-            >
-              Sandboxes tab
-            </Link>
-            , then remove the node.
-          </AlertDescription>
-        </Alert>
-      )}
-
       {section === 'overview' && (
         <>
           <NodeOverviewAlerts node={node} />
@@ -1531,126 +1290,90 @@ function NodeDetail({
             </div>
           )}
 
-          {/* Workload on this node: deployment containers and sandboxes */}
-          <Tabs
-            value={tab}
-            onValueChange={(value) =>
-              setSearchParams(
-                (prev) => {
-                  const next = new URLSearchParams(prev)
-                  if (value === 'containers') next.delete('tab')
-                  else next.set('tab', value)
-                  return next
-                },
-                { replace: true }
-              )
-            }
-          >
-            <TabsList>
-              <TabsTrigger
-                value="containers"
-                icon={Box}
-                count={containersLoading ? undefined : containers.length}
-              >
+          {/* Deployment containers on this node */}
+          <Card>
+            <CardHeader className="py-3 px-4">
+              <CardTitle className="text-sm flex items-center gap-2">
+                <Box className="h-4 w-4" />
                 Containers
-              </TabsTrigger>
-              <TabsTrigger
-                value="sandboxes"
-                icon={Terminal}
-                count={sandboxesQuery.data?.total}
-              >
-                Sandboxes
-              </TabsTrigger>
-            </TabsList>
-            <TabsContent value="containers">
-              <Card>
-                <CardContent className="px-0 pb-0 pt-0">
-                  {containersLoading ? (
-                    <div className="flex items-center justify-center py-8">
-                      <Loader2 className="h-5 w-5 animate-spin" />
-                    </div>
-                  ) : containers.length === 0 ? (
-                    <div className="flex flex-col items-center justify-center py-8 text-center px-4">
-                      <Box className="h-8 w-8 text-muted-foreground mb-2" />
-                      <p className="text-sm text-muted-foreground">
-                        No containers running on this node.
-                      </p>
-                    </div>
-                  ) : (
-                    <div className="overflow-x-auto">
-                      <Table>
-                        <TableHeader>
-                          <TableRow>
-                            <TableHead>Container</TableHead>
-                            <TableHead>Status</TableHead>
-                            <TableHead className="hidden md:table-cell">
-                              Service
-                            </TableHead>
-                            <TableHead className="hidden md:table-cell">
-                              Environment
-                            </TableHead>
-                            <TableHead className="hidden lg:table-cell">
-                              Image
-                            </TableHead>
-                          </TableRow>
-                        </TableHeader>
-                        <TableBody>
-                          {containers.map((c: NodeContainerResponse) => (
-                            <TableRow key={c.container_id}>
-                              <TableCell>
-                                <span className="font-mono text-xs truncate max-w-[200px] block">
-                                  {c.container_name}
-                                </span>
-                              </TableCell>
-                              <TableCell>
-                                <Badge
-                                  variant={
-                                    c.status === 'running'
-                                      ? 'success-subtle'
-                                      : 'secondary'
-                                  }
-                                  className="text-xs"
-                                >
-                                  {c.status}
-                                </Badge>
-                              </TableCell>
-                              <TableCell className="hidden md:table-cell">
-                                <span className="text-sm">
-                                  {c.project_name}
-                                </span>
-                              </TableCell>
-                              <TableCell className="hidden md:table-cell">
-                                <Badge variant="outline" className="text-xs">
-                                  {c.environment_name}
-                                </Badge>
-                              </TableCell>
-                              <TableCell className="hidden lg:table-cell">
-                                <span className="font-mono text-xs text-muted-foreground truncate max-w-[250px] block">
-                                  {c.image_name}
-                                </span>
-                              </TableCell>
-                            </TableRow>
-                          ))}
-                        </TableBody>
-                      </Table>
-                    </div>
-                  )}
-                </CardContent>
-              </Card>
-            </TabsContent>
-            <TabsContent value="sandboxes">
-              <NodeSandboxesPanel
-                nodeId={nodeId}
-                nodeName={node.name}
-                canSee={canSeeSandboxes}
-                query={sandboxesQuery}
-                page={sandboxPage}
-                onPageChange={setSandboxPage}
-                sandboxesAvailable={sandboxesAvailable}
-                sandboxesLocal={false}
-              />
-            </TabsContent>
-          </Tabs>
+                {!containersLoading && (
+                  <Badge variant="secondary" className="text-xs">
+                    {containers.length}
+                  </Badge>
+                )}
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="px-0 pb-0 pt-0">
+              {containersLoading ? (
+                <div className="flex items-center justify-center py-8">
+                  <Loader2 className="h-5 w-5 animate-spin" />
+                </div>
+              ) : containers.length === 0 ? (
+                <div className="flex flex-col items-center justify-center py-8 text-center px-4">
+                  <Box className="h-8 w-8 text-muted-foreground mb-2" />
+                  <p className="text-sm text-muted-foreground">
+                    No containers running on this node.
+                  </p>
+                </div>
+              ) : (
+                <div className="overflow-x-auto">
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Container</TableHead>
+                        <TableHead>Status</TableHead>
+                        <TableHead className="hidden md:table-cell">
+                          Service
+                        </TableHead>
+                        <TableHead className="hidden md:table-cell">
+                          Environment
+                        </TableHead>
+                        <TableHead className="hidden lg:table-cell">
+                          Image
+                        </TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {containers.map((c: NodeContainerResponse) => (
+                        <TableRow key={c.container_id}>
+                          <TableCell>
+                            <span className="font-mono text-xs truncate max-w-[200px] block">
+                              {c.container_name}
+                            </span>
+                          </TableCell>
+                          <TableCell>
+                            <Badge
+                              variant={
+                                c.status === 'running'
+                                  ? 'success-subtle'
+                                  : 'secondary'
+                              }
+                              className="text-xs"
+                            >
+                              {c.status}
+                            </Badge>
+                          </TableCell>
+                          <TableCell className="hidden md:table-cell">
+                            <span className="text-sm">{c.project_name}</span>
+                          </TableCell>
+                          <TableCell className="hidden md:table-cell">
+                            <Badge variant="outline" className="text-xs">
+                              {c.environment_name}
+                            </Badge>
+                          </TableCell>
+                          <TableCell className="hidden lg:table-cell">
+                            <span className="font-mono text-xs text-muted-foreground truncate max-w-[250px] block">
+                              {c.image_name}
+                            </span>
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </div>
+              )}
+            </CardContent>
+          </Card>
         </>
       )}
 
@@ -1664,9 +1387,6 @@ function NodeDetail({
             rangeParamName="metrics_range"
           />
           <NodeAlertRules nodeId={nodeId} />
-
-          {/* Edge Analytics (only for edge nodes) */}
-          {node.role === 'edge' && <EdgeAnalyticsSection nodeId={nodeId} />}
         </>
       )}
 
@@ -1929,17 +1649,13 @@ export function NodesPage() {
                 <AlertDescription className="space-y-2 text-amber-700 dark:text-amber-300">
                   <p>
                     No worker takes traffic from the internet. Deployments run,
-                    but their domains don&apos;t answer until a worker does,
-                    through a tunnel (no public IP needed) or open ports on a
-                    public IP.
+                    but their domains don&apos;t answer until a worker enables
+                    open ports on a public IP.
                   </p>
                   <div className="flex flex-wrap gap-2">
                     <Button asChild size="sm">
-                      <Link to={ingressSetupUrl()}>Set up ingress</Link>
-                    </Button>
-                    <Button asChild size="sm" variant="outline">
                       <Link
-                        to={`/settings/nodes/${activeWorkers[0].id}#public-ingress`}
+                        to={`/settings/nodes/${activeWorkers[0].id}/networking#public-ingress`}
                       >
                         Open {activeWorkers[0].name}
                       </Link>

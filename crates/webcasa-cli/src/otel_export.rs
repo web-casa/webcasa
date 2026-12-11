@@ -106,7 +106,7 @@ pub struct OtelArgs {
     pub otel_protocol: Option<String>,
 
     /// `service.name` of exported spans (overrides OTEL_SERVICE_NAME).
-    /// Default: temps.
+    /// Default: webcasa.
     #[arg(long = "otel-service-name", value_name = "NAME")]
     pub otel_service_name: Option<String>,
 

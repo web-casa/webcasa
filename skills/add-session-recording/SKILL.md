@@ -1,10 +1,12 @@
 ---
 name: add-session-recording
 description: |
-  Add privacy-aware session recording and replay to React applications using the Temps SDK. Captures user interactions for playback while respecting privacy through input masking, element blocking, and GDPR-compliant consent flows. Use when the user wants to: (1) Add session recording to their app, (2) Implement session replay functionality, (3) Record user sessions for debugging, (4) Add privacy-compliant screen recording, (5) Debug user issues with visual replay, (6) Implement rrweb-based recording, (7) Set up GDPR-compliant session capture. Triggers: "session recording", "session replay", "record sessions", "user replay", "screen recording", "rrweb", "session capture".
+  Add privacy-aware session recording and replay to React applications using the `@webcasa/react-analytics` SDK. Captures user interactions for playback while respecting privacy through input masking, element blocking, and GDPR-compliant consent flows. Use when the user wants to: (1) Add session recording to their app, (2) Implement session replay functionality, (3) Record user sessions for debugging, (4) Add privacy-compliant screen recording, (5) Debug user issues with visual replay, (6) Implement rrweb-based recording, (7) Set up GDPR-compliant session capture. Triggers: "session recording", "session replay", "record sessions", "user replay", "screen recording", "rrweb", "session capture".
 ---
 
 # Add Session Recording
+
+> **Note (Web.Casa 2.0 compatibility):** Server-side session-replay ingestion was pruned from the slimmed Web.Casa 2.0 single-binary core; this skill applies to compatible `@webcasa/react-analytics` SDK session-recording scenarios. Keep exported TypeScript identifiers (`TempsAnalyticsProvider`, `SessionRecordingProvider`) unchanged so code compiles cleanly.
 
 Implement privacy-aware session recording with `@webcasa/react-analytics` (rrweb under the hood).
 
@@ -63,7 +65,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
 }
 ```
 
-> `basePath="/api/_temps"` is correct for apps deployed on Temps — the proxy ingests `/api/_temps/session-replay` directly. See the `add-react-analytics` skill for the full basePath explanation.
+> `basePath="/api/_temps"` is the SDK default for compatible deployments — see the `add-react-analytics` skill for the full basePath explanation.
 
 ### B) User-toggleable recording (consent flows)
 
@@ -174,7 +176,7 @@ sessionRecordingConfig={{ excludedPaths: ['/checkout', '/account/billing'] }}
 
 1. DevTools → Network: look for POSTs to `/api/_temps/session-replay`.
 2. Interact with the app to generate events.
-3. Open the session replay in the Temps dashboard.
+3. Open the session replay in the compatible replay dashboard.
 4. Confirm masked/blocked elements are obscured in the replay.
 
 > The ingest endpoint is `/api/_temps/session-replay` — **not** `/api/_temps/recordings`.

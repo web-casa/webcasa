@@ -171,7 +171,8 @@ export function environmentEgress(
         'Outbound connection recording is not enabled in this build.'
       )
     },
-    records: async (query) => emptyActivityPage('deployment', workloadId, query),
+    records: async (query) =>
+      emptyActivityPage('deployment', workloadId, query),
   }
 }
 
@@ -218,7 +219,7 @@ export function outcomeVariant(
 /**
  * Where a connection went, as the workload asked for it: `CONNECT host:port`
  * for HTTPS, `METHOD host/path` for plain HTTP (never a query string: none
- * is recorded), the relay for a Temps relay.
+ * is recorded), the relay for a Web.Casa relay.
  */
 export function describeDestination(record: {
   kind: string
@@ -246,7 +247,7 @@ export function describeDestination(record: {
       return `${record.method ?? 'GET'} ${authority}${record.path ?? '/'}`
     }
     case 'relay':
-      return `Temps ${record.relay ?? ''} relay`.replace(/\s+/g, ' ')
+      return `Web.Casa ${record.relay ?? ''} relay`.replace(/\s+/g, ' ')
     default:
       return hostPort
   }

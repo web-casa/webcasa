@@ -31,7 +31,7 @@ env_vars:
     default_generator: random_hex_32
   - name: NEXTAUTH_URL
     description: Base URL for authentication callbacks
-    example: https://your-app.temps.sh
+    example: https://your-app.web.casa
     required: true
     default_generator: app_url
   - name: STRIPE_SECRET_KEY

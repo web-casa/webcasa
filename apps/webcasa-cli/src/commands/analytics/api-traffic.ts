@@ -357,7 +357,7 @@ export async function apiRoutes(
     `  ${chalk.gray('Total distinct routes:')} ${formatNumber(data.total_groups)}`,
   )
   console.log(
-    `  ${chalk.gray('Temps monitor traffic:')} ${data.synthetic_excluded ? 'excluded' : 'included'}`,
+    `  ${chalk.gray('Web.Casa monitor traffic:')} ${data.synthetic_excluded ? 'excluded' : 'included'}`,
   )
   newline()
   console.log(line)
@@ -458,7 +458,7 @@ export async function apiCallers(
     `  ${chalk.gray('Total distinct callers:')} ${formatNumber(data.total_groups)}`,
   )
   console.log(
-    `  ${chalk.gray('Temps monitor traffic:')} ${data.synthetic_excluded ? 'excluded' : 'included'}`,
+    `  ${chalk.gray('Web.Casa monitor traffic:')} ${data.synthetic_excluded ? 'excluded' : 'included'}`,
   )
   newline()
   console.log(line)
@@ -504,7 +504,7 @@ function printAggregation(
     `  ${chalk.gray('Groups:')} ${formatNumber(data.total_groups)}  ${chalk.gray('Page:')} ${data.page}/${Math.max(1, data.total_pages)}`,
   )
   console.log(
-    `  ${chalk.gray('Temps monitor traffic:')} ${data.synthetic_excluded ? 'excluded' : 'included'}`,
+    `  ${chalk.gray('Web.Casa monitor traffic:')} ${data.synthetic_excluded ? 'excluded' : 'included'}`,
   )
   newline()
   console.log(line)

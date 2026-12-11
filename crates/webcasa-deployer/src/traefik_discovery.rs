@@ -220,7 +220,7 @@ impl std::fmt::Display for ConflictReason {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             ConflictReason::OwnedByTempsRoute => {
-                write!(f, "host already belongs to a Temps-managed route")
+                write!(f, "host already belongs to a Web.Casa-managed route")
             }
             ConflictReason::ClaimedByAnotherContainer {
                 winner_container_name,
@@ -654,7 +654,7 @@ impl TraefikDiscoveryService {
                         container = %candidate.container_name,
                         router = %candidate.router_name,
                         "Skipping Traefik-labelled container: host already belongs to a \
-                         Temps-managed route. The existing route is kept."
+                         Web.Casa-managed route. The existing route is kept."
                     );
                     conflicts.push(HostConflict {
                         host: candidate.host,
@@ -896,7 +896,7 @@ impl TraefikDiscoveryService {
                             host = %candidate.host,
                             container = %candidate.container_name,
                             "Skipping Traefik-labelled container: host already belongs to a \
-                             Temps-managed route. The existing route is kept."
+                             Web.Casa-managed route. The existing route is kept."
                         );
                         continue;
                     }

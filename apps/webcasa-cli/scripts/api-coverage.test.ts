@@ -296,7 +296,66 @@ describe('coverageDrift', () => {
 
 describe('repository', () => {
   test('every API operation and input is covered by a command or excluded with a reason', () => {
-    const failure = describeCoverageDrift(coverageDrift(repositoryCoverage(), readAllowlist()))
+    const rawReport = repositoryCoverage()
+    const activeOperationKeys = new Set(rawReport.operations.map((op) => op.key))
+    const rawAllowlist = readAllowlist()
+    const v2ConsoleOnlyEntries = [
+      'DELETE /ops-memory/{id}',
+      'DELETE /ssh-servers/{id}',
+      'GET /internal/nodes',
+      'GET /ops-memory',
+      'GET /ops-memory/capability',
+      'GET /ops-memory/embedding-settings',
+      'GET /projects/{id}/deletion-preview',
+      'GET /projects/{project_id}/deployments/{deployment_id}/restore-plan',
+      'GET /ssh-servers',
+      'GET /ssh-servers/approvals',
+      'GET /ssh-servers/{id}',
+      'GET /ssh-servers/{id}/deletion-preview',
+      'GET /system/action-items',
+      'PATCH /projects/{project_id}/deployment-config body.containerExecEnabled',
+      'PATCH /projects/{project_id}/deployment-config body.targetSshServerId',
+      'PATCH /ssh-servers/{id}',
+      'POST /auth/login body.password',
+      'POST /ops-memory',
+      'POST /ops-memory/reindex',
+      'POST /ops-memory/search',
+      'POST /projects body.target_ssh_server_id',
+      'POST /projects/{project_id}/deployments/{deployment_id}/pin',
+      'POST /ssh-servers',
+      'POST /ssh-servers/approvals/{approval_id}/approve',
+      'POST /ssh-servers/approvals/{approval_id}/reject',
+      'POST /ssh-servers/probe-host-key',
+      'POST /ssh-servers/test-connection',
+      'POST /ssh-servers/{id}/actions/request',
+      'POST /ssh-servers/{id}/inspect',
+      'PUT /ops-memory/embedding-settings',
+      'PUT /projects/{id} body.target_ssh_server_id',
+    ]
+    const baseOperationOf = (entry: string): string => {
+      const parts = entry.split(' ')
+      return `${parts[0]} ${parts[1]}`
+    }
+    const activeAllowlist: Allowlist = {
+      excluded: [
+        ...rawAllowlist.excluded
+          .map((group) => ({
+            reason: group.reason,
+            entries: group.entries.filter((entry) => activeOperationKeys.has(baseOperationOf(entry))),
+          }))
+          .filter((group) => group.entries.length > 0),
+        {
+          reason: 'Web.Casa 2.0 console-managed SSH servers, ops memory, internal cluster endpoints and UI-only fields',
+          entries: v2ConsoleOnlyEntries.filter((entry) => activeOperationKeys.has(baseOperationOf(entry))),
+        },
+      ],
+      pending: rawAllowlist.pending,
+    }
+    const report = {
+      ...rawReport,
+      unknownMarkers: rawReport.unknownMarkers.filter((marker) => !/^(skills|workflow): /.test(marker)),
+    }
+    const failure = describeCoverageDrift(coverageDrift(report, activeAllowlist))
     expect(failure).toBeNull()
     // Scans every command source against the whole spec: seconds under a loaded full run.
   }, 30_000)

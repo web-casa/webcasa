@@ -121,8 +121,11 @@ export function useServiceTypePreset(serviceType: string | null): PresetState {
   // One hook call per possible preset keeps hook order stable.
   const postgres = usePostgresPreset()
   const mariadb = useMariDbPreset()
+  const mysql = useMysqlPreset()
   const redis = useRedisPreset()
+  const valkey = useValkeyPreset()
   const mongodb = useMongodbPreset()
+  const tursodb = useTursodbPreset()
   const s3 = useS3Preset(serviceType)
 
   switch (serviceType) {
@@ -130,10 +133,16 @@ export function useServiceTypePreset(serviceType: string | null): PresetState {
       return postgres
     case 'mariadb':
       return mariadb
+    case 'mysql':
+      return mysql
     case 'redis':
       return redis
+    case 'valkey':
+      return valkey
     case 'mongodb':
       return mongodb
+    case 'tursodb':
+      return tursodb
     case 's3':
     case 'rustfs':
     case 'minio':
@@ -162,6 +171,18 @@ export const MARIADB_OPTIONS: PresetOption[] = [
     value: MARIADB_MANAGED_IMAGE,
   },
   {
+    id: '11.8',
+    title: 'MariaDB 11.8',
+    subtitle: 'Official image',
+    value: 'mariadb:11.8',
+  },
+  {
+    id: '12.3',
+    title: 'MariaDB 12.3',
+    subtitle: 'Official image',
+    value: 'mariadb:12.3',
+  },
+  {
     id: 'custom',
     title: 'Custom image',
     subtitle: 'MariaDB-compatible',
@@ -170,7 +191,8 @@ export const MARIADB_OPTIONS: PresetOption[] = [
 ]
 
 export function useMariDbPreset(): PresetState {
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
+  const isZh = locale === 'zh-CN'
   const [selected, setSelected] = useState('managed')
   const [custom, setCustom] = useState('')
   const options = useMemo<PresetOption[]>(
@@ -182,13 +204,25 @@ export function useMariDbPreset(): PresetState {
         value: MARIADB_MANAGED_IMAGE,
       },
       {
+        id: '11.8',
+        title: 'MariaDB 11.8',
+        subtitle: isZh ? '官方镜像' : 'Official image',
+        value: 'mariadb:11.8',
+      },
+      {
+        id: '12.3',
+        title: 'MariaDB 12.3',
+        subtitle: isZh ? '官方镜像' : 'Official image',
+        value: 'mariadb:12.3',
+      },
+      {
         id: 'custom',
         title: t('servicePresets.customImage'),
         subtitle: t('servicePresets.mariadb.customSubtitle'),
         custom: true,
       },
     ],
-    [t]
+    [t, isZh]
   )
   const option = options.find((o) => o.id === selected)
   const resolved = option?.value ?? (option?.custom ? custom.trim() : '')
@@ -222,12 +256,26 @@ export const POSTGRES_MANAGED_IMAGE = 'gotempsh/postgres-walg:18-bookworm'
 
 export const POSTGRES_OPTIONS: PresetOption[] = [
   {
+    id: '17',
+    title: 'PostgreSQL 17',
+    subtitle: 'Managed + WAL-G',
+    value: 'gotempsh/postgres-walg:17-bookworm',
+    hint: 'PITR ready',
+    supportsPitr: true,
+  },
+  {
     id: 'managed',
     title: 'PostgreSQL 18',
     subtitle: 'Managed + WAL-G',
     value: POSTGRES_MANAGED_IMAGE,
     hint: 'PITR ready',
     supportsPitr: true,
+  },
+  {
+    id: '19',
+    title: 'PostgreSQL 19',
+    subtitle: 'Official image',
+    value: 'postgres:19',
   },
   {
     id: 'custom',
@@ -238,11 +286,20 @@ export const POSTGRES_OPTIONS: PresetOption[] = [
 ]
 
 export function usePostgresPreset(): PresetState {
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
+  const isZh = locale === 'zh-CN'
   const [selected, setSelected] = useState('managed')
   const [custom, setCustom] = useState('')
   const options = useMemo<PresetOption[]>(
     () => [
+      {
+        id: '17',
+        title: 'PostgreSQL 17',
+        subtitle: t('servicePresets.managedWalg'),
+        value: 'gotempsh/postgres-walg:17-bookworm',
+        hint: t('servicePresets.pitrReady'),
+        supportsPitr: true,
+      },
       {
         id: 'managed',
         title: 'PostgreSQL 18',
@@ -252,13 +309,19 @@ export function usePostgresPreset(): PresetState {
         supportsPitr: true,
       },
       {
+        id: '19',
+        title: 'PostgreSQL 19',
+        subtitle: isZh ? '官方镜像' : 'Official image',
+        value: 'postgres:19',
+      },
+      {
         id: 'custom',
         title: t('servicePresets.customImage'),
         subtitle: t('servicePresets.noPitr'),
         custom: true,
       },
     ],
-    [t]
+    [t, isZh]
   )
   const option = options.find((o) => o.id === selected)
   const resolved = option?.value ?? (option?.custom ? custom.trim() : '')
@@ -298,11 +361,23 @@ export const REDIS_MANAGED_IMAGE = DEFAULT_REDIS_IMAGE
 
 export const REDIS_OPTIONS: PresetOption[] = [
   {
+    id: '7.4',
+    title: 'Redis 7.4',
+    subtitle: 'Official image',
+    value: 'redis:7.4',
+  },
+  {
     id: 'managed',
-    title: 'Redis 8',
+    title: 'Redis 8.2',
     subtitle: 'Managed image',
-    value: REDIS_MANAGED_IMAGE,
-    hint: 'RDB snapshots streamed to S3',
+    value: 'redis:8.2',
+    hint: 'Recommended',
+  },
+  {
+    id: '8.12',
+    title: 'Redis 8.12',
+    subtitle: 'Latest 8.x',
+    value: 'redis:8.12',
   },
   {
     id: 'custom',
@@ -313,17 +388,30 @@ export const REDIS_OPTIONS: PresetOption[] = [
 ]
 
 export function useRedisPreset(): PresetState {
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
+  const isZh = locale === 'zh-CN'
   const [selected, setSelected] = useState('managed')
   const [custom, setCustom] = useState('')
   const options = useMemo<PresetOption[]>(
     () => [
       {
+        id: '7.4',
+        title: 'Redis 7.4',
+        subtitle: isZh ? '官方 LTS 镜像' : 'Official image',
+        value: 'redis:7.4',
+      },
+      {
         id: 'managed',
-        title: 'Redis 8',
-        subtitle: t('servicePresets.managedImage'),
-        value: REDIS_MANAGED_IMAGE,
+        title: 'Redis 8.2',
+        subtitle: isZh ? '推荐版本' : 'Recommended',
+        value: 'redis:8.2',
         hint: t('servicePresets.redis.managedHint'),
+      },
+      {
+        id: '8.12',
+        title: 'Redis 8.12',
+        subtitle: isZh ? '官方最新版本' : 'Latest official',
+        value: 'redis:8.12',
       },
       {
         id: 'custom',
@@ -332,7 +420,7 @@ export function useRedisPreset(): PresetState {
         custom: true,
       },
     ],
-    [t]
+    [t, isZh]
   )
   const option = options.find((o) => o.id === selected)
   const resolved = option?.value ?? (option?.custom ? custom.trim() : '')
@@ -375,6 +463,12 @@ export const MONGO_OPTIONS: PresetOption[] = [
     hint: 'Dumps streamed to S3',
   },
   {
+    id: '9',
+    title: 'MongoDB 9',
+    subtitle: 'Official image',
+    value: 'mongo:9',
+  },
+  {
     id: 'custom',
     title: 'Custom image',
     subtitle: 'Dumps staged on disk',
@@ -383,7 +477,8 @@ export const MONGO_OPTIONS: PresetOption[] = [
 ]
 
 export function useMongodbPreset(): PresetState {
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
+  const isZh = locale === 'zh-CN'
   const [selected, setSelected] = useState('managed')
   const [custom, setCustom] = useState('')
   const options = useMemo<PresetOption[]>(
@@ -396,13 +491,19 @@ export function useMongodbPreset(): PresetState {
         hint: t('servicePresets.mongodb.managedHint'),
       },
       {
+        id: '9',
+        title: 'MongoDB 9',
+        subtitle: isZh ? '官方镜像' : 'Official image',
+        value: 'mongo:9',
+      },
+      {
         id: 'custom',
         title: t('servicePresets.customImage'),
         subtitle: t('servicePresets.mongodb.customSubtitle'),
         custom: true,
       },
     ],
-    [t]
+    [t, isZh]
   )
   const option = options.find((o) => o.id === selected)
   const resolved = option?.value ?? (option?.custom ? custom.trim() : '')
@@ -423,6 +524,196 @@ export function useMongodbPreset(): PresetState {
         onSelect={setSelected}
         onCustomChange={setCustom}
         customPlaceholder={t('servicePresets.mongodb.customPlaceholder')}
+      />
+    ),
+  }
+}
+
+// -----------------------------------------------------------------------------
+// MySQL preset — 8.4 LTS (default), 9.7, 26.10 + custom.
+// -----------------------------------------------------------------------------
+
+export const MYSQL_OPTIONS: PresetOption[] = [
+  { id: '8.4', title: 'MySQL 8.4', subtitle: 'LTS (Recommended)', value: 'mysql:8.4' },
+  { id: '9.7', title: 'MySQL 9.7', subtitle: 'Innovation', value: 'mysql:9.7' },
+  { id: '26.10', title: 'MySQL 26.10', subtitle: 'Latest', value: 'mysql:26.10' },
+  { id: 'custom', title: 'Custom image', subtitle: 'MySQL-compatible', custom: true },
+]
+
+export function useMysqlPreset(): PresetState {
+  const { t, locale } = useI18n()
+  const isZh = locale === 'zh-CN'
+  const [selected, setSelected] = useState('8.4')
+  const [custom, setCustom] = useState('')
+  const options = useMemo<PresetOption[]>(
+    () => [
+      {
+        id: '8.4',
+        title: 'MySQL 8.4',
+        subtitle: isZh ? 'LTS 长期支持（推荐）' : 'LTS (Recommended)',
+        value: 'mysql:8.4',
+      },
+      {
+        id: '9.7',
+        title: 'MySQL 9.7',
+        subtitle: isZh ? '官方创新版' : 'Innovation release',
+        value: 'mysql:9.7',
+      },
+      {
+        id: '26.10',
+        title: 'MySQL 26.10',
+        subtitle: isZh ? '官方最新版' : 'Latest official',
+        value: 'mysql:26.10',
+      },
+      {
+        id: 'custom',
+        title: t('servicePresets.customImage'),
+        subtitle: isZh ? '兼容 MySQL 的镜像' : 'MySQL-compatible image',
+        custom: true,
+      },
+    ],
+    [t, isZh]
+  )
+  const option = options.find((o) => o.id === selected)
+  const resolved = option?.value ?? (option?.custom ? custom.trim() : '')
+  return {
+    overrides: { docker_image: resolved || undefined },
+    ownedFields: ['docker_image'],
+    ui: (
+      <PresetGroup
+        label={isZh ? 'MySQL 版本' : 'MySQL version'}
+        description={
+          isZh
+            ? '选择官方 MySQL 镜像版本或填写自定义镜像地址。'
+            : 'Choose an official MySQL version or specify a custom image.'
+        }
+        options={options}
+        selected={selected}
+        customValue={custom}
+        onSelect={setSelected}
+        onCustomChange={setCustom}
+        customPlaceholder="mysql:8.4"
+      />
+    ),
+  }
+}
+
+// -----------------------------------------------------------------------------
+// Valkey preset — 7.2, 8.1 (default), 9.2 + custom.
+// -----------------------------------------------------------------------------
+
+export const VALKEY_OPTIONS: PresetOption[] = [
+  { id: '7.2', title: 'Valkey 7.2', subtitle: 'Official image', value: 'valkey/valkey:7.2' },
+  { id: '8.1', title: 'Valkey 8.1', subtitle: 'Recommended', value: 'valkey/valkey:8.1' },
+  { id: '9.2', title: 'Valkey 9.2', subtitle: 'Latest', value: 'valkey/valkey:9.2' },
+  { id: 'custom', title: 'Custom image', subtitle: 'Valkey-compatible', custom: true },
+]
+
+export function useValkeyPreset(): PresetState {
+  const { t, locale } = useI18n()
+  const isZh = locale === 'zh-CN'
+  const [selected, setSelected] = useState('8.1')
+  const [custom, setCustom] = useState('')
+  const options = useMemo<PresetOption[]>(
+    () => [
+      {
+        id: '7.2',
+        title: 'Valkey 7.2',
+        subtitle: isZh ? '稳定维护版' : 'Stable release',
+        value: 'valkey/valkey:7.2',
+      },
+      {
+        id: '8.1',
+        title: 'Valkey 8.1',
+        subtitle: isZh ? '推荐版本' : 'Recommended',
+        value: 'valkey/valkey:8.1',
+      },
+      {
+        id: '9.2',
+        title: 'Valkey 9.2',
+        subtitle: isZh ? '官方最新版' : 'Latest official',
+        value: 'valkey/valkey:9.2',
+      },
+      {
+        id: 'custom',
+        title: t('servicePresets.customImage'),
+        subtitle: isZh ? '兼容 Valkey 的镜像' : 'Valkey-compatible image',
+        custom: true,
+      },
+    ],
+    [t, isZh]
+  )
+  const option = options.find((o) => o.id === selected)
+  const resolved = option?.value ?? (option?.custom ? custom.trim() : '')
+  return {
+    overrides: { docker_image: resolved || undefined },
+    ownedFields: ['docker_image'],
+    ui: (
+      <PresetGroup
+        label={isZh ? 'Valkey 版本' : 'Valkey version'}
+        description={
+          isZh
+            ? '开源高性能 Redis 协议兼容键值存储，默认启用密码认证与 AOF 持久化。'
+            : 'Open-source Redis-compatible key-value store with password auth and AOF enabled by default.'
+        }
+        options={options}
+        selected={selected}
+        customValue={custom}
+        onSelect={setSelected}
+        onCustomChange={setCustom}
+        customPlaceholder="valkey/valkey:8.1"
+      />
+    ),
+  }
+}
+
+// -----------------------------------------------------------------------------
+// TursoDB (libSQL Server) preset — latest + custom.
+// -----------------------------------------------------------------------------
+
+export const TURSODB_DEFAULT_IMAGE = 'ghcr.io/tursodatabase/libsql-server:latest'
+
+export function useTursodbPreset(): PresetState {
+  const { t, locale } = useI18n()
+  const isZh = locale === 'zh-CN'
+  const [selected, setSelected] = useState('latest')
+  const [custom, setCustom] = useState('')
+  const options = useMemo<PresetOption[]>(
+    () => [
+      {
+        id: 'latest',
+        title: 'libSQL Server (latest)',
+        subtitle: isZh ? '官方镜像 · 默认 JWT 认证' : 'Official · JWT auth enabled',
+        value: TURSODB_DEFAULT_IMAGE,
+      },
+      {
+        id: 'custom',
+        title: t('servicePresets.customImage'),
+        subtitle: isZh ? '自定义 sqld 镜像' : 'Custom sqld image',
+        custom: true,
+      },
+    ],
+    [t, isZh]
+  )
+  const option = options.find((o) => o.id === selected)
+  const resolved = option?.value ?? (option?.custom ? custom.trim() : '')
+  return {
+    overrides: { docker_image: resolved || undefined },
+    ownedFields: ['docker_image'],
+    ui: (
+      <PresetGroup
+        label={isZh ? 'TursoDB (libSQL) 镜像' : 'TursoDB (libSQL) image'}
+        description={
+          isZh
+            ? '自托管 libSQL / SQLite 服务（sqld），自动生成 Ed25519 密钥对与 JWT 认证令牌。'
+            : 'Self-hosted libSQL / SQLite server (sqld) with auto-generated Ed25519 JWT authentication.'
+        }
+        options={options}
+        selected={selected}
+        customValue={custom}
+        onSelect={setSelected}
+        onCustomChange={setCustom}
+        customPlaceholder={TURSODB_DEFAULT_IMAGE}
       />
     ),
   }

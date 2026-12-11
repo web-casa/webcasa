@@ -1,6 +1,7 @@
-# Temps Platform Setup
+# Web.Casa Platform Setup
 
-Provision a self-hosted Temps instance on an explicitly authorized machine,
+Provision a self-hosted Web.Casa instance (single binary + built-in embedded
+Turso SQLite + Pingora reverse proxy) on an explicitly authorized machine,
 verify it, and connect it to a named local CLI context through browser device
 authorization.
 
@@ -9,13 +10,13 @@ authorization.
 The skill guides an agent to:
 
 1. confirm the exact host and non-secret installation choices;
-2. check `https://temps.sh/deploy.sh` against the checksum temps.sh publishes
+2. check `https://web.casa/deploy.sh` against the checksum web.casa publishes
    for it, review it, and authenticate its executable dependency chain before
    running anything as root;
 3. run a bounded QuickStart, advanced, or local installation;
 4. expose only allowlisted non-secret install results;
 5. verify the console URL and service health;
-6. start the Temps CLI login itself;
+6. start the Web.Casa CLI login itself;
 7. give the user the short-lived browser approval URL and code;
 8. keep polling until approval, then verify the named context with `whoami`.
 

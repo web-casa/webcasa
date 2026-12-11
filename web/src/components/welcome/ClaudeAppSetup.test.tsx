@@ -34,13 +34,32 @@ function renderAs(role: string, onUseCodingAgent?: () => void) {
   )
 }
 
-test('an admin sees the MCP server is off and can turn it on', async () => {
+test('an admin sees the MCP server is off and turning it on enables write_enabled too', async () => {
+  let putBody: Record<string, unknown> | null = null
   const api = mockApi({
-    'GET /settings': () => jsonResponse({ mcp_server: { enabled: false } }),
+    'GET /settings': () =>
+      jsonResponse({
+        preview_domain: 'localho.st',
+        mcp_server: { enabled: false, write_enabled: false },
+      }),
+    'PUT /settings': async (request) => {
+      putBody = await request.json()
+      return jsonResponse({
+        preview_domain: 'localho.st',
+        mcp_server: { enabled: true, write_enabled: true },
+      })
+    },
   })
   const view = renderAs('admin')
   await view.findByText('It is off, so nothing can connect to it yet.')
-  expect(view.getByRole('button', { name: 'Turn on' })).toBeTruthy()
+  const turnOnBtn = view.getByRole('button', { name: 'Turn on' })
+  fireEvent.click(turnOnBtn)
+  await waitFor(() =>
+    expect(putBody?.mcp_server).toEqual({
+      enabled: true,
+      write_enabled: true,
+    })
+  )
   api.restore()
 })
 
@@ -82,7 +101,9 @@ test('the key can make changes by default, is an MCP client key, and is shown on
   await waitFor(() =>
     expect(view.queryByRole('button', { name: 'Create key' })).toBeNull()
   )
-  expect(view.getByRole('button', { name: 'Download webcasa.mcpb' })).toBeTruthy()
+  expect(
+    view.getByRole('button', { name: 'Download webcasa.mcpb' })
+  ).toBeTruthy()
   api.restore()
 })
 
@@ -162,7 +183,7 @@ test('Cowork and Code sessions are pointed at the coding-agent prompt', async ()
   let switched = 0
   const view = renderAs('admin', () => switched++)
   await view.findByText(/Cowork and Code sessions don’t run extensions/)
-  expect(view.getByText(/deploys with temps drop/)).toBeTruthy()
+  expect(view.getByText(/deploys with webcasa drop/)).toBeTruthy()
   fireEvent.click(
     view.getByRole('button', { name: 'Show the coding-agent prompt' })
   )

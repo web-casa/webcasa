@@ -56,7 +56,7 @@ describe('readFailureExplanation', () => {
       readFailureExplanation({ title: 'Forbidden', status: 403 })
     ).toContain('permission to read')
     expect(readFailureExplanation({ title: 'Oops', status: 502 })).toContain(
-      'Could not contact Temps'
+      'Could not contact Web.Casa'
     )
   })
 
@@ -66,7 +66,7 @@ describe('readFailureExplanation', () => {
       status: 413,
     })
     expect(text).toContain('HTTP 413')
-    expect(text).not.toContain('Could not contact Temps')
+    expect(text).not.toContain('Could not contact Web.Casa')
   })
 
   test('a timeout or a rate limit is temporary, so it never says retrying is useless', () => {

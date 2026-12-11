@@ -114,16 +114,16 @@ enum DeliveryAuditOutcome {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 enum BunnyHostnameAudit {
-    /// Apply: Temps added the hostname to the Pull Zone (in this or an
+    /// Apply: Web.Casa added the hostname to the Pull Zone (in this or an
     /// earlier attempt), so removing the binding detaches it.
     Owned,
-    /// Apply: the hostname was already on the Pull Zone; Temps reused it, and
+    /// Apply: the hostname was already on the Pull Zone; Web.Casa reused it, and
     /// removing the binding leaves it attached.
     Preexisting,
-    /// Delete: cleanup detached the hostname Temps had added.
+    /// Delete: cleanup detached the hostname Web.Casa had added.
     Detached,
     /// Delete: cleanup left the hostname, which was on the Pull Zone before
-    /// Temps set up delivery, attached together with its edge certificate.
+    /// Web.Casa set up delivery, attached together with its edge certificate.
     KeptPreexisting,
 }
 
@@ -834,7 +834,7 @@ pub async fn apply_domain_delivery_binding(
         ("binding_id" = i32, Path, description = "Domain delivery binding ID")
     ),
     responses(
-        (status = 204, description = "DNS record and binding removed; a Bunny hostname is detached only when Temps added it to the Pull Zone (see bunny_hostname_owned)"),
+        (status = 204, description = "DNS record and binding removed; a Bunny hostname is detached only when Web.Casa added it to the Pull Zone (see bunny_hostname_owned)"),
         (status = 401, description = "Unauthorized", body = ProblemDetails),
         (status = 403, description = "Insufficient permissions", body = ProblemDetails),
         (status = 404, description = "Binding not found in this project", body = ProblemDetails),

@@ -94,7 +94,7 @@ async function link(projectSlug: string | undefined, options: LinkOptions): Prom
     })
 
     if (projects.length === 0) {
-      warning('No projects found. Create one first with: temps projects create')
+      warning('No projects found. Create one first with: webcasa projects create')
       return
     }
 
@@ -155,15 +155,15 @@ async function link(projectSlug: string | undefined, options: LinkOptions): Prom
 
   newline()
   info('You can now run commands without specifying --project:')
-  info(`  ${colors.muted('temps up')}        ${colors.muted('# Deploy this project')}`)
-  info(`  ${colors.muted('temps status')}    ${colors.muted('# View project status')}`)
-  info(`  ${colors.muted('temps env:pull')}  ${colors.muted('# Pull environment variables')}`)
+  info(`  ${colors.muted('webcasa up')}        ${colors.muted('# Deploy this project')}`)
+  info(`  ${colors.muted('webcasa status')}    ${colors.muted('# View project status')}`)
+  info(`  ${colors.muted('webcasa env:pull')}  ${colors.muted('# Pull environment variables')}`)
 }
 
 export function registerLinkCommand(program: Command): void {
   program
     .command('link [project-slug]')
-    .description('Link current directory to a Temps project')
+    .description('Link current directory to a Web.Casa project')
     .option('-e, --environment <name>', 'Set default environment')
     .action(link)
 }

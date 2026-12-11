@@ -399,7 +399,7 @@ function listItems(value: unknown): unknown[] | undefined {
 
 async function socketHeaders(): Promise<Record<string, string>> {
   const apiKey = await credentials.getApiKey()
-  if (!apiKey) throw new Error('Not authenticated. Run `temps login` first.')
+  if (!apiKey) throw new Error('Not authenticated. Run `webcasa login` first.')
   // The token goes in a header, never the URL: URLs end up in proxy logs.
   return { Authorization: `Bearer ${apiKey}` }
 }

@@ -5,15 +5,20 @@
 #
 # Build:
 #   docker build -t ghcr.io/gotempsh/mariadb-walg:11.4-local .
+#   docker build --build-arg MARIADB_VERSION=11.8 -t ghcr.io/gotempsh/mariadb-walg:11.8 .
+#   docker build --build-arg MARIADB_VERSION=12.3 -t ghcr.io/gotempsh/mariadb-walg:12.3 .
 #
 # The MySQL WAL-G binary invokes mariadb-backup through
 # WALG_STREAM_CREATE_COMMAND. The resulting mbstream never lands on the Temps
 # host filesystem.
 
-# Update the version and multi-arch digest together. Resolve the digest with:
+# Default preserves the pinned 11.4.12 digest; override MARIADB_VERSION (e.g.
+# 11.4, 11.8, 12.3) or MARIADB_IMAGE directly for other MariaDB lines.
+# Resolve digests with:
 #   docker buildx imagetools inspect mariadb:<version> --format '{{json .Manifest}}'
 # Refresh WALG_DOWNLOADER_IMAGE with the same command for debian:bookworm-slim.
-ARG MARIADB_IMAGE=mariadb:11.4.12-noble@sha256:67873d30a17f6a9c331f06363b2fa15f38abca415529966d67c84f87f82439fe
+ARG MARIADB_VERSION=11.4.12-noble@sha256:67873d30a17f6a9c331f06363b2fa15f38abca415529966d67c84f87f82439fe
+ARG MARIADB_IMAGE=mariadb:${MARIADB_VERSION}
 ARG WALG_DOWNLOADER_IMAGE=debian:bookworm-slim@sha256:abd67ffcfa541b485a3dff59865ab629aa048a6c613e639d36e7456b0b229241
 
 ARG WALG_VERSION=v3.0.8

@@ -197,4 +197,73 @@ export const zhCNTemplatesCatalog = {
   'templateConfig.actions.cancel': '取消',
   'templateConfig.actions.creating': '正在创建服务…',
   'templateConfig.actions.create': '从模板创建服务',
+
+  // Built-in template descriptions (by slug)
+  'templateCatalog.desc.browserless':
+    '远程 Chromium 服务，适用于 Playwright、Puppeteer、网页截图、PDF 导出与浏览器自动化。商业或闭源场景请先确认 Browserless 许可协议。',
+  'templateCatalog.desc.keycloak':
+    '生产级身份认证与访问管理（IAM）服务，底层接入 Web.Casa 托管 PostgreSQL 数据库。',
+  'templateCatalog.desc.nextjs-docs-template':
+    '现代化文档站点模板，内置语法高亮、深色模式与响应式布局。',
+  'templateCatalog.desc.nextjs-saas-starter':
+    '完整的 SaaS 起步套件，内置用户认证、订阅计费与数据库集成。',
+  'templateCatalog.desc.observability-starter':
+    'Cadence —— 预集成产品分析、错误追踪、分布式链路追踪与 PostgreSQL 数据库的模拟营收分析 SaaS。部署后点击“模拟”即可一键体验完整可观测性漏斗。',
+  'templateCatalog.desc.restate-workflow-engine':
+    '自托管 Restate 持久化工作流引擎，包含持久化存储、明确的资源限制与密码保护控制台。独立于 Web.Casa 内置工作流，请配合上游 SDK 使用并备份命名数据卷。',
+  'templateCatalog.desc.temporal-workflow-engine':
+    '自托管 Temporal 持久化工作流引擎，包含持久化存储、明确的资源限制与密码保护控制台。独立于 Web.Casa 内置工作流，请配合上游 SDK 使用并备份命名数据卷。',
+
+  // Built-in template tags
+  'templateCatalog.tag.browser-automation': '浏览器自动化',
+  'templateCatalog.tag.chromium': 'Chromium',
+  'templateCatalog.tag.playwright': 'Playwright',
+  'templateCatalog.tag.puppeteer': 'Puppeteer',
+  'templateCatalog.tag.scraping': '网页抓取',
+  'templateCatalog.tag.authentication': '身份认证',
+  'templateCatalog.tag.identity': '身份管理',
+  'templateCatalog.tag.security': '安全',
+  'templateCatalog.tag.sso': '单点登录',
+  'templateCatalog.tag.docs': '文档',
+  'templateCatalog.tag.nextjs': 'Next.js',
+  'templateCatalog.tag.typescript': 'TypeScript',
+  'templateCatalog.tag.tailwind': 'Tailwind',
+  'templateCatalog.tag.documentation': '文档站点',
+  'templateCatalog.tag.saas': 'SaaS',
+  'templateCatalog.tag.fullstack': '全栈',
+  'templateCatalog.tag.demo': '演示',
+  'templateCatalog.tag.observability': '可观测性',
+  'templateCatalog.tag.analytics': '数据分析',
+  'templateCatalog.tag.getting-started': '快速上手',
+  'templateCatalog.tag.workflows': '工作流',
+  'templateCatalog.tag.restate': 'Restate',
+  'templateCatalog.tag.temporal': 'Temporal',
+  'templateCatalog.tag.durable-execution': '持久化执行',
+
+  // Built-in template env var descriptions
+  'templateCatalog.env.TOKEN':
+    '所有 Browserless API 与 WebSocket 连接所需的访问令牌',
+  'templateCatalog.env.EXTERNAL':
+    'Browserless 生成外部 HTTP 与 WebSocket 端点时使用的 Web.Casa 公网地址',
+  'templateCatalog.env.CONCURRENT':
+    '最大并发浏览器会话数；调大时请同步提升 CPU 和内存配额',
+  'templateCatalog.env.KC_DB': 'Keycloak 数据库类型',
+  'templateCatalog.env.KC_BOOTSTRAP_ADMIN_USERNAME': '初始管理员用户名',
+  'templateCatalog.env.KC_BOOTSTRAP_ADMIN_PASSWORD': '初始管理员密码',
+  'templateCatalog.env.KC_HOSTNAME_STRICT':
+    '从 Web.Casa 反向代理请求头解析公网主机名',
+  'templateCatalog.env.KC_HTTP_ENABLED':
+    '允许 Web.Casa 代理与 Keycloak 之间使用 HTTP 通信',
+  'templateCatalog.env.KC_PROXY_HEADERS':
+    '信任 Web.Casa 提供的反向代理转发请求头',
+  'templateCatalog.env.NEXTAUTH_SECRET': 'NextAuth.js 会话签名密钥',
+  'templateCatalog.env.NEXTAUTH_URL': '认证回调基础 URL',
+  'templateCatalog.env.STRIPE_SECRET_KEY': 'Stripe 私密 API 密钥',
+  'templateCatalog.env.STRIPE_WEBHOOK_SECRET': 'Stripe Webhook 签名密钥',
+  'templateCatalog.env.STRIPE_PRICE_ID': 'Stripe 订阅价格 ID',
+  'templateCatalog.env.ENGINE_USER': '控制台与入口基础认证（Basic Auth）用户名',
+  'templateCatalog.env.ENGINE_PASSWORD':
+    '控制台密码（至少 24 位）。共享访问权限前请妥善保存。',
+  'templateCatalog.env.DATABASE_PASSWORD':
+    '内部 PostgreSQL 密码。使用已有数据卷重新部署时请保持不变。',
 } as const satisfies Record<keyof typeof enTemplatesCatalog, string>

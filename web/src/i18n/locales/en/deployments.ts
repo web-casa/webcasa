@@ -137,7 +137,7 @@ export const enDeployments = {
     'Send a redacted copy of the failure trace to the Web.Casa team, or open a GitHub issue.',
   'deploymentDetails.sendReportButton': 'Send failure report',
   'deploymentDetails.reportingDisabledTooltip':
-    'Outbound reporting is disabled on this instance (TEMPS_TELEMETRY).',
+    'Outbound failure reporting is disabled on this instance.',
   'deploymentDetails.reportDialogDescription':
     'This is a redacted copy of the build trace for the failed stage. Review and edit it before sending — nothing is sent until you press Send.',
   'deploymentDetails.reportTextareaAria': 'Failure report',

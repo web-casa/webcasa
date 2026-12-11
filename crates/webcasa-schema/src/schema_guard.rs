@@ -14,7 +14,8 @@ use tracing::warn;
 const BINARY_VERSION: &str = env!("CARGO_PKG_VERSION");
 const MAX_LISTED_UNKNOWN: usize = 10;
 
-pub const UPGRADE_ROLLBACK_DOCS_URL: &str = "https://temps.sh/docs/upgrade#roll-back-an-upgrade";
+pub const UPGRADE_ROLLBACK_DOCS_URL: &str =
+    "https://docs.web.casa/upgrade#roll-back-an-upgrade";
 
 static NEWER_SCHEMA_WARNED: AtomicBool = AtomicBool::new(false);
 
@@ -94,7 +95,7 @@ fn newer_schema_message(binary_version: &str, unknown: &[String]) -> String {
         String::new()
     };
     format!(
-        "Database schema contains {} migration(s) newer than binary {binary_version}: {}{suffix}. \
+        "Database schema contains {} migration(s) newer than this Web.Casa binary ({binary_version}): {}{suffix}. \
          Continuing with known migrations only; see {UPGRADE_ROLLBACK_DOCS_URL}",
         unknown.len(),
         listed.join(", ")

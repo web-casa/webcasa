@@ -11,7 +11,7 @@
  * as absent, so a crafted link cannot turn a setup page into an open redirect.
  */
 
-const PLACEHOLDER_ORIGIN = 'https://temps.invalid'
+const PLACEHOLDER_ORIGIN = 'https://webcasa.invalid'
 const PARAM = 'returnTo'
 
 export function safeReturnTo(value: string | null | undefined): string | null {

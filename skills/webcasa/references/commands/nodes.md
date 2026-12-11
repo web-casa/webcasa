@@ -30,8 +30,8 @@ Worker nodes and workload placement
 - `capability` - Show whether this install can run workloads at all — local workloads plus joined worker nodes — so a deploy that could never be scheduled is visible before it is queued
 - `mesh` - WireGuard mesh: lets nodes that only share the internet with the control plane join it, encrypted. Shows whether it is on and how each node is connected
 - `pair` - Pair nodes this control plane dials: for a control plane nodes cannot reach (a laptop, a server behind NAT). Lists recent pairings and their progress
-- `ssh` - Add servers over SSH: the control plane logs in, installs temps if needed, pairs the server and starts its agent. Lists recent ones and their progress
-- `resources` - What the scheduler keeps for the OS and Temps on a node, and whether a placement that does not fit the remaining capacity is refused
+- `ssh` - Add servers over SSH: the control plane logs in, installs webcasa if needed, pairs the server and starts its agent. Lists recent ones and their progress
+- `resources` - What the scheduler keeps for the OS and Web.Casa on a node, and whether a placement that does not fit the remaining capacity is refused
 - `state-status` - Show the workload plane's desired-state stream: whether it runs here, its lag and counters
 - `show` - Show one node: status, addresses, labels and capacity
 - `containers` - List the containers running on a node
@@ -65,9 +65,9 @@ WireGuard mesh: lets nodes that only share the internet with the control plane j
 **Subcommands:**
 
 - `enable` - Turn the WireGuard mesh on. The control plane and every agent move onto it within a minute; it can be turned off again only while no node is on it
-- `disable` - Turn the WireGuard mesh off. Refused, with the reason, while a node is on it, a pairing is in progress or the cluster network runs over it. The control plane stops tending its end; the interface itself goes away when `temps serve` restarts
+- `disable` - Turn the WireGuard mesh off. Refused, with the reason, while a node is on it, a pairing is in progress or the cluster network runs over it. The control plane stops tending its end; the interface itself goes away when `webcasa serve` restarts
 - `hub` - Mesh hub: a member that relays between members that cannot reach each other (two nodes behind NAT). Shows the hub and every pair it carries
-- `doctor` - Check the mesh from the control plane: its end, every node link and every pairing in progress, each failure with what fixes it. Exits 1 when a check fails. For a node's own end, run `temps doctor mesh` on it
+- `doctor` - Check the mesh from the control plane: its end, every node link and every pairing in progress, each failure with what fixes it. Exits 1 when a check fails. For a node's own end, run `webcasa doctor mesh` on it
 
 #### `nodes mesh enable`
 
@@ -85,7 +85,7 @@ Turn the WireGuard mesh on. The control plane and every agent move onto it withi
 
 #### `nodes mesh disable`
 
-Turn the WireGuard mesh off. Refused, with the reason, while a node is on it, a pairing is in progress or the cluster network runs over it. The control plane stops tending its end; the interface itself goes away when `temps serve` restarts
+Turn the WireGuard mesh off. Refused, with the reason, while a node is on it, a pairing is in progress or the cluster network runs over it. The control plane stops tending its end; the interface itself goes away when `webcasa serve` restarts
 
 **Options:**
 
@@ -135,7 +135,7 @@ Remove the hub: relayed pairs go back to trying the direct path
 
 #### `nodes mesh doctor`
 
-Check the mesh from the control plane: its end, every node link and every pairing in progress, each failure with what fixes it. Exits 1 when a check fails. For a node's own end, run `temps doctor mesh` on it
+Check the mesh from the control plane: its end, every node link and every pairing in progress, each failure with what fixes it. Exits 1 when a check fails. For a node's own end, run `webcasa doctor mesh` on it
 
 **Options:**
 
@@ -185,7 +185,7 @@ Cancel a pending pairing: its command stops working and its address is released
 
 ### `nodes ssh`
 
-Add servers over SSH: the control plane logs in, installs temps if needed, pairs the server and starts its agent. Lists recent ones and their progress
+Add servers over SSH: the control plane logs in, installs webcasa if needed, pairs the server and starts its agent. Lists recent ones and their progress
 
 **Options:**
 
@@ -248,7 +248,7 @@ Show one enrollment: its progress and the log with the server output
 
 ### `nodes resources`
 
-What the scheduler keeps for the OS and Temps on a node, and whether a placement that does not fit the remaining capacity is refused
+What the scheduler keeps for the OS and Web.Casa on a node, and whether a placement that does not fit the remaining capacity is refused
 
 **Subcommands:**
 
@@ -278,8 +278,8 @@ Change a node's resource policy or reservation. Giving only one of --reserve-cpu
 | Flag | Description | Default | Required |
 |------|-------------|---------|----------|
 | `--policy <policy>` | best_effort (reservations not checked) or enforced (placements that do not fit are refused) | - | No |
-| `--reserve-cpu <millis>` | CPU kept for the OS and Temps, in millicores (1000 = one core) | - | No |
-| `--reserve-memory <mb>` | Memory kept for the OS and Temps, in MB | - | No |
+| `--reserve-cpu <millis>` | CPU kept for the OS and Web.Casa, in millicores (1000 = one core) | - | No |
+| `--reserve-memory <mb>` | Memory kept for the OS and Web.Casa, in MB | - | No |
 | `--reset-reserved` | Go back to the default reservation for the node's role | - | No |
 | `--json` | Output in JSON format | - | No |
 

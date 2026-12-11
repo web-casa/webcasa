@@ -28,14 +28,14 @@ const urlsOf = (id: string) => [
 ]
 
 describe('the server-wide pages', () => {
-  test('every record of the server is a tab of the Server page, which opens on its nodes', () => {
+  test('every record of the server is a tab of the Server page, which opens on SSH servers', () => {
     expect(SERVER_HOME.url).toBe('/projects')
     expect(SERVER_ENTITIES.map((item) => [item.title, item.url])).toEqual([
-      ['Nodes', '/settings/nodes'],
+      ['Servers', '/servers/ssh'],
       ['Databases', '/storage'],
       ['Domains', '/domains'],
     ])
-    expect(SERVER_PAGE.url).toBe('/settings/nodes')
+    expect(SERVER_PAGE.url).toBe('/servers/ssh')
     for (const entity of SERVER_ENTITIES)
       expect(isServerPage(entity)).toBe(true)
     expect(isServerPage(SERVER_HOME)).toBe(false)
@@ -63,7 +63,11 @@ describe('the server-wide pages', () => {
       ['Platform', ['Git', 'Proxy']],
       ['AI', ['Connect']],
     ])
-    for (const path of ['/git-providers/add', '/proxy-logs', '/settings/mcp-server'])
+    for (const path of [
+      '/git-providers/add',
+      '/proxy-logs',
+      '/settings/mcp-server',
+    ])
       expect(isSettingsArea(path)).toBe(true)
     for (const path of ['/projects', '/storage', '/account'])
       expect(isSettingsArea(path)).toBe(false)

@@ -586,7 +586,7 @@ export const enSettingsInfra = {
     'OTel log records older than this are permanently deleted. Range 1–3650 days; default 90.',
   'settingsMonitoring.logsTraces.containerLogsLabel': 'Container logs',
   'settingsMonitoring.logsTraces.containerLogsDesc':
-    'Stdout/stderr collected from deployment and database containers: the chunk files on disk or S3, their catalog rows, and the ClickHouse line index when configured.',
+    'Stdout/stderr collected from deployment and database containers: chunk files on disk or object storage and their catalog rows in embedded Turso.',
   'settingsMonitoring.logsTraces.containerLogsHelp':
     'Chunks older than this are tombstoned hourly and their files removed after a one-hour grace period. Range 1–3650 days; default 30.',
   'settingsMonitoring.logsTraces.cacheLabel': 'Container log read cache',
@@ -918,8 +918,9 @@ export const enSettingsInfra = {
   'settingsVersion.unknownVersion': 'unknown',
   'settingsVersion.fromInstalledVersion': '(from the installed version)',
   'settingsVersion.managedByPrefix': 'Managed by ',
-  'settingsVersion.restartManual': 'updates install but do not restart temps',
-  'settingsVersion.restartAuto': 'updates restart temps automatically',
+  'settingsVersion.restartManual':
+    'updates install but do not restart Web.Casa',
+  'settingsVersion.restartAuto': 'updates restart Web.Casa automatically',
   'settingsVersion.checkForUpdates': 'Check for updates',
   'settingsVersion.binaryPrefix': 'Binary ',
   'settingsVersion.channel.title': 'Release channel',
@@ -960,7 +961,7 @@ export const enSettingsInfra = {
   'settingsVersion.console.flagOverridePrefix': 'This server was started with ',
   'settingsVersion.console.flagOverrideOr': ' (or ',
   'settingsVersion.console.flagOverrideSuffix':
-    '), which overrides this setting. Remove the flag or variable and restart temps to allow console updates.',
+    '), which overrides this setting. Remove the flag or variable and restart Web.Casa to allow console updates.',
   'settingsVersion.checkFailedFallback': 'The release check failed.',
   'settingsVersion.availability.isAvailable': ' is available',
   'settingsVersion.availability.youHavePrefix': ' (you have ',
@@ -976,7 +977,7 @@ export const enSettingsInfra = {
   'settingsVersion.lastAttempt.succeeded': 'Succeeded',
   'settingsVersion.lastAttempt.failed': 'Failed',
   'settingsVersion.lastAttempt.pendingRestart':
-    'Installed — restart temps to apply',
+    'Installed — restart Web.Casa to apply',
   'settingsVersion.lastAttempt.inProgress': 'In progress',
   'settingsVersion.lastAttempt.previousBinaryPrefix':
     'Previous binary kept at ',
@@ -990,7 +991,7 @@ export const enSettingsInfra = {
   'updateDialog.phase.migrating': 'Applying database migrations…',
   'updateDialog.phase.restarting': 'Restarting the server…',
   'updateDialog.phase.pending_restart':
-    'Installed — waiting for you to restart temps',
+    'Installed — waiting for you to restart Web.Casa',
   'updateDialog.phase.failed': 'Failed',
   'updateDialog.phase.working': 'Working…',
   'updateDialog.blocked.noPermission':
@@ -1000,14 +1001,14 @@ export const enSettingsInfra = {
   'updateDialog.title.succeeded': 'Update complete',
   'updateDialog.title.installed': 'Update installed',
   'updateDialog.title.failed': 'Update failed',
-  'updateDialog.title.updating': 'Updating temps',
-  'updateDialog.title.confirm': 'Update temps',
+  'updateDialog.title.updating': 'Updating Web.Casa',
+  'updateDialog.title.confirm': 'Update Web.Casa',
   'updateDialog.action.reloadConsole': 'Reload console',
   'updateDialog.action.hide': 'Hide',
   'updateDialog.action.install': 'Install update',
   'updateDialog.action.updateAndRestart': 'Update and restart',
   'updateDialog.confirm.latestReleaseFallback': 'the latest release',
-  'updateDialog.confirm.downloadPrefix': 'temps will download ',
+  'updateDialog.confirm.downloadPrefix': 'Web.Casa will download ',
   'updateDialog.confirm.verifyMiddle':
     ', verify its checksum and replace the binary',
   'updateDialog.confirm.currentlyPrefix': ' (currently ',
@@ -1017,13 +1018,13 @@ export const enSettingsInfra = {
   'updateDialog.confirm.willRestartNote':
     'The server — including proxied traffic to your deployed apps — is unavailable for a few seconds while it restarts. The previous binary is kept alongside the new one so you can roll back by hand.',
   'updateDialog.confirm.manualRestartNote':
-    'Nothing goes offline: temps keeps serving the current version until you restart it yourself, which is when the new version takes over. The previous binary is kept alongside the new one so you can roll back by hand.',
+    'Nothing goes offline: Web.Casa keeps serving the current version until you restart it yourself, which is when the new version takes over. The previous binary is kept alongside the new one so you can roll back by hand.',
   'updateDialog.confirm.checkingServer': 'Checking this server…',
   'updateDialog.confirm.replacesPrefix': 'Replaces ',
   'updateDialog.watching.expectRestartNote':
     'The console loses contact with the server while it restarts — that is expected. This dialog reports the result as soon as it is back.',
   'updateDialog.watching.manualRestartNote':
-    'temps stays up while this runs; the new version takes over when you restart it.',
+    'Web.Casa stays up while this runs; the new version takes over when you restart it.',
   'updateDialog.watching.waitedTooLongPrefix':
     'The server has not come back yet. Check the service on the host (',
   'updateDialog.watching.waitedTooLongAnd': ' and ',
@@ -1036,11 +1037,11 @@ export const enSettingsInfra = {
     '{{applied}} of {{total}} migrations applied',
   'updateDialog.migrations.checking': 'Checking for pending migrations…',
   'updateDialog.result.pendingRestartMiddle':
-    ' is installed, but temps is still running ',
+    ' is installed, but Web.Casa is still running ',
   'updateDialog.result.pendingRestartNote':
-    'Nothing on this host restarts temps automatically, so the update goes live the next time you restart it yourself.',
+    'Nothing on this host restarts Web.Casa automatically, so the update goes live the next time you restart it yourself.',
   'updateDialog.result.previousBinaryPrefix': 'Previous binary kept at ',
-  'updateDialog.result.succeededPrefix': 'temps is now running ',
+  'updateDialog.result.succeededPrefix': 'Web.Casa is now running ',
   'updateDialog.result.succeededWas': ' (was ',
   'updateDialog.result.succeededSuffix': ').',
   'updateDialog.result.succeededNote':

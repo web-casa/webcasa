@@ -300,7 +300,7 @@ impl CustomDomainService {
     ) -> Result<(), CustomDomainError> {
         if settings.is_reserved_project_domain(domain) {
             return Err(CustomDomainError::InvalidDomain(format!(
-                "'{}' is reserved by Temps itself (control-plane hostname, preview apex or preview wildcard) and cannot be assigned to a project",
+                "'{}' is reserved by Web.Casa itself (control-plane hostname, preview apex or preview wildcard) and cannot be assigned to a project",
                 domain
             )));
         }
@@ -802,7 +802,7 @@ impl CustomDomainService {
                 .trim_end_matches('.')
                 .to_ascii_lowercase();
             let reason = if settings.is_reserved_project_domain(&host) {
-                Some("Temps reserves this hostname.")
+                Some("Web.Casa reserves this hostname.")
             } else {
                 conflicts.get(&host).map(|owner| match owner {
                     GeneratedAddress::Environment => "An environment owns this hostname.",

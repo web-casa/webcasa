@@ -14,7 +14,7 @@ function markup(showHeading = true) {
   )
 }
 
-test('each goal opens its existing setup flow, including template creation and sandbox creation', () => {
+test('each goal opens a real Web.Casa 2.0 core setup flow with zero dead routes', () => {
   const html = markup()
   const dom = new DOMParser().parseFromString(html, 'text/html')
   expect(
@@ -24,27 +24,29 @@ test('each goal opens its existing setup flow, including template creation and s
     ])
   ).toEqual([
     ['Create project', '/projects/new?source=templates'],
-    ['Set up email', '/email'],
-    ['Create sandbox', '/sandboxes?new=sandbox'],
-    ['Connect app', '/projects/new?source=monitor'],
+    ['Add SSH server', '/servers/ssh'],
+    ['Connect MCP', '/settings/mcp-server'],
+    ['Create database', '/storage/create'],
   ])
-  expect(html).not.toContain('Deploy sample app')
-  expect(html).not.toContain('nginx')
+  expect(html).not.toContain('/email')
+  expect(html).not.toContain('/sandboxes')
+  expect(html).not.toContain('source=monitor')
+  expect(html).not.toContain('/resources')
 })
 
 test('unconfigured features remain visible with prerequisites and honest effort ranges', () => {
   const html = markup()
-  // No query provider or optional configuration is required to discover a path.
-  expect(html).toContain('Run a sandbox')
-  expect(html).toContain('No AI provider is required')
-  expect(html).toContain('verified sender domain')
-  expect(html).toContain('SDK or exporter configuration')
+  expect(html).toContain('Deploy your first app')
+  expect(html).toContain('Add an agentless SSH server')
+  expect(html).toContain('Connect MCP AI assistant')
+  expect(html).toContain('Provision managed database &amp; backups')
+  expect(html).toContain('TOFU host-key fingerprint pinning')
+  expect(html).toContain('Turso operations memory store')
   expect(html).toContain('5–10 min')
+  expect(html).toContain('2–5 min')
   expect(html).toContain('3–5 min')
-  expect(html).toContain('5–15 min')
-  expect(html).toContain('not a completion-time guarantee')
-  expect(html).toContain('waiting time')
-  expect(html).toContain('href="/resources"')
+  expect(html).toContain('href="/projects"')
+  expect(html).toContain('href="/projects/new"')
 })
 
 test('the standalone page supplies its own question without a duplicate heading', () => {
@@ -63,8 +65,8 @@ test('effort estimates include a readable explanation for assistive technology',
     explanations.map((element) => element.parentElement?.textContent)
   ).toEqual([
     'Estimated hands-on effort: 5–10 min',
-    'Estimated hands-on effort: 5–10 min',
+    'Estimated hands-on effort: 2–5 min',
+    'Estimated hands-on effort: 2–5 min',
     'Estimated hands-on effort: 3–5 min',
-    'Estimated hands-on effort: 5–15 min',
   ])
 })

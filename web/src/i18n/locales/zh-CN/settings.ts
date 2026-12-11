@@ -19,11 +19,11 @@ export const zhCNSettings = {
   'settingsPage.externalUrl.label': '外部访问地址',
   'settingsPage.externalUrl.helpLabel': '关于外部访问地址',
   'settingsPage.externalUrl.helpContent':
-    '当前 Web.Casa 实例的访问地址。已部署的应用会通过 TEMPS_API_URL 获取该地址并向其发送遥测和错误报告，因此它必须可从容器内部访问：请填写本机域名或局域网地址，不要填写 localhost。该地址也用于 OAuth 回调、Webhook 和外部集成。',
+    '当前 Web.Casa 控制台的公网或局域网访问地址（例如 https://panel.your-domain.com）。用于 OAuth/SSO 登录回调、Git 提供商 Webhook 以及容器回调控制面，请填写本机域名或局域网 IP，不要填写 localhost。',
   'settingsPage.publicIngress.label': '公网入口 URL',
   'settingsPage.publicIngress.helpLabel': '关于公网入口 URL',
   'settingsPage.publicIngress.helpContent':
-    '供第三方服务回调的地址：邮件打开与点击追踪、Git 提供商 Webhook、SES 投递事件、收入 Webhook 以及错误追踪 DSN。当控制台本身受限（VPN、防火墙、白名单）时配置此项，只需对外暴露这一个主机名，Web.Casa 在该主机名上仅提供回调路由。请使用预览域名以外的主机名（预览域名保留给 Web.Casa 自动生成的域名）。',
+    '当控制台主地址受防火墙、VPN 或 IP 白名单限制时，供 Git 提供商 Webhook 与外部部署触发器回调的独立公网源站地址。Web.Casa 在该主机名上仅暴露回调路由。请使用预览域名以外的主机名。',
   'settingsPage.publicIngress.callbacksSentPrefix': '回调请求当前发送至 ',
   'settingsPage.publicIngress.callbacksFallbackSuffix':
     '（因未设置公网入口 URL，已回退使用外部访问地址）。',
@@ -37,23 +37,16 @@ export const zhCNSettings = {
   'settingsPage.previewDomain.noWayInTitle': '无法从公网访问',
   'settingsPage.previewDomain.usableTitle': '任何人均可访问这些域名',
   'settingsPage.previewDomain.tunnelPrefix':
-    '隧道 {{hosts}} 已为每个环境分配访问地址，因此无需依赖此域名即可访问应用。{{reason}} ',
-  'settingsPage.previewDomain.manageTunnels': '管理隧道',
+    '环境主机 {{hosts}} 已为每个环境分配访问地址，因此无需依赖此域名即可访问应用。{{reason}} ',
+  'settingsPage.previewDomain.manageTunnels': '域名',
   'settingsPage.previewDomain.unresolvedHintPrefix':
-    '请将该域名的泛解析 DNS 指向此服务器，或在以下页面通过隧道发布各个环境：',
-  'settingsPage.previewDomain.ingressLink': '入口',
+    '请将该域名的泛解析 DNS 指向此服务器，或在以下页面管理域名与证书：',
+  'settingsPage.previewDomain.ingressLink': '域名',
   'settingsPage.previewDomain.hintSuffix': '。',
   'settingsPage.previewDomain.privateHintPrefix':
-    ' 如需对外发布，请设置指向此服务器的泛解析域名，或在以下页面启用隧道：',
-  'settingsPage.cloudUrl.managed':
-    '由 Web.Casa Cloud 托管。如需改用自定义地址，请保存新的 URL。',
-  'settingsPage.cloudUrl.unset':
-    '尚未设置。Web.Casa Cloud 提供的地址将在下次升级时自动回填，或在 Web.Casa Cloud 重启此控制面时提前回填。',
-  'settingsPage.cloudUrl.custom':
-    '由您自行配置。Web.Casa Cloud 提供的地址为 {{supplied}}。',
+    ' 如需对外发布，请设置指向此服务器的泛解析域名，或前往：',
   'settingsPage.reach.resource': '已部署应用连通性检查',
-  'settingsPage.reach.appsCallPrefix':
-    '已部署的应用通过以下地址调用 Web.Casa、上报遥测和错误：',
+  'settingsPage.reach.appsCallPrefix': '已部署容器通过以下地址访问 Web.Casa：',
   'settingsPage.reach.appsCallSuffix': '。',
   'settingsPage.reach.unreachableTitle': '已部署的应用无法访问 Web.Casa',
   'settingsPage.advancedNetworking.title': '高级网络设置',
@@ -68,7 +61,7 @@ export const zhCNSettings = {
     '“自动”仅在 Web.Casa 已为控制台主机名签发证书后才重定向 HTTP 请求，纯 HTTP 部署可继续正常访问。',
   'settingsPage.internalUrl.label': '内部访问地址',
   'settingsPage.internalUrl.helpPrefix':
-    '服务容器从 Docker 网络内部访问 Web.Casa API 的地址（用于 OTLP 指标上报、Agent 回调等）。留空则默认使用 ',
+    '服务容器与本地组件从 Docker 网络内部访问 Web.Casa API 的地址。留空则默认使用 ',
   'settingsPage.internalUrl.helpSuffix': '。',
   'settingsPage.certificates.heading': '证书',
   'settingsPage.certificates.emailLabel': '联系邮箱',
@@ -510,4 +503,56 @@ export const zhCNSettings = {
   'account.mfa.enabledBanner': '当前账户已启用两步验证。',
   'account.mfa.disable': '停用 2FA',
   'account.mfa.setup': '配置 2FA',
+  'settingsMonitoring.turso.sectionTitle': '存储架构',
+  'settingsMonitoring.turso.sectionDesc':
+    'Web.Casa 2.0 本地持久化主机监控指标、反向代理请求日志、容器日志与告警规则的方式。',
+  'settingsMonitoring.turso.cardTitle': '内置嵌入式 Turso（SQLite）存储引擎',
+  'settingsMonitoring.turso.cardDesc':
+    'Web.Casa 2.0 采用单二进制内置嵌入式 Turso（SQLite）架构，无需额外部署外部时序数据库集群。',
+  'settingsMonitoring.turso.activeBadge': '当前生效：嵌入式 Turso (SQLite)',
+  'settingsMonitoring.turso.logsSectionTitle': '代理与容器日志',
+  'settingsMonitoring.turso.logsSectionDesc':
+    'HTTP 反向代理请求日志与容器标准输出日志的保留周期及单容器采集速率预算。',
+  'settingsMonitoring.turso.retentionDesc':
+    '配置主机与容器采样指标及请求日志在自动清理前的本地保留时长。',
+
+  // Account page - residual forms & MFA dialogs
+  'account.err.nameMin': '姓名至少需要 2 个字符',
+  'account.err.invalidEmail': '请输入有效的邮箱地址',
+  'account.err.codeSixDigits': '验证码必须为 6 位数字',
+  'account.err.codeOrRecovery': '请输入 6 位验证码或恢复码',
+  'account.toast.updateFailed': '更新账号信息失败',
+  'account.toast.updated': '账号信息已更新',
+  'account.toast.passwordFailed': '修改密码失败',
+  'account.toast.passwordChanged': '密码已修改',
+  'account.toast.mfaSetupFailed': '初始化双重认证失败',
+  'account.toast.mfaEnableFailed': '启用双重认证失败',
+  'account.toast.mfaEnabled': '双重认证已启用',
+  'account.toast.mfaDisableFailed': '关闭双重认证失败',
+  'account.toast.mfaDisabled': '双重认证已关闭',
+  'account.field.name': '姓名',
+  'account.field.email': '邮箱',
+  'account.mfa.confirmIdentityTitle': '确认身份以配置双重认证（2FA）',
+  'account.mfa.confirmIdentityDesc':
+    '请输入当前密码以开始配置双重认证。如果您的账号仅通过 SSO 登录且无本地密码，可留空。',
+  'account.mfa.currentPasswordLabel': '当前密码',
+  'account.mfa.currentPasswordPlaceholder': '请输入当前密码',
+  'account.mfa.setupDialogTitle': '配置双重认证',
+  'account.mfa.setupDialogDesc':
+    '请使用身份验证器应用扫描二维码，并在下方输入验证码。',
+  'account.mfa.qrAlt': '双重认证二维码',
+  'account.mfa.manualEntryHint': '如果无法扫描二维码，请手动输入以下密钥：',
+  'account.mfa.recoveryCodesTitle': '恢复码',
+  'account.mfa.recoveryCodesDesc':
+    '启用 MFA 前请妥善保存以下恢复码，每个恢复码仅可使用一次。',
+  'account.mfa.recoveryCodesUnavailable':
+    '无法生成恢复码。请关闭此弹窗并重新开始 MFA 配置。',
+  'account.mfa.verificationCodeLabel': '验证码',
+  'account.mfa.verificationCodePlaceholder': '请输入 6 位验证码',
+  'account.mfa.verifyAndEnable': '验证并启用',
+  'account.mfa.disableDialogTitle': '关闭双重认证',
+  'account.mfa.disableDialogDesc':
+    '请输入身份验证器中的验证码或任一恢复码，以确认关闭双重认证。关闭后账号安全性会降低。',
+  'account.mfa.disableCodePlaceholder': '6 位验证码或恢复码',
+  'account.mfa.disableConfirm': '关闭 2FA',
 } satisfies Record<keyof typeof enSettings, string>

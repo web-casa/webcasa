@@ -198,7 +198,7 @@ impl GitProviderManager {
                 unchanged_since: unchanged_since.as_deref(),
                 commit_message: &message,
                 author_name: &author_name,
-                author_email: "bot@temps.sh",
+                author_email: "bot@web.casa",
             };
             Self::push_files_with_git(&request, files, &worker_cancellation)
         });
@@ -442,7 +442,7 @@ impl GitProviderManager {
         } else {
             &connection.account_name
         };
-        let author_email = "bot@temps.sh";
+        let author_email = "bot@web.casa";
 
         // Use native git operations instead of API-based blob uploads
         // This is much faster: single clone + commit + push vs N individual API calls

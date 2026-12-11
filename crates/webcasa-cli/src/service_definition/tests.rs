@@ -799,11 +799,107 @@ fn drop_ins_merge_across_load_paths_as_systemd_does() {
     );
 
     // The installer's unit is read with systemd's load paths, runtime
-    // overrides included.
-    let roots = drop_in_roots(Path::new(SYSTEMD_UNIT_PATH));
-    for expected in ["/run/systemd/system", "/etc/systemd/system.control"] {
-        assert!(roots.contains(&PathBuf::from(expected)), "{roots:?}");
+    // overrides included, for both webcasa.service and legacy temps.service.
+    for unit_path in [WEBCASA_SYSTEMD_UNIT_PATH, SYSTEMD_UNIT_PATH] {
+        let roots = drop_in_roots(Path::new(unit_path));
+        for expected in ["/run/systemd/system", "/etc/systemd/system.control"] {
+            assert!(roots.contains(&PathBuf::from(expected)), "{roots:?}");
+        }
     }
+}
+
+#[test]
+fn webcasa_service_unit_and_webcasa_serve_are_supported_alongside_legacy_temps() {
+    let root = tempfile::tempdir().unwrap();
+    let home = root.path().join("home");
+    let wc_unit = root.path().join("webcasa.service");
+    write(
+        &wc_unit,
+        &format!(
+            "[Unit]\nDescription=Web.Casa Platform Server\n\n\
+             [Service]\nType=simple\nUser=root\nWorkingDirectory={h}/.temps\n\
+             ExecStart={h}/.temps/bin/webcasa serve \\\n  --address=\"0.0.0.0:80\" \\\n  \
+             --database-url=\"{URL}\" \\\n  --data-dir=\"{h}/.temps/data\"\n\
+             Environment=HOME={h}\n",
+            h = home.display()
+        ),
+    );
+    let definition = found(probe(&systemd_at(&wc_unit)));
+    assert_eq!(definition.url(), Some(URL));
+    assert_eq!(
+        definition.data_dir,
+        Ok((home.join(".temps/data"), DataDirLocation::CommandLine))
+    );
+    assert!(definition.problems.is_empty(), "{:?}", definition.problems);
+
+    // WEBCASA_* env vars and webcasa_database_url credential also work with webcasa.service.
+    let url_file = root.path().join("wc-db-url");
+    write(&url_file, &format!("{URL}\n"));
+    write(
+        &wc_unit,
+        &format!(
+            "[Service]\nEnvironment=WEBCASA_DATA_DIR=/srv/webcasa\n\
+             LoadCredential=webcasa_database_url:{}\n\
+             ExecStart=/usr/local/bin/webcasa serve\n",
+            url_file.display()
+        ),
+    );
+    let definition = found(probe(&systemd_at(&wc_unit)));
+    assert_eq!(definition.url(), Some(URL));
+    assert_eq!(
+        definition.database_url.unwrap().unwrap().1,
+        UrlLocation::Credential(url_file)
+    );
+    assert_eq!(
+        definition.data_dir,
+        Ok((PathBuf::from("/srv/webcasa"), DataDirLocation::Environment))
+    );
+}
+
+#[test]
+fn choose_systemd_unit_prefers_webcasa_service_with_legacy_temps_fallback() {
+    let root = tempfile::tempdir().unwrap();
+    let wc = root.path().join("webcasa.service");
+    let leg = root.path().join("temps.service");
+
+    // Neither exists: defaults to primary webcasa.service path.
+    assert_eq!(
+        choose_systemd_unit(wc.clone(), leg.clone(), |_| false),
+        wc
+    );
+
+    // Only legacy temps.service exists: falls back to temps.service.
+    write(&leg, "[Service]\nExecStart=/usr/bin/temps serve\n");
+    assert_eq!(
+        choose_systemd_unit(wc.clone(), leg.clone(), |_| false),
+        leg
+    );
+
+    // Both exist: prefers webcasa.service unless only temps.service is active.
+    write(&wc, "[Service]\nExecStart=/usr/bin/webcasa serve\n");
+    assert_eq!(
+        choose_systemd_unit(wc.clone(), leg.clone(), |_| false),
+        wc
+    );
+    assert_eq!(
+        choose_systemd_unit(wc.clone(), leg.clone(), |name| name == "temps.service"),
+        leg
+    );
+    assert_eq!(
+        choose_systemd_unit(wc.clone(), leg.clone(), |name| name == "webcasa.service"),
+        wc
+    );
+    assert_eq!(
+        choose_systemd_unit(wc.clone(), leg.clone(), |_| true),
+        wc
+    );
+
+    // Only webcasa.service exists: selects webcasa.service.
+    std::fs::remove_file(&leg).unwrap();
+    assert_eq!(
+        choose_systemd_unit(wc.clone(), leg.clone(), |_| false),
+        wc
+    );
 }
 
 #[test]

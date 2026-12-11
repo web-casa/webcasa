@@ -17,13 +17,33 @@ import { ProjectResponse } from '@/api/client'
 import { CreateEnvironmentDialog } from '@/components/project/settings/environments/CreateEnvironmentDialog'
 import { Button } from '@/components/ui/button'
 import { PageState } from '@webcasa/ds'
-import { Layers, Plus } from 'lucide-react'
+import { AlertTriangle, Layers, Plus, RefreshCw } from 'lucide-react'
 import { toast } from 'sonner'
 import {
   resolveEnvironmentSelection,
   updateEnvironmentSearchParams,
 } from '@/lib/environment-navigation'
+import { problemDetail } from '@/lib/api-problem'
 import { useI18n } from '@/i18n'
+
+/**
+ * Resolves the active environment ID, falling back to the URL selection or the
+ * first available environment whenever `selectedEnvironmentId` is unset or no
+ * longer present in `environments`.
+ */
+export function resolveActiveEnvironmentId(
+  selectedEnvironmentId: number | undefined,
+  searchParam: string | null,
+  environments: Array<{ id: number; name: string }>
+): number | undefined {
+  if (
+    selectedEnvironmentId !== undefined &&
+    environments.some((env) => env.id === selectedEnvironmentId)
+  ) {
+    return selectedEnvironmentId
+  }
+  return resolveEnvironmentSelection(searchParam, environments)
+}
 
 export function EnvironmentsTabsView({
   project,
@@ -40,6 +60,8 @@ export function EnvironmentsTabsView({
   const {
     data: environments,
     isLoading: isEnvironmentsLoading,
+    isError: isEnvironmentsError,
+    error: environmentsError,
     refetch: refetchEnvironments,
   } = useQuery({
     ...getEnvironmentsOptions({
@@ -62,15 +84,40 @@ export function EnvironmentsTabsView({
     },
   })
 
-  const activeEnvId =
-    selectedEnvironmentId ??
-    resolveEnvironmentSelection(
-      searchParams.get('environment'),
-      environments ?? []
-    )
+  const activeEnvId = resolveActiveEnvironmentId(
+    selectedEnvironmentId,
+    searchParams.get('environment'),
+    environments ?? []
+  )
 
   if (isEnvironmentsLoading) {
     return <EnvironmentDashboardSkeleton />
+  }
+
+  if (isEnvironmentsError) {
+    return (
+      <div className="flex flex-col h-full">
+        <PageState
+          variant="failed"
+          size="compact"
+          icon={AlertTriangle}
+          title={t('env.loadErrorTitle')}
+          description={problemDetail(
+            environmentsError,
+            t('env.loadErrorFallback')
+          )}
+          action={
+            <Button
+              variant="outline"
+              onClick={() => void refetchEnvironments()}
+            >
+              <RefreshCw className="size-4" aria-hidden="true" />
+              {t('common.retry')}
+            </Button>
+          }
+        />
+      </div>
+    )
   }
 
   if (!environments || environments.length === 0) {
@@ -104,7 +151,7 @@ export function EnvironmentsTabsView({
     )
   }
 
-  if (!activeEnvId) return null
+  const effectiveEnvId = activeEnvId ?? environments[0].id
 
   const handleDelete = async (deletedId: number) => {
     const remaining = environments.filter((e) => e.id !== deletedId)
@@ -126,11 +173,11 @@ export function EnvironmentsTabsView({
           path="*"
           element={
             <EnvironmentDashboard
-              key={activeEnvId}
+              key={effectiveEnvId}
               project={project}
-              environmentId={activeEnvId}
+              environmentId={effectiveEnvId}
               onCreateEnvironment={() => setIsCreateDialogOpen(true)}
-              onDelete={() => handleDelete(activeEnvId)}
+              onDelete={() => handleDelete(effectiveEnvId)}
             />
           }
         />

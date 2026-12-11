@@ -14,15 +14,11 @@
  */
 
 import {
-  AlertOctagon,
-  BarChart3,
   Database,
   DatabaseBackup,
   GitBranch,
-  GitFork,
   Globe,
   Home,
-  ScrollText,
   Settings,
   Variable,
   type LucideIcon,
@@ -109,22 +105,6 @@ export const GROUP_NAV_SECTIONS: GroupNavSection[] = [
     title: 'Deployments',
     icon: GitBranch,
     url: 'deployments',
-  },
-  { id: 'logs', title: 'Logs', icon: ScrollText, url: 'logs' },
-  { id: 'errors', title: 'Errors', icon: AlertOctagon, url: 'errors' },
-  {
-    id: 'traces',
-    title: 'Traces',
-    icon: GitFork,
-    url: 'traces',
-    missing: 'No service sends traces yet.',
-  },
-  {
-    id: 'analytics',
-    title: 'Analytics',
-    icon: BarChart3,
-    url: 'analytics',
-    missing: 'No service sends page views yet.',
   },
   {
     id: 'domains',

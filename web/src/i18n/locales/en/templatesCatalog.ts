@@ -216,4 +216,77 @@ export const enTemplatesCatalog = {
   'templateConfig.actions.cancel': 'Cancel',
   'templateConfig.actions.creating': 'Creating Service...',
   'templateConfig.actions.create': 'Create service from template',
+
+  // Built-in template descriptions (by slug)
+  'templateCatalog.desc.browserless':
+    'Remote Chromium for Playwright, Puppeteer, screenshots, PDFs, and browser automation. Review Browserless licensing for commercial or proprietary workloads.',
+  'templateCatalog.desc.keycloak':
+    'Production-ready identity and access management backed by a Web.Casa-managed PostgreSQL database.',
+  'templateCatalog.desc.nextjs-docs-template':
+    'A modern documentation site template with syntax highlighting, dark mode, and responsive design',
+  'templateCatalog.desc.nextjs-saas-starter':
+    'A complete SaaS starter kit with authentication, billing, and database integration',
+  'templateCatalog.desc.observability-starter':
+    'Cadence — a mock revenue-analytics SaaS pre-wired with analytics, error tracking, distributed tracing, and a Postgres database. Hit Simulate to watch the funnel fill Web.Casa in one deploy.',
+  'templateCatalog.desc.restate-workflow-engine':
+    'Self-hosted Restate with persistent storage, bounded resources and a password-protected console. Separate from Web.Casa durable workflows; use the upstream SDK and back up its named volumes.',
+  'templateCatalog.desc.temporal-workflow-engine':
+    'Self-hosted Temporal with persistent storage, bounded resources and a password-protected console. Separate from Web.Casa durable workflows; use the upstream SDK and back up its named volumes.',
+
+  // Built-in template tags
+  'templateCatalog.tag.browser-automation': 'browser-automation',
+  'templateCatalog.tag.chromium': 'chromium',
+  'templateCatalog.tag.playwright': 'playwright',
+  'templateCatalog.tag.puppeteer': 'puppeteer',
+  'templateCatalog.tag.scraping': 'scraping',
+  'templateCatalog.tag.authentication': 'authentication',
+  'templateCatalog.tag.identity': 'identity',
+  'templateCatalog.tag.security': 'security',
+  'templateCatalog.tag.sso': 'sso',
+  'templateCatalog.tag.docs': 'docs',
+  'templateCatalog.tag.nextjs': 'nextjs',
+  'templateCatalog.tag.typescript': 'typescript',
+  'templateCatalog.tag.tailwind': 'tailwind',
+  'templateCatalog.tag.documentation': 'documentation',
+  'templateCatalog.tag.saas': 'saas',
+  'templateCatalog.tag.fullstack': 'fullstack',
+  'templateCatalog.tag.demo': 'demo',
+  'templateCatalog.tag.observability': 'observability',
+  'templateCatalog.tag.analytics': 'analytics',
+  'templateCatalog.tag.getting-started': 'getting-started',
+  'templateCatalog.tag.workflows': 'workflows',
+  'templateCatalog.tag.restate': 'restate',
+  'templateCatalog.tag.temporal': 'temporal',
+  'templateCatalog.tag.durable-execution': 'durable-execution',
+
+  // Built-in template env var descriptions
+  'templateCatalog.env.TOKEN':
+    'Access token required by every Browserless API and WebSocket connection',
+  'templateCatalog.env.EXTERNAL':
+    'Public Web.Casa URL used when Browserless generates HTTP and WebSocket endpoints',
+  'templateCatalog.env.CONCURRENT':
+    'Maximum simultaneous browser sessions; raise this together with CPU and memory',
+  'templateCatalog.env.KC_DB': 'Keycloak database vendor',
+  'templateCatalog.env.KC_BOOTSTRAP_ADMIN_USERNAME':
+    'Initial administrator username',
+  'templateCatalog.env.KC_BOOTSTRAP_ADMIN_PASSWORD':
+    'Initial administrator password',
+  'templateCatalog.env.KC_HOSTNAME_STRICT':
+    'Resolve the public hostname from Web.Casa reverse-proxy headers',
+  'templateCatalog.env.KC_HTTP_ENABLED':
+    'Allow HTTP between the Web.Casa proxy and Keycloak',
+  'templateCatalog.env.KC_PROXY_HEADERS':
+    'Trust the reverse proxy forwarding headers supplied by Web.Casa',
+  'templateCatalog.env.NEXTAUTH_SECRET': 'Secret for NextAuth.js sessions',
+  'templateCatalog.env.NEXTAUTH_URL':
+    'Base URL for authentication callbacks',
+  'templateCatalog.env.STRIPE_SECRET_KEY': 'Stripe secret API key',
+  'templateCatalog.env.STRIPE_WEBHOOK_SECRET': 'Stripe webhook signing secret',
+  'templateCatalog.env.STRIPE_PRICE_ID': 'Stripe price ID for subscription',
+  'templateCatalog.env.ENGINE_USER':
+    'Console and ingress Basic Auth username',
+  'templateCatalog.env.ENGINE_PASSWORD':
+    'Console password; at least 24 characters. Store this before sharing access.',
+  'templateCatalog.env.DATABASE_PASSWORD':
+    'Internal PostgreSQL password. Preserve it when redeploying with the existing volume.',
 } as const

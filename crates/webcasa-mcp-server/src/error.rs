@@ -43,7 +43,7 @@ pub enum McpError {
     InvalidJsonRpcVersion { received: String },
 
     /// The tool name supplied in tools/call does not exist.
-    #[error("Unknown tool '{name}'; use temps with command 'temps --help'")]
+    #[error("Unknown tool '{name}'; use webcasa with command 'webcasa --help'")]
     UnknownTool { name: String },
 
     /// A required argument was absent from the tool arguments object.

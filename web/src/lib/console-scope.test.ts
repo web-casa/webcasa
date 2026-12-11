@@ -64,10 +64,6 @@ describe('project navigation', () => {
     expect(ids).toEqual([
       'overview',
       'deployments',
-      'logs',
-      'errors',
-      'traces',
-      'analytics',
       'domains',
       'databases',
       'variables',
@@ -103,10 +99,6 @@ describe('project navigation', () => {
     expect(GROUP_NAV_SECTIONS.map((section) => section.title)).toEqual([
       'Overview',
       'Deployments',
-      'Logs',
-      'Errors',
-      'Traces',
-      'Analytics',
       'Domains',
       'Databases',
       'Shared variables',
@@ -119,8 +111,8 @@ describe('project navigation', () => {
 
   test('a sub-path is a view, and the tab of it when the view has several', () => {
     expect(resolveGroupLocation('').section.id).toBe('overview')
-    expect(resolveGroupLocation('logs')).toMatchObject({
-      section: { id: 'logs' },
+    expect(resolveGroupLocation('deployments')).toMatchObject({
+      section: { id: 'deployments' },
       tab: undefined,
     })
     expect(resolveGroupLocation('backups')).toMatchObject({
@@ -133,8 +125,6 @@ describe('project navigation', () => {
   test('a view that holds nothing until a service uses it says what is missing', () => {
     const missing = GROUP_NAV_SECTIONS.filter((section) => section.missing)
     expect(missing.map((section) => section.id)).toEqual([
-      'traces',
-      'analytics',
       'domains',
       'databases',
     ])
@@ -143,7 +133,7 @@ describe('project navigation', () => {
   test('resolves sub-paths to their section', () => {
     expect(resolveGroupSection('')).toBe('overview')
     expect(resolveGroupSection('databases')).toBe('databases')
-    expect(resolveGroupSection('/logs/')).toBe('logs')
+    expect(resolveGroupSection('/deployments/')).toBe('deployments')
     expect(resolveGroupSection('repository')).toBe('settings')
     expect(resolveGroupSection('domainsx')).toBe('overview')
   })

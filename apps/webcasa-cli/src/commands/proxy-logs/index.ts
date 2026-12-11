@@ -150,7 +150,7 @@ const LIST_EXTRA = fieldFlags<NonNullable<GetProxyLogsData['query']>>(
     session_id: { kind: 'int', help: 'Only requests of this analytics session' },
     visitor_id: { kind: 'int', help: 'Only requests of this visitor' },
     exclude_bots: { kind: 'bool', help: 'Leave out requests from bots' },
-    exclude_synthetic: { kind: 'bool', help: 'Leave out synthetic traffic (uptime checks, Temps itself)' },
+    exclude_synthetic: { kind: 'bool', help: 'Leave out synthetic traffic (uptime checks, Web.Casa itself)' },
     is_ai_agent: { kind: 'bool', help: 'Only (or, with --no-is-ai-agent, never) AI agent requests' },
     ai_agent: { kind: 'string', help: 'Only this AI agent (e.g. GPTBot)' },
     ai_provider: { kind: 'string', help: 'Only AI agents of this provider (e.g. OpenAI)' },

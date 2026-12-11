@@ -109,7 +109,7 @@ export function ProvidedEnvironmentVariables({
     () => [
       ...platformVariables.map((variable) => ({
         name: variable.name,
-        provider: 'Temps',
+        provider: 'Web.Casa',
         isUserOverridable: variable.is_user_overridable,
       })),
       ...databases.flatMap((database, index) =>

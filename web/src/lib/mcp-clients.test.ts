@@ -23,22 +23,22 @@ describe('MCP apps', () => {
     expect(MCP_KEY_ROLES).toEqual({ changes: 'user', read: 'reader' })
   })
 
-  test('each app gets its own settings shape, as temps mcp add writes it', () => {
+  test('each app gets its own settings shape, as webcasa mcp add writes it', () => {
     const parsed = (id: (typeof MCP_APPS)[number]['id']) =>
       JSON.parse(mcpAppSnippet(id, ORIGIN, KEY))
     const headers = { Authorization: `Bearer ${KEY}` }
     const url = 'http://localhost:3014/mcp?write=1'
     expect(parsed('cursor')).toEqual({
-      mcpServers: { temps: { url, headers } },
+      mcpServers: { webcasa: { url, headers } },
     })
     expect(parsed('vscode')).toEqual({
-      servers: { temps: { type: 'http', url, headers } },
+      servers: { webcasa: { type: 'http', url, headers } },
     })
     expect(parsed('windsurf')).toEqual({
-      mcpServers: { temps: { serverUrl: url, headers } },
+      mcpServers: { webcasa: { serverUrl: url, headers } },
     })
     expect(parsed('zed')).toEqual({
-      context_servers: { temps: { enabled: true, url, headers } },
+      context_servers: { webcasa: { enabled: true, url, headers } },
     })
   })
 
@@ -52,7 +52,7 @@ describe('MCP apps', () => {
     expect(mcpAddCommand('vscode', ORIGIN, 'changes')).not.toContain('tk_')
   })
 
-  test('with a folder to deploy from, the app runs Temps locally with write access', () => {
+  test('with a folder to deploy from, the app runs Web.Casa locally with write access', () => {
     expect(mcpAddCommand('zed', ORIGIN, 'read', '~/code')).toBe(
       'bunx @webcasa/cli mcp add zed --url http://localhost:3014 --write --deploy-folder ~/code -y'
     )
@@ -68,12 +68,12 @@ describe('MCP apps', () => {
 describe('a direct MCP app keeps its key encrypted', () => {
   test('over HTTPS, on this computer or inside a tailnet', () => {
     for (const origin of [
-      'https://temps.example.com',
+      'https://panel.example.com',
       'https://server',
       'http://localhost:3000',
       'http://127.0.0.1:8080',
       'http://[::1]:8080',
-      'http://temps.tail1234.ts.net',
+      'http://panel.tail1234.ts.net',
       'http://[fd7a:115c:a1e0::1]:8080',
     ]) {
       expect(directClientEncrypts(origin)).toBe(true)
@@ -88,8 +88,8 @@ describe('a direct MCP app keeps its key encrypted', () => {
       // Carrier-grade NAT shares Tailscale's IPv4 range: no proof of a tailnet.
       'http://100.101.102.103',
       'http://100.64.0.1:8080',
-      'http://temps.example.com',
-      'ftp://temps.example.com',
+      'http://panel.example.com',
+      'ftp://panel.example.com',
       'not a url',
     ]) {
       expect(directClientEncrypts(origin)).toBe(false)

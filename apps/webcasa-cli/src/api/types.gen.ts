@@ -59,7 +59,8 @@ export type ActionItemSeverity = 'critical' | 'warning' | 'info';
 export type ActionItemsResponse = {
     checked_at: string;
     /**
-     * True when at least one underlying source hit its per-source cap (20) or the total exceeded the requested page limit.
+     * True when at least one underlying source hit its per-source cap (20)
+     * or the total exceeded the requested page limit.
      */
     counts_capped: boolean;
     critical_count: number;
@@ -4365,7 +4366,7 @@ export type CostAnalysis = {
     usage_source: UsageSource;
 };
 
-export type CreatableServiceTypeRoute = 'mariadb' | 'mongodb' | 'postgres' | 'redis' | 's3' | 'kv' | 'blob' | 'rustfs';
+export type CreatableServiceTypeRoute = 'mariadb' | 'mysql' | 'mongodb' | 'postgres' | 'redis' | 'valkey' | 'tursodb';
 
 export type CreateApiKeyRequest = {
     environment_id?: number | null;
@@ -5191,7 +5192,10 @@ export type CreateProjectRequest = {
     };
     storage_service_ids?: Array<number>;
     /**
-     * Optional agentless SSH server ID to deploy this project to instead of local/worker Docker nodes. Requires unscoped system:admin human authentication.
+     * Optional agentless SSH server ID to deploy this project to instead of
+     * local/worker Docker nodes. Requires unscoped `system:admin` human
+     * authentication (rejected for non-admins, project-scoped API keys,
+     * deployment tokens, and AI tool calls).
      */
     target_ssh_server_id?: number | null;
     use_default_wildcard?: boolean | null;
@@ -7973,10 +7977,10 @@ export type DomainDeliveryBindingPage = {
 export type DomainDeliveryBindingResponse = {
     applied_at: string;
     /**
-     * Whether Temps added this hostname to the Bunny Pull Zone. Only then
+     * Whether Web.Casa added this hostname to the Bunny Pull Zone. Only then
      * does removing the binding also detach the hostname, and its edge
      * certificate, from the Pull Zone. `false` when the hostname was already
-     * on the Pull Zone before Temps set up delivery: removal leaves it
+     * on the Pull Zone before Web.Casa set up delivery: removal leaves it
      * attached. Always `false` for Cloudflare and direct bindings.
      */
     bunny_hostname_owned: boolean;
@@ -10331,7 +10335,7 @@ export type ImportExternalServiceRequest = {
 };
 
 /**
- * Request to import (adopt) an existing record into temps management
+ * Request to import (adopt) an existing record into Web.Casa management
  */
 export type ImportManagedRecordRequest = {
     /**
@@ -10357,7 +10361,7 @@ export type ImportManagedRecordRequest = {
 };
 
 /**
- * Result of importing a record into temps management
+ * Result of importing a record into Web.Casa management
  */
 export type ImportManagedRecordResponse = {
     /**
@@ -15833,7 +15837,7 @@ export type PublicIngressSettings = {
      */
     effective_lease_secs: number;
     /**
-     * The address DNS should point at, as far as Temps can tell.
+     * The address DNS should point at, as far as Web.Casa can tell.
      */
     effective_public_address?: string | null;
     effective_public_scope?: AddressScope | null;
@@ -15949,9 +15953,6 @@ export type PublicPresetResponse = {
      * List of detected presets
      */
     presets: Array<PresetInfo>;
-    /**
-     * Optional commit-bound advisory configuration parsed from root webcasa.json.
-     */
     webcasa_config?: WebcasaConfigSuggestion | null;
 };
 
@@ -16276,7 +16277,7 @@ export type RecordOwnershipResponse = {
      */
     environment_id?: number | null;
     /**
-     * Owning install's instance ID when owned by a different temps install
+     * Owning install's instance ID when owned by a different Web.Casa install
      */
     owner_instance?: string | null;
     /**
@@ -16290,7 +16291,7 @@ export type RecordOwnershipResponse = {
      */
     status: string;
     /**
-     * Whether this temps install may modify the record
+     * Whether this Web.Casa install may modify the record
      */
     writable: boolean;
 };
@@ -16630,7 +16631,7 @@ export type RemoveNodeResponse = {
     lost_environments?: Array<string>;
     message: string;
     /**
-     * Containers Temps could not confirm were removed from the node before
+     * Containers Web.Casa could not confirm were removed from the node before
      * it was removed (only with `force=true`). They are recorded as
      * orphaned; remove them on that host by hand if it still exists.
      */
@@ -16740,9 +16741,6 @@ export type RepositoryPresetResponse = {
     owner: string;
     presets: Array<ProjectPresetResponse>;
     repository_id: number;
-    /**
-     * Optional commit-bound advisory configuration parsed from root webcasa.json.
-     */
     webcasa_config?: WebcasaConfigSuggestion | null;
 };
 
@@ -18966,7 +18964,7 @@ export type ServiceTypeInfo = {
     service_type: ServiceTypeRoute;
 };
 
-export type ServiceTypeRoute = 'mariadb' | 'mongodb' | 'postgres' | 'redis' | 's3' | 'kv' | 'blob' | 'rustfs' | 'minio';
+export type ServiceTypeRoute = 'mariadb' | 'mysql' | 'mongodb' | 'postgres' | 'redis' | 'valkey' | 'tursodb' | 's3' | 'kv' | 'blob' | 'rustfs' | 'minio';
 
 /**
  * Request body for updating an existing alert rule.
@@ -22836,7 +22834,7 @@ export type WalWarning = {
 export type WalWarningSeverity = 'warning' | 'critical';
 
 /**
- * Strong-typed advisory configuration parsed from repository webcasa.json.
+ * Strong-typed advisory configuration parsed from repository `webcasa.json`.
  */
 export type WebcasaConfig = {
     /**
@@ -22864,11 +22862,11 @@ export type WebcasaConfig = {
      */
     output_directory?: string | null;
     /**
-     * Optional container exposed port (1..=65535).
+     * Optional container exposed port (`1..=65535`).
      */
     port?: number | null;
     /**
-     * Optional framework/build preset hint.
+     * Optional framework/build preset hint (e.g. `nextjs`, `vite`, `dockerfile`, `nixpacks`, `static`).
      */
     preset?: string | null;
     /**
@@ -22878,33 +22876,33 @@ export type WebcasaConfig = {
 };
 
 /**
- * Commit-bound advisory suggestion returned alongside repository preset detection. Never persisted automatically.
+ * Commit-bound advisory suggestion returned alongside repository preset detection.
+ *
+ * The server NEVER persists these values automatically; the UI renders them
+ * with the exact `commit_sha` and requires explicit user confirmation.
  */
 export type WebcasaConfigSuggestion = {
     /**
      * Immutable commit SHA the file bytes were fetched from, when resolvable.
      */
     commit_sha?: string | null;
-    /**
-     * Parsed and validated advisory configuration (None if validation failed).
-     */
     config?: WebcasaConfig | null;
     /**
-     * Coexisting build configuration files at the repository root (e.g. autopack.json, nixpacks.toml).
+     * Coexisting build configuration files at the repository root (e.g. `autopack.json`, `nixpacks.toml`).
      */
     config_conflicts?: Array<string>;
     /**
-     * Repository-relative path where the file was read (always webcasa.json).
+     * Repository-relative path where the file was read (always `webcasa.json`).
      */
     source_path: string;
     /**
-     * Validation errors encountered while parsing webcasa.json.
+     * Validation errors encountered while parsing `webcasa.json`.
      */
     validation_errors?: Array<string>;
 };
 
 /**
- * Declared environment variable metadata (names & descriptions only — never default values).
+ * Declared environment variable metadata (names & descriptions only — NEVER values).
  */
 export type WebcasaEnvVarSpec = {
     /**
@@ -22912,7 +22910,7 @@ export type WebcasaEnvVarSpec = {
      */
     description?: string | null;
     /**
-     * Environment variable name (POSIX identifier, e.g. DATABASE_URL).
+     * Environment variable name (POSIX identifier, e.g. `DATABASE_URL`).
      */
     key: string;
     /**
@@ -23882,7 +23880,7 @@ export type GetPlatformInfoData = {
     body?: never;
     path?: never;
     query?: never;
-    url: '/.well-known/temps.json';
+    url: '/.well-known/webcasa.json';
 };
 
 export type GetPlatformInfoErrors = {
@@ -28012,7 +28010,7 @@ export type RemoveManagedRecordErrors = {
      */
     404: unknown;
     /**
-     * Record is not managed by temps, is owned by another workflow, or is busy
+     * Record is not managed by Web.Casa, is owned by another workflow, or is busy
      */
     409: unknown;
 };
@@ -28051,7 +28049,7 @@ export type SetManagedRecordErrors = {
      */
     404: unknown;
     /**
-     * Record exists and is not managed by temps
+     * Record exists and is not managed by Web.Casa
      */
     409: unknown;
 };
@@ -28086,7 +28084,7 @@ export type ImportManagedRecordErrors = {
      */
     404: unknown;
     /**
-     * Record is owned by another temps install
+     * Record is owned by another Web.Casa install
      */
     409: unknown;
 };
@@ -35975,7 +35973,7 @@ export type AdminRemoveNodeData = {
     };
     query?: {
         /**
-         * Remove the node even if containers Temps placed on it could not be
+         * Remove the node even if containers Web.Casa placed on it could not be
          * confirmed removed (e.g. the host is gone for good). Those containers
          * are recorded as orphaned instead of being re-homed. On a node the
          * control plane can no longer reach (no heartbeat for 90 seconds) this
@@ -35998,7 +35996,7 @@ export type AdminRemoveNodeErrors = {
      */
     404: unknown;
     /**
-     * Node still has active containers, live sandboxes, or containers Temps could not confirm were removed (retry with force=true only if the host is gone), or it is the only target node of an environment's placement (`placements` names them; change their target nodes first). For a node the control plane cannot reach that live deployments still serve from, `force_removes_serving` is set and `serving_environments` names them: force=true removes it anyway (ADR 057)
+     * Node still has active containers, live sandboxes, or containers Web.Casa could not confirm were removed (retry with force=true only if the host is gone), or it is the only target node of an environment's placement (`placements` names them; change their target nodes first). For a node the control plane cannot reach that live deployments still serve from, `force_removes_serving` is set and `serving_environments` names them: force=true removes it anyway (ADR 057)
      */
     409: unknown;
     /**
@@ -44065,7 +44063,7 @@ export type DeleteDomainDeliveryBindingError = DeleteDomainDeliveryBindingErrors
 
 export type DeleteDomainDeliveryBindingResponses = {
     /**
-     * DNS record and binding removed; a Bunny hostname is detached only when Temps added it to the Pull Zone (see bunny_hostname_owned)
+     * DNS record and binding removed; a Bunny hostname is detached only when Web.Casa added it to the Pull Zone (see bunny_hostname_owned)
      */
     204: void;
 };
@@ -53130,7 +53128,7 @@ export type GetControlPlaneReachErrors = {
 
 export type GetControlPlaneReachResponses = {
     /**
-     * Whether deployed containers reach this Temps instance
+     * Whether deployed containers reach this Web.Casa instance
      */
     200: ControlPlaneReachStatus;
 };

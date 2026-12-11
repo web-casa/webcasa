@@ -9,6 +9,7 @@ import { useQuery } from '@tanstack/react-query'
 import { AlertCircle, ArrowRight, Database } from 'lucide-react'
 import { useNavigate } from 'react-router'
 import { useI18n } from '@/i18n'
+import { localizeProviderDescription } from '@/lib/service-schema-i18n'
 
 export default function EmptyStateStorage() {
   const navigate = useNavigate()
@@ -84,6 +85,12 @@ function ProviderCard({
   provider: ProviderMetadata
   onSelect: () => void
 }) {
+  const { t } = useI18n()
+  const description = localizeProviderDescription(
+    provider.service_type,
+    provider.description,
+    t
+  )
   return (
     <Card
       role="button"
@@ -116,7 +123,7 @@ function ProviderCard({
         <ArrowRight className="size-4 shrink-0 text-muted-foreground/40 transition-transform group-hover:translate-x-0.5 group-hover:text-foreground" />
       </div>
       <p className="line-clamp-2 text-sm text-muted-foreground">
-        {provider.description}
+        {description}
       </p>
     </Card>
   )

@@ -9,15 +9,6 @@ import {
 } from '@/components/auth/login-form'
 
 describe('providerButtonLabel', () => {
-  test('reads "Continue with Temps Cloud" for the Cloud-managed provider', () => {
-    const provider: OidcProviderOption = {
-      slug: 'temps-cloud-abcd',
-      name: 'Temps Cloud',
-      template: 'temps_cloud',
-    }
-    expect(providerButtonLabel(provider)).toBe('Continue with Temps Cloud')
-  })
-
   test('reads "Sign in with <name>" for an ordinary SSO provider', () => {
     const provider: OidcProviderOption = {
       slug: 'okta-1234',

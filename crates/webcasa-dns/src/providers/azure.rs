@@ -1082,7 +1082,7 @@ impl DnsProvider for AzureProvider {
                 domain: domain.to_string(),
                 name: name.to_string(),
                 record_type: record_type.to_string(),
-                reason: "Azure DNS has a record set at this name and type with no value temps can read (for example an alias record set pointing at an Azure resource), so temps will not manage it".to_string(),
+                reason: "Azure DNS has a record set at this name and type with no value Web.Casa can read (for example an alias record set pointing at an Azure resource), so Web.Casa will not manage it".to_string(),
             });
         }
         Ok(records)

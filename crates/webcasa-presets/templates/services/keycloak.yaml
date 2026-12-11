@@ -1,13 +1,13 @@
 # SPDX-FileCopyrightText: 2024-2026 Temps Contributors
 # SPDX-License-Identifier: MIT OR Apache-2.0
 
-# Keycloak uses a Temps-managed PostgreSQL dependency rather than an
+# Keycloak uses a Web.Casa-managed PostgreSQL dependency rather than an
 # application-local database container.
 slug: keycloak
 name: Keycloak
 version: 1.0.0
 kind: app
-description: Production-ready identity and access management backed by a Temps-managed PostgreSQL database.
+description: Production-ready identity and access management backed by a Web.Casa-managed PostgreSQL database.
 git:
   url: https://github.com/keycloak/keycloak.git
   ref: 26.7.2
@@ -31,7 +31,7 @@ tags:
 features:
   - Single sign-on and identity federation
   - OpenID Connect, OAuth 2.0, and SAML
-  - PostgreSQL managed, backed up, and restored by Temps
+  - PostgreSQL managed, backed up, and restored by Web.Casa
   - Pinned image version with editable project configuration
 services:
   - postgres
@@ -57,15 +57,15 @@ env_vars:
     secret: true
     default_generator: random_secret
   - name: KC_HOSTNAME_STRICT
-    description: Resolve the public hostname from Temps reverse-proxy headers
+    description: Resolve the public hostname from Web.Casa reverse-proxy headers
     default: "false"
     required: true
   - name: KC_HTTP_ENABLED
-    description: Allow HTTP between the Temps proxy and Keycloak
+    description: Allow HTTP between the Web.Casa proxy and Keycloak
     default: "true"
     required: true
   - name: KC_PROXY_HEADERS
-    description: Trust the reverse proxy forwarding headers supplied by Temps
+    description: Trust the reverse proxy forwarding headers supplied by Web.Casa
     default: xforwarded
     required: true
 is_public: true

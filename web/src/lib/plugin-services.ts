@@ -11,11 +11,7 @@ export type PluginTier = 'community' | 'verified'
 export type PluginCapability = 'api_read' | 'api_write'
 export type PluginHostPermission = (typeof pluginPermissionValues)[number]
 export type ServicePluginState =
-  | 'running'
-  | 'asleep'
-  | 'update_waiting'
-  | 'disabled'
-  | 'unavailable'
+  'running' | 'asleep' | 'update_waiting' | 'disabled' | 'unavailable'
 
 export interface PluginResourceLimitsResponse {
   cpu_limit_microcores?: number | null
@@ -98,7 +94,7 @@ export async function pluginServiceNamed(
   return EMPTY_PLUGIN_SERVICES
 }
 
-/** What the console says about a plugin that runs as a Temps service. */
+/** What the console says about a plugin that runs as a Web.Casa service. */
 export function servicePluginSummary(plugin: ServicePluginResponse): {
   tone: StatusTone
   label: string
@@ -109,7 +105,7 @@ export function servicePluginSummary(plugin: ServicePluginResponse): {
       return {
         tone: 'ok',
         label: 'Running',
-        detail: "Temps is connected to the service's running deployment.",
+        detail: "Web.Casa is connected to the service's running deployment.",
       }
     case 'asleep':
       return {
@@ -133,7 +129,7 @@ export function servicePluginSummary(plugin: ServicePluginResponse): {
         label: 'Disabled',
         detail:
           plugin.detail ??
-          'An administrator disabled this plugin. Temps sends it nothing and takes no calls from it until it is enabled.',
+          'An administrator disabled this plugin. Web.Casa sends it nothing and takes no calls from it until it is enabled.',
       }
     case 'unavailable':
       return {
@@ -141,7 +137,7 @@ export function servicePluginSummary(plugin: ServicePluginResponse): {
         label: 'Unavailable',
         detail:
           plugin.detail ??
-          'Temps is not connected to the service this plugin runs as.',
+          'Web.Casa is not connected to the service this plugin runs as.',
       }
   }
 }
@@ -215,7 +211,7 @@ export function pluginTierSummary(tier: PluginTier): {
       return {
         label: 'Community',
         detail:
-          "Runs in its own container. It is never given Temps's database or data folder, and reaches Temps only with the permissions you grant.",
+          "Runs in its own container. It is never given Web.Casa's database or data folder, and reaches Web.Casa only with the permissions you grant.",
       }
   }
 }
@@ -245,8 +241,8 @@ export function pluginUpdateRequests(
   difference: AccessDifference
 ): PluginUpdateRequest[] {
   const capabilityLabels: Record<string, string> = {
-    api_read: 'Read through the Temps API',
-    api_write: 'Change things through the Temps API',
+    api_read: 'Read through the Web.Casa API',
+    api_write: 'Change things through the Web.Casa API',
   }
   const groups: PluginUpdateRequest[] = [
     {

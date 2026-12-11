@@ -6,12 +6,15 @@ import { readFileSync } from 'node:fs'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { InitialLoadScreen } from './InitialLoadScreen'
 
-test('the first-paint screen announces itself and carries both animations', () => {
+test('the first-paint screen announces itself and carries Web.Casa brand and animations', () => {
   const html = renderToStaticMarkup(<InitialLoadScreen />)
   expect(html).toContain('role="status"')
   expect(html).toContain('aria-label="Loading application"')
   expect(html).toContain('initial-load-mark')
   expect(html).toContain('initial-load-bar')
+  expect(html).toContain('Web.Casa')
+  expect(html).not.toContain('Temps')
+  expect(html).not.toContain('/favicon.png')
 })
 
 test('the animations exist and reduced motion keeps a fade rather than going static', () => {

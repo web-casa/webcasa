@@ -161,7 +161,7 @@ async function listIpAccessAction(options: ListOptions): Promise<void> {
 
   if (rules.length === 0) {
     info('No IP access control rules configured')
-    info('Run: temps ip-access create --ip 192.168.1.0/24 --action deny --description "Block subnet" -y')
+    info('Run: webcasa ip-access create --ip 192.168.1.0/24 --action deny --description "Block subnet" -y')
     newline()
     return
   }

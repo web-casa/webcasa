@@ -154,7 +154,7 @@ describe('EditServiceForm i18n live re-validation', () => {
       )
 
       const maxConnInput = (await view.findByLabelText(
-        /max_connections/
+        /Max Connections/
       )) as HTMLInputElement
       const envTextarea = (await view.findByLabelText(
         'Container environment overrides'

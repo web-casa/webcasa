@@ -748,7 +748,7 @@ export async function deployLocalImage(options: DeployLocalImageOptions): Promis
     succeedSpinner(`Found local image: ${imageName}`)
   } else {
     warning('No image specified and build is disabled')
-    info('Use: temps deploy:local-image --image <image-name>')
+    info('Use: webcasa deploy:local-image --image <image-name>')
     info('Or remove --no-build to build from Dockerfile')
     return
   }
@@ -796,7 +796,7 @@ export async function deployLocalImage(options: DeployLocalImageOptions): Promis
   } else {
     newline()
     info('Deployment running in background')
-    info(`Check status with: temps deployments list --project ${projectName}`)
+    info(`Check status with: webcasa deployments list --project ${projectName}`)
     newline()
     success('Local image deployment initiated successfully!')
     newline()

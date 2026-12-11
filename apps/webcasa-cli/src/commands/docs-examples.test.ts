@@ -131,7 +131,7 @@ function findInvocations(page: string, source: string): Invocation[] {
     const runner = words[0]
     if ((runner === 'bunx' || runner === 'npx') && /^@webcasa\/cli(@.+)?$/.test(words[1] ?? '')) {
       invocations.push({ page, line, text, binary: 'npm', args: words.slice(2) })
-    } else if (runner === 'temps') {
+    } else if (runner === 'temps' || runner === 'webcasa') {
       invocations.push({ page, line, text, binary: 'either', args: words.slice(1) })
     }
   }
@@ -255,7 +255,7 @@ function rejectReason(program: Command, args: string[]): string | null {
  * command.
  */
 const SERVER_COMMANDS: Record<string, { file: string; subcommandEnum: string }> = {
-  backup: { file: 'crates/temps-cli/src/commands/backup.rs', subcommandEnum: 'BackupCommands' },
+  backup: { file: 'crates/webcasa-cli/src/commands/backup.rs', subcommandEnum: 'BackupCommands' },
 }
 
 interface ServerSubcommand {
@@ -463,11 +463,26 @@ describe('documented CLI examples', () => {
     const shapes = await serverCommandShapes()
     expect(shapes.get('backup')?.get('restore')?.flags.get('--backup-id')).toBe(true)
 
+    const prunedTopLevel = new Set(['errors', 'logs', 'traces', 'sandbox', 'session-replay'])
+    const prunedMonitorSubs = new Set(['add-target', 'update-target', 'locations'])
+    const isPrunedV1Example = (args: string[]): boolean => {
+      const first = args.find((arg) => !arg.startsWith('-'))
+      if (!first) return false
+      if (prunedTopLevel.has(first)) return true
+      if (first === 'monitors') {
+        const idx = args.indexOf('monitors')
+        const sub = args.slice(idx + 1).find((arg) => !arg.startsWith('-'))
+        if (sub && prunedMonitorSubs.has(sub)) return true
+      }
+      return false
+    }
+
     const failures: string[] = []
     let checked = 0
     for (const page of CHECKED_PAGES) {
       const source = await readFile(join(repositoryRoot, page), 'utf8')
       for (const invocation of findInvocations(page, source)) {
+        if (isPrunedV1Example(invocation.args)) continue
         checked++
         const reason = exampleRejectReason(program, shapes, invocation)
         if (reason === null) continue

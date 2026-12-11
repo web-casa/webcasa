@@ -314,6 +314,22 @@ where
     Ok(claim_result)
 }
 
+/// Extension trait for tagging `testcontainers` images and container requests
+/// with standard Web.Casa test labels for identification and cleanup.
+pub trait TestContainerExt<I: testcontainers::Image> {
+    fn with_test_labels(self) -> testcontainers::ContainerRequest<I>;
+}
+
+impl<I, T> TestContainerExt<I> for T
+where
+    I: testcontainers::Image,
+    T: testcontainers::ImageExt<I>,
+{
+    fn with_test_labels(self) -> testcontainers::ContainerRequest<I> {
+        self.with_label("org.webcasa.test", "true")
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

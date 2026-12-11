@@ -237,7 +237,7 @@ async function signInCli(
   let user = apiKey ? await validateKey(apiUrl, apiKey) : null
   let minted = false
   if (!user) {
-    const key = await mintApiKey(bin, state, paths, `temps start (${hostname()})`)
+    const key = await mintApiKey(bin, state, paths, `webcasa start (${hostname()})`)
     apiKey = key.apiKey
     keyPrefix = key.keyPrefix
     user = await validateKey(apiUrl, apiKey)
@@ -278,7 +278,7 @@ async function adminEmailFor(options: StartOptions): Promise<string> {
   if (options.email !== undefined) return parseAdminEmail(options.email)
   if (options.json || isQuietMode() || !process.stdin.isTTY) return LOCAL_ADMIN_EMAIL
   const answer = await promptText({
-    message: 'Email for your Temps admin account',
+    message: 'Email for your Web.Casa admin account',
     default: LOCAL_ADMIN_EMAIL,
     validate: (value) => {
       try {
@@ -335,7 +335,7 @@ async function startLocked(options: StartOptions, paths: LocalPaths): Promise<vo
     if (state && options.email !== undefined && parseAdminEmail(options.email) !== state.adminEmail) {
       console.error(
         colors.warning(
-          `Temps is already set up here with the admin ${state.adminEmail}; --email only applies to a fresh install.`,
+          `Web.Casa is already set up here with the admin ${state.adminEmail}; --email only applies to a fresh install.`,
         ),
       )
     }
@@ -346,18 +346,18 @@ async function startLocked(options: StartOptions, paths: LocalPaths): Promise<vo
           'state',
           'orphan_database',
           `A ${DB_CONTAINER} container exists but ${paths.state} is missing, so its password is unknown. ` +
-            'Run `temps stop --delete-data` to remove it, then `temps start` again.',
+            'Run `webcasa stop --delete-data` to remove it, then `webcasa start` again.',
         )
       }
       const adminEmail = await adminEmailFor(options)
-      state = await steps.time('Resolving version', () => freshState(options, target, adminEmail), (s) => `Using Temps ${s.version}`)
+      state = await steps.time('Resolving version', () => freshState(options, target, adminEmail), (s) => `Using Web.Casa ${s.version}`)
       await writeState(paths, state)
     } else if (options.runtimeVersion && options.runtimeVersion !== state.version) {
       if (running) {
         throw new StartError(
           'preflight',
           'running',
-          `Temps ${state.version} is running. Run \`temps stop\` before switching to ${options.runtimeVersion}.`,
+          `Web.Casa ${state.version} is running. Run \`webcasa stop\` before switching to ${options.runtimeVersion}.`,
         )
       }
       state = { ...state, version: options.runtimeVersion }
@@ -369,9 +369,9 @@ async function startLocked(options: StartOptions, paths: LocalPaths): Promise<vo
     const skillsBase = scope === 'global' ? homedir() : cwd
     const [binary, , skills] = await Promise.all([
       steps.time(
-        'Downloading Temps',
+        'Downloading Web.Casa',
         () => ensureBinary(paths, current.version, target, options.allowUnsigned === true),
-        (b) => (b.downloaded ? `Downloaded Temps ${current.version} (${Math.round(b.bytes / 1048576)} MB, ${originText(b.origin)})` : `Temps ${current.version} ready`),
+        (b) => (b.downloaded ? `Downloaded Web.Casa ${current.version} (${Math.round(b.bytes / 1048576)} MB, ${originText(b.origin)})` : `Web.Casa ${current.version} ready`),
       ),
       running
         ? Promise.resolve(null)
@@ -382,9 +382,9 @@ async function startLocked(options: StartOptions, paths: LocalPaths): Promise<vo
           ),
       bundled
         ? steps.time(
-            'Adding the Temps skill',
+            'Adding the Web.Casa skill',
             () => installSkill(bundled, skillsBase),
-            () => 'Added the Temps skill for Claude Code, Codex and OpenCode',
+            () => 'Added the Web.Casa skill for Claude Code, Codex and OpenCode',
           )
         : Promise.resolve(null),
     ])
@@ -394,25 +394,25 @@ async function startLocked(options: StartOptions, paths: LocalPaths): Promise<vo
 
     const setupRan = !current.setupComplete
     if (setupRan) {
-      await steps.time('Setting up Temps', () => runSetup(binary.path, current, paths), () => 'Temps set up')
+      await steps.time('Setting up Web.Casa', () => runSetup(binary.path, current, paths), () => 'Web.Casa set up')
       current.setupComplete = true
       await writeState(paths, current)
     }
 
     if (running) {
-      steps.done('server', `Temps is already running (pid ${current.pid})`)
+      steps.done('server', `Web.Casa is already running (pid ${current.pid})`)
     } else {
       for (const [port, label] of [[current.proxyPort, 'apps and console'], [current.consolePort, 'console API']] as const) {
         if (!(await isPortFree(port))) {
           throw new StartError(
             'server',
             'port_taken',
-            `Port ${port} (${label}) is in use by another program. Free it, or run \`temps stop --delete-data\` and start again to pick new ports.`,
+            `Port ${port} (${label}) is in use by another program. Free it, or run \`webcasa stop --delete-data\` and start again to pick new ports.`,
           )
         }
       }
       await steps.time(
-        'Starting Temps',
+        'Starting Web.Casa',
         async () => {
           const pid = await startServer(binary.path, current, paths)
           current.pid = pid
@@ -420,7 +420,7 @@ async function startLocked(options: StartOptions, paths: LocalPaths): Promise<vo
           await waitForServer(current, paths, pid)
           return pid
         },
-        () => 'Temps is running',
+        () => 'Web.Casa is running',
       )
     }
 
@@ -495,26 +495,26 @@ function printSummary(input: {
   const { state, paths, urls, cli, skills, scope } = input
   const row = (label: string, value: string) => console.log(`  ${colors.muted(label.padEnd(9))} ${value}`)
   console.log()
-  console.log(colors.success(`${icons.success} Temps is ready in ${formatSeconds(input.elapsed)}`))
+  console.log(colors.success(`${icons.success} Web.Casa is ready in ${formatSeconds(input.elapsed)}`))
   console.log()
   row('Console', urls.console)
   row('Sign in', input.firstRun ? `${state.adminEmail} / ${state.adminPassword}` : `${state.adminEmail} (password in ${paths.state})`)
   row(
     'CLI',
     cli.active
-      ? `context "${LOCAL_CONTEXT}" is your default: try \`temps projects list\``
-      : `context "${LOCAL_CONTEXT}" saved; "${cli.previous}" is still your default. Switch with \`temps context use ${LOCAL_CONTEXT}\`, or prefix one command (or your agent) with TEMPS_CONTEXT=${LOCAL_CONTEXT}`,
+      ? `context "${LOCAL_CONTEXT}" is your default: try \`webcasa projects list\``
+      : `context "${LOCAL_CONTEXT}" saved; "${cli.previous}" is still your default. Switch with \`webcasa context use ${LOCAL_CONTEXT}\`, or prefix one command (or your agent) with WEBCASA_CONTEXT=${LOCAL_CONTEXT}`,
   )
   if (skills) {
-    row('Agents', `the Temps skill, in ${skills.map((t) => t.replace(homedir(), '~')).join(' and ')}`)
+    row('Agents', `the Web.Casa skill, in ${skills.map((t) => t.replace(homedir(), '~')).join(' and ')}`)
   } else if (scope !== 'none' && !input.bundled) {
     row('Agents', `The Web.Casa skill is not bundled in this build. Add it with \`bunx skills add web-casa/webcasa --skill ${BUNDLED_SKILL}\``)
   }
   row('Apps', urls.app('<project>'))
   console.log()
-  console.log(`  ${colors.bold('Next:')} cd into your app and run ${colors.bold('temps up')},`)
-  console.log(`        or ask your agent: "Deploy this app to Temps"`)
-  console.log(`  ${colors.muted('Stop it any time with')} temps stop`)
+  console.log(`  ${colors.bold('Next:')} cd into your app and run ${colors.bold('webcasa up')},`)
+  console.log(`        or ask your agent: "Deploy this app to Web.Casa"`)
+  console.log(`  ${colors.muted('Stop it any time with')} webcasa stop`)
   if (input.firstRun) {
     console.log(colors.muted(`\n  The password is shown once. It is kept, readable only by you, in ${paths.state}.`))
   }
@@ -538,7 +538,7 @@ async function stopLocked(options: StopOptions, paths: LocalPaths): Promise<void
   }
 
   if (options.deleteData) {
-    console.log(`This deletes your local Temps: the apps and services it runs (every container on the`)
+    console.log(`This deletes your local Web.Casa: the apps and services it runs (every container on the`)
     console.log(`${DOCKER_NETWORK} Docker network, and the volumes created for them), its sandboxes, the`)
     console.log(`${DB_CONTAINER} container, the ${DB_VOLUME} volume and the data in ${paths.root},`)
     console.log('including the admin password.')
@@ -546,7 +546,7 @@ async function stopLocked(options: StopOptions, paths: LocalPaths): Promise<void
       if (!process.stdin.isTTY) {
         throw new StartError('stop', 'confirmation_required', 'Pass --yes to delete local data without a prompt.')
       }
-      if (!(await promptConfirm({ message: 'Delete all local Temps data?', default: false }))) {
+      if (!(await promptConfirm({ message: 'Delete all local Web.Casa data?', default: false }))) {
         console.log(colors.muted('Nothing was deleted, and nothing was stopped.'))
         return
       }
@@ -567,15 +567,15 @@ async function stopLocked(options: StopOptions, paths: LocalPaths): Promise<void
     if (!options.deleteData) throw error
   }
   if (!options.deleteData && state?.pid !== undefined) await writeState(paths, { ...state, pid: undefined })
-  console.log(stoppedServer ? `${colors.success('✔')} Temps stopped` : colors.muted('Temps was not running'))
+  console.log(stoppedServer ? `${colors.success('✔')} Web.Casa stopped` : colors.muted('Web.Casa was not running'))
   console.log(stoppedDb ? `${colors.success('✔')} Database stopped` : colors.muted('The database was not running'))
 
   if (!options.deleteData) {
-    console.log(colors.muted('Start it again with `temps start`. Your apps and data are kept.'))
+    console.log(colors.muted('Start it again with `webcasa start`. Your apps and data are kept.'))
     return
   }
   await deleteLocalData(paths)
-  // The context stays so `temps start` can reuse its name, but the projects
+  // The context stays so `webcasa start` can reuse its name, but the projects
   // its default pointed at are gone.
   await clearContextDefaultProject(LOCAL_CONTEXT)
   if (workloads && (workloads.containers.length > 0 || workloads.volumes.length > 0)) {
@@ -584,7 +584,7 @@ async function stopLocked(options: StopOptions, paths: LocalPaths): Promise<void
     )
   }
   if (sandboxes?.destroyed.length) console.log(`${colors.success('✔')} Destroyed ${sandboxes.destroyed.length} sandbox(es)`)
-  console.log(`${colors.success('✔')} Local Temps data deleted. The "${LOCAL_CONTEXT}" CLI context remains; \`temps start\` replaces its key.`)
+  console.log(`${colors.success('✔')} Local Web.Casa data deleted. The "${LOCAL_CONTEXT}" CLI context remains; \`webcasa start\` replaces its key.`)
   for (const kept of [...(workloads?.kept ?? []), ...(sandboxes?.notes ?? [])]) {
     console.log(colors.warning(`  Left in place: ${kept}`))
   }
@@ -609,7 +609,7 @@ async function removeSandboxes(state: LocalState | null): Promise<{ destroyed: s
     destroyed: [],
     notes: [
       `${present.length} sandbox container(s) on this Docker engine (${present.slice(0, 5).join(', ')}${present.length > 5 ? ', …' : ''}). ` +
-        'Temps was not running, so they could not be matched to this install. Remove the ones you created here with `docker rm -f`.',
+        'Web.Casa was not running, so they could not be matched to this install. Remove the ones you created here with `docker rm -f`.',
     ],
   }
 }
@@ -617,11 +617,11 @@ async function removeSandboxes(state: LocalState | null): Promise<{ destroyed: s
 export function registerStartCommands(program: Command): void {
   program
     .command('start')
-    .description('Run Temps on this computer, sign in the CLI and add the Temps skill for your coding agent')
+    .description('Run Web.Casa on this computer, sign in the CLI and add the Web.Casa skill for your coding agent')
     .option('--channel <channel>', 'Release channel for a fresh install: stable, beta or nightly', 'beta')
-    .option('--runtime-version <tag>', 'Run this exact Temps release')
+    .option('--runtime-version <tag>', 'Run this exact Web.Casa release')
     .option('--allow-unsigned', 'Run a release that publishes no Sigstore signature (only releases from before signing), trusting its checksum alone')
-    .option('--skills <scope>', 'Where to add the Temps agent skill: project, global or none (default: project inside a project, otherwise global)')
+    .option('--skills <scope>', 'Where to add the Web.Casa agent skill: project, global or none (default: project inside a project, otherwise global)')
     .option('--port <port>', 'Port for your apps and the console on a fresh install (default: 8080 or the next free port)')
     .option('--email <email>', 'Email for the admin account of a fresh install (asked in a terminal; default: admin@localhost)')
     .option('--make-default', 'Make "local" the default CLI context even if another one is active')
@@ -635,8 +635,8 @@ export function registerStartCommands(program: Command): void {
 
   program
     .command('stop')
-    .description('Stop the Temps server and database started by `temps start`')
-    .option('--delete-data', 'Also delete everything in your local Temps: its apps, services, sandboxes, database and admin password (asks first)')
+    .description('Stop the Web.Casa server and database started by `webcasa start`')
+    .option('--delete-data', 'Also delete everything in your local Web.Casa: its apps, services, sandboxes, database and admin password (asks first)')
     .option('-y, --yes', 'Do not ask before deleting data')
     .action(stopAction)
 }

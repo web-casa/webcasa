@@ -389,7 +389,7 @@ function CertificateDetailSheet({
               <p className="text-xs text-muted-foreground">
                 Diagnose from the CLI with{' '}
                 <code className="rounded bg-muted px-1 py-0.5 font-mono">
-                  temps domain cert-status -d {row.hostname}
+                  webcasa domain cert-status -d {row.hostname}
                 </code>
                 .
               </p>

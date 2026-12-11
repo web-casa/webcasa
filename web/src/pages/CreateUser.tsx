@@ -91,44 +91,46 @@ type CreateUserFormData = {
 const ROLE_OPTIONS = [
   {
     value: 'user' as const,
-    label: 'User',
-    description:
-      'Can deploy and operate every existing and future service, but cannot manage users or system settings.',
+    labelKey: 'createUser.role.user.label' as TranslationKey,
+    descriptionKey: 'createUser.role.user.desc' as TranslationKey,
   },
   {
     value: 'admin' as const,
-    label: 'Administrator',
-    description:
-      'Full control of services, users, roles, settings, and system resources.',
+    labelKey: 'createUser.role.admin.label' as TranslationKey,
+    descriptionKey: 'createUser.role.admin.desc' as TranslationKey,
   },
 ]
 
 const TEAM_ROLE_OPTIONS: Array<{
   value: TeamRole
-  label: string
-  description: string
+  labelKey: TranslationKey
+  descriptionKey: TranslationKey
 }> = [
-  { value: 'viewer', label: 'Viewer', description: 'Can view team services.' },
+  {
+    value: 'viewer',
+    labelKey: 'createUser.teamRole.viewer.label',
+    descriptionKey: 'createUser.teamRole.viewer.desc',
+  },
   {
     value: 'deployer',
-    label: 'Deployer',
-    description: 'Can view and deploy team services.',
+    labelKey: 'createUser.teamRole.deployer.label',
+    descriptionKey: 'createUser.teamRole.deployer.desc',
   },
   {
     value: 'admin',
-    label: 'Team admin',
-    description: 'Can operate services and manage team members.',
+    labelKey: 'createUser.teamRole.admin.label',
+    descriptionKey: 'createUser.teamRole.admin.desc',
   },
   {
     value: 'owner',
-    label: 'Team owner',
-    description: 'Full control of the team and its service access.',
+    labelKey: 'createUser.teamRole.owner.label',
+    descriptionKey: 'createUser.teamRole.owner.desc',
   },
 ]
 
 export function CreateUser() {
   const { t } = useI18n()
-  usePageTitle('Create user')
+  usePageTitle(t('createUser.title'))
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const { setBreadcrumbs } = useBreadcrumbs()
@@ -145,10 +147,10 @@ export function CreateUser() {
 
   useEffect(() => {
     setBreadcrumbs([
-      { label: 'Users', href: '/settings/users' },
-      { label: 'Create user' },
+      { label: t('createUser.breadcrumbUsers'), href: '/settings/users' },
+      { label: t('createUser.title') },
     ])
-  }, [setBreadcrumbs])
+  }, [setBreadcrumbs, t])
 
   const permissionsQuery = useQuery({
     ...getApiKeyPermissionsOptions({}),
@@ -195,14 +197,13 @@ export function CreateUser() {
   const addTeamMember = useMutation({
     ...addTeamMemberMutation(),
     meta: {
-      errorTitle:
-        'Team assignment failed. The account exists, so retrying is safe',
+      errorTitle: t('createUser.toast.teamAssignFailed'),
     },
   })
 
   const createUser = useMutation({
     ...createUserMutation(),
-    meta: { errorTitle: 'Failed to create user' },
+    meta: { errorTitle: t('createUser.toast.createFailed') },
     onSuccess: async (createdUser) => {
       const teamAssignment = pendingTeamAssignment.current
       if (teamAssignment) {
@@ -214,7 +215,7 @@ export function CreateUser() {
               role: teamAssignment.role,
             },
           })
-          toast.success('User created and added to the team')
+          toast.success(t('createUser.toast.createdAndAdded'))
         } catch {
           setTeamAssignmentFailure({
             userId: createdUser.user.id,
@@ -225,7 +226,7 @@ export function CreateUser() {
           return
         }
       } else {
-        toast.success('User created successfully')
+        toast.success(t('createUser.toast.created'))
       }
       await queryClient.invalidateQueries({ queryKey: ['listUsers'] })
       navigate('/settings/users')
@@ -267,7 +268,7 @@ export function CreateUser() {
         },
       })
       setTeamAssignmentFailure(null)
-      toast.success('User added to the team')
+      toast.success(t('createUser.toast.addedToTeam'))
       navigate('/settings/users')
     } catch {
       // The app-wide mutation handler already toasts this failure.
@@ -284,12 +285,12 @@ export function CreateUser() {
         <Button type="button" variant="ghost" size="sm" asChild>
           <Link to="/settings/users">
             <ArrowLeft className="size-4 shrink-0" />
-            Back to users
+            {t('createUser.backToUsers')}
           </Link>
         </Button>
         <PageHeader
-          title="Create user"
-          description="Create login credentials, choose the platform role, and review every permission before granting access."
+          title={t('createUser.title')}
+          description={t('createUser.description')}
         />
       </div>
 
@@ -303,7 +304,7 @@ export function CreateUser() {
           <div className="min-w-0 space-y-6">
             <Card>
               <CardHeader>
-                <CardTitle>Account details</CardTitle>
+                <CardTitle>{t('createUser.accountDetailsTitle')}</CardTitle>
               </CardHeader>
               <CardContent className="space-y-5">
                 <div className="grid gap-5 sm:grid-cols-2">
@@ -312,10 +313,10 @@ export function CreateUser() {
                     name="name"
                     render={({ field }) => (
                       <FormItem>
-                        <FormLabel>Name</FormLabel>
+                        <FormLabel>{t('createUser.nameLabel')}</FormLabel>
                         <FormControl>
                           <Input
-                            placeholder="Alex Morgan"
+                            placeholder={t('createUser.namePlaceholder')}
                             autoComplete="name"
                             {...field}
                           />
@@ -329,11 +330,11 @@ export function CreateUser() {
                     name="email"
                     render={({ field }) => (
                       <FormItem>
-                        <FormLabel>Email</FormLabel>
+                        <FormLabel>{t('createUser.emailLabel')}</FormLabel>
                         <FormControl>
                           <Input
                             type="email"
-                            placeholder="alex@example.com"
+                            placeholder={t('createUser.emailPlaceholder')}
                             autoComplete="email"
                             {...field}
                           />
@@ -349,12 +350,14 @@ export function CreateUser() {
                   name="password"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>Temporary password</FormLabel>
+                      <FormLabel>{t('createUser.tempPasswordLabel')}</FormLabel>
                       <FormControl>
                         <div className="relative">
                           <Input
                             type={showPassword ? 'text' : 'password'}
-                            placeholder="Enter a temporary password"
+                            placeholder={t(
+                              'createUser.tempPasswordPlaceholder'
+                            )}
                             autoComplete="new-password"
                             className="pr-20"
                             {...field}
@@ -370,13 +373,15 @@ export function CreateUser() {
                                   field.onChange(generateCompliantPassword())
                                   setShowPassword(true)
                                 }}
-                                aria-label="Generate a secure temporary password"
+                                aria-label={t(
+                                  'createUser.generatePasswordAria'
+                                )}
                               >
                                 <WandSparkles className="size-4 shrink-0" />
                               </Button>
                             </TooltipTrigger>
                             <TooltipContent>
-                              Generate secure password
+                              {t('createUser.generatePasswordTooltip')}
                             </TooltipContent>
                           </Tooltip>
                           <Button
@@ -394,13 +399,15 @@ export function CreateUser() {
                               <Eye className="size-4 shrink-0" />
                             )}
                             <span className="sr-only">
-                              {showPassword ? 'Hide password' : 'Show password'}
+                              {showPassword
+                                ? t('createUser.hidePassword')
+                                : t('createUser.showPassword')}
                             </span>
                           </Button>
                         </div>
                       </FormControl>
                       <FormDescription>
-                        The password must meet every requirement below.
+                        {t('createUser.passwordRequirementsHint')}
                       </FormDescription>
                       <FormMessage />
                       <ul role="list" className="grid gap-2 sm:grid-cols-2">
@@ -439,12 +446,10 @@ export function CreateUser() {
                         </FormControl>
                         <div className="min-w-0 space-y-1">
                           <FormLabel>
-                            Require a new password at first sign-in
+                            {t('createUser.requirePasswordChangeLabel')}
                           </FormLabel>
                           <FormDescription className="text-pretty text-base sm:text-sm">
-                            The temporary password only starts a protected
-                            password-change session. The user cannot access the
-                            platform until they choose a new password.
+                            {t('createUser.requirePasswordChangeDesc')}
                           </FormDescription>
                         </div>
                       </div>
@@ -456,7 +461,7 @@ export function CreateUser() {
 
             <Card>
               <CardHeader>
-                <CardTitle>Role</CardTitle>
+                <CardTitle>{t('createUser.roleCardTitle')}</CardTitle>
               </CardHeader>
               <CardContent>
                 <FormField
@@ -482,9 +487,11 @@ export function CreateUser() {
                                 className="shrink-0"
                               />
                               <div className="min-w-0 space-y-1">
-                                <div className="font-medium">{role.label}</div>
+                                <div className="font-medium">
+                                  {t(role.labelKey)}
+                                </div>
                                 <p className="text-pretty text-base font-normal text-muted-foreground sm:text-sm">
-                                  {role.description}
+                                  {t(role.descriptionKey)}
                                 </p>
                               </div>
                             </Label>
@@ -500,7 +507,7 @@ export function CreateUser() {
 
             <Card>
               <CardHeader>
-                <CardTitle>Team membership</CardTitle>
+                <CardTitle>{t('createUser.teamCardTitle')}</CardTitle>
               </CardHeader>
               <CardContent className="space-y-5">
                 <div className="grid gap-5 sm:grid-cols-2">
@@ -509,7 +516,7 @@ export function CreateUser() {
                     name="teamId"
                     render={({ field }) => (
                       <FormItem>
-                        <FormLabel>Team</FormLabel>
+                        <FormLabel>{t('createUser.teamLabel')}</FormLabel>
                         <Select
                           value={field.value || '__none__'}
                           onValueChange={(value) =>
@@ -522,14 +529,16 @@ export function CreateUser() {
                               <SelectValue
                                 placeholder={
                                   teamsQuery.isLoading
-                                    ? 'Loading teams…'
-                                    : 'No team'
+                                    ? t('createUser.loadingTeams')
+                                    : t('createUser.noTeam')
                                 }
                               />
                             </SelectTrigger>
                           </FormControl>
                           <SelectContent>
-                            <SelectItem value="__none__">No team</SelectItem>
+                            <SelectItem value="__none__">
+                              {t('createUser.noTeam')}
+                            </SelectItem>
                             {teamsQuery.data?.teams.map((team) => (
                               <SelectItem key={team.id} value={String(team.id)}>
                                 {team.name}
@@ -554,7 +563,7 @@ export function CreateUser() {
                     name="teamRole"
                     render={({ field }) => (
                       <FormItem>
-                        <FormLabel>Team role</FormLabel>
+                        <FormLabel>{t('createUser.teamRoleLabel')}</FormLabel>
                         <Select
                           value={field.value}
                           onValueChange={field.onChange}
@@ -568,17 +577,18 @@ export function CreateUser() {
                           <SelectContent>
                             {TEAM_ROLE_OPTIONS.map((role) => (
                               <SelectItem key={role.value} value={role.value}>
-                                {role.label}
+                                {t(role.labelKey)}
                               </SelectItem>
                             ))}
                           </SelectContent>
                         </Select>
                         <FormDescription>
-                          {
-                            TEAM_ROLE_OPTIONS.find(
+                          {(() => {
+                            const matched = TEAM_ROLE_OPTIONS.find(
                               (role) => role.value === selectedTeamRole
-                            )?.description
-                          }
+                            )
+                            return matched ? t(matched.descriptionKey) : null
+                          })()}
                         </FormDescription>
                         <FormMessage />
                       </FormItem>
@@ -588,9 +598,7 @@ export function CreateUser() {
 
                 {selectedTeamId && (
                   <div className="rounded-lg border border-border/60 bg-muted/40 p-4 text-sm text-muted-foreground">
-                    Team membership and the platform role are separate. A User
-                    still has all-service access from their platform role;
-                    joining a team does not narrow those permissions.
+                    {t('createUser.teamRoleNotice')}
                   </div>
                 )}
               </CardContent>
@@ -600,14 +608,10 @@ export function CreateUser() {
               {teamAssignmentFailure ? (
                 <Alert className="w-full text-left">
                   <AlertTitle>
-                    Account created; team assignment pending
+                    {t('createUser.pendingTeamAlertTitle')}
                   </AlertTitle>
                   <AlertDescription className="space-y-3">
-                    <p>
-                      The account is ready, but it has not been added to the
-                      selected team. Retry safely without creating a duplicate
-                      account.
-                    </p>
+                    <p>{t('createUser.pendingTeamAlertBody')}</p>
                     <div className="flex flex-wrap gap-3">
                       <Button
                         type="button"
@@ -617,10 +621,12 @@ export function CreateUser() {
                         {addTeamMember.isPending && (
                           <Loader2 className="size-4 shrink-0 animate-spin" />
                         )}
-                        Retry team assignment
+                        {t('createUser.retryTeamAssignment')}
                       </Button>
                       <Button type="button" variant="outline" asChild>
-                        <Link to="/settings/users">Finish without team</Link>
+                        <Link to="/settings/users">
+                          {t('createUser.finishWithoutTeam')}
+                        </Link>
                       </Button>
                     </div>
                   </AlertDescription>
@@ -628,7 +634,7 @@ export function CreateUser() {
               ) : (
                 <>
                   <Button type="button" variant="outline" asChild>
-                    <Link to="/settings/users">Cancel</Link>
+                    <Link to="/settings/users">{t('common.cancel')}</Link>
                   </Button>
                   <Button
                     type="submit"
@@ -643,7 +649,9 @@ export function CreateUser() {
                     {createUser.isPending && (
                       <Loader2 className="size-4 shrink-0 animate-spin" />
                     )}
-                    {createUser.isPending ? 'Creating user…' : 'Create user'}
+                    {createUser.isPending
+                      ? t('createUser.creating')
+                      : t('createUser.title')}
                   </Button>
                 </>
               )}
@@ -653,7 +661,12 @@ export function CreateUser() {
           <Card className="min-w-0 lg:sticky lg:top-4">
             <CardHeader>
               <CardTitle>
-                {selectedRole === 'admin' ? 'Administrator' : 'User'} access
+                {t('createUser.accessCardTitle', {
+                  role:
+                    selectedRole === 'admin'
+                      ? t('createUser.role.admin.label')
+                      : t('createUser.role.user.label'),
+                })}
               </CardTitle>
             </CardHeader>
             <CardContent>

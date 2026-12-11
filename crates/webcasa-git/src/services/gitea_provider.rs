@@ -55,7 +55,7 @@ impl GiteaProvider {
     /// Standard API client: 30-second timeout, no redirects (SSRF defense).
     fn get_client(&self) -> Result<reqwest::Client, GitProviderError> {
         super::git_provider::guarded_client_builder()
-            .user_agent("Temps-Engine/1.0")
+            .user_agent("WebCasa-Engine/2.0")
             .timeout(std::time::Duration::from_secs(30))
             // SSRF defense-in-depth: never follow redirects automatically.
             .redirect(reqwest::redirect::Policy::none())
@@ -73,7 +73,7 @@ impl GiteaProvider {
     /// the connect/read timeouts bound stalled connections.
     fn get_archive_client(&self) -> Result<reqwest::Client, GitProviderError> {
         super::git_provider::guarded_client_builder()
-            .user_agent("Temps-Engine/1.0")
+            .user_agent("WebCasa-Engine/2.0")
             .timeout(std::time::Duration::from_secs(15 * 60))
             .connect_timeout(std::time::Duration::from_secs(30))
             .read_timeout(std::time::Duration::from_secs(60))

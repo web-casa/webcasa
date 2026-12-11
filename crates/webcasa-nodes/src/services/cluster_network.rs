@@ -392,7 +392,7 @@ pub(crate) fn network_id_change_blockers(
         .map(|node| {
             format!(
                 "node '{}' has not reported that it can follow a new network ID; upgrade \
-                 Temps on it (`sudo temps upgrade`) and restart its agent, or remove it",
+                 Web.Casa on it (`sudo webcasa upgrade`) and restart its agent, or remove it",
                 node.name
             )
         })

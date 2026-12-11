@@ -1,12 +1,12 @@
 ---
 name: webcasa-best-practices
 description: |
-  Best-practices reference for preparing and instrumenting applications on Temps. Covers the app runtime contract (`.temps.yaml` health, HOST/PORT, readiness, SIGTERM, replicas, migrations) and production observability (errors, traces, metrics, logs, analytics, privacy, sampling, cardinality, credential boundaries). Use whenever building or reviewing an app for Temps, configuring health checks, adding telemetry, diagnosing missing/noisy signals, or checking OTLP/Sentry/analytics ingestion. Triggers include "temps best practices", "prepare this app for Temps", ".temps.yaml health", "temps health check", "ignore health checks in otel", "temps observability", "wire up telemetry", and "instrument this app for temps". Prefer focused setup skills for a single SDK. Use temps-cli for executing deploy and resource-management commands.
+  Best-practices reference for preparing and instrumenting applications on Web.Casa. Covers the app runtime contract (`.temps.yaml` health, HOST/PORT, readiness, SIGTERM, replicas, migrations) and production observability (errors, traces, metrics, logs, analytics, privacy, sampling, cardinality, credential boundaries). Use whenever building or reviewing an app for Web.Casa, configuring health checks, adding telemetry, diagnosing missing/noisy signals, or checking OTLP/Sentry/analytics ingestion. Triggers include "webcasa best practices", "prepare this app for Web.Casa", ".temps.yaml health", "webcasa health check", "ignore health checks in otel", "webcasa observability", "wire up telemetry", and "instrument this app for webcasa". Prefer focused setup skills for a single SDK. Use webcasa-cli for executing deploy and resource-management commands.
 ---
 
-# Temps Best Practices
+# Web.Casa Best Practices
 
-Best practices for application code that runs on Temps. This skill owns the **runtime contract** and **production observability**; use `temps-cli` for platform operations.
+Best practices for application code that runs on Web.Casa. This skill owns the **runtime contract** and **production observability**; use `webcasa-cli` for platform operations.
 
 ## Required workflow
 
@@ -18,7 +18,7 @@ Best practices for application code that runs on Temps. This skill owns the **ru
 
 ## Runtime contract summary
 
-Every web application should expose a dedicated health endpoint. Repository builds configure it in `.temps.yaml` under the project's effective Temps Root Directory / Docker build context:
+Every web application should expose a dedicated health endpoint. Repository builds configure it in `.temps.yaml` under the project's effective Web.Casa Root Directory / Docker build context:
 
 ```yaml
 health:
@@ -29,7 +29,7 @@ Use `health.path`; do not rely on the currently parsed-but-unapplied `status`, `
 
 Image and static deployments cannot read `.temps.yaml`; set the same route through their deployment `health_check_path` / CLI `--health-check-path` override instead.
 
-Also require the app to read `PORT`, bind to `HOST`/`0.0.0.0`, align a custom image's `EXPOSE`, handle `SIGTERM`, flush telemetry, and exit inside Temps' 10-second shutdown window. See the runtime reference for readiness semantics, scale-to-zero caveats, replicas, migrations, stdout/stderr, and cron authentication.
+Also require the app to read `PORT`, bind to `HOST`/`0.0.0.0`, align a custom image's `EXPOSE`, handle `SIGTERM`, flush telemetry, and exit inside Web.Casa's 10-second shutdown window. See the runtime reference for readiness semantics, scale-to-zero caveats, replicas, migrations, stdout/stderr, and cron authentication.
 
 ## Request rules belong at the edge
 
@@ -39,11 +39,13 @@ Path blocks, scanner traps (`/wp-admin`, `/.env`), old-URL redirects, office-onl
 - Keep the health path and any endpoint an uptime monitor calls through the public hostname out of block and challenge rules.
 - An `allow` rule only skips the remaining edge rules; IP restrictions, rate limits and Shield still apply.
 
-See the `temps` skill's edge rules how-to for the rule format and the CLI/MCP workflow.
+See the `webcasa` skill's edge rules how-to for the rule format and the CLI/MCP workflow.
 
 ## Observability
 
-Temps replaces Sentry + Datadog/Honeycomb + PostHog with one ingestion surface. This section is the map across all five pillars — use it to decide *which* pillar a signal belongs in, and to find the concrete endpoint/auth/gotcha details for each. It complements, not replaces, the narrower setup skills:
+> **Note (Web.Casa 2.0):** Built-in web analytics and performance insights ship in Web.Casa 2.0, while external Sentry/OTLP/session-replay references below apply when connecting compatible telemetry backends or SDKs.
+
+Web.Casa unifies deployment runtime and observability patterns across five pillars — use this map to decide *which* pillar a signal belongs in, and to find the concrete endpoint/auth/gotcha details for each. It complements, not replaces, the narrower setup skills:
 
 - **add-error-tracking** — step-by-step Sentry SDK init per language/framework
 - **add-react-analytics** — step-by-step `@webcasa/react-analytics` hook usage
@@ -52,7 +54,7 @@ Temps replaces Sentry + Datadog/Honeycomb + PostHog with one ingestion surface. 
 
 Goal: an app in any language gets runtime health, error tracking, and traces working safely.
 
-**Temps auto-injects exporter destinations and credentials; it does not install or initialize an SDK.** Apps deployed through Temps receive these variables at Docker build time and container runtime, but application instrumentation still has to be installed, initialized, filtered, and verified:
+**Web.Casa auto-injects exporter destinations and credentials; it does not install or initialize an SDK.** Apps deployed through Web.Casa receive these variables at Docker build time and container runtime, but application instrumentation still has to be installed, initialized, filtered, and verified:
 
 | Env var | What it's for | Client-safe? |
 |---|---|---:|
@@ -65,8 +67,8 @@ Goal: an app in any language gets runtime health, error tracking, and traces wor
 
 Build-time availability does not make a server credential browser-safe. Never expose `OTEL_EXPORTER_OTLP_HEADERS`, `TEMPS_API_TOKEN`, `dt_`, or `tk_` through a public-prefixed variable or client bundle. Browser/mobile OTLP must use an authenticated backend or collector; see [references/telemetry-hygiene.md](references/telemetry-hygiene.md).
 
-**This auto-injection is scoped to apps deployed *through* Temps.** It does not apply to: an app running elsewhere and only sending telemetry to a self-hosted Temps instance, or to Temps' own console/dashboard (which is built by its own CI, not through this deploy pipeline — self-referential, since Temps doesn't deploy itself as a project on itself). For those cases, get the real credential from the dashboard and wire it through whatever env var / build-arg / secrets mechanism that project's *own* build system already uses:
-- Error tracking DSN: **Error Tracking → DSN & Setup** (`https://<public_key>@<temps-host>/<project_id>`)
+**This auto-injection is scoped to apps deployed *through* Web.Casa.** It does not apply to: an app running elsewhere and only sending telemetry to a self-hosted Web.Casa instance, or to Web.Casa's own console/dashboard (which is built by its own CI, not through this deploy pipeline — self-referential, since Web.Casa doesn't deploy itself as a project on itself). For those cases, get the real credential from the dashboard and wire it through whatever env var / build-arg / secrets mechanism that project's *own* build system already uses:
+- Error tracking DSN: **Error Tracking → DSN & Setup** (`https://<public_key>@<webcasa-host>/<project_id>`)
 - A server-side deployment token (`dt_...`) or API key (`tk_...`) for OTLP: **Project Settings → API Keys**
 
 Never hardcode a token or endpoint into source, a Dockerfile, or CI config. Do not ask the user for a token so it can be committed. A Sentry DSN public key is designed for client writes, but should still come from the platform's supported configuration path.
@@ -103,13 +105,13 @@ Cross-pillar production rules live in [references/telemetry-hygiene.md](referenc
 
 ## Shared ingestion facts across pillars
 
-Temps OTLP ingestion shares a rate-limit/quota model, but token support differs by signal:
+Web.Casa OTLP ingestion shares a rate-limit/quota model, but token support differs by signal:
 
 - **`tk_` API key**: server-side; needs `X-Temps-Project-Id`.
-- **`dt_` deployment token**: server-side and project/environment scoped. Prefer the header-based endpoint so Temps resolves attribution from the token. Do not expose it to a browser.
+- **`dt_` deployment token**: server-side and project/environment scoped. Prefer the header-based endpoint so Web.Casa resolves attribution from the token. Do not expose it to a browser.
 - **`si_` integration token**: supported for infrastructure metrics ingestion, not general traces/logs.
 - **Sentry-compatible ingestion**: uses the DSN public key rather than these machine tokens.
-- **Auth header**: `Authorization: Bearer <token>` or `X-Temps-Api-Key: <token>`. Some OTLP exporters URL-encode the header as `Bearer%20<token>` — Temps accepts that too.
+- **Auth header**: `Authorization: Bearer <token>` or `X-Temps-Api-Key: <token>`. Some OTLP exporters URL-encode the header as `Bearer%20<token>` — Web.Casa accepts that too.
 - **Rate limit**: 1000 req/60s per token by default (`TEMPS_OTEL_RATE_LIMIT`, `TEMPS_OTEL_RATE_LIMIT_WINDOW_SECS` — server-side config, not something the app sets).
 - **Storage quota**: off by default; a self-hosted instance can opt in via `TEMPS_OTEL_QUOTA_GB`. If ingestion suddenly starts 413'ing, that's the likely cause.
 - **Endpoint shape**: prefer header-based `POST /api/otel/v1/{traces|metrics|logs}` with attribution resolved from the token. Path-based endpoints exist, but should not be used to override a deployment token's intended deployment attribution.
@@ -130,4 +132,4 @@ If a signal never appears, check whether the SDK was actually initialized, then 
 
 ## Everything else
 
-Beyond the runtime health contract and observability guidance above, deployment, service/database provisioning, environment variables, domains, monitoring config, backups, and CI/CD automation are all reached through the Temps CLI (`bunx @webcasa/cli`). Use the **temps-cli** skill for those operations.
+Beyond the runtime health contract and observability guidance above, deployment, service/database provisioning, environment variables, domains, monitoring config, backups, and CI/CD automation are all reached through the Web.Casa CLI (`bunx @webcasa/cli`). Use the **webcasa-cli** skill for those operations.

@@ -135,6 +135,30 @@ CATALOG = [
         "major_tag": r"^(\d+\.0)\.\d+$",
         "deferred_majors": ["9.0"],
     },
+    {
+        "image": "mysql-walg",
+        "build_arg": "MYSQL_VERSION",
+        "majors": ["8.4", "9.7", "26.10"],
+        "floating_tag": "{major}",
+        "majors_upstream": "library/mysql",
+        "major_tag": r"^(\d+\.\d+)\.\d+$",
+    },
+    {
+        "image": "valkey-walg",
+        "build_arg": "VALKEY_VERSION",
+        "majors": ["7.2", "8.1", "9.2"],
+        "floating_tag": "{major}-bookworm",
+        "majors_upstream": "valkey/valkey",
+        "major_tag": r"^(\d+\.\d+)\.\d+$",
+    },
+    {
+        "image": "mariadb-walg",
+        "build_arg": "MARIADB_VERSION",
+        "majors": ["11.4", "11.8", "12.3"],
+        "floating_tag": "{major}",
+        "majors_upstream": "library/mariadb",
+        "major_tag": r"^(\d+\.\d+)\.\d+$",
+    },
 ]
 
 HTTP_TIMEOUT_SECS = 30

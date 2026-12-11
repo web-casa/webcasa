@@ -239,17 +239,17 @@ impl EntrypointCapabilityFailure {
             format!("needs the Linux {noun} {names} (set with setcap)")
         } else {
             format!(
-                "most likely needs the Linux {noun} {names} (set with setcap; Temps could not read the binary's file capabilities to confirm)"
+                "most likely needs the Linux {noun} {names} (set with setcap; Web.Casa could not read the binary's file capabilities to confirm)"
             )
         };
         if fix.allow_capabilities.is_empty() {
             format!(
-                "The image's entrypoint {} {needs}, which Temps removes and no project can allow. To start it, {image_fix}.",
+                "The image's entrypoint {} {needs}, which Web.Casa removes and no project can allow. To start it, {image_fix}.",
                 self.binary
             )
         } else {
             format!(
-                "The image's entrypoint {} {needs}, which Temps removes by default. Allow it for this project and redeploy, or {image_fix}.",
+                "The image's entrypoint {} {needs}, which Web.Casa removes by default. Allow it for this project and redeploy, or {image_fix}.",
                 self.binary
             )
         }
@@ -502,7 +502,7 @@ mod tests {
         };
         assert_eq!(
             failure.log_line(),
-            "The image's entrypoint /app/server needs the Linux capability NET_BIND_SERVICE (set with setcap), which Temps removes by default. Allow it for this project and redeploy, or remove it from the image (`setcap -r /app/server`) and listen on a port above 1024."
+            "The image's entrypoint /app/server needs the Linux capability NET_BIND_SERVICE (set with setcap), which Web.Casa removes by default. Allow it for this project and redeploy, or remove it from the image (`setcap -r /app/server`) and listen on a port above 1024."
         );
         let raw = EntrypointCapabilityFailure {
             required: vec!["NET_BIND_SERVICE".into(), "NET_RAW".into()],

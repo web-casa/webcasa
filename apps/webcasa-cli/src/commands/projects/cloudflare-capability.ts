@@ -98,12 +98,12 @@ export async function cloudflareCapabilityAction(options: {
   if (!capability.bunny_configured) {
     keyValue(
       'Bunny setup',
-      'temps delivery-profiles create --kind bunny --name bunny --pull-zone-id <id> --api-key-stdin'
+      'webcasa delivery-profiles create --kind bunny --name bunny --pull-zone-id <id> --api-key-stdin'
     )
   }
   newline()
   info(
-    'Override per project: temps projects create --delivery-provider <none|cloudflare|bunny>'
+    'Override per project: webcasa projects create --delivery-provider <none|cloudflare|bunny>'
   )
   newline()
 }

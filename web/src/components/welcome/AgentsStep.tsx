@@ -23,12 +23,12 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { ClaudeAppSetup } from './ClaudeAppSetup'
 import { OtherAppSetup } from './OtherAppSetup'
 import {
-  LATER_REASONS,
+  getLaterReasons,
   connectAgentPrompt,
   harnessCommands,
+  reachHint,
 } from './onboarding'
 import { useUpdateOnboarding } from './useOnboarding'
-import { consoleReach } from '@/lib/network-address'
 import { useI18n } from '@/i18n'
 
 /**
@@ -49,7 +49,7 @@ const TAB_ICONS: Record<AgentPath, ReactNode> = {
  * connected. "Do this later" leaves the step for the Setup page.
  */
 export function AgentsStep({ onContinue }: { onContinue: () => void }) {
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
   const [path, setPath] = useState<AgentPath>('coding_agent')
   // Held here so the connection is checked against the key of the app
   // picked under Another app, not any app's.
@@ -73,20 +73,14 @@ export function AgentsStep({ onContinue }: { onContinue: () => void }) {
   const skip = useMutation({
     mutationFn: () =>
       updateOnboarding.mutateAsync({
-        later: [{ step: 'agents', reason: LATER_REASONS.agents }],
+        later: [{ step: 'agents', reason: getLaterReasons(locale).agents }],
       }),
     onSuccess: onContinue,
   })
 
   const commands = harnessCommands(window.location.origin)
-  const prompt = connectAgentPrompt(window.location.origin)
-  const reachKind = consoleReach(window.location.origin)
-  const hint =
-    reachKind === 'loopback'
-      ? t('welcome.reachHintLoopback')
-      : reachKind === 'private'
-        ? t('welcome.reachHintPrivate')
-        : null
+  const prompt = connectAgentPrompt(window.location.origin, locale)
+  const hint = reachHint(window.location.origin, locale)
   const agentPaths = getAgentPaths(t)
   const connection = agentConnection(path, harness.data, client, t)
   const connected = connection.kind === 'connected'

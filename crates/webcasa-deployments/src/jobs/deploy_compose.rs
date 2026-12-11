@@ -1578,8 +1578,8 @@ impl DeployComposeJob {
                     .unwrap_or_default();
                 let message = format!(
                     "Service '{}'{} looks like a {} container running unmanaged in this \
-                     compose stack — it won't have Temps backup/restore, monitoring, or \
-                     one-click upgrades. Consider deploying it as a Temps-managed {} \
+                     compose stack — it won't have Web.Casa backup/restore, monitoring, or \
+                     one-click upgrades. Consider deploying it as a Web.Casa-managed {} \
                      service instead: Databases → Create → {} (type={}).",
                     service.name,
                     image_suffix,
@@ -1700,7 +1700,7 @@ impl DeployComposeJob {
                         .log_warning(
                             log_id,
                             &format!(
-                                "Service(s) {} already define their own /run/secrets mount or compose `secrets:` entry — Temps secrets are NOT mounted there. Remove that mount if you want Temps to deliver them.",
+                                "Service(s) {} already define their own /run/secrets mount or compose `secrets:` entry — Web.Casa secrets are NOT mounted there. Remove that mount if you want Web.Casa to deliver them.",
                                 skipped.join(", ")
                             ),
                         )
@@ -1982,7 +1982,7 @@ impl DeployComposeJob {
                             .log_service
                             .log_error(
                                 log_id,
-                                "This looks like a Linux capability denial: Temps grants every \
+                                "This looks like a Linux capability denial: Web.Casa grants every \
                                  sandboxed Compose service CHOWN, DAC_OVERRIDE, FOWNER, SETUID, \
                                  SETGID by default — the capabilities official image entrypoints \
                                  commonly need to fix ownership on a data/socket directory and \
@@ -1992,7 +1992,7 @@ impl DeployComposeJob {
                                  needs broader permissions, use \"Disable sandbox\" for it in \
                                  Project Settings → Git → Compose services, then redeploy — or, \
                                  if this is a well-known database/storage image, deploy it as a \
-                                 Temps-managed service instead via Databases → Create.",
+                                 Web.Casa-managed service instead via Databases → Create.",
                             )
                             .await;
                     }
@@ -2935,6 +2935,7 @@ mod tests {
             ready_at: None,
             deleted_at: None,
             node_id: None,
+            ssh_server_id: None,
             exit_code: None,
             exit_reason: None,
             oom_killed: None,

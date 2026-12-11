@@ -13,7 +13,7 @@ export const SAMPLE_APP = {
   // Compatible with the default cap-drop=ALL runtime: no root/chown needed.
   image: 'nginxinc/nginx-unprivileged:alpine',
   port: 8080,
-  baseName: 'hello-temps',
+  baseName: 'hello-webcasa',
 } as const
 
 /** Where the guided first deploy lives; reachable from the setup checklist. */
@@ -27,7 +27,7 @@ export function firstDeployTrackingPath(projectSlug: string): string {
 
 /**
  * A project name for the sample that does not collide with an existing one:
- * `hello-temps`, then `hello-temps-2`, `hello-temps-3`, …
+ * `hello-webcasa`, then `hello-webcasa-2`, `hello-webcasa-3`, …
  */
 export function sampleProjectName(existingNames: readonly string[]): string {
   const taken = new Set(existingNames.map((name) => name.trim().toLowerCase()))
@@ -111,9 +111,9 @@ export function firstDeployFailureHint(
   if (DOCKER_UNAVAILABLE_PATTERNS.some((pattern) => pattern.test(text))) {
     return {
       kind: 'docker_unavailable',
-      title: 'Docker is not reachable from Temps',
+      title: 'Docker is not reachable from Web.Casa',
       remedy:
-        'Temps runs every app in a Docker container. Start Docker on this server (or give the Temps service user access to the Docker socket), then retry.',
+        'Web.Casa runs every app in a Docker container. Start Docker on this server (or give the Web.Casa service user access to the Docker socket), then retry.',
     }
   }
   if (IMAGE_PULL_PATTERNS.some((pattern) => pattern.test(text))) {

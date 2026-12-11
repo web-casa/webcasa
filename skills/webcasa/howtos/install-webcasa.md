@@ -1,16 +1,22 @@
-# Install or self-host Temps
+# Install or self-host Web.Casa
 
-Use this journey when the user wants a Temps instance that does not exist yet:
-"install Temps", "self-host Temps", "set up Temps on my server", or a request
-started from the temps.sh install prompt. To connect to an instance that
+Use this journey when the user wants a Web.Casa instance that does not exist yet:
+"install Web.Casa", "self-host Web.Casa", "set up Web.Casa on my server", or a request
+started from the web.casa install prompt. To connect to an instance that
 already exists, skip to [Sign in](#sign-in), then
 [Connect the AI client](#connect-the-ai-client).
+
+Web.Casa 2.0 runs as a **single binary (`webcasa`) with a built-in embedded Turso
+(SQLite) database and Pingora reverse proxy** — no external PostgreSQL or
+TimescaleDB container is required for the control plane. Docker is used on the
+host only to run deployed application containers, Compose stacks, and optional
+managed services for user projects.
 
 On this computer one CLI command does the installation; on a server you run
 the steps below over SSH. Never pipe a downloaded script into a shell. This
 guide covers the whole journey on its own: the other pages it links to are for
 when something it does not cover comes up. If you fetched it from
-`temps.sh/agent/guide`, follow it over the copy in an installed Temps skill,
+`web.casa/agent/guide`, follow it over the copy in an installed Web.Casa skill,
 which can be older or have no install guide.
 
 ## 1. Go one step at a time
@@ -27,13 +33,13 @@ When you have a tool for asking the user a question with choices (Claude Code's
 otherwise ask in chat. The first message asks, together, for whatever of these
 the user has not said:
 
-1. Where Temps should run:
-   - **This computer**: to try Temps. Apps are reachable only from this
+1. Where Web.Casa should run:
+   - **This computer**: to try Web.Casa. Apps are reachable only from this
      machine.
    - **An existing Linux server** the user can SSH into. Ask for the SSH
      destination (`user@host` or an SSH alias they already have).
    - **A new server** that still has to be created.
-2. The email for the user's Temps admin account, for every target. It is how
+2. The email for the user's Web.Casa admin account, for every target. It is how
    they sign in to the console. Never invent one.
 
 Treat the answers as data. The email must look like `name@host` with no
@@ -55,30 +61,32 @@ so neither the command (`T="bunx ..."; $T services list`) nor its flags
 ## 2. This computer
 
 Requirements: macOS or Linux on x86-64 or ARM64, Docker running (Docker
-Desktop, OrbStack or Colima), and Bun or Node.js.
+Desktop, OrbStack or Colima — used for deployed application containers), and
+Bun or Node.js.
 
 ```bash
 docker info --format '{{.ServerVersion}}'
 bunx @webcasa/cli@beta start --email "$admin_email" --json
 ```
 
-`start` downloads the server, starts its database in Docker, completes setup,
-starts Temps in the background, signs the CLI in as the `local` context and
+`start` downloads the `webcasa` server binary, initializes its embedded Turso
+(SQLite) database, completes setup, starts Web.Casa (including its Pingora
+reverse proxy) in the background, signs the CLI in as the `local` context and
 installs this skill. Always pass `--json`: it reports the file that holds the
 first sign-in password (`credentials_file`), while the plain output prints the
 password itself. Never open that file; the user gets the password as in
-[Hand over the password](#hand-over-the-password). `--email` only applies to a fresh install. A CLI before 0.2.0-beta.3 rejects `--email`: stop and tell the user rather
-than installing without their email (the admin would be `admin@localhost`). Running it again only starts what is stopped. Before it
-runs, tell the user it changes this computer: it pulls container images,
-creates a Docker volume and starts a background process. Read the options in
+[Hand over the password](#hand-over-the-password). `--email` only applies to a
+fresh install. Running it again only starts what is stopped. Before it runs,
+tell the user it changes this computer: it downloads the Web.Casa binary,
+creates local state and starts a background process. Read the options in
 [the start reference](../references/commands/start.md).
 
 ## 3. An existing server
 
 Requirements: Linux on x86-64 or ARM64 with glibc 2.35+ (Ubuntu 22.04+,
-Debian 12+); at least 2 CPU cores, 4 GB RAM and 20 GB disk; key-based SSH with a
-host key the user has already verified; root or passwordless sudo; inbound TCP
-22, 80 and 443 for a public install.
+Debian 12+); at least 1–2 CPU cores, 2–4 GB RAM and 20 GB disk; key-based SSH
+with a host key the user has already verified; root or passwordless sudo;
+inbound TCP 22, 80 and 443 for a public install.
 
 Install it yourself over SSH, one step at a time, choosing each setting from
 the user's answers. Do not use the npm CLI's `setup --ssh`: it can only install
@@ -90,8 +98,7 @@ key (a sandboxed shell, as in a desktop chat app), say so and suggest running
 the install from a coding agent in a terminal (Claude Code, Codex, Cursor)
 instead of handing them the commands.
 
-Use the `beta` release channel unless the user names a channel or version (the
-`stable` channel currently resolves to an old release).
+Use the `beta` release channel unless the user names a channel or version.
 
 Keep this layout: `upgrade.sh` and `undeploy.sh` rely on it. Run as root or
 with `sudo -n`.
@@ -100,11 +107,11 @@ with `sudo -n`.
    or passwordless sudo, whether ports 80, 443 and 8081 are free, whether
    Docker is installed (and `docker compose version`), and what an earlier
    install left:
-   `systemctl is-active temps`; whether `/etc/systemd/system/temps.service`,
-   `/etc/temps/temps.env` and `/root/.temps/data/encryption_key` exist (never
-   read them); `/root/.temps/bin/temps --version`; a `temps-timescaledb`
-   container. If SSH fails, tell the user how to fix it and wait. Never accept,
-   add or remove a host key yourself; `ssh-keyscan` alone is not verification.
+   `systemctl is-active webcasa`; whether `/etc/systemd/system/webcasa.service`,
+   `/etc/webcasa/webcasa.env` and `/root/.webcasa/data/encryption_key` exist
+   (never read them); `/root/.webcasa/bin/webcasa --version`. If SSH fails,
+   tell the user how to fix it and wait. Never accept, add or remove a host key
+   yourself; `ssh-keyscan` alone is not verification.
    - Login refused: they set up key login.
    - Unknown host key: they connect once themselves and compare the fingerprint
      with the one in the provider's console.
@@ -115,7 +122,7 @@ with `sudo -n`.
      `ssh-keygen -lf /etc/ssh/ssh_host_<type>_key.pub` in the provider's web
      console. Only if both match do they run `ssh-keygen -R <host>` (or
      `ssh-keygen -R '[<host>]:<port>'`) and connect once. If they differ, stop.
-   - Temps already running: never reinstall it or change it. [Sign in](#sign-in)
+   - Web.Casa already running: never reinstall it or change it. [Sign in](#sign-in)
      and go on to the [first project](#6-first-project). If
      `console.<server-ip-with-dashes>.sslip.io` is not its console, ask the user
      for the address. If `ss -ltn` shows port 8081 on an address other than
@@ -123,16 +130,17 @@ with `sudo -n`.
      offer, as a change of its own, to set `--console-address=127.0.0.1:8081` in
      its unit and restart it.
    - Pieces of a failed attempt: say what you found and ask whether to reuse
-     them (keep the database container and its volume) or start over with
-     `undeploy.sh --purge-data` (downloaded to a file on the server, never
-     piped), which deletes them.
+     them (keep `/root/.webcasa/data` with its embedded SQLite/Turso store) or
+     start over with `undeploy.sh --purge-data` (downloaded to a file on the
+     server, never piped), which deletes them.
 
    Also note the server's public IP, and whether the address it will be reached
    at is private (`10.*`, `172.16-31.*`, `192.168.*`, `100.64-127.*`).
 
    Then, in one message, report the check in a line, say what you will install
-   (Docker or its Compose plugin if missing, a TimescaleDB container, the Temps binary and a `temps`
-   service), and ask once: go ahead, with which address? Offer:
+   (Docker or its Compose plugin if missing, the Web.Casa single binary with its
+   embedded Turso SQLite database and Pingora reverse proxy, and a `webcasa`
+   systemd service), and ask once: go ahead, with which address? Offer:
    - **`<server-ip-with-dashes>.sslip.io`**: nothing to set up.
    - **Their own domain**: they create two DNS A records pointing at the server
      (`<domain>` and `*.<domain>`). Check both resolve before step 5.
@@ -142,9 +150,10 @@ with `sudo -n`.
    and 443 must be open in the provider's firewall. On a private address say
    instead that Let's Encrypt cannot issue certificates for it, so the console
    and apps use plain `http://` and work only from that network.
-2. **Docker and Compose.** Temps needs Docker with the Compose plugin v2.35.0
-   or newer. Use Docker's own packages: `docker.io` from the distribution comes
-   without Compose, and Debian has no Compose that is new enough.
+2. **Docker and Compose.** Web.Casa needs Docker with the Compose plugin v2.35.0
+   or newer to build and run application containers and Compose stacks. Use
+   Docker's own packages: `docker.io` from the distribution comes without
+   Compose, and Debian has no Compose that is new enough.
    - No Docker: download `https://get.docker.com` to a file on the server, run
      `sh <file>` (it installs Compose too), then `systemctl enable --now docker`.
    - Docker without Compose, or with an older one: keep their Docker, which may
@@ -176,34 +185,24 @@ with `sudo -n`.
      ```
 
    Go on only when `docker compose version` shows v2.35.0 or newer.
-3. **Database.** Generate its password on the server inside one remote script,
-   so it never appears in your output:
+3. **Data directory and environment file.** Web.Casa 2.0 uses a built-in
+   embedded Turso (SQLite) database stored inside `--data-dir`
+   (`/root/.webcasa/data`), so **no external PostgreSQL or TimescaleDB
+   container is needed**. Prepare the restricted environment file and data
+   directory:
 
    ```sh
-   set -eu; umask 077; mkdir -p /etc/temps
-   pw=$(openssl rand -hex 24)
-   docker run -d --name temps-timescaledb --restart unless-stopped --shm-size=2g \
-     -e POSTGRES_USER=temps -e POSTGRES_PASSWORD="$pw" -e POSTGRES_DB=temps \
-     -p 127.0.0.1:5432:5432 -v temps-db-data:/home/postgres/pgdata/data \
-     timescale/timescaledb-ha:pg18 >/dev/null
-   # The password is filled in here on the server and only ever lands in this file.
-   printf 'TEMPS_DATABASE_URL="%s://%s:%s@127.0.0.1:%s/temps?sslmode=disable"\n' \
-     postgresql temps "$pw" 5432 > /etc/temps/temps.env
-   chmod 600 /etc/temps/temps.env
+   set -eu; umask 077
+   mkdir -p /etc/webcasa /root/.webcasa/data
+   [ -f /etc/webcasa/webcasa.env ] || : > /etc/webcasa/webcasa.env
+   chmod 600 /etc/webcasa/webcasa.env
+   chmod 700 /root/.webcasa /root/.webcasa/data
    ```
-
-   If 5432 is taken, use the first free port from 5433 to 5452 in both places
-   (the `-p` mapping and the last `printf` argument).
-   When reusing an existing `temps-timescaledb` with no `/etc/temps/temps.env`,
-   write the file from the container's `POSTGRES_PASSWORD`
-   (`docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}'`) and its
-   published port, inside the remote script. Wait until
-   `docker exec temps-timescaledb pg_isready -U temps` succeeds.
-4. **Binary.** `install.sh` installs, or replaces, `/root/.temps/bin/temps`.
+4. **Binary.** `install.sh` installs, or replaces, `/root/.webcasa/bin/webcasa`.
    Without `cosign` it checks only the download's checksum; with it, also that
-   Temps' release workflow published it. This script gives it a pinned `cosign`
-   for this step only (use `<version>` in place of `--channel <channel>` for a
-   version the user named):
+   Web.Casa's release workflow (`web-casa/webcasa`) published it. This script
+   gives it a pinned `cosign` for this step only (use `<version>` in place of
+   `--channel <channel>` for a version the user named):
 
    ```sh
    set -eu
@@ -215,42 +214,42 @@ with `sudo -n`.
    curl -fsSL "https://github.com/sigstore/cosign/releases/download/v3.1.4/cosign-linux-$arch" -o "$dir/cosign"
    echo "$sum  $dir/cosign" | sha256sum -c -
    chmod +x "$dir/cosign"
-   curl -fsSL https://temps.sh/install.sh -o "$dir/install.sh"
+   curl -fsSL https://web.casa/install.sh -o "$dir/install.sh"
    PATH="$dir:$PATH" bash "$dir/install.sh" --channel <channel>
    ```
 
    Go on only if it printed `Signature verified (cosign)`; if it did not, show
-   the user what it printed and ask. Then `ln -sf /root/.temps/bin/temps /usr/local/bin/temps` and check
-   `temps --version` shows the release you asked for: a binary an earlier
+   the user what it printed and ask. Then `ln -sf /root/.webcasa/bin/webcasa /usr/local/bin/webcasa` and check
+   `webcasa --version` shows the release you asked for: a binary an earlier
    attempt left on another channel makes the next step fail with exit code 2.
-5. **Configure.** With the server's `temps` binary (not the npm CLI):
+5. **Configure.** With the server's `webcasa` binary (not the npm CLI):
 
    ```sh
-   set -eu; set -a; . /etc/temps/temps.env; set +a
-   [ -s /root/.temps/admin-password ] || (umask 077; openssl rand -base64 18 > /root/.temps/admin-password)
-   mkdir -p /root/.temps/data
-   temps setup --auto --admin-email "$admin_email" --admin-password-file /root/.temps/admin-password \
+   set -eu; set -a; . /etc/webcasa/webcasa.env; set +a
+   [ -s /root/.webcasa/admin-password ] || (umask 077; openssl rand -base64 18 > /root/.webcasa/admin-password)
+   mkdir -p /root/.webcasa/data
+   webcasa setup --auto --admin-email "$admin_email" --admin-password-file /root/.webcasa/admin-password \
      --wildcard-domain "*.$domain" --external-url "https://console.$domain" \
-     --server-ip "$server_ip" --letsencrypt-email "$admin_email" --data-dir /root/.temps/data
+     --server-ip "$server_ip" --letsencrypt-email "$admin_email" --data-dir /root/.webcasa/data
    ```
 
    On a private address use `http://console.$domain` as the external URL: its
-   scheme is the one Temps gives every app's URL. If it fails, report only the
+   scheme is the one Web.Casa gives every app's URL. If it fails, report only the
    lines that say what failed.
-6. **Service.** Write `/etc/systemd/system/temps.service`:
+6. **Service.** Write `/etc/systemd/system/webcasa.service`:
 
    ```ini
    [Unit]
-   Description=Temps Platform Server
+   Description=Web.Casa Platform Server
    After=network.target docker.service
    Wants=docker.service
 
    [Service]
    Type=simple
    User=root
-   WorkingDirectory=/root/.temps
-   EnvironmentFile=/etc/temps/temps.env
-   ExecStart=/root/.temps/bin/temps serve --address=0.0.0.0:80 --tls-address=0.0.0.0:443 --data-dir=/root/.temps/data --console-address=127.0.0.1:8081
+   WorkingDirectory=/root/.webcasa
+   EnvironmentFile=/etc/webcasa/webcasa.env
+   ExecStart=/root/.webcasa/bin/webcasa serve --address=0.0.0.0:80 --tls-address=0.0.0.0:443 --data-dir=/root/.webcasa/data --console-address=127.0.0.1:8081
    Restart=always
    RestartSec=5
    LimitNOFILE=65535
@@ -261,13 +260,13 @@ with `sudo -n`.
    WantedBy=multi-user.target
    ```
 
-   Keep 8081 on `127.0.0.1`: the console is served through ports 80 and 443, and
-   on any other address it would also answer there over plain HTTP. Run
-   `systemctl daemon-reload && systemctl enable --now temps` and wait up to a
-   minute for `curl -sf http://127.0.0.1:8081/readyz` to answer `ready` (other
-   paths on that port return the console's page for any URL, so they prove
-   nothing). On a public address also check `journalctl -u temps -n 400` for
-   `on-demand TLS enabled: certificate manager started`. If it is unhealthy,
+   Keep 8081 on `127.0.0.1`: the console is served through Pingora on ports 80
+   and 443, and on any other address it would also answer there over plain HTTP.
+   Run `systemctl daemon-reload && systemctl enable --now webcasa` and wait up
+   to a minute for `curl -sf http://127.0.0.1:8081/readyz` to answer `ready`
+   (other paths on that port return the console's page for any URL, so they
+   prove nothing). On a public address also check `journalctl -u webcasa -n 400`
+   for `on-demand TLS enabled: certificate manager started`. If it is unhealthy,
    show the user the last 40 journal lines.
 
 7. **Certificate** (public address). The first HTTPS request starts issuing it,
@@ -280,15 +279,15 @@ with `sudo -n`.
 
    If that never succeeds, the usual cause is a firewall closing 80 or 443, or a
    DNS record not pointing at the server; show the user what
-   `journalctl -u temps` says about the certificate. Never disable TLS
+   `journalctl -u webcasa` says about the certificate. Never disable TLS
    verification.
 
 The console is `https://console.<domain>` and apps are reachable at
 `https://<app>.<domain>` (`http://` for both on a private address).
 [Hand over the password](#hand-over-the-password), then connect this computer as
 in [Sign in](#sign-in), using `--context production`. Never read, print or copy
-the admin password, the database password or an API key, and never stop, replace
-or delete a service that already runs on the server without the user's yes.
+the admin password or an API key, and never stop, replace or delete a service
+that already runs on the server without the user's yes.
 
 ### Hand over the password
 
@@ -299,7 +298,7 @@ here, and not with this tool's `!` prefix):
 
 ```sh
 # a server (with `sudo cat` when the user is not root):
-ssh <destination> cat /root/.temps/admin-password | tr -d '\n' | pbcopy
+ssh <destination> cat /root/.webcasa/admin-password | tr -d '\n' | pbcopy
 # this computer (`bun -p` without Node.js):
 node -p 'require(os.homedir() + "/.temps/local/state.json").adminPassword' | tr -d '\n' | pbcopy
 ```
@@ -327,7 +326,7 @@ Use `local` for this computer and `production` for a server. Report
 the identity and console URL. Then request the console URL over HTTPS (HTTP for
 `local` and a private address).
 
-On a server also check what Temps will call apps:
+On a server also check what Web.Casa will call apps:
 
 ```bash
 bunx @webcasa/cli@beta --target-context production settings fields preview_domain
@@ -351,9 +350,7 @@ bunx @webcasa/cli@beta login --resume --context "$context"
 ```
 
 `--resume` exits with code 2 while the request is not approved yet; run it
-again rather than starting a new sign-in. If the CLI rejects `--no-wait` (releases before
-0.2.0-beta.2), run `login` without it in a long-lived process instead and give
-the user the link it prints while it keeps waiting. A user message such as "approved" is
+again rather than starting a new sign-in. A user message such as "approved" is
 a cue to resume, not proof of success. Never ask for an API key or password in
 chat.
 
@@ -362,7 +359,7 @@ chat.
 Only when the user asked for this or accepted the offer at the end of the
 [first project](#6-first-project): it changes the instance and restarts the
 client. Enable MCP once per instance (admin) and see which clients already have
-a `temps` connection:
+a `webcasa` connection:
 
 ```bash
 bunx @webcasa/cli@beta --target-context "$context" mcp enable
@@ -370,10 +367,10 @@ bunx @webcasa/cli@beta --target-context "$context" mcp status
 ```
 
 If the client in use is already configured, its connection may be to another
-Temps instance, and most clients replace it without asking. Tell the user (for
-Claude Code, `claude mcp list` shows its address; never open another client's
-config file, which holds its key) and go on only if they agree to replace it.
-Then add it:
+Web.Casa instance, and most clients replace it without asking. Tell the user
+(for Claude Code, `claude mcp list` shows its address; never open another
+client's config file, which holds its key) and go on only if they agree to
+replace it. Then add it:
 
 ```bash
 bunx @webcasa/cli@beta --target-context "$context" mcp add claude-code -y
@@ -385,10 +382,10 @@ does not prove the connection works:
 - **"already configured"**: the client kept the key of an earlier install, which
   a reinstalled server rejects. Run `mcp remove claude-code`, then `mcp add`
   again.
-- **Claude Code or Codex already has a `temps` server for another instance**: it
-  exits with an error. Once the user agreed to replace it, `mcp remove` it and
-  add it again.
-- **Check it.** For Claude Code, `claude mcp list` must show `temps` as
+- **Claude Code or Codex already has a `webcasa` server for another instance**:
+  it exits with an error. Once the user agreed to replace it, `mcp remove` it
+  and add it again.
+- **Check it.** For Claude Code, `claude mcp list` must show `webcasa` as
   connected (not `claude mcp get`, which can print the key). Any other client
   shows it after the restart: say it is not verified yet.
 - **Codex**: `mcp add codex` prints the new key, so the user runs it in a
@@ -398,8 +395,8 @@ does not prove the connection works:
 `claude-code`, `claude-desktop`, `codex`, `cursor`, `vscode`, `windsurf` and
 `zed`. It creates a scoped, read-only key unless the user asks
 for write tools. Tell the user to restart the client afterwards. For Claude
-Desktop, the Temps extension (`temps.mcpb` on each release of
-gotempsh/temps) is an alternative: the user enters the console URL and a key
+Desktop, the Web.Casa extension (`webcasa.mcpb` on each release of
+`web-casa/webcasa`) is an alternative: the user enters the console URL and a key
 in the extension settings, never in the chat. See
 [the mcp reference](../references/commands/mcp.md).
 
@@ -431,7 +428,7 @@ machine and the address.
      When it needs no variables, that one command is enough. Otherwise set
      everything up first, so the first deployment does not crash for want of it.
      Read the code and `.env.example` to see what it needs, say in a line what
-     you are deploying, and find its `<port>`. Temps sends requests to that port
+     you are deploying, and find its `<port>`. Web.Casa sends requests to that port
      and sets `PORT` to it, whatever the image's `EXPOSE` says, and without
      `--port` it is 3000. Use 3000 for an app that listens on `PORT`; otherwise
      the port it always listens on, from its code, start command or Dockerfile
@@ -477,21 +474,19 @@ machine and the address.
    handshake while its own is issued. On a public address use and report
    `https://` even if `drop` printed `http://`.
    A CLI exit code alone is not proof the app answers. A host with no deployment
-   can answer 200 with the Temps console, so check the body is the app's own
-   page (not `<title>Temps</title>`).
-3. Offer, once, to connect Temps to the AI tool in use, following
+   can answer 200 with the Web.Casa console, so check the body is the app's own
+   page (not `<title>Web.Casa</title>`).
+3. Offer, once, to connect Web.Casa to the AI tool in use, following
    [Connect the AI client](#connect-the-ai-client). Do it last: the tool has
    to restart to load it, which ends this session. Skip it when the user
    declines; this session already works through the CLI. In the same step
-   install the Temps skill, or update an older copy of it
-   (`npx skills add gotempsh/temps --skill temps -g -y`, instruction files only),
+   install the Web.Casa skill, or update an older copy of it
+   (`bunx skills add web-casa/webcasa --skill webcasa -g -y`, instruction files only),
    so the next session knows how to deploy to this instance.
 4. Once the user has answered step 3, record the result so the console's
    welcome page does not ask again. Check
-   that the CLI has the command first (`settings onboarding --help`; CLIs
-   before 0.2.0-beta.3 lack it, and then you skip this step and tell the user
-   the welcome page still lists the steps). Then send one update with the
-   new install's context:
+   that the CLI has the command first (`settings onboarding --help`). Then send
+   one update with the new install's context:
 
    ```bash
    bunx @webcasa/cli@beta --target-context "$context" settings onboarding update \

@@ -107,7 +107,7 @@ export async function deployImage(options: DeployImageOptions): Promise<void> {
 
   if (!imageRef && externalImageId === undefined) {
     warning('No image specified')
-    info('Use: temps deploy image --image <image-ref> (or --external-image-id <id>)')
+    info('Use: webcasa deploy image --image <image-ref> (or --external-image-id <id>)')
     return
   }
 
@@ -338,7 +338,7 @@ export async function deployImage(options: DeployImageOptions): Promise<void> {
     } else {
       newline()
       info('Deployment running in background')
-      info(`Check status with: temps deployments list --project ${projectName}`)
+      info(`Check status with: webcasa deployments list --project ${projectName}`)
       newline()
       success('Docker image deployment initiated successfully!')
       newline()

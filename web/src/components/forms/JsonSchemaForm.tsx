@@ -26,6 +26,11 @@ import {
 } from '@/components/ui/select'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useI18n, type TranslationKey } from '@/i18n'
+import {
+  localizeServiceEnumValue,
+  localizeServiceFieldDescription,
+  localizeServiceFieldLabel,
+} from '@/lib/service-schema-i18n'
 import { customAlphabet } from 'nanoid'
 import { ChevronDown, Eye, EyeOff, Loader2, Sparkles } from 'lucide-react'
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
@@ -302,9 +307,15 @@ export function JsonSchemaForm({
       }
 
       if (isRequired && !isNullable) {
+        const displayLabel = localizeServiceFieldLabel(
+          serviceType,
+          key,
+          humanizeLabel(key),
+          t
+        )
         fieldSchema = (fieldSchema as z.ZodString).min(
           1,
-          t('jsonSchemaForm.fieldRequired', { field: humanizeLabel(key) })
+          t('jsonSchemaForm.fieldRequired', { field: displayLabel })
         )
       }
 
@@ -312,7 +323,7 @@ export function JsonSchemaForm({
     })
 
     return z.object(zodFields)
-  }, [schema, t])
+  }, [schema, serviceType, t])
 
   type FormValues = z.infer<typeof formSchema>
 
@@ -431,7 +442,18 @@ export function JsonSchemaForm({
           hiddenFailures.length,
           'jsonSchemaForm.internalFormError.one',
           'jsonSchemaForm.internalFormError.other',
-          { fields: hiddenFailures.map(humanizeLabel).join(', ') }
+          {
+            fields: hiddenFailures
+              .map((name) =>
+                localizeServiceFieldLabel(
+                  serviceType,
+                  name,
+                  humanizeLabel(name),
+                  t
+                )
+              )
+              .join(', '),
+          }
         ),
       })
       return
@@ -483,6 +505,18 @@ export function JsonSchemaForm({
   ) => {
     const revealed = revealedPasswords[fieldName] ?? false
     const isGeneratable = !isRequired && fieldName.toLowerCase() === 'password'
+    const fieldLabel = localizeServiceFieldLabel(
+      serviceType,
+      fieldName,
+      humanizeLabel(fieldName),
+      t
+    )
+    const fieldDescription = localizeServiceFieldDescription(
+      serviceType,
+      fieldName,
+      property.description,
+      t
+    )
 
     return (
       <FormField
@@ -493,7 +527,7 @@ export function JsonSchemaForm({
           <FormItem>
             <div className="flex items-center justify-between gap-2">
               <FormLabel>
-                {humanizeLabel(fieldName)}
+                {fieldLabel}
                 {isRequired && <span className="text-destructive ml-1">*</span>}
               </FormLabel>
               {isGeneratable && (
@@ -553,8 +587,8 @@ export function JsonSchemaForm({
                 </button>
               </div>
             </FormControl>
-            {property.description && (
-              <FormDescription>{property.description}</FormDescription>
+            {fieldDescription && (
+              <FormDescription>{fieldDescription}</FormDescription>
             )}
             <FormMessage />
           </FormItem>
@@ -573,6 +607,19 @@ export function JsonSchemaForm({
       return renderPasswordField(fieldName, property, isRequired)
     }
 
+    const fieldLabel = localizeServiceFieldLabel(
+      serviceType,
+      fieldName,
+      humanizeLabel(fieldName),
+      t
+    )
+    const fieldDescription = localizeServiceFieldDescription(
+      serviceType,
+      fieldName,
+      property.description,
+      t
+    )
+
     return (
       <FormField
         key={fieldName}
@@ -581,7 +628,7 @@ export function JsonSchemaForm({
         render={({ field }) => (
           <FormItem>
             <FormLabel>
-              {humanizeLabel(fieldName)}
+              {fieldLabel}
               {isRequired && <span className="text-destructive ml-1">*</span>}
             </FormLabel>
             <FormControl>
@@ -597,10 +644,15 @@ export function JsonSchemaForm({
                       placeholder={
                         property.default
                           ? t('jsonSchemaForm.defaultValue', {
-                              value: property.default,
+                              value: localizeServiceEnumValue(
+                                serviceType,
+                                fieldName,
+                                String(property.default),
+                                t
+                              ),
                             })
                           : t('jsonSchemaForm.selectField', {
-                              field: humanizeLabel(fieldName).toLowerCase(),
+                              field: fieldLabel.toLowerCase(),
                             })
                       }
                     />
@@ -608,7 +660,12 @@ export function JsonSchemaForm({
                   <SelectContent>
                     {property.enum!.map((choice) => (
                       <SelectItem key={choice} value={choice}>
-                        {choice}
+                        {localizeServiceEnumValue(
+                          serviceType,
+                          fieldName,
+                          choice,
+                          t
+                        )}
                       </SelectItem>
                     ))}
                   </SelectContent>
@@ -638,8 +695,8 @@ export function JsonSchemaForm({
                 />
               )}
             </FormControl>
-            {property.description && (
-              <FormDescription>{property.description}</FormDescription>
+            {fieldDescription && (
+              <FormDescription>{fieldDescription}</FormDescription>
             )}
             <FormMessage />
           </FormItem>

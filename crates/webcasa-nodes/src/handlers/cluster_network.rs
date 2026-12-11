@@ -493,7 +493,7 @@ mod tests {
         assert_eq!(status.network_id_change_blocked_by.len(), 1);
         let reason = &status.network_id_change_blocked_by[0];
         assert!(reason.contains("'worker-1'"), "{reason}");
-        assert!(reason.contains("sudo temps upgrade"), "{reason}");
+        assert!(reason.contains("sudo webcasa upgrade"), "{reason}");
         assert_eq!(status.nodes[0].vxlan_network_id, Some(42));
         assert_eq!(status.nodes[1].vxlan_network_id, None);
 

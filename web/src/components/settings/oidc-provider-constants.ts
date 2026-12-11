@@ -26,8 +26,8 @@ export const OIDC_TEMPLATE_DEFAULTS: Record<string, OidcTemplateDefaults> = {
   },
   auth0: {
     scopes: 'openid profile email',
-    group_claim: 'https://temps.sh/groups',
-    role_claim: 'https://temps.sh/roles',
+    group_claim: 'https://web.casa/groups',
+    role_claim: 'https://web.casa/roles',
     default_role: 'user',
   },
   keycloak: {
@@ -79,8 +79,8 @@ export const OIDC_TEMPLATE_PLACEHOLDERS: Record<
     name: 'Auth0 — Production',
     issuer_url: 'https://<TENANT_NAME>.<REGION>.auth0.com',
     scopes: 'openid profile email',
-    role_claim: 'https://temps.sh/roles',
-    group_claim: 'https://temps.sh/groups',
+    role_claim: 'https://web.casa/roles',
+    group_claim: 'https://web.casa/groups',
   },
   keycloak: {
     name: 'Keycloak — Production',

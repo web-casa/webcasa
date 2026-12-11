@@ -60,7 +60,7 @@ describe('withReturnTo', () => {
       '/settings/notifications?tab=routes',
       '/projects/demo/metrics/alerts/new?x=1'
     )
-    const url = new URL(href, 'https://temps.invalid')
+    const url = new URL(href, 'https://webcasa.invalid')
     expect(url.pathname).toBe('/settings/notifications')
     expect(url.searchParams.get('tab')).toBe('routes')
     expect(url.searchParams.get('returnTo')).toBe(
@@ -73,7 +73,7 @@ describe('withReturnTo', () => {
       '/backups/s3-sources/3/schedules/new?service_id=7',
       '/storage/7#backups'
     )
-    const url = new URL(href, 'https://temps.invalid')
+    const url = new URL(href, 'https://webcasa.invalid')
     expect(url.pathname).toBe('/backups/s3-sources/3/schedules/new')
     expect(url.searchParams.get('service_id')).toBe('7')
     expect(url.searchParams.get('returnTo')).toBe('/storage/7#backups')

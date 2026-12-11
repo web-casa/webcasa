@@ -591,7 +591,7 @@ pub const MAX_CLOUD_TELEMETRY_BULK_ANOMALY_FACTOR: f32 = 50.0;
 impl Default for CloudSettings {
     fn default() -> Self {
         Self {
-            backend_url: "https://app.temps.sh".to_string(),
+            backend_url: "https://web.casa".to_string(),
             telemetry_enabled: false,
             backups_enabled: false,
             notifications_enabled: false,

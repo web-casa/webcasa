@@ -53,7 +53,7 @@ pub(super) async fn serve(
                 crate::commands::serve::admin_gate::admin_gate,
             ));
         let listener = bind_console_listener(addr).await?;
-        info!("Platform console (original temps UI) listening on {addr}");
+        info!("Platform console (original Web.Casa UI) listening on {addr}");
         tokio::spawn(async move {
             if let Err(e) = axum::serve(
                 listener,

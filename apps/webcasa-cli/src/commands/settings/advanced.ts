@@ -89,7 +89,7 @@ export function touchedSections(assignments: Assignment[], document: JsonObject 
   const sections = new Set([...assignments.map((a) => a.path[0] as string), ...Object.keys(document)])
   for (const section of sections) {
     if (!(section in SETTING_FIELDS)) {
-      throw new ValidationError(`Unknown setting "${section}". Run: temps settings fields   to list them`)
+      throw new ValidationError(`Unknown setting "${section}". Run: webcasa settings fields   to list them`)
     }
   }
   return [...sections].sort()
@@ -107,7 +107,7 @@ export function mergeSettings(current: JsonObject, fromFile: JsonObject | undefi
     const [section, ...rest] = a.path
     // The server keeps its own value and reports success, so refuse it here.
     if (SERVER_SET_SETTINGS[section as string]?.includes(rest[0] as string)) {
-      throw new ValidationError(`"${a.path.join('.')}" is recorded by Temps itself and cannot be set`)
+      throw new ValidationError(`"${a.path.join('.')}" is recorded by Web.Casa itself and cannot be set`)
     }
     // An unset (null) or absent section has no fields to check a name against: use the schema's.
     if (section !== undefined && rest.length > 0 && !isJsonObject(document[section])) {
@@ -211,7 +211,7 @@ export function registerAdvancedSettingsCommands(settings: Command): void {
 
   settings
     .command('public-ingress')
-    .description('Show where third parties (webhooks, email tracking) call back into Temps, and whether it is reachable')
+    .description('Show where third parties (webhooks, email tracking) call back into Web.Casa, and whether it is reachable')
     .option('--json', 'Output in JSON format')
     .action(simpleRead('public ingress status', () => getPublicIngressStatus({ client })))
 
@@ -279,13 +279,13 @@ async function fieldsAction(path: string | undefined, options: JsonOptions): Pro
     newline()
     header(`${icons.info} Instance settings (${Object.keys(SETTING_FIELDS).length})`)
     for (const [field, description] of Object.entries(SETTING_FIELDS)) keyValue(field, description)
-    info('Print one: temps settings fields shield    Change one: temps settings apply shield.enabled=true')
+    info('Print one: webcasa settings fields shield    Change one: webcasa settings apply shield.enabled=true')
     newline()
     return
   }
   const segments = parsePath(path)
   if (!((segments[0] as string) in SETTING_FIELDS)) {
-    throw new ValidationError(`Unknown setting "${segments[0]}". Run: temps settings fields   to list them`)
+    throw new ValidationError(`Unknown setting "${segments[0]}". Run: webcasa settings fields   to list them`)
   }
   await requireAuth()
   await setupClient()
@@ -311,7 +311,7 @@ async function applyAction(raw: string[] | undefined, options: ApplyOptions): Pr
   const fromFile = options.fromFile ? await readJsonObject(options.fromFile, 'The settings file') : undefined
   if (fromFile) rejectUnknownFields(fromFile, SETTING_FIELDS, 'The settings file')
   if (!assignments.length && !fromFile) {
-    throw new ValidationError('Nothing to change: pass field=value assignments or --from-file. List fields with: temps settings fields')
+    throw new ValidationError('Nothing to change: pass field=value assignments or --from-file. List fields with: webcasa settings fields')
   }
   const sections = touchedSections(assignments, fromFile)
   await requireAuth()

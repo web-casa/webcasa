@@ -32,7 +32,7 @@ function currentHostname(): string {
  * The admin gate is a defense-in-depth IP/host allowlist enforced *in front
  * of* the admin listener. This card lets a SettingsWrite user manage the
  * lists at runtime — but only when env vars haven't pinned the config.
- * When `TEMPS_ADMIN_ALLOWED_IPS` (or its siblings) is set, the backend
+ * When `WEBCASA_ADMIN_ALLOWED_IPS` (or its siblings) is set, the backend
  * returns `editable: false` and the UI renders read-only with a banner
  * explaining why.
  */
@@ -142,9 +142,9 @@ export function AdminGateCard() {
             <Lock className="h-4 w-4" />
             <AlertTitle>{t('adminGate.envTitle')}</AlertTitle>
             <AlertDescription>
-              <code>TEMPS_ADMIN_ALLOWED_IPS</code> /{' '}
-              <code>TEMPS_ADMIN_ALLOWED_HOSTS</code> /{' '}
-              <code>TEMPS_ADMIN_TRUST_FORWARDED_FOR</code>
+              <code>WEBCASA_ADMIN_ALLOWED_IPS</code> /{' '}
+              <code>WEBCASA_ADMIN_ALLOWED_HOSTS</code> /{' '}
+              <code>WEBCASA_ADMIN_TRUST_FORWARDED_FOR</code>
               {t('adminGate.envDescSuffix')}
             </AlertDescription>
           </Alert>

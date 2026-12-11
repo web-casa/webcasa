@@ -564,7 +564,7 @@ export const zhCNSettingsInfra = {
     '超过此时长的 OTel 日志记录将被永久删除。范围 1–3650 天，默认 90 天。',
   'settingsMonitoring.logsTraces.containerLogsLabel': '容器日志',
   'settingsMonitoring.logsTraces.containerLogsDesc':
-    '从部署和数据库容器收集的 stdout/stderr：磁盘或 S3 上的分块文件、目录元数据行，以及启用后的 ClickHouse 行索引。',
+    '从部署和数据库容器收集的 stdout/stderr：磁盘或对象存储上的分块文件与嵌入式 Turso 目录元数据行。',
   'settingsMonitoring.logsTraces.containerLogsHelp':
     '超过此时长的分块每小时标记一次删除，并在 1 小时宽限期后移除文件。范围 1–3650 天，默认 30 天。',
   'settingsMonitoring.logsTraces.cacheLabel': '容器日志读取缓存',
@@ -877,8 +877,8 @@ export const zhCNSettingsInfra = {
   'settingsVersion.unknownVersion': '未知',
   'settingsVersion.fromInstalledVersion': '（跟随当前已安装版本）',
   'settingsVersion.managedByPrefix': '托管方式：',
-  'settingsVersion.restartManual': '安装更新后不会自动重启 temps',
-  'settingsVersion.restartAuto': '安装更新后会自动重启 temps',
+  'settingsVersion.restartManual': '安装更新后不会自动重启 Web.Casa',
+  'settingsVersion.restartAuto': '安装更新后会自动重启 Web.Casa',
   'settingsVersion.checkForUpdates': '检查更新',
   'settingsVersion.binaryPrefix': '二进制路径：',
   'settingsVersion.channel.title': '发布通道',
@@ -912,7 +912,7 @@ export const zhCNSettingsInfra = {
   'settingsVersion.console.flagOverridePrefix': '此服务器启动时传入了 ',
   'settingsVersion.console.flagOverrideOr': '（或 ',
   'settingsVersion.console.flagOverrideSuffix':
-    '），会覆盖此设置。请移除该启动参数或环境变量并重启 temps 后再启用控制台更新。',
+    '），会覆盖此设置。请移除该启动参数或环境变量并重启 Web.Casa 后再启用控制台更新。',
   'settingsVersion.checkFailedFallback': '检查新版本失败。',
   'settingsVersion.availability.isAvailable': ' 已发布',
   'settingsVersion.availability.youHavePrefix': '（当前版本 ',
@@ -927,7 +927,7 @@ export const zhCNSettingsInfra = {
   'settingsVersion.lastAttempt.title': '上次更新尝试',
   'settingsVersion.lastAttempt.succeeded': '更新成功',
   'settingsVersion.lastAttempt.failed': '更新失败',
-  'settingsVersion.lastAttempt.pendingRestart': '已安装 — 请重启 temps 生效',
+  'settingsVersion.lastAttempt.pendingRestart': '已安装 — 请重启 Web.Casa 生效',
   'settingsVersion.lastAttempt.inProgress': '进行中',
   'settingsVersion.lastAttempt.previousBinaryPrefix': '旧版本二进制保留于 ',
 
@@ -939,7 +939,7 @@ export const zhCNSettingsInfra = {
   'updateDialog.phase.installing': '正在安装…',
   'updateDialog.phase.migrating': '正在执行数据库迁移…',
   'updateDialog.phase.restarting': '正在重启服务器…',
-  'updateDialog.phase.pending_restart': '已安装 — 等待您手动重启 temps',
+  'updateDialog.phase.pending_restart': '已安装 — 等待您手动重启 Web.Casa',
   'updateDialog.phase.failed': '更新失败',
   'updateDialog.phase.working': '正在处理…',
   'updateDialog.blocked.noPermission':
@@ -948,14 +948,14 @@ export const zhCNSettingsInfra = {
   'updateDialog.title.succeeded': '更新完成',
   'updateDialog.title.installed': '更新已安装',
   'updateDialog.title.failed': '更新失败',
-  'updateDialog.title.updating': '正在更新 temps',
-  'updateDialog.title.confirm': '更新 temps',
+  'updateDialog.title.updating': '正在更新 Web.Casa',
+  'updateDialog.title.confirm': '更新 Web.Casa',
   'updateDialog.action.reloadConsole': '刷新控制台',
   'updateDialog.action.hide': '隐藏',
   'updateDialog.action.install': '安装更新',
   'updateDialog.action.updateAndRestart': '更新并重启',
   'updateDialog.confirm.latestReleaseFallback': '最新版本',
-  'updateDialog.confirm.downloadPrefix': 'temps 将下载 ',
+  'updateDialog.confirm.downloadPrefix': 'Web.Casa 将下载 ',
   'updateDialog.confirm.verifyMiddle': '、校验其摘要并替换二进制文件',
   'updateDialog.confirm.currentlyPrefix': '（当前版本 ',
   'updateDialog.confirm.currentlySuffix': '）',
@@ -964,13 +964,13 @@ export const zhCNSettingsInfra = {
   'updateDialog.confirm.willRestartNote':
     '重启期间服务器（包括已部署应用的代理流量）将短暂中断数秒。旧版本二进制会保留在新文件旁，方便您手动回滚。',
   'updateDialog.confirm.manualRestartNote':
-    '服务不会中断：在您手动重启之前，temps 会继续运行当前版本，重启后新版本才会接管。旧版本二进制会保留在新文件旁，方便您手动回滚。',
+    '服务不会中断：在您手动重启之前，Web.Casa 会继续运行当前版本，重启后新版本才会接管。旧版本二进制会保留在新文件旁，方便您手动回滚。',
   'updateDialog.confirm.checkingServer': '正在检查此服务器…',
   'updateDialog.confirm.replacesPrefix': '将替换 ',
   'updateDialog.watching.expectRestartNote':
     '重启过程中控制台会暂时与服务器失联，这是正常现象。服务恢复后本弹窗会立即显示结果。',
   'updateDialog.watching.manualRestartNote':
-    '执行期间 temps 会保持在线；在您手动重启后新版本即会生效。',
+    '执行期间 Web.Casa 会保持在线；在您手动重启后新版本即会生效。',
   'updateDialog.watching.waitedTooLongPrefix':
     '服务器尚未恢复响应。请在宿主机上检查服务状态（',
   'updateDialog.watching.waitedTooLongAnd': ' 与 ',
@@ -981,11 +981,12 @@ export const zhCNSettingsInfra = {
   'updateDialog.migrations.progress.other':
     '已执行 {{applied}} / {{total}} 项数据库迁移',
   'updateDialog.migrations.checking': '正在检查待执行的数据库迁移…',
-  'updateDialog.result.pendingRestartMiddle': ' 已安装，但 temps 当前仍在运行 ',
+  'updateDialog.result.pendingRestartMiddle':
+    ' 已安装，但 Web.Casa 当前仍在运行 ',
   'updateDialog.result.pendingRestartNote':
-    '此宿主机上没有自动重启 temps 的守护配置，因此更新将在您下次手动重启时生效。',
+    '此宿主机上没有自动重启 Web.Casa 的守护配置，因此更新将在您下次手动重启时生效。',
   'updateDialog.result.previousBinaryPrefix': '旧版本二进制保留于 ',
-  'updateDialog.result.succeededPrefix': 'temps 现已运行 ',
+  'updateDialog.result.succeededPrefix': 'Web.Casa 现已运行 ',
   'updateDialog.result.succeededWas': '（原版本 ',
   'updateDialog.result.succeededSuffix': '）。',
   'updateDialog.result.succeededNote': '请刷新控制台以加载匹配的前端资源。',

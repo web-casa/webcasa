@@ -19,9 +19,12 @@ export const SERVICE_TYPES: {
   description: string
 }[] = [
   { id: 'postgres', name: 'PostgreSQL', description: 'Reliable Relational Database' },
-  { id: 'redis', name: 'Redis', description: 'In-Memory Data Store' },
-  { id: 's3', name: 'S3', description: 'Object Storage (MinIO)' },
+  { id: 'mariadb', name: 'MariaDB', description: 'MySQL-compatible Relational Database' },
+  { id: 'mysql', name: 'MySQL', description: 'Popular Open-Source SQL Database' },
   { id: 'mongodb', name: 'MongoDB', description: 'Document Database' },
+  { id: 'redis', name: 'Redis', description: 'In-Memory Data Store' },
+  { id: 'valkey', name: 'Valkey', description: 'Open-Source Redis-Compatible Key-Value Store' },
+  { id: 'tursodb', name: 'TursoDB', description: 'Self-Hosted libSQL / SQLite Server' },
 ]
 
 /**

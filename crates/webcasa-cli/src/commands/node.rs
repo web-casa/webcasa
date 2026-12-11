@@ -100,7 +100,7 @@ pub struct NodeRemoveCommand {
     /// Skip confirmation prompt
     #[arg(long)]
     pub yes: bool,
-    /// Remove the node even if containers Temps placed on it could not be
+    /// Remove the node even if containers Web.Casa placed on it could not be
     /// confirmed removed (only when the host is gone for good). They are
     /// recorded as orphaned and listed in the output.
     #[arg(long)]
@@ -252,7 +252,7 @@ async fn execute_list(cmd: NodeListCommand) -> anyhow::Result<()> {
 
     if data.nodes.is_empty() {
         println!("No worker nodes registered.");
-        println!("Run {} to add a worker node.", "temps join".bright_cyan());
+        println!("Run {} to add a worker node.", "webcasa join".bright_cyan());
         return Ok(());
     }
 
@@ -437,7 +437,7 @@ async fn execute_drain(cmd: NodeDrainCommand) -> anyhow::Result<()> {
                 );
                 println!(
                     "  Check status with: {} {}",
-                    "temps node show".bright_cyan(),
+                    "webcasa node show".bright_cyan(),
                     cmd.node_id
                 );
                 return Ok(());
@@ -462,7 +462,7 @@ async fn execute_drain(cmd: NodeDrainCommand) -> anyhow::Result<()> {
                             if status.can_remove {
                                 println!(
                                     "  Node can be safely removed with: {} {}",
-                                    "temps node remove".bright_cyan(),
+                                    "webcasa node remove".bright_cyan(),
                                     cmd.node_id
                                 );
                             } else if status.remaining_sandboxes > 0 {

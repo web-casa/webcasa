@@ -212,7 +212,7 @@ async function listApiKeysAction(options: { json?: boolean }): Promise<void> {
 
   if (keys.length === 0) {
     info('No API keys found')
-    info('Run: temps apikeys create --name my-key --role user -y')
+    info('Run: webcasa apikeys create --name my-key --role user -y')
     newline()
     return
   }

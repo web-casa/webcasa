@@ -40,7 +40,7 @@ to raw API calls.
 
 1. **Pick the target.** A project environment reads the database it is linked
    to, usually `<project>_<environment>`. For Redis, the target is that same
-   resource name; Temps maps it to the environment's logical database.
+   resource name; Web.Casa maps it to the environment's logical database.
 2. **Keep the source secret.** Put the connection string in an environment
    variable and pass its name; never place it on the command line, in chat, or
    in a file you commit. Ask the user to export it themselves when it is not

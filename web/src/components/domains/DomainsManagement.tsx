@@ -316,7 +316,7 @@ export function DomainsManagement({
               ]}
             />
             {/* Always offered: a tunnel covers its own names only, and any
-                other domain can get a Temps certificate (ADR 058 D10). */}
+                other domain can get a Web.Casa certificate (ADR 058 D10). */}
             <CreateActionButton
               to="/domains/add"
               label={t('domains.addDomain')}
@@ -652,7 +652,7 @@ function TunnelZoneStatus({
 
 /**
  * What each tunnel serves: the names under its domain, and nothing else.
- * Every other domain gets HTTPS from a Temps certificate.
+ * Every other domain gets HTTPS from a Web.Casa certificate.
  */
 export function TunnelCoverage({
   connectors,
@@ -687,7 +687,7 @@ export function TunnelCoverage({
         )
       })}
       <li className="pl-5">
-        Other domains get HTTPS from a Temps certificate.
+        Other domains get HTTPS from a Web.Casa certificate.
       </li>
     </ul>
   )

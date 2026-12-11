@@ -87,7 +87,7 @@ export function registerImportsCommands(program: Command): void {
     .command('migrate')
     .alias('imports')
     .alias('import')
-    .description('Migrate a project from another platform (Vercel, Coolify, Dokploy, CapRover, Portainer, Kubernetes, Docker) into temps')
+    .description('Migrate a project from another platform (Vercel, Coolify, Dokploy, CapRover, Portainer, Kubernetes, Docker) into Web.Casa')
 
   imports
     .command('sources')
@@ -135,7 +135,7 @@ export function registerImportsCommands(program: Command): void {
     .option('--username <name>', 'Admin username (portainer source, defaults to "admin")')
     .option('--kubeconfig <path>', 'Path to a kubeconfig file (kubernetes source)')
     .option('--deploy-yml <path>', 'Path to config/deploy.yml (kamal source)')
-    .option('--project-name <name>', 'Name for the new temps project (defaults to the source project name)')
+    .option('--project-name <name>', 'Name for the new Web.Casa project (defaults to the source project name)')
     .option('--preset <preset>', 'Build preset (defaults to "nixpacks" for git sources, "dockerfile" otherwise)')
     .option('--directory <dir>', 'Project subdirectory', '.')
     .option('--branch <branch>', 'Branch to deploy', 'main')
@@ -151,7 +151,7 @@ export function registerImportsCommands(program: Command): void {
     .command('execute')
     .description('Execute a previously created import plan by session ID')
     .requiredOption('--session-id <id>', 'Import session ID (from `imports plan`)')
-    .option('--project-name <name>', 'Name for the new temps project')
+    .option('--project-name <name>', 'Name for the new Web.Casa project')
     .option('--preset <preset>', 'Build preset', 'nixpacks')
     .option('--directory <dir>', 'Project subdirectory', '.')
     .option('--branch <branch>', 'Branch to deploy', 'main')
@@ -352,7 +352,7 @@ async function planAction(options: PlanOptions): Promise<void> {
   keyValue('Can execute', planResult.can_execute ? colors.success('yes') : colors.error('no'))
   newline()
   info('To execute this plan, run:')
-  info(`  temps migrate execute --session-id ${planResult.session_id} --project-name <name>`)
+  info(`  webcasa migrate execute --session-id ${planResult.session_id} --project-name <name>`)
   info('Add --no-start to import it without starting the application.')
   newline()
 }
@@ -420,8 +420,8 @@ async function runAction(options: RunOptions): Promise<void> {
   if (!options.yes) {
     const confirmed = await promptConfirm({
       message: options.start
-        ? 'Import into a new temps project and start the application?'
-        : 'Import into a new temps project without starting the application?',
+        ? 'Import into a new Web.Casa project and start the application?'
+        : 'Import into a new Web.Casa project without starting the application?',
       default: false,
     })
     if (!confirmed) {
@@ -491,8 +491,8 @@ async function executeSessionAction(options: {
   if (!options.yes) {
     warning(
       options.start
-        ? 'This will create real resources (services, a project, a deployment) in temps.'
-        : 'This will create real resources (services, a project) in temps.',
+        ? 'This will create real resources (services, a project, a deployment) in Web.Casa.'
+        : 'This will create real resources (services, a project) in Web.Casa.',
     )
     const confirmed = await promptConfirm({ message: 'Continue?', default: false })
     if (!confirmed) {

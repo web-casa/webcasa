@@ -4,28 +4,36 @@
 import { credentials } from '../config/store.js'
 import { colors } from '../ui/output.js'
 
-const CLOUD_URL = process.env.TEMPS_CLOUD_URL ?? 'https://temps.sh'
+const CLOUD_URL = process.env.WEBCASA_CLOUD_URL ?? process.env.TEMPS_CLOUD_URL ?? 'https://web.casa'
 
 export function getCloudUrl(): string {
   return CLOUD_URL
 }
 
 export async function requireCloudAuth(): Promise<string> {
-  const envToken = process.env.TEMPS_CLOUD_TOKEN || process.env.TEMPS_CLOUD_API_KEY
+  const envToken =
+    process.env.WEBCASA_CLOUD_TOKEN ||
+    process.env.WEBCASA_CLOUD_API_KEY ||
+    process.env.TEMPS_CLOUD_TOKEN ||
+    process.env.TEMPS_CLOUD_API_KEY
   if (envToken) {
     return envToken
   }
 
   const key = await credentials.get('cloudApiKey')
   if (!key) {
-    console.error(colors.error('Not logged in to Temps Cloud. Run: temps cloud login'))
+    console.error(colors.error('Not logged in to Web.Casa Cloud. Run: webcasa cloud login'))
     process.exit(1)
   }
   return key
 }
 
 export async function isCloudAuthenticated(): Promise<boolean> {
-  const envToken = process.env.TEMPS_CLOUD_TOKEN || process.env.TEMPS_CLOUD_API_KEY
+  const envToken =
+    process.env.WEBCASA_CLOUD_TOKEN ||
+    process.env.WEBCASA_CLOUD_API_KEY ||
+    process.env.TEMPS_CLOUD_TOKEN ||
+    process.env.TEMPS_CLOUD_API_KEY
   if (envToken) return true
 
   const key = await credentials.get('cloudApiKey')

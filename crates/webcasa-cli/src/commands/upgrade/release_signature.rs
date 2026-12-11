@@ -155,7 +155,7 @@ pub(crate) enum ReleaseSignatureError {
 
     #[error(
         "The Sigstore signature on {asset} of release {tag} was made by '{observed}', not by the \
-         Temps release workflow '{expected}'. Refusing to install it"
+         Web.Casa release workflow '{expected}'. Refusing to install it"
     )]
     IdentityMismatch {
         tag: String,
@@ -206,7 +206,7 @@ impl ReleaseSignatureError {
 pub(crate) fn host_unsigned_remedy(tag: &str) -> String {
     format!(
         "Releases published before signing was introduced have none; to install one anyway on \
-         the strength of its SHA-256 checksum alone, run `temps upgrade --version {tag} \
+         the strength of its SHA-256 checksum alone, run `webcasa upgrade --version {tag} \
          {ALLOW_UNSIGNED_FLAG}`"
     )
 }

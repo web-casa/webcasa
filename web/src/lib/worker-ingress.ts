@@ -227,8 +227,8 @@ export function scopeLabel(scope: AddressScope): string {
 }
 
 /**
- * What a new worker allows, chosen in Add worker and passed to `temps join`.
- * Only the worker can change it afterwards (`temps agent ingress`).
+ * What a new worker allows, chosen in Add worker and passed to `webcasa join`.
+ * Only the worker can change it afterwards (`webcasa agent ingress`).
  */
 export type JoinIngressChoice = 'off' | 'delegated' | 'fixed' | 'private'
 
@@ -269,7 +269,7 @@ export function joinIngressUnavailable(
 
 /** The command, run on the worker, that serves only its private network. */
 export const PRIVATE_INGRESS_COMMAND =
-  'temps agent ingress private --listen tailscale'
+  'webcasa agent ingress private --listen tailscale'
 
 /**
  * A private-mode worker's listener in words: where it listens and whether
@@ -309,8 +309,8 @@ export function privateIngressSummary(settings: {
 
 /** The commands, run on the worker, that let it take public traffic. */
 export const ALLOW_INGRESS_COMMANDS = {
-  delegated: 'temps agent ingress delegated',
-  fixed: 'temps agent ingress fixed --listen auto',
+  delegated: 'webcasa agent ingress delegated',
+  fixed: 'webcasa agent ingress fixed --listen auto',
 } as const
 
 /** How visitors get into a worker, at a glance: the node list and header. */

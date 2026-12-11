@@ -61,7 +61,7 @@ function translateSshPortError(
 
 /**
  * Add a server over SSH (ADR 048 D2c): read and confirm its host key, then
- * the control plane logs in, installs Temps if needed, pairs it and starts
+ * the control plane logs in, installs Web.Casa if needed, pairs it and starts
  * its agent. Credentials are sent once and never stored.
  */
 export function SshEnrollNode({ mesh }: { mesh: WireguardMeshStatusResponse }) {
@@ -268,7 +268,7 @@ export function SshEnrollNode({ mesh }: { mesh: WireguardMeshStatusResponse }) {
           {method === 'agent' && (
             <p className="text-xs">
               {t('nodesJoin.ssh.auth.agentNoteBefore')}
-              <code>temps serve</code>
+              <code>webcasa serve</code>
               {t('nodesJoin.ssh.auth.agentNoteMiddle')}
               <code>SSH_AUTH_SOCK</code>
               {t('nodesJoin.ssh.auth.agentNoteAfter')}
@@ -496,13 +496,13 @@ function EnrollmentProgress({ id }: { id: number }) {
             {data.agent_mode === 'detached' ? (
               <>
                 {t('nodesJoin.ssh.progress.detachedBefore')}
-                <code>temps agent</code>
+                <code>webcasa agent</code>
                 {t('nodesJoin.ssh.progress.detachedAfter')}
               </>
             ) : (
               <>
                 {t('nodesJoin.ssh.progress.systemdBefore')}
-                <code>temps-agent.service</code>
+                <code>webcasa-agent.service</code>
                 {t('nodesJoin.ssh.progress.systemdAfter')}
               </>
             )}

@@ -781,7 +781,7 @@ impl DeployImageJob {
         if !binding_is_private {
             self.retention_forbidden.store(true, Ordering::Release);
             return Err(WorkflowError::JobExecutionFailed(format!(
-                "Worker did not confirm that container {} is bound only to private address {}; refusing to retain or route it. Upgrade the Temps agent on this node.",
+                "Worker did not confirm that container {} is bound only to private address {}; refusing to retain or route it. Upgrade the Web.Casa agent on this node.",
                 replica.result.container_id, private_host_ip
             )));
         }
@@ -2144,7 +2144,7 @@ mod tests {
         let lines = writer.lines.lock().unwrap().clone();
         assert!(
             lines.iter().any(|line| line.contains(
-                "The image's entrypoint /app/server needs the Linux capability NET_BIND_SERVICE (set with setcap), which Temps removes by default. Allow it for this project and redeploy, or remove it from the image (`setcap -r /app/server`) and listen on a port above 1024."
+                "The image's entrypoint /app/server needs the Linux capability NET_BIND_SERVICE (set with setcap), which Web.Casa removes by default. Allow it for this project and redeploy, or remove it from the image (`setcap -r /app/server`) and listen on a port above 1024."
             )),
             "{lines:?}"
         );
@@ -2744,7 +2744,8 @@ mod tests {
             }
         });
 
-        let deployer = Arc::new(ScriptedDeployer::default());
+        let deployer: Arc<dyn webcasa_deployer::ContainerDeployer> =
+            Arc::new(ScriptedDeployer::default());
         let job = builder()
             .health_check_path(Some("/".into()))
             .health_check_timeout_secs(10)
@@ -2760,7 +2761,7 @@ mod tests {
         };
         let replica = CreatedReplica {
             context: &context,
-            deployer,
+            deployer: &deployer,
             assignment: &assignment,
             result: DeployResult {
                 container_id: "c-301".into(),

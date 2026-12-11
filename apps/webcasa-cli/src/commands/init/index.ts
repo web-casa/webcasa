@@ -56,7 +56,7 @@ async function init(projectSlug: string | undefined, options: InitOptions): Prom
     slug = projectSlug
     info(`Found project: ${colors.bold(project.name)}`)
   } else if (options.yes) {
-    throw new Error('Project slug is required with --yes flag. Use: temps init <project-slug> --yes')
+    throw new Error('Project slug is required with --yes flag. Use: webcasa init <project-slug> --yes')
   } else {
     // Interactive: link existing or create new
     const action = await promptSelect({
@@ -65,7 +65,7 @@ async function init(projectSlug: string | undefined, options: InitOptions): Prom
         {
           name: 'Link existing project',
           value: 'link',
-          description: 'Connect this directory to an existing Temps project',
+          description: 'Connect this directory to an existing Web.Casa project',
         },
         {
           name: 'Create new project',
@@ -77,8 +77,8 @@ async function init(projectSlug: string | undefined, options: InitOptions): Prom
 
     if (action === 'create') {
       info('Starting project creation wizard...')
-      info(`Run: ${colors.bold('temps projects create')}`)
-      info('Then link with: temps link <project-slug>')
+      info(`Run: ${colors.bold('webcasa projects create')}`)
+      info('Then link with: webcasa link <project-slug>')
       return
     }
 
@@ -96,7 +96,7 @@ async function init(projectSlug: string | undefined, options: InitOptions): Prom
 
     if (projects.length === 0) {
       warning('No projects found')
-      info('Create one with: temps projects create')
+      info('Create one with: webcasa projects create')
       return
     }
 
@@ -126,15 +126,15 @@ async function init(projectSlug: string | undefined, options: InitOptions): Prom
 
   newline()
   info('Next steps:')
-  info(`  ${colors.muted('temps up')}        ${colors.muted('# Deploy this project')}`)
-  info(`  ${colors.muted('temps status')}    ${colors.muted('# View project status')}`)
-  info(`  ${colors.muted('temps env:pull')}  ${colors.muted('# Pull environment variables')}`)
+  info(`  ${colors.muted('webcasa up')}        ${colors.muted('# Deploy this project')}`)
+  info(`  ${colors.muted('webcasa status')}    ${colors.muted('# View project status')}`)
+  info(`  ${colors.muted('webcasa env:pull')}  ${colors.muted('# Pull environment variables')}`)
 }
 
 export function registerInitCommand(program: Command): void {
   program
     .command('init [project-slug]')
-    .description('Initialize a Temps project in the current directory')
+    .description('Initialize a Web.Casa project in the current directory')
     .option('-n, --name <name>', 'Project name (for new projects)')
     .option('-y, --yes', 'Skip confirmation prompts')
     .action(init)

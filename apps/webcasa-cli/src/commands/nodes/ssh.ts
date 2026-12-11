@@ -170,7 +170,7 @@ export function registerNodesSshCommands(nodes: Command): void {
   const ssh = nodes
     .command('ssh')
     .description(
-      'Add servers over SSH: the control plane logs in, installs temps if needed, pairs the ' +
+      'Add servers over SSH: the control plane logs in, installs webcasa if needed, pairs the ' +
         'server and starts its agent. Lists recent ones and their progress'
     )
     .option('--page <n>', 'Page to show (default 1)')
@@ -467,7 +467,7 @@ function printOutcome(enrollment: NodeSshEnrollmentResponse): void {
     if (enrollment.agent_mode === 'detached') {
       warning(
         'The server has no systemd: its agent was started in the background and will not ' +
-          'come back after a reboot. Run `temps agent` there under a supervisor.'
+          'come back after a reboot. Run `webcasa agent` there under a supervisor.'
       )
     }
   } else {

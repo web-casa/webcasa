@@ -17,7 +17,7 @@ class CliReferenceTests(unittest.TestCase):
                 (root / skill / 'SKILL.md').write_text(
                     'Generated from: @webcasa/cli@1.2.3\nbunx @webcasa/cli@latest --help')
             self.assertEqual(check_cli_references(root), [])
-            (root / 'temps/SKILL.md').write_text('npx @webcasa/cli@1.2.3 --help')
+            (root / 'webcasa/SKILL.md').write_text('npx @webcasa/cli@1.2.3 --help')
             self.assertEqual(len(check_cli_references(root)), 1)
 
     def test_beta_is_allowed_but_mixing_channels_fails(self):
@@ -28,11 +28,11 @@ class CliReferenceTests(unittest.TestCase):
                 (root / skill / 'SKILL.md').write_text(
                     'Generated from: @webcasa/cli@0.2.0-beta.1\nbunx @webcasa/cli@beta --help')
             self.assertEqual(check_cli_references(root), [])
-            (root / 'temps/SKILL.md').write_text('npx @webcasa/cli@latest --help')
+            (root / 'webcasa/SKILL.md').write_text('npx @webcasa/cli@latest --help')
             errors = check_cli_references(root)
             self.assertEqual(len(errors), 1)
             self.assertIn('mix channels', errors[0])
-            (root / 'temps/SKILL.md').write_text('npx @webcasa/cli@beta.1 --help')
+            (root / 'webcasa/SKILL.md').write_text('npx @webcasa/cli@beta.1 --help')
             self.assertIn('stale CLI invocation pin', check_cli_references(root)[0])
 
     def test_checked_in_skills(self):

@@ -80,6 +80,11 @@ import {
   resolveDeploymentUrlBase,
 } from '@/components/templates/envVarGenerators'
 import { useI18n, type TranslateFn } from '@/i18n'
+import {
+  localizeTemplateDescription,
+  localizeTemplateEnvDescription,
+  localizeTemplateTag,
+} from '@/lib/template-catalog-i18n'
 import { useSettings } from '@/hooks/useSettings'
 import { getErrorMessage } from '@/utils/errorHandling'
 import { cn } from '@/lib/utils'
@@ -940,7 +945,13 @@ function SingleServiceTemplateConfigurator({
                     <Star className="h-4 w-4 text-yellow-500 fill-yellow-500" />
                   )}
                 </CardTitle>
-                <CardDescription>{template.description}</CardDescription>
+                <CardDescription>
+                  {localizeTemplateDescription(
+                    template.slug,
+                    template.description,
+                    t
+                  )}
+                </CardDescription>
               </div>
             </div>
             <Badge variant="secondary">{template.preset}</Badge>
@@ -950,7 +961,7 @@ function SingleServiceTemplateConfigurator({
           <div className="flex flex-wrap gap-2">
             {template.tags.map((tag) => (
               <Badge key={tag} variant="outline" className="text-xs">
-                {tag}
+                {localizeTemplateTag(tag, t)}
               </Badge>
             ))}
           </div>
@@ -2029,7 +2040,11 @@ function SingleServiceTemplateConfigurator({
                                 </div>
                                 {templateVar?.description && (
                                   <p className="text-pretty text-base text-muted-foreground sm:text-sm">
-                                    {templateVar.description}
+                                    {localizeTemplateEnvDescription(
+                                      envVar.key,
+                                      templateVar.description,
+                                      t
+                                    )}
                                   </p>
                                 )}
                                 <FormMessage />

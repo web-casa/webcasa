@@ -1060,9 +1060,9 @@ impl DnsProvider for Route53Provider {
                     .and_then(|alias| alias.dns_name.as_deref())
                 {
                     Some(target) => format!(
-                        "Route 53 has an alias record set at this name and type (to {target}); temps cannot read its value, so it will not manage it"
+                        "Route 53 has an alias record set at this name and type (to {target}); Web.Casa cannot read its value, so it will not manage it"
                     ),
-                    None => "Route 53 has a record set at this name and type whose values temps cannot read, so it will not manage it".to_string(),
+                    None => "Route 53 has a record set at this name and type whose values Web.Casa cannot read, so it will not manage it".to_string(),
                 };
                 return Err(DnsError::RecordConflict {
                     domain: domain.to_string(),
@@ -1091,7 +1091,7 @@ impl DnsProvider for Route53Provider {
 
         let change_request = ChangeResourceRecordSetsRequest {
             change_batch: ChangeBatch {
-                comment: Some("Created by Temps".to_string()),
+                comment: Some("Created by Web.Casa".to_string()),
                 changes: Changes {
                     change: vec![Change {
                         action: "CREATE".to_string(),
@@ -1171,7 +1171,7 @@ impl DnsProvider for Route53Provider {
         // Route 53 uses UPSERT for create-or-update
         let change_request = ChangeResourceRecordSetsRequest {
             change_batch: ChangeBatch {
-                comment: Some("Updated by Temps".to_string()),
+                comment: Some("Updated by Web.Casa".to_string()),
                 changes: Changes {
                     change: vec![Change {
                         action: "UPSERT".to_string(),
@@ -1251,7 +1251,7 @@ impl DnsProvider for Route53Provider {
 
         let change_request = ChangeResourceRecordSetsRequest {
             change_batch: ChangeBatch {
-                comment: Some("Deleted by Temps".to_string()),
+                comment: Some("Deleted by Web.Casa".to_string()),
                 changes: Changes {
                     change: vec![Change {
                         action: "DELETE".to_string(),

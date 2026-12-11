@@ -80,7 +80,7 @@ export function requireApiShape<T>(
 ): T {
   if (!isShape(data)) {
     throw new ApiResponseError(
-      `Unexpected reply while ${operation}: the server did not return a Temps API response. Check the URL.`,
+      `Unexpected reply while ${operation}: the server did not return a Web.Casa API response. Check the URL.`,
     )
   }
   return data
@@ -130,11 +130,11 @@ export async function assertTempsApiResponse(
 
   const where = `The server at ${request.url}`
   const status = `HTTP ${response.status}`
-  const hint = 'Check the URL: it must be the address of the Temps server, not a page of its console.'
+  const hint = 'Check the URL: it must be the address of the Web.Casa server, not a page of its console.'
 
   if (isHtmlContentType(contentType)) {
     throw new ApiResponseError(
-      `${where} did not return a Temps API response (${status}, ${contentType.split(';')[0]?.trim()}). ${hint}`,
+      `${where} did not return a Web.Casa API response (${status}, ${contentType.split(';')[0]?.trim()}). ${hint}`,
       response.status,
       request.url,
     )
@@ -145,7 +145,7 @@ export async function assertTempsApiResponse(
     // body may be large or long-lived, so it is never read to the end.
     if (await hasEmptyBody(response)) {
       throw new ApiResponseError(
-        `${where} returned an empty body (${status}) where a Temps API response was expected. ${hint}`,
+        `${where} returned an empty body (${status}) where a Web.Casa API response was expected. ${hint}`,
         response.status,
         request.url,
       )
@@ -243,7 +243,7 @@ export function describeApiFailure(
   if (typeof error === 'string') {
     if (isHtmlContentType(contentType) || /^\s*<(!doctype|html)/i.test(error)) {
       return new ApiResponseError(
-        `${status} from ${url} (an HTML page, not a Temps API error)`,
+        `${status} from ${url} (an HTML page, not a Web.Casa API error)`,
         response.status,
         url,
       )

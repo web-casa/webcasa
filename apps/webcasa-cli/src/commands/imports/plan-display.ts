@@ -48,7 +48,7 @@ export function displayImportPlan(plan: ImportPlan, validation: ValidationReport
   const summary = plan.summary
 
   newline()
-  box(summary.headline, `${plan.source} → temps`)
+  box(summary.headline, `${plan.source} → Web.Casa`)
   newline()
 
   keyValue('Target project', plan.project.name)
@@ -219,7 +219,7 @@ function displayCostAnalysis(cost: CostAnalysis): void {
   }
   const savings = cost.recommendation.monthly_savings_usd
   if (savings != null) {
-    keyValue('Estimated temps savings', chalk.green(`$${savings.toFixed(2)}/mo`))
+    keyValue('Estimated Web.Casa savings', chalk.green(`$${savings.toFixed(2)}/mo`))
   }
   for (const note of cost.notes) {
     console.log(`  ${colors.muted(icons.bullet)} ${colors.muted(note)}`)

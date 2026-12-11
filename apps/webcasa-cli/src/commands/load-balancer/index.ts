@@ -123,7 +123,7 @@ async function listRoutesAction(options: ListOptions): Promise<void> {
 
   if (routes.length === 0) {
     info('No load balancer routes configured')
-    info('Run: temps lb create --domain example.com --target http://localhost:8080 -y')
+    info('Run: webcasa lb create --domain example.com --target http://localhost:8080 -y')
     newline()
     return
   }

@@ -14,7 +14,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useNavigate } from 'react-router'
 import { ChoiceList } from './ChoiceList'
-import { LATER_REASONS, deployAppPrompt } from './onboarding'
+import { getLaterReasons, deployAppPrompt } from './onboarding'
 import {
   hasLiveEnvironment,
   newProjects,
@@ -33,7 +33,7 @@ type Source = 'agent' | 'project'
  * rather than a second copy of it here.
  */
 export function ShipStep() {
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const updateOnboarding = useUpdateOnboarding()
@@ -44,7 +44,7 @@ export function ShipStep() {
   const source: Source = picked ?? (agentConnected ? 'agent' : 'project')
 
   const origin = window.location.origin
-  const prompt = deployAppPrompt(origin)
+  const prompt = deployAppPrompt(origin, locale)
 
   // The projects created since the step opened. One is only new:
   // projects carry no creator, and another operator may create one
@@ -104,7 +104,7 @@ export function ShipStep() {
   const later = useMutation({
     mutationFn: () =>
       updateOnboarding.mutateAsync({
-        later: [{ step: 'app', reason: LATER_REASONS.app }],
+        later: [{ step: 'app', reason: getLaterReasons(locale).app }],
         completed: true,
       }),
     onSuccess: () => navigate('/projects'),

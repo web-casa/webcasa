@@ -10,7 +10,6 @@
 import type { ReactNode } from 'react'
 import { Link } from 'react-router'
 import {
-  Database,
   DatabaseBackup,
   GitBranch,
   Globe,
@@ -548,29 +547,6 @@ export function GroupBackupsPage({ group }: { group: ProjectGroupResponse }) {
           </div>
         </ScopedList>
       )}
-    </PageContainer>
-  )
-}
-
-export type GroupObserveKind = 'logs' | 'errors' | 'traces' | 'analytics'
-
-export function GroupObservePage({
-  group,
-}: {
-  group: ProjectGroupResponse
-  kind: GroupObserveKind
-}) {
-  const { t } = useI18n()
-  return (
-    <PageContainer>
-      <EmptyState
-        size="compact"
-        icon={Database}
-        title={t('groupScoped.observe.notEnabledTitle')}
-        description={t('groupScoped.observe.notEnabledDescription', {
-          group: group.name,
-        })}
-      />
     </PageContainer>
   )
 }

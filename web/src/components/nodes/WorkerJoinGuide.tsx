@@ -101,14 +101,14 @@ function WithoutSystemdNote() {
   return (
     <>
       {t('nodesJoin.guide.withoutSystemdBefore')}
-      <code>temps agent</code>
+      <code>webcasa agent</code>
       {t('nodesJoin.guide.withoutSystemdAfter')}
     </>
   )
 }
 
 /**
- * Install Temps as root, pinned to the release this server runs so the worker
+ * Install Web.Casa as root, pinned to the release this server runs so the worker
  * matches it (the newest nightly build for a build between releases). It
  * waits (a bounded time) for that before offering a command, and says what
  * it installs whenever that is not this server's release.
@@ -171,7 +171,7 @@ function Step({
 }
 
 /**
- * Set when this control plane has no join token yet: the `temps join` steps
+ * Set when this control plane has no join token yet: the `webcasa join` steps
  * ask for one instead of showing a command with a placeholder that has no
  * value. Pairing and adding a server over SSH do not need it.
  */
@@ -194,7 +194,7 @@ function Skeletons() {
   )
 }
 
-/** In place of a `temps join` command while there is no join token. */
+/** In place of a `webcasa join` command while there is no join token. */
 function GenerateTokenFirst({ missing }: { missing: MissingJoinToken }) {
   const { t } = useI18n()
   return (
@@ -482,7 +482,7 @@ function UrlJoin({
           </AlertTitle>
           <AlertDescription className="text-amber-700 dark:text-amber-300">
             {t('nodesJoin.guide.urlJoin.httpsMissing.beforeCode', { url })}
-            <code>temps join</code>
+            <code>webcasa join</code>
             {t('nodesJoin.guide.urlJoin.httpsMissing.beforeLink')}
             <Link to="/settings" className="font-medium underline">
               {t('nodesJoin.guide.urlJoin.httpsMissing.link')}
@@ -519,7 +519,7 @@ function UrlJoin({
               endpoint: mesh.control_plane.endpoint ?? '',
               pairMethod: t('nodesJoin.guide.internet.method.pair'),
             })}
-            <code>temps serve</code>
+            <code>webcasa serve</code>
             {t('nodesJoin.guide.urlJoin.privateEndpoint.beforePrivateFlag')}
             <code>--private-address &lt;this server&apos;s public IP&gt;</code>
             {t('nodesJoin.guide.urlJoin.privateEndpoint.beforeWgFlag')}
@@ -572,7 +572,7 @@ function UrlJoin({
           {t('nodesJoin.guide.urlJoin.startAgentBefore')} <WithoutSystemdNote />{' '}
           {t('nodesJoin.guide.urlJoin.startAgentNatBefore')}
           <code>
-            temps agent --wg-endpoint &lt;public-ip&gt;:{mesh.listen_port}
+            webcasa agent --wg-endpoint &lt;public-ip&gt;:{mesh.listen_port}
           </code>
           {t('nodesJoin.guide.urlJoin.startAgentNatAfter')}
         </p>
@@ -710,7 +710,7 @@ function OutboundJoin({
           )}
           {t('nodesJoin.guide.outbound.directConnectBefore')}
           <code>
-            temps agent --wg-endpoint &lt;public-ip&gt;:{mesh.listen_port}
+            webcasa agent --wg-endpoint &lt;public-ip&gt;:{mesh.listen_port}
           </code>
           {t('nodesJoin.guide.outbound.directConnectAfter')}
         </p>
@@ -986,7 +986,7 @@ function CreatedPairing({
       </p>
       <p className="mt-1 text-xs">
         {t('nodesJoin.guide.pair.pipeNoteBefore')}
-        <code>temps join --pair -</code>
+        <code>webcasa join --pair -</code>
         {t('nodesJoin.guide.pair.pipeNoteAfter')}
       </p>
     </Step>
@@ -1246,7 +1246,7 @@ export function MeshConnectionBadge({
             ))}
             <p className="border-t pt-2 text-muted-foreground">
               {t('nodesJoin.guide.connection.doctorBefore')}
-              <code>temps doctor mesh</code>
+              <code>webcasa doctor mesh</code>
               {t('nodesJoin.guide.connection.doctorAfter')}
             </p>
           </PopoverContent>

@@ -604,7 +604,10 @@ mod tests {
         assert!(features.deployments_local);
         assert!(features.managed_services);
         assert!(features.backups_local);
-        assert!(features.sandboxes);
+        assert!(!features.sandboxes);
+        assert!(!features.sandboxes_local);
+        assert!(!features.kv);
+        assert!(!features.vulnerability_scanning);
         // No daemon was supplied, so docker must be false.
         assert!(!features.docker);
     }

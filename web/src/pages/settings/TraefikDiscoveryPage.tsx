@@ -308,7 +308,7 @@ function SetupInstructions({
         <p className="mt-1 text-sm text-muted-foreground">
           {t('settingsTraefik.setup.howPrefix')}
           <code className="rounded bg-muted px-1 py-0.5 font-mono text-xs">
-            temps serve
+            webcasa serve
           </code>
           {status.setup.requires_restart
             ? t('settingsTraefik.setup.howSuffixRestart')

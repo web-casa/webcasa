@@ -71,17 +71,17 @@ describe('targetNodesHint', () => {
 describe('nodeRoleChangeCommand', () => {
   test('offers to make an ordinary worker dedicated', () => {
     expect(nodeRoleChangeCommand({})).toBe(
-      'temps agent labels set temps.sh/role=dedicated'
+      'webcasa agent labels set temps.sh/role=dedicated'
     )
     expect(nodeRoleChangeCommand(null)).toBe(
-      'temps agent labels set temps.sh/role=dedicated'
+      'webcasa agent labels set temps.sh/role=dedicated'
     )
   })
 
   test('offers to clear the role of a dedicated or builder node', () => {
     for (const role of ['dedicated', 'builder']) {
       expect(nodeRoleChangeCommand({ 'temps.sh/role': role })).toBe(
-        'temps agent labels unset temps.sh/role'
+        'webcasa agent labels unset temps.sh/role'
       )
     }
   })

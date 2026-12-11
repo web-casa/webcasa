@@ -24,7 +24,7 @@ function readDismissedVersion(key = DISMISSED_KEY): string | null {
 }
 
 /**
- * Dashboard banner shown when the server found a newer temps release on its
+ * Dashboard banner shown when the server found a newer Web.Casa release on its
  * channel (the backend checks at startup and daily). Dismissal is persisted
  * per version: dismissing v0.2.0 keeps the banner hidden until v0.2.1 (or
  * newer) is published, so it never nags about the same release twice.
@@ -110,10 +110,10 @@ export function UpdateAvailableBanner() {
           </span>
           <span className="hidden sm:inline">
             {' '}
-            — temps <span className="font-mono">
+            — Web.Casa <span className="font-mono">
               {data.current_version}
-            </span> →{' '}
-            <strong className="font-mono">{data.latest_version}</strong>
+            </span>{' '}
+            → <strong className="font-mono">{data.latest_version}</strong>
             {data.channel &&
               ` ${t('globalAlerts.update.onChannel', { channel: data.channel })}`}
           </span>

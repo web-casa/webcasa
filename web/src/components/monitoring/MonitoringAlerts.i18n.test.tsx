@@ -332,8 +332,8 @@ describe('NoNodeSamplesState live locale switching', () => {
       '当前时间窗口内暂无工作节点采样数据'
     )
     expect(view.container.textContent).toContain('指标监控设置')
-    expect(view.container.textContent).toContain('temps serve')
-    expect(view.container.textContent).toContain('temps agent')
+    expect(view.container.textContent).toContain('webcasa serve')
+    expect(view.container.textContent).toContain('webcasa agent')
 
     await act(async () => {
       fireEvent.click(view.getByRole('button', { name: 'switch-en' }))

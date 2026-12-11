@@ -582,7 +582,7 @@ pub const fn guidance_for(code: DeploymentFailureCode) -> FailureGuidance {
         ),
         C::RepositoryAuthentication => (
             "Repository access denied",
-            "Temps could not authenticate to the Git repository. Reconnect the Git provider or update the access token, and make sure it can read this repository.",
+            "Web.Casa could not authenticate to the Git repository. Reconnect the Git provider or update the access token, and make sure it can read this repository.",
             Some(S::Git),
         ),
         C::RepositoryNotFound => (
@@ -681,8 +681,8 @@ pub const fn guidance_for(code: DeploymentFailureCode) -> FailureGuidance {
             Some(S::Build),
         ),
         C::PlatformInternal => (
-            "Internal Temps error",
-            "Temps hit an internal error unrelated to your code. Retry the deployment; if it keeps happening, send the failure report below so it can be fixed.",
+            "Internal Web.Casa error",
+            "Web.Casa hit an internal error unrelated to your code. Retry the deployment; if it keeps happening, send the failure report below so it can be fixed.",
             None,
         ),
         C::Cancelled => (
@@ -712,7 +712,7 @@ pub const fn guidance_for(code: DeploymentFailureCode) -> FailureGuidance {
         ),
         C::AppNotListening => (
             "App is not listening on the expected port",
-            "Temps received no HTTP readiness response on the configured port. Check the runtime logs, make your app serve HTTP on 0.0.0.0 (not localhost) and on the PORT environment variable, or set the port your app actually uses in the deployment settings.",
+            "Web.Casa received no HTTP readiness response on the configured port. Check the runtime logs, make your app serve HTTP on 0.0.0.0 (not localhost) and on the PORT environment variable, or set the port your app actually uses in the deployment settings.",
             Some(S::Deploy),
         ),
         C::ContainerExited => (
@@ -722,7 +722,7 @@ pub const fn guidance_for(code: DeploymentFailureCode) -> FailureGuidance {
         ),
         C::ImageNotFound => (
             "Image or tag not found",
-            "The registry has no image with that name and tag, or it is private and Temps has no credentials for it. Check the image reference for typos and that the tag was pushed; for private images add registry credentials.",
+            "The registry has no image with that name and tag, or it is private and Web.Casa has no credentials for it. Check the image reference for typos and that the tag was pushed; for private images add registry credentials.",
             Some(S::Source),
         ),
         C::RegistryAuthentication => (
@@ -752,7 +752,7 @@ pub const fn guidance_for(code: DeploymentFailureCode) -> FailureGuidance {
         ),
         C::ComposePolicyRejected => (
             "Rejected by the Compose security policy",
-            "A Compose setting is not allowed by Temps' sandbox (for example privileged, host bind mounts, host networking or extra capabilities). Remove it from the Compose file, or ask an instance administrator to relax the specific check in the Compose security settings.",
+            "A Compose setting is not allowed by Web.Casa's sandbox (for example privileged, host bind mounts, host networking or extra capabilities). Remove it from the Compose file, or ask an instance administrator to relax the specific check in the Compose security settings.",
             Some(S::Build),
         ),
         C::ComposeBuildFailed => (
@@ -767,7 +767,7 @@ pub const fn guidance_for(code: DeploymentFailureCode) -> FailureGuidance {
         ),
         C::ComposeUnavailable => (
             "Docker Compose is not installed",
-            "This host has no Docker Compose v2 plugin. Install it (docker compose version must work) and restart Temps.",
+            "This host has no Docker Compose v2 plugin. Install it (docker compose version must work) and restart Web.Casa.",
             None,
         ),
         C::VolumeMount => (
@@ -797,17 +797,17 @@ pub const fn guidance_for(code: DeploymentFailureCode) -> FailureGuidance {
         ),
         C::BuildNodeUnreachable => (
             "Build node unreachable",
-            "The build finished on a worker node, but Temps could not reach that node to fetch the built files. Check the node is online (Nodes page) and reachable from the control plane, then redeploy. If the node was removed, redeploy so the build runs on an available node.",
+            "The build finished on a worker node, but Web.Casa could not reach that node to fetch the built files. Check the node is online (Nodes page) and reachable from the control plane, then redeploy. If the node was removed, redeploy so the build runs on an available node.",
             Some(S::Deploy),
         ),
         C::EntrypointNeedsCapability => (
             "Entrypoint needs a Linux capability",
-            "The image's entrypoint binary was marked with setcap, and Temps removes every Linux capability from project containers by default, so the kernel refused to start it. If it needs NET_BIND_SERVICE (listening on a port below 1024), allow it for this project in Container security and redeploy. Or keep full hardening: remove the file capabilities from the image (`setcap -r <binary>`) and listen on a port above 1024.",
+            "The image's entrypoint binary was marked with setcap, and Web.Casa removes every Linux capability from project containers by default, so the kernel refused to start it. If it needs NET_BIND_SERVICE (listening on a port below 1024), allow it for this project in Container security and redeploy. Or keep full hardening: remove the file capabilities from the image (`setcap -r <binary>`) and listen on a port above 1024.",
             Some(S::ContainerSecurity),
         ),
         C::StaticDeployFailed => (
             "Static files could not be published",
-            "The site built, but Temps could not extract or store its files. This is usually transient or caused by the host: check free disk space on the control plane and that Docker is healthy, then redeploy. If it repeats, the deployment log shows the exact step that failed.",
+            "The site built, but Web.Casa could not extract or store its files. This is usually transient or caused by the host: check free disk space on the control plane and that Docker is healthy, then redeploy. If it repeats, the deployment log shows the exact step that failed.",
             Some(S::Deploy),
         ),
         C::DockerfileCopyNotFound => (
@@ -817,7 +817,7 @@ pub const fn guidance_for(code: DeploymentFailureCode) -> FailureGuidance {
         ),
         C::Unknown => (
             "Deployment failed",
-            "Temps could not classify this failure. Open the failed stage below for the full error and logs; sending the failure report helps improve this message.",
+            "Web.Casa could not classify this failure. Open the failed stage below for the full error and logs; sending the failure report helps improve this message.",
             None,
         ),
     };

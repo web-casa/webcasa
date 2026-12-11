@@ -254,7 +254,7 @@ describe('ImportPlanScope, ImportResult, PlatformFeatureNotice, and RepositorySe
     expect(view.getByRole('button', { name: 'Open project' })).toBeTruthy()
   })
 
-  test('PlatformFeatureNotice re-translates across en -> zh-CN -> en while keeping temps join verbatim', async () => {
+  test('PlatformFeatureNotice re-translates across en -> zh-CN -> en while keeping webcasa join verbatim', async () => {
     const view = render(
       <I18nProvider initialPreference="en">
         <LocaleControls />
@@ -265,14 +265,14 @@ describe('ImportPlanScope, ImportResult, PlatformFeatureNotice, and RepositorySe
     expect(view.container.textContent).toContain(
       'is not available in this control-plane profile'
     )
-    expect(view.container.textContent).toContain('temps join')
+    expect(view.container.textContent).toContain('webcasa join')
 
     await act(async () => {
       fireEvent.click(view.getByRole('button', { name: 'switch-zh' }))
     })
 
     expect(view.container.textContent).toContain('在当前控制平面模式下不可用')
-    expect(view.container.textContent).toContain('temps join')
+    expect(view.container.textContent).toContain('webcasa join')
 
     await act(async () => {
       fireEvent.click(view.getByRole('button', { name: 'switch-en' }))

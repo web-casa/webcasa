@@ -249,7 +249,7 @@ export async function deployStatic(options: DeployStaticOptions): Promise<void> 
         info(
           `Left out ${result.skipped.length} private ${result.skipped.length === 1 ? 'entry' : 'entries'} ` +
             `(${result.skipped.slice(0, 5).join(', ')}${result.skipped.length > 5 ? ', …' : ''}): ` +
-            'Temps never publishes dotfiles, source maps, keys, env files, database dumps or symbolic links.'
+            'Web.Casa never publishes dotfiles, source maps, keys, env files, database dumps or symbolic links.'
         )
       }
     } else {
@@ -380,7 +380,7 @@ export async function deployStatic(options: DeployStaticOptions): Promise<void> 
     } else {
       newline()
       info('Deployment running in background')
-      info(`Check status with: temps deployments list --project ${projectName}`)
+      info(`Check status with: webcasa deployments list --project ${projectName}`)
       newline()
       success('Static deployment initiated successfully!')
       newline()

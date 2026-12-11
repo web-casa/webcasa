@@ -320,7 +320,7 @@ async fn missing_bundle_is_refused_without_the_flag() {
         .to_string();
     assert!(host.starts_with(&message), "{host}");
     assert!(
-        host.contains("temps upgrade --version v0.0.8 --allow-unsigned"),
+        host.contains("webcasa upgrade --version v0.0.8 --allow-unsigned"),
         "{host}"
     );
 }

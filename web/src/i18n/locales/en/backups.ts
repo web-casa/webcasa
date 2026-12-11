@@ -158,7 +158,7 @@ export const enBackups = {
   's3SourceDetail.fact.bucket': 'Bucket',
   's3SourceDetail.fact.region': 'Region',
   's3SourceDetail.fact.source': 'Source',
-  's3SourceDetail.fact.sourceCloud': 'Web.Casa Cloud',
+  's3SourceDetail.fact.sourceCloud': 'Managed storage',
   's3SourceDetail.fact.sourceDefault': 'Default',
   's3SourceDetail.fact.sourceManual': 'Manual',
   's3SourceDetail.fact.created': 'Created',
@@ -245,9 +245,9 @@ export const enBackups = {
   's3SourceDetail.connection.workerCredentials': 'Worker node credentials',
   's3SourceDetail.connection.accessKeyId': 'Access key ID',
   's3SourceDetail.connection.secretKey': 'Secret key',
-  's3SourceDetail.workerCreds.cloud.label': 'Scoped by Web.Casa Cloud',
+  's3SourceDetail.workerCreds.cloud.label': 'Scoped by managed storage',
   's3SourceDetail.workerCreds.cloud.description':
-    'Each worker job gets a short-lived credential for its own service’s prefix, minted by Web.Casa Cloud.',
+    'Each worker job gets a short-lived credential scoped to its own service’s prefix.',
   's3SourceDetail.workerCreds.allowFull.label': 'Full credentials allowed',
   's3SourceDetail.workerCreds.allowFull.description':
     'If this store cannot mint a scoped credential, worker nodes receive this source’s own key and can read and delete every backup in the bucket.',

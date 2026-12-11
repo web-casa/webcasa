@@ -2,20 +2,20 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 /**
- * Temps for the Claude app: the server of the Temps desktop extension.
+ * Web.Casa for the Claude app: the server of the Web.Casa desktop extension.
  *
  * Claude runs it on the user's computer and talks MCP to it over stdio. It
- * forwards each message to the Temps MCP endpoint (`<server>/mcp`) with the
- * user's API key and writes back what Temps answers. Running on the computer,
+ * forwards each message to the Web.Casa MCP endpoint (`<server>/mcp`) with the
+ * user's API key and writes back what Web.Casa answers. Running on the computer,
  * it reaches a console on localhost or a tailnet that Claude's cloud cannot.
  *
- * It also answers one tool itself, `temps_deploy_folder` (`deploy.cjs`):
+ * It also answers one tool itself, `webcasa_deploy_folder` (`deploy.cjs`):
  * it packs a project folder on this computer, inside a folder the user
- * allowed, and uploads it to Temps, which builds and deploys it.
+ * allowed, and uploads it to Web.Casa, which builds and deploys it.
  *
  * It holds a credential, so it is strict about where that goes:
  * - The key is only ever sent to the server address the user set: its
- *   `/mcp` endpoint, and for `temps_deploy_folder` the project's
+ *   `/mcp` endpoint, and for `webcasa_deploy_folder` the project's
  *   environments list and source deploy route. Redirects are not followed.
  * - Plain HTTP is refused unless every address the server name resolves to
  *   is loopback or Tailscale (WireGuard encrypts tailnet traffic), and the
@@ -28,7 +28,7 @@
  * - Messages and responses are size-capped, and requests time out.
  *
  * It always asks for the write tools (`?write=1`). What a write may do is the
- * key's role: Temps proposes each write, executes it only through
+ * key's role: Web.Casa proposes each write, executes it only through
  * `confirm_action`, and checks the key's permissions again at that moment,
  * so a read-only key is refused there.
  *
@@ -48,7 +48,7 @@ const deploy = require('./deploy.cjs')
 const MAX_MESSAGE_BYTES = 8 * 1024 * 1024
 const REQUEST_TIMEOUT_MS = 5 * 60 * 1000
 const CONNECT_TIMEOUT_MS = 10 * 1000
-const USER_AGENT = 'temps-claude-extension/1'
+const USER_AGENT = 'webcasa-claude-extension/2'
 
 /** An address as compared here: no brackets, lower case, IPv4-mapped unwrapped. */
 function normalizeIp(address) {
@@ -101,7 +101,7 @@ function tailnetLocalAddresses(interfaces = os.networkInterfaces()) {
 }
 
 function notThroughTailscale(origin, address) {
-  return `The extension does not send your API key over plain HTTP to ${origin}: ${address} is in Tailscale's range, but this computer does not reach it through Tailscale, and other networks (an ISP's CGNAT) use that range unencrypted. Connect this computer to the tailnet, or serve Temps over HTTPS.`
+  return `The extension does not send your API key over plain HTTP to ${origin}: ${address} is in Tailscale's range, but this computer does not reach it through Tailscale, and other networks (an ISP's CGNAT) use that range unencrypted. Connect this computer to the tailnet, or serve Web.Casa over HTTPS.`
 }
 
 /**
@@ -147,7 +147,7 @@ async function plainHttpSource(
 }
 
 /**
- * The folders the user allowed `temps_deploy_folder` to deploy from: the
+ * The folders the user allowed `webcasa_deploy_folder` to deploy from: the
  * extension's arguments after the entry file. A setting left empty may arrive
  * as an empty or unexpanded value; those allow nothing.
  */
@@ -167,26 +167,26 @@ function allowedFolders(argv) {
  */
 function readConfig(env, argv) {
   const host = deploy.hostFor(env)
-  const raw = String(env.TEMPS_URL || '').trim()
+  const raw = String(env.WEBCASA_URL || env.TEMPS_URL || '').trim()
   if (!raw) {
     throw new Error(
-      `Set the Temps server address in ${host.settings}, for example https://temps.example.com.`
+      `Set the Web.Casa server address in ${host.settings}, for example https://panel.example.com.`
     )
   }
   let url
   try {
     url = new URL(raw)
   } catch {
-    throw new Error(`"${raw}" is not a valid Temps server address.`)
+    throw new Error(`"${raw}" is not a valid Web.Casa server address.`)
   }
   if (url.protocol !== 'https:' && url.protocol !== 'http:') {
     throw new Error(
-      `The Temps server address must start with https://, not ${url.protocol}//.`
+      `The Web.Casa server address must start with https://, not ${url.protocol}//.`
     )
   }
   if (url.username || url.password) {
     throw new Error(
-      'The Temps server address must not contain a user name or password. Put the API key in its own setting.'
+      'The Web.Casa server address must not contain a user name or password. Put the API key in its own setting.'
     )
   }
   const hostname = url.hostname.replace(/^\[|\]$/g, '')
@@ -198,14 +198,14 @@ function readConfig(env, argv) {
     throw new Error(plainHttpRefusal(url.origin))
   }
 
-  let key = String(env.TEMPS_API_KEY || '').trim()
+  let key = String(env.WEBCASA_API_KEY || env.TEMPS_API_KEY || '').trim()
   if (/^bearer\s+/i.test(key)) key = key.replace(/^bearer\s+/i, '')
   if (!key) {
-    throw new Error(`Set your Temps API key in ${host.settings}.`)
+    throw new Error(`Set your Web.Casa API key in ${host.settings}.`)
   }
   if (!/^[\x21-\x7e]+$/.test(key)) {
     throw new Error(
-      'The Temps API key contains spaces or characters a key never has. Paste it again.'
+      'The Web.Casa API key contains spaces or characters a key never has. Paste it again.'
     )
   }
   const endpoint = new URL('/mcp', url.origin)
@@ -220,7 +220,7 @@ function readConfig(env, argv) {
 }
 
 function plainHttpRefusal(origin) {
-  return `The extension does not send your API key over plain HTTP to ${origin}: only to this computer or a Tailscale address. Serve Temps over HTTPS, or reach it through Tailscale, and update the server address.`
+  return `The extension does not send your API key over plain HTTP to ${origin}: only to this computer or a Tailscale address. Serve Web.Casa over HTTPS, or reach it through Tailscale, and update the server address.`
 }
 
 /** The addresses to try for an http:// endpoint, after checking every address the name resolves to. */
@@ -250,9 +250,9 @@ const UNREACHABLE = new Set([
 ])
 
 /**
- * Send one request to the Temps server with the key. `path` is built here,
+ * Send one request to the Web.Casa server with the key. `path` is built here,
  * never taken from a message, so the key only goes to this server's MCP
- * endpoint and the two API routes `temps_deploy_folder` uses. Resolves to the
+ * endpoint and the two API routes `webcasa_deploy_folder` uses. Resolves to the
  * status, headers and body text.
  */
 async function send(config, method, path, headers, body) {
@@ -280,7 +280,7 @@ async function send(config, method, path, headers, body) {
   }
 }
 
-/** POST one MCP message to Temps. */
+/** POST one MCP message to Web.Casa. */
 function post(config, body, sessionId) {
   const headers = {
     'content-type': 'application/json',
@@ -328,7 +328,7 @@ async function sendTo(config, hostname, request, localAddress) {
     // ever. The whole exchange ends at the limit, however busy.
     const deadline = setTimeout(() => {
       req.destroy(
-        new Error(`Temps did not answer within ${limit / 1000} seconds.`)
+        new Error(`Web.Casa did not answer within ${limit / 1000} seconds.`)
       )
     }, limit)
     const settle = (fn) => (value) => {
@@ -345,7 +345,7 @@ async function sendTo(config, hostname, request, localAddress) {
         if (size > MAX_MESSAGE_BYTES) {
           req.destroy(
             new Error(
-              `Temps sent a response larger than ${MAX_MESSAGE_BYTES} bytes; it was dropped.`
+              `Web.Casa sent a response larger than ${MAX_MESSAGE_BYTES} bytes; it was dropped.`
             )
           )
           return
@@ -378,7 +378,7 @@ async function sendTo(config, hostname, request, localAddress) {
     })
     req.on('timeout', () =>
       req.destroy(
-        new Error(`Temps did not answer within ${limit / 1000} seconds.`)
+        new Error(`Web.Casa did not answer within ${limit / 1000} seconds.`)
       )
     )
     req.on('error', reject)
@@ -407,7 +407,7 @@ function statusError(status, text, origin, host) {
     return `The API key cannot read projects on ${origin}. Use a key with at least the reader role.`
   }
   if (status === 404) {
-    return `The MCP server is off on ${origin}, or the address is not a Temps console. An admin turns it on in the Temps console under Settings, MCP server.`
+    return `The MCP server is off on ${origin}, or the address is not a Web.Casa console. An admin turns it on in the Web.Casa console under Settings, MCP server.`
   }
   let detail = ''
   try {
@@ -416,7 +416,7 @@ function statusError(status, text, origin, host) {
   } catch {
     // Not a problem document; the status alone says it.
   }
-  return `Temps at ${origin} answered ${status}${detail ? `: ${String(detail).slice(0, 500)}` : '.'}`
+  return `Web.Casa at ${origin} answered ${status}${detail ? `: ${String(detail).slice(0, 500)}` : '.'}`
 }
 
 /** Forward one message; returns the messages to write back. */
@@ -428,7 +428,7 @@ async function forward(config, message, session) {
 
   if (res.status >= 300 && res.status < 400) {
     throw new Error(
-      `Temps at ${config.origin} redirected the request. The extension does not follow redirects, so your key only goes to the address you set. Set the server address to the console's final address.`
+      `Web.Casa at ${config.origin} redirected the request. The extension does not follow redirects, so your key only goes to the address you set. Set the server address to the console's final address.`
     )
   }
   if (res.status === 202 || res.status === 204) return []
@@ -441,10 +441,10 @@ async function forward(config, message, session) {
   if (type.includes('text/event-stream')) return parseSse(res.text)
   if (!res.text.trim()) return []
   // Anything but JSON here is not the MCP endpoint: most often a web page,
-  // from an address that serves a site (or a dev server) instead of Temps.
+  // from an address that serves a site (or a dev server) instead of Web.Casa.
   const notMcp = () =>
     new Error(
-      `${config.origin}/mcp answered with ${type ? type.split(';')[0] : 'something'} instead of Temps' MCP endpoint. Set the server address to the address of your Temps console.`
+      `${config.origin}/mcp answered with ${type ? type.split(';')[0] : 'something'} instead of Web.Casa's MCP endpoint. Set the server address to the address of your Web.Casa console.`
     )
   if (type && !type.includes('json')) throw notMcp()
   let body
@@ -667,12 +667,12 @@ function run(config, input, output, log) {
     if (cancelled !== undefined && localCalls.has(cancelled)) {
       // MCP: the call is not answered once cancelled. One still waiting
       // leaves the queue, freeing its place; one preparing its archive
-      // stops before its next request to Temps, the upload included; one
+      // stops before its next request to Web.Casa, the upload included; one
       // already uploading has sent its archive.
       const call = localCalls.get(cancelled)
       call.cancelled = true
       deployOneAtATime.withdraw(call)
-      log(`temps: ${deploy.DEPLOY_TOOL_NAME} request ${cancelled} cancelled`)
+      log(`webcasa: ${deploy.DEPLOY_TOOL_NAME} request ${cancelled} cancelled`)
       return
     }
     if (isRequest && isDeployCall(message)) {
@@ -690,7 +690,7 @@ function run(config, input, output, log) {
                 if (call.cancelled) {
                   return Promise.reject(
                     new Error(
-                      `${deploy.DEPLOY_TOOL_NAME} request ${id} was cancelled; nothing more is sent to Temps.`
+                      `${deploy.DEPLOY_TOOL_NAME} request ${id} was cancelled; nothing more is sent to Web.Casa.`
                     )
                   )
                 }
@@ -707,7 +707,7 @@ function run(config, input, output, log) {
         localCalls.delete(id)
       }
       log(
-        `temps: ${deploy.DEPLOY_TOOL_NAME} ${call.cancelled ? 'cancelled' : 'answered'} in ${Date.now() - started} ms`
+        `webcasa: ${deploy.DEPLOY_TOOL_NAME} ${call.cancelled ? 'cancelled' : 'answered'} in ${Date.now() - started} ms`
       )
       return
     }
@@ -718,10 +718,10 @@ function run(config, input, output, log) {
         await forward(config, message, session)
       )
       for (const reply of replies) await write(reply)
-      log(`temps: ${method} answered in ${Date.now() - started} ms`)
+      log(`webcasa: ${method} answered in ${Date.now() - started} ms`)
     } catch (error) {
       const text = error instanceof Error ? error.message : String(error)
-      log(`temps: ${text}`)
+      log(`webcasa: ${text}`)
       if (isRequest) await write(errorReply(id, -32000, text))
     }
   }
@@ -772,7 +772,7 @@ function run(config, input, output, log) {
     if (full && !input.isPaused()) input.pause()
     if (!full && input.isPaused() && !ended) input.resume()
     if (!full && Buffer.byteLength(buffer) > MAX_MESSAGE_BYTES) {
-      log(`temps: dropped a message larger than ${MAX_MESSAGE_BYTES} bytes`)
+      log(`webcasa: dropped a message larger than ${MAX_MESSAGE_BYTES} bytes`)
       buffer = ''
       discarding = true
     }
@@ -793,7 +793,7 @@ function run(config, input, output, log) {
  * Start the bridge on this process's stdio. The extension's entry file calls
  * this unconditionally: the Claude app may load that file through a wrapper
  * of its own, so a `require.main === module` check would never run it and
- * every request would time out with no output at all. `temps mcp bridge`
+ * every request would time out with no output at all. `webcasa mcp bridge`
  * calls it with its own flags in place of the environment and arguments.
  */
 function main(env = process.env, argv = process.argv.slice(2)) {
@@ -801,15 +801,15 @@ function main(env = process.env, argv = process.argv.slice(2)) {
   let config
   try {
     config = readConfig(env, argv)
-    log(`temps: ready, forwarding MCP to ${config.endpoint.href}`)
+    log(`webcasa: ready, forwarding MCP to ${config.endpoint.href}`)
     log(
       config.folders.length > 0
-        ? `temps: may deploy from ${config.folders.join(', ')}`
-        : 'temps: no folder may be deployed yet'
+        ? `webcasa: may deploy from ${config.folders.join(', ')}`
+        : 'webcasa: no folder may be deployed yet'
     )
   } catch (error) {
     config = error instanceof Error ? error : new Error(String(error))
-    log(`temps: ${config.message}`)
+    log(`webcasa: ${config.message}`)
   }
   run(config, process.stdin, process.stdout, log)
 }

@@ -6,7 +6,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { MemoryRouter } from 'react-router'
 import { FirstProjectOnboarding } from './FirstProjectOnboarding'
 
-test('empty installs choose a feature before opening its existing setup flow', () => {
+test('empty installs choose a real Web.Casa 2.0 feature before opening its setup flow', () => {
   const markup = renderToStaticMarkup(
     <MemoryRouter>
       <FirstProjectOnboarding />
@@ -14,8 +14,10 @@ test('empty installs choose a feature before opening its existing setup flow', (
   )
   expect(markup).toContain('What would you like to try first?')
   expect(markup).toContain('href="/projects/new?source=templates"')
-  expect(markup).toContain('href="/sandboxes?new=sandbox"')
-  expect(markup).toContain('Send email')
-  expect(markup).toContain('Monitor an app')
-  expect(markup).not.toContain('Deploy sample app')
+  expect(markup).toContain('href="/servers/ssh"')
+  expect(markup).toContain('href="/settings/mcp-server"')
+  expect(markup).toContain('href="/storage/create"')
+  expect(markup).not.toContain('/sandboxes')
+  expect(markup).not.toContain('/email')
+  expect(markup).not.toContain('source=monitor')
 })

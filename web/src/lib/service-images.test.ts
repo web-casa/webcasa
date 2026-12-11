@@ -25,6 +25,9 @@ describe('managed service image defaults', () => {
     expect(REDIS_MANAGED_IMAGE).toBe(DEFAULT_REDIS_IMAGE)
     expect(getSupportedImages('redis').map((option) => option.image)).toEqual([
       DEFAULT_REDIS_IMAGE,
+      'redis:8.12',
+      'redis:8.2',
+      'redis:7.4',
     ])
   })
 })

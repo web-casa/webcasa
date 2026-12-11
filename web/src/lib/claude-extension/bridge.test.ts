@@ -191,17 +191,27 @@ describe('bridge settings', () => {
     ).resolves.toBeUndefined()
   })
 
-  test('the endpoint is always /mcp on the server origin', () => {
+  test('the endpoint is always /mcp on the server origin (supports WEBCASA_* and legacy TEMPS_*)', () => {
     const config = bridge.readConfig({
-      TEMPS_URL: ' https://temps.example.com/some/page?q=1 ',
+      WEBCASA_URL: ' https://panel.example.com/some/page?q=1 ',
+      WEBCASA_API_KEY: `Bearer ${KEY}`,
+    })
+    expect(config.endpoint.href).toBe('https://panel.example.com/mcp?write=1')
+    expect(config.key).toBe(KEY)
+
+    const legacy = bridge.readConfig({
+      TEMPS_URL: ' https://panel.example.com/some/page?q=1 ',
       TEMPS_API_KEY: `Bearer ${KEY}`,
     })
-    expect(config.endpoint.href).toBe('https://temps.example.com/mcp?write=1')
-    expect(config.key).toBe(KEY)
+    expect(legacy.endpoint.href).toBe('https://panel.example.com/mcp?write=1')
+    expect(legacy.key).toBe(KEY)
   })
 
   test('only full paths count as folders to deploy from; an empty setting allows none', () => {
-    const env = { TEMPS_URL: 'https://temps.example.com', TEMPS_API_KEY: KEY }
+    const env = {
+      WEBCASA_URL: 'https://panel.example.com',
+      WEBCASA_API_KEY: KEY,
+    }
     expect(bridge.readConfig(env).folders).toEqual([])
     expect(
       bridge.readConfig(env, [
@@ -214,39 +224,51 @@ describe('bridge settings', () => {
     ).toEqual(['/Users/me/code', '/srv/apps'])
   })
 
-  test('started by the Temps CLI, it points at temps mcp add, not the extension', () => {
+  test('started by the Web.Casa CLI, it points at webcasa mcp add, not the extension', () => {
     expect(() =>
       bridge.readConfig({
-        TEMPS_URL: 'https://temps.example.com',
+        WEBCASA_URL: 'https://panel.example.com',
+        WEBCASA_BRIDGE_HOST: 'cli',
+      })
+    ).toThrow('webcasa mcp add')
+    expect(() =>
+      bridge.readConfig({
+        TEMPS_URL: 'https://panel.example.com',
         TEMPS_BRIDGE_HOST: 'cli',
       })
-    ).toThrow('temps mcp add')
+    ).toThrow('webcasa mcp add')
     expect(() =>
-      bridge.readConfig({ TEMPS_URL: 'https://temps.example.com' })
+      bridge.readConfig({ WEBCASA_URL: 'https://panel.example.com' })
     ).toThrow('the extension settings')
   })
 
   test('unusable settings are refused with what to change', () => {
     const cases: [Record<string, string>, string][] = [
-      [{ TEMPS_API_KEY: KEY }, 'Set the Temps server address'],
-      [{ TEMPS_URL: 'temps', TEMPS_API_KEY: KEY }, 'not a valid'],
+      [{ WEBCASA_API_KEY: KEY }, 'Set the Web.Casa server address'],
+      [{ WEBCASA_URL: 'webcasa', WEBCASA_API_KEY: KEY }, 'not a valid'],
       [
-        { TEMPS_URL: 'ftp://temps.example.com', TEMPS_API_KEY: KEY },
+        { WEBCASA_URL: 'ftp://panel.example.com', WEBCASA_API_KEY: KEY },
         'https://',
       ],
       [
-        { TEMPS_URL: 'https://me:pw@temps.example.com', TEMPS_API_KEY: KEY },
+        {
+          WEBCASA_URL: 'https://me:pw@panel.example.com',
+          WEBCASA_API_KEY: KEY,
+        },
         'user name or password',
       ],
       [
-        { TEMPS_URL: 'http://192.168.1.10:8080', TEMPS_API_KEY: KEY },
+        { WEBCASA_URL: 'http://192.168.1.10:8080', WEBCASA_API_KEY: KEY },
         'plain HTTP',
       ],
-      [{ TEMPS_URL: 'https://temps.example.com' }, 'Set your Temps API key'],
+      [
+        { WEBCASA_URL: 'https://panel.example.com' },
+        'Set your Web.Casa API key',
+      ],
       [
         {
-          TEMPS_URL: 'https://temps.example.com',
-          TEMPS_API_KEY: 'tk_a\r\nX-Evil: 1',
+          WEBCASA_URL: 'https://panel.example.com',
+          WEBCASA_API_KEY: 'tk_a\r\nX-Evil: 1',
         },
         'Paste it again',
       ],
@@ -423,7 +445,7 @@ describe('bridge over stdio', () => {
         result: {
           tools: [
             expect.objectContaining({
-              name: 'temps_deploy_folder',
+              name: 'webcasa_deploy_folder',
               annotations: expect.objectContaining({ destructiveHint: true }),
             }),
           ],
@@ -459,9 +481,9 @@ describe('bridge over stdio', () => {
     )
     expect(replies).toEqual([{ jsonrpc: '2.0', id: 0, result: { ok: true } }])
     expect(stderr).toContain(
-      `temps: ready, forwarding MCP to http://127.0.0.1:${server.port}/mcp?write=1`
+      `webcasa: ready, forwarding MCP to http://127.0.0.1:${server.port}/mcp?write=1`
     )
-    expect(stderr).toMatch(/temps: initialize answered in \d+ ms/)
+    expect(stderr).toMatch(/webcasa: initialize answered in \d+ ms/)
     expect(stderr).not.toContain(KEY)
   })
 
@@ -527,8 +549,8 @@ describe('bridge over stdio', () => {
       )
       const message = (replies[0] as { error: { message: string } }).error
         .message
-      expect(message).toContain("instead of Temps' MCP endpoint")
-      expect(message).toContain('address of your Temps console')
+      expect(message).toContain("instead of Web.Casa's MCP endpoint")
+      expect(message).toContain('address of your Web.Casa console')
       if (type) expect(message).toContain('text/html')
     }
   })
@@ -700,7 +722,7 @@ describe('cancelling a folder deployment', () => {
       })
       bridge.run(config, input, output, () => {})
       input.write(
-        `${JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'temps_deploy_folder', arguments: {} } })}\n`
+        `${JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'webcasa_deploy_folder', arguments: {} } })}\n`
       )
       while (!started) await Bun.sleep(1)
       input.write(
@@ -947,7 +969,7 @@ describe('cancelling a folder deployment', () => {
           jsonrpc: '2.0',
           id,
           method: 'tools/call',
-          params: { name: 'temps_deploy_folder', arguments: { n: id } },
+          params: { name: 'webcasa_deploy_folder', arguments: { n: id } },
         })
       input.write(`${call(1)}\n${call(2)}\n`)
       while (started.length === 0) await Bun.sleep(1)
@@ -1004,7 +1026,7 @@ describe('deploying a folder', () => {
         return Response.json({
           jsonrpc: '2.0',
           id: body.id,
-          result: { tools: [{ name: 'temps' }] },
+          result: { tools: [{ name: 'webcasa' }] },
         })
       }
       if (url.pathname === '/mcp/tools') {
@@ -1048,7 +1070,7 @@ describe('deploying a folder', () => {
     jsonrpc: '2.0',
     id,
     method: 'tools/call',
-    params: { name: 'temps_deploy_folder', arguments: args },
+    params: { name: 'webcasa_deploy_folder', arguments: args },
   })
 
   type ToolReply = {
@@ -1084,8 +1106,8 @@ describe('deploying a folder', () => {
       'src/index.js',
     ])
     expect(uploads[0].get('src/index.js')?.text).toBe('export default 1\n')
-    expect(stderr).toContain(`temps: may deploy from ${allowed}`)
-    expect(stderr).toMatch(/temps: temps_deploy_folder answered in \d+ ms/)
+    expect(stderr).toContain(`webcasa: may deploy from ${allowed}`)
+    expect(stderr).toMatch(/webcasa: webcasa_deploy_folder answered in \d+ ms/)
     expect(stderr).not.toContain(KEY)
   })
 
@@ -1191,6 +1213,9 @@ describe('deploying a folder', () => {
     )
     const tools = (replies[0] as { result: { tools: { name: string }[] } })
       .result.tools
-    expect(tools.map((t) => t.name)).toEqual(['temps', 'temps_deploy_folder'])
+    expect(tools.map((t) => t.name)).toEqual([
+      'webcasa',
+      'webcasa_deploy_folder',
+    ])
   })
 })

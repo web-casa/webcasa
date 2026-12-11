@@ -19,21 +19,10 @@ export interface WorkerCredentialsPresentation {
 
 /**
  * What worker nodes receive for a source's backups and restores (ADR-102).
- * A Temps Cloud managed source is always scoped: Cloud mints every worker
- * job's credential and its own token never leaves the control plane.
  */
 export function workerCredentialsPresentation(
-  policy: WorkerCredentialsPolicy | undefined,
-  managedByCloud: boolean
+  policy: WorkerCredentialsPolicy | undefined
 ): WorkerCredentialsPresentation {
-  if (managedByCloud) {
-    return {
-      label: 'Scoped by Temps Cloud',
-      description:
-        'Each worker job gets a short-lived credential for its own service’s prefix, minted by Temps Cloud.',
-      warning: false,
-    }
-  }
   if (policy === 'allow_full') {
     return {
       label: 'Full credentials allowed',

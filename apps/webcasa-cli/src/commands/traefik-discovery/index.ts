@@ -58,7 +58,7 @@ export function describeConflict(conflict: TraefikDiscoveryConflictResponse): st
     return `${conflict.host} — '${conflict.container_name}' lost to '${conflict.winner_container_name}'`
   }
   if (conflict.reason === 'owned_by_temps_route') {
-    return `${conflict.host} — '${conflict.container_name}' cannot take a Temps-managed host`
+    return `${conflict.host} — '${conflict.container_name}' cannot take a Web.Casa-managed host`
   }
   return `${conflict.host} — '${conflict.container_name}': ${conflict.detail}`
 }
@@ -71,7 +71,7 @@ export function registerTraefikDiscoveryCommands(program: Command): void {
   const discovery = program
     .command('traefik-discovery')
     .description(
-      'Route containers Temps did not deploy by reading their Traefik labels ' +
+      'Route containers Web.Casa did not deploy by reading their Traefik labels ' +
         '(an existing docker-compose / Coolify / Dokploy stack)'
     )
 
@@ -153,7 +153,7 @@ async function statusAction(options: { json?: boolean }): Promise<void> {
     }
     newline()
     info(
-      'When enabled, Temps routes containers you did not deploy through it — an existing ' +
+      'When enabled, Web.Casa routes containers you did not deploy through it — an existing ' +
         'docker-compose, Coolify or Dokploy stack — by reading their traefik.enable / ' +
         'traefik.http.routers.<name>.rule labels. Nothing about those containers changes.'
     )
@@ -172,7 +172,7 @@ async function statusAction(options: { json?: boolean }): Promise<void> {
       newline()
       warning(
         `${status.discovered_route_count} discovered route(s) are still stored from a previous ` +
-          'run. Inspect them with: temps traefik-discovery routes list'
+          'run. Inspect them with: webcasa traefik-discovery routes list'
       )
     }
     newline()
@@ -196,7 +196,7 @@ async function statusAction(options: { json?: boolean }): Promise<void> {
   newline()
   header(`${icons.clock} Last reconciliation (${formatRelativeTime(last.completed_at)})`)
   keyValue('Containers scanned', last.containers_scanned)
-  keyValue('Skipped (deployed by Temps)', last.skipped_temps_managed)
+  keyValue('Skipped (deployed by Web.Casa)', last.skipped_temps_managed)
   keyValue('Routes upserted', last.routes_upserted)
   keyValue('Routes unchanged', last.routes_unchanged)
   keyValue('Routes removed', last.routes_removed)
@@ -238,7 +238,7 @@ async function listRoutesAction(options: {
       // Distinguish "nothing found" from "the watcher isn't even running" —
       // otherwise an operator debugging alone reads an empty list as a bug.
       info('Traefik label discovery is not running on this server.')
-      info('Run: temps traefik-discovery status')
+      info('Run: webcasa traefik-discovery status')
     } else {
       info('No containers on the watched network carry routable Traefik labels.')
       info('Add traefik.enable=true and traefik.http.routers.<name>.rule=Host(`example.com`)')
@@ -325,7 +325,7 @@ async function setEnabledAction(
   } else {
     success(`${route.host} is no longer routed (container labels were not changed)`)
     console.log(
-      colors.muted(`  Restore with: temps traefik-discovery routes enable ${route.host}`)
+      colors.muted(`  Restore with: webcasa traefik-discovery routes enable ${route.host}`)
     )
   }
   newline()

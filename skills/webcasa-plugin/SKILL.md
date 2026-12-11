@@ -1,27 +1,27 @@
 ---
 name: webcasa-plugin
 description: >
-  Design, build, test, and distribute external Temps plugins with TypeScript/Bun or Rust.
+  Design, build, test, and distribute external Web.Casa plugins with TypeScript/Bun or Rust.
   Use for creating a plugin, adding an embedded console UI or deployment-event automation,
-  testing host permissions and AI, deploying it as a Temps service, publishing its image, or
+  testing host permissions and AI, deploying it as a Web.Casa service, publishing its image, or
   submitting a plugin to the public catalog. Not for in-process TempsPlugin backend crates.
 ---
 
-# Create and ship a Temps plugin
+# Create and ship a Web.Casa plugin
 
 Deliver a working external plugin, a source repository that builds its image, and evidence of
 what was verified. Continue an existing project when provided; preserve its identity,
 storage, and user changes. Publishing is a separate outcome from building or deploying.
 
 TypeScript and Rust plugins are built, deployed and published the same way: from the
-`Dockerfile` and workflow that `plugin init` writes. A plugin runs only as a Temps service,
+`Dockerfile` and workflow that `plugin init` writes. A plugin runs only as a Web.Casa service,
 from its image: do not suggest copying/symlinking a binary into the host plugin directory;
-Temps does not start plugin executables. Do not silently change the user's implementation
+Web.Casa does not start plugin executables. Do not silently change the user's implementation
 language.
 
 ## 1. Establish the contract
 
-Record the plugin's purpose, intended user, entry point in Temps, input/output, persisted
+Record the plugin's purpose, intended user, entry point in Web.Casa, input/output, persisted
 data, required host permissions, resource limits, and supported host/SDK versions. Resolve
 only missing decisions that affect the implementation. Prefer TypeScript + Bun for a new
 plugin; retain Rust for existing Rust plugins or an explicit choice.
@@ -30,14 +30,14 @@ Read applicable repository instructions. Inspect the installed CLI's `plugin --h
 and the SDK's exports instead of assuming commands from another release exist.
 The canonical starter is what `plugin init` writes (TypeScript, or Rust with `--rust`);
 the Rust source is `crates/temps-plugin-sdk/examples/service-plugin.rs`. The GitHub
-[TypeScript template](https://github.com/gotempsh/temps-plugin-template) may differ from
+[TypeScript template](https://github.com/web-casa/webcasa-plugin-template) may differ from
 it; compare its `Dockerfile` and workflow against a fresh `plugin init` project before
 relying on it. Lack of a CLI command is not a reason to invent one.
 
-Current evidence sources in a Temps checkout:
+Current evidence sources in a Web.Casa checkout:
 
 - `apps/webcasa-cli/src/commands/plugin/`: init, add (image, local image, build), build, services, add-service, remove, grants and dev simulator.
-- `crates/temps-external-plugins/src/service_runtime.rs`: how Temps attaches to a plugin service.
+- `crates/temps-external-plugins/src/service_runtime.rs`: how Web.Casa attaches to a plugin service.
 - `docs/adr/122-a-plugin-is-a-temps-service.md`: the runtime contract.
 - `crates/temps-plugin-protocol/`: protocol, permissions, manifest and events.
 - `sdks/node/packages/plugin-sdk/src/` and `crates/temps-plugin-sdk/src/`: SDK APIs.
@@ -63,7 +63,7 @@ description; keep package metadata (`package.json` `temps` or `Cargo.toml`
 `[package.metadata.temps]`) and runtime manifest consistent. Commit the lockfile. Keep
 credentials, local databases, logs, auth material, and simulator session files out of Git.
 
-The plugin runs as a Temps service from the image its `Dockerfile` builds. Verify that a
+The plugin runs as a Web.Casa service from the image its `Dockerfile` builds. Verify that a
 clean checkout builds that image (`plugin add --build` on a development instance). See
 the publishing reference for the embedded-asset consequence and for a project created
 before this flow.
@@ -77,10 +77,10 @@ come through the SDK, never database/provider credentials copied from the host.
 
 Declare the minimum host permissions and handle absent configuration and revoked grants
 visibly. Manifest declarations request permissions; administrators grant them. The plugin
-runs in its service's container and reaches Temps only through the platform API with
+runs in its service's container and reaches Web.Casa only through the platform API with
 those grants; it is never given the control-plane database or the instance data directory.
 
-Register discoverable navigation for a UI plugin. Use the selected Temps design standard,
+Register discoverable navigation for a UI plugin. Use the selected Web.Casa design standard,
 embed assets, and test its real proxy path. For deployment automation, subscribe to
 `deployment.succeeded`, keep receipt handling quick, and use bounded persistent jobs,
 idempotency, cancellation and explicit environment/project settings.
@@ -91,13 +91,13 @@ idempotency, cancellation and explicit environment/project settings.
    bounded work, and relevant security cases. Typecheck or `cargo check`, and build the image.
 2. **Local plugin simulator:** real plugin process + SDK protocol + mock host. Exercise sidebar UI,
    event delivery, duplicates, denied/granted/revoked permissions, and role restrictions.
-3. **Temps instance:** add a reviewed revision as a plugin from its image
-   (`plugin add --build`, or `--image` for a published one), open it through Temps, trigger the intended user workflow, change permissions,
+3. **Web.Casa instance:** add a reviewed revision as a plugin from its image
+   (`plugin add --build`, or `--image` for a published one), open it through Web.Casa, trigger the intended user workflow, change permissions,
    redeploy the same service and approve the update that waits. Verify persistence and relevant actor/audit attribution where supported.
 
 Read [development.md](references/development.md) for simulator commands. A standalone
 unauthenticated UI preview proves layout only. Simulator/mock AI results are not real
-provider calls or a real Temps instance. A received event is not proof the job finished.
+provider calls or a real Web.Casa instance. A received event is not proof the job finished.
 Do not label end-to-end verification complete unless the deployed workflow was exercised;
 record a concrete limitation when that environment is unavailable.
 

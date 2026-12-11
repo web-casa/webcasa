@@ -359,7 +359,7 @@ impl TelegramProvider {
                 .get("_action_label")
                 .map(|label| label.trim())
                 .filter(|label| !label.is_empty())
-                .unwrap_or("View in Temps");
+                .unwrap_or("View in Web.Casa");
             text.push_str(&format!(
                 "\n\n<a href=\"{}\">{}</a>",
                 html_escape(url),

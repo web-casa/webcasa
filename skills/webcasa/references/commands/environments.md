@@ -18,10 +18,7 @@ Apply [the CLI runtime and safety contract](../cli-runtime.md) before executing 
 - [`environments isolation`](#environments-isolation)
 - [`environments volumes`](#environments-volumes)
 - [`environments ingress`](#environments-ingress)
-- [`environments recording`](#environments-recording)
-- [`environments outbound`](#environments-outbound)
 - [`environments crons`](#environments-crons)
-- [`environments reachability`](#environments-reachability)
 - [`environments create-ingress-login-grant`](#environments-create-ingress-login-grant)
 - [`environments sleep`](#environments-sleep)
 - [`environments wake`](#environments-wake)
@@ -45,11 +42,8 @@ Manage environments and environment variables
 - `placement` - Where the scheduler would run an environment's replicas, and why
 - `isolation` - How an environment's replicas are isolated: a container (process) or a Firecracker microVM (micro_vm). Honoured only for environments whose deployments run on the workload plane
 - `volumes` - Persistent volumes mounted into an environment's replicas; a replica that mounts one is pinned to its node
-- `ingress` - Whether visitors must sign in to Temps to open an environment
-- `recording` - Show or set whether the environment's deployments record their outbound connections (destination, outcome, bytes; never headers or bodies). Takes effect on the next deployment
-- `outbound` - List the outbound connections a recording environment's deployments made, newest first
+- `ingress` - Whether visitors must sign in to Web.Casa to open an environment
 - `crons` - Manage cron jobs
-- `reachability` - Reachability commands
 - `create-ingress-login-grant` - Create ingress login grant
 - `sleep` - Sleep an on-demand environment
 - `wake` - Wake a sleeping on-demand environment
@@ -430,16 +424,12 @@ Delete a volume (id or name), and its data unless it was created with --retain
 
 ### `environments ingress`
 
-Whether visitors must sign in to Temps to open an environment
+Whether visitors must sign in to Web.Casa to open an environment
 
 **Subcommands:**
 
 - `show` - Show the login requirement and whether the proxy enforces it now
-- `set` - Require visitors to sign in to Temps, or stop requiring it
-- `delete-connector` - Delete a tunnel at the provider and unpublish every hostname it carries
-- `get-connector` - Get one tunnel
-- `retry-hostname-dns` - Retry DNS setup for a failed hostname publication on its current tunnel
-- `list-providers` - List the tunnel providers this control plane offers
+- `set` - Require visitors to sign in to Web.Casa, or stop requiring it
 
 #### `environments ingress show`
 
@@ -456,7 +446,7 @@ Show the login requirement and whether the proxy enforces it now
 
 #### `environments ingress set`
 
-Require visitors to sign in to Temps, or stop requiring it
+Require visitors to sign in to Web.Casa, or stop requiring it
 
 **Usage:** `environments ingress set <environment> [options]`
 
@@ -467,84 +457,6 @@ Require visitors to sign in to Temps, or stop requiring it
 | `-p, --project <project>` | Project slug | - | No |
 | `--require-login` | Require sign-in only when ingress mode is enforce. Check login_enforced in JSON output or Enforced now in text output | - | No |
 | `--no-require-login` | Visitors do not need to sign in | - | No |
-| `--json` | Output in JSON format | - | No |
-
-#### `environments ingress delete-connector`
-
-Delete a tunnel at the provider and unpublish every hostname it carries
-
-**Usage:** `environments ingress delete-connector <id> [options]`
-
-**Options:**
-
-| Flag | Description | Default | Required |
-|------|-------------|---------|----------|
-| `-y, --yes` | Do not ask for confirmation | - | No |
-| `--json` | Output in JSON format | - | No |
-
-#### `environments ingress get-connector`
-
-Get one tunnel
-
-**Usage:** `environments ingress get-connector <id> [options]`
-
-**Options:**
-
-| Flag | Description | Default | Required |
-|------|-------------|---------|----------|
-| `--json` | Output in JSON format | - | No |
-
-#### `environments ingress retry-hostname-dns`
-
-Retry DNS setup for a failed hostname publication on its current tunnel
-
-**Usage:** `environments ingress retry-hostname-dns <id> <hostname> [options]`
-
-**Options:**
-
-| Flag | Description | Default | Required |
-|------|-------------|---------|----------|
-| `--json` | Output in JSON format | - | No |
-
-#### `environments ingress list-providers`
-
-List the tunnel providers this control plane offers
-
-**Options:**
-
-| Flag | Description | Default | Required |
-|------|-------------|---------|----------|
-| `--json` | Output in JSON format | - | No |
-
-### `environments recording`
-
-Show or set whether the environment's deployments record their outbound connections (destination, outcome, bytes; never headers or bodies). Takes effect on the next deployment
-
-**Usage:** `environments recording <environment> [options]`
-
-**Options:**
-
-| Flag | Description | Default | Required |
-|------|-------------|---------|----------|
-| `-p, --project <project>` | Project slug | - | No |
-| `--on` | Record outbound connections | - | No |
-| `--off` | Stop recording | - | No |
-| `--json` | Output in JSON format | - | No |
-
-### `environments outbound`
-
-List the outbound connections a recording environment's deployments made, newest first
-
-**Usage:** `environments outbound <environment> [options]`
-
-**Options:**
-
-| Flag | Description | Default | Required |
-|------|-------------|---------|----------|
-| `-p, --project <project>` | Project slug | - | No |
-| `--page <n>` | Page number (default 1) | - | No |
-| `--per-page <n>` | Records per page (default 20, max 100) | - | No |
-| `--outcome <outcome>` | Only allowed, refused or failed connections | - | No |
 | `--json` | Output in JSON format | - | No |
 
 ### `environments crons`
@@ -596,230 +508,6 @@ Show cron job execution history
 | `--id <id>` | Cron job ID | - | Yes |
 | `--page <page>` | Page number | `1` | No |
 | `--per-page <count>` | Items per page | `20` | No |
-| `--json` | Output in JSON format | - | No |
-
-### `environments reachability`
-
-Reachability commands
-
-**Subcommands:**
-
-- `get-certificate-methods` - Which ways to give a domain HTTPS work here
-- `check-cloudflare-token` - Check which permissions a pasted Cloudflare API token has
-- `get-connector-hosts` - What a tunnel publishes for environments, or would once turned on
-- `set-connector-hosts` - Turn a tunnel's environment hosts on or off
-- `get` - Whether visitors can reach each address of an environment
-- `apply` - Carry out one option of a stored plan
-- `get-choices` - Which audiences, and which ways in, can work for an environment
-- `plan` - What *Make it reachable* would do for an address
-- `list-runs` - The newest runs of an environment
-- `get-run` - One run, with the progress of each step and what it created
-- `decide-conflict` - Answer a conflict: a DNS record someone else changed while the run was setting it, or after it did (ADR..
-- `resume-run` - Carry on a waiting or interrupted run from its first step not done
-- `undo-run` - Remove exactly what a run created, newest first
-- `get-preview-domain-status` - Whether the preview domain can be reached
-
-#### `environments reachability get-certificate-methods`
-
-Which ways to give a domain HTTPS work here
-
-**Options:**
-
-| Flag | Description | Default | Required |
-|------|-------------|---------|----------|
-| `--domain <value>` | The domain to judge, such as 'my-app.example.com' or '*.example.com' | - | No |
-| `--json` | Output in JSON format | - | No |
-
-#### `environments reachability check-cloudflare-token`
-
-Check which permissions a pasted Cloudflare API token has
-
-**Options:**
-
-| Flag | Description | Default | Required |
-|------|-------------|---------|----------|
-| `--hostname <value>` | A hostname the token is meant to serve, when the zone is not known: the longest zone the token reaches... | - | No |
-| `--token-stdin` | The token, as pasted [required] (read from stdin) | - | No |
-| `--token-file <path>` | The token, as pasted [required] (read from a file) | - | No |
-| `--zone <value>` | The zone the token is meant for | - | No |
-| `--from-file <path>` | Start the request body from a JSON file (- for stdin); flags override it | - | No |
-| `--set <field=value>` | Set a body field by path, e.g. limits.memory=512 (repeatable) | - | No |
-| `--json` | Output in JSON format | - | No |
-
-#### `environments reachability get-connector-hosts`
-
-What a tunnel publishes for environments, or would once turned on
-
-**Usage:** `environments reachability get-connector-hosts <id> [options]`
-
-**Options:**
-
-| Flag | Description | Default | Required |
-|------|-------------|---------|----------|
-| `--json` | Output in JSON format | - | No |
-
-#### `environments reachability set-connector-hosts`
-
-Turn a tunnel's environment hosts on or off
-
-**Usage:** `environments reachability set-connector-hosts <id> [options]`
-
-**Options:**
-
-| Flag | Description | Default | Required |
-|------|-------------|---------|----------|
-| `--confirm <value>` | The 'confirm_token' of the list that was shown and accepted: turning on publishes every host in it,... | - | No |
-| `--enabled` | Body field enabled [required] | - | No |
-| `--no-enabled` | Set enabled to false | - | No |
-| `--from-file <path>` | Start the request body from a JSON file (- for stdin); flags override it | - | No |
-| `--set <field=value>` | Set a body field by path, e.g. limits.memory=512 (repeatable) | - | No |
-| `--json` | Output in JSON format | - | No |
-
-#### `environments reachability get`
-
-Whether visitors can reach each address of an environment
-
-**Usage:** `environments reachability get <environment-id> [options]`
-
-**Options:**
-
-| Flag | Description | Default | Required |
-|------|-------------|---------|----------|
-| `-p, --project <slug-or-id>` | Project slug or ID (default: the linked project) | - | No |
-| `--json` | Output in JSON format | - | No |
-
-#### `environments reachability apply`
-
-Carry out one option of a stored plan
-
-**Usage:** `environments reachability apply <environment-id> [options]`
-
-**Options:**
-
-| Flag | Description | Default | Required |
-|------|-------------|---------|----------|
-| `-p, --project <slug-or-id>` | Project slug or ID (default: the linked project) | - | No |
-| `--answers <json>` | Answers to the option's fields by key. 'address', when given, must be the plan's; 'dns_provider_id' takes... (JSON) | - | No |
-| `--confirmed` | The user saw and accepted the option's 'confirmation' | - | No |
-| `--no-confirmed` | Set confirmed to false | - | No |
-| `--option <value>` | Which option of the plan to carry out (one of: existing_tunnel, direct_managed_dns, new_tunnel, new_tunnel_with_token, direct_manual_dns, private_worker, tailscale_serve, tailscale_service, tailscale_service_with_credential, tunnel_environment_hosts) [required] | - | No |
-| `--plan-id <value>` | The plan this acts on, from 'POST …/reachability/plan' [required] | - | No |
-| `--from-file <path>` | Start the request body from a JSON file (- for stdin); flags override it | - | No |
-| `--set <field=value>` | Set a body field by path, e.g. limits.memory=512 (repeatable) | - | No |
-| `--json` | Output in JSON format | - | No |
-
-#### `environments reachability get-choices`
-
-Which audiences, and which ways in, can work for an environment
-
-**Usage:** `environments reachability get-choices <environment-id> [options]`
-
-**Options:**
-
-| Flag | Description | Default | Required |
-|------|-------------|---------|----------|
-| `-p, --project <slug-or-id>` | Project slug or ID (default: the linked project) | - | No |
-| `--json` | Output in JSON format | - | No |
-
-#### `environments reachability plan`
-
-What *Make it reachable* would do for an address
-
-**Usage:** `environments reachability plan <environment-id> [options]`
-
-**Options:**
-
-| Flag | Description | Default | Required |
-|------|-------------|---------|----------|
-| `-p, --project <slug-or-id>` | Project slug or ID (default: the linked project) | - | No |
-| `--address <value>` | The hostname to make reachable; Temps suggests one without it | - | No |
-| `--audience <value>` | Who an address is for (one of: public, private, signed_in, tailnet_users, unsupported) | - | No |
-| `--gate <value>` | Which gate an address has (D7) (one of: temps, cloudflare_access, unsupported) | - | No |
-| `--principals <json>` | For 'tailnet_users': the tailnet logins and tags it admits (ADR 065 D6) (JSON) | - | No |
-| `--from-file <path>` | Start the request body from a JSON file (- for stdin); flags override it | - | No |
-| `--set <field=value>` | Set a body field by path, e.g. limits.memory=512 (repeatable) | - | No |
-| `--json` | Output in JSON format | - | No |
-
-#### `environments reachability list-runs`
-
-The newest runs of an environment
-
-**Usage:** `environments reachability list-runs <environment-id> [options]`
-
-**Options:**
-
-| Flag | Description | Default | Required |
-|------|-------------|---------|----------|
-| `-p, --project <slug-or-id>` | Project slug or ID (default: the linked project) | - | No |
-| `--json` | Output in JSON format | - | No |
-
-#### `environments reachability get-run`
-
-One run, with the progress of each step and what it created
-
-**Usage:** `environments reachability get-run <environment-id> <run-id> [options]`
-
-**Options:**
-
-| Flag | Description | Default | Required |
-|------|-------------|---------|----------|
-| `-p, --project <slug-or-id>` | Project slug or ID (default: the linked project) | - | No |
-| `--json` | Output in JSON format | - | No |
-
-#### `environments reachability decide-conflict`
-
-Answer a conflict: a DNS record someone else changed while the run was setting it, or after it did (ADR..
-
-**Usage:** `environments reachability decide-conflict <environment-id> <run-id> [options]`
-
-**Options:**
-
-| Flag | Description | Default | Required |
-|------|-------------|---------|----------|
-| `-p, --project <slug-or-id>` | Project slug or ID (default: the linked project) | - | No |
-| `--decision <value>` | A user's answer to a conflict (ADR 064 D4), journaled with the entry (one of: keep, overwrite) [required] | - | No |
-| `--key <value>` | The journal entry in conflict [required] | - | No |
-| `--from-file <path>` | Start the request body from a JSON file (- for stdin); flags override it | - | No |
-| `--set <field=value>` | Set a body field by path, e.g. limits.memory=512 (repeatable) | - | No |
-| `--json` | Output in JSON format | - | No |
-
-#### `environments reachability resume-run`
-
-Carry on a waiting or interrupted run from its first step not done
-
-**Usage:** `environments reachability resume-run <environment-id> <run-id> [options]`
-
-**Options:**
-
-| Flag | Description | Default | Required |
-|------|-------------|---------|----------|
-| `-p, --project <slug-or-id>` | Project slug or ID (default: the linked project) | - | No |
-| `--answers <json>` | 'cloudflare_api_token', when the run had not saved the account yet (JSON) | - | No |
-| `--from-file <path>` | Start the request body from a JSON file (- for stdin); flags override it | - | No |
-| `--set <field=value>` | Set a body field by path, e.g. limits.memory=512 (repeatable) | - | No |
-| `--json` | Output in JSON format | - | No |
-
-#### `environments reachability undo-run`
-
-Remove exactly what a run created, newest first
-
-**Usage:** `environments reachability undo-run <environment-id> <run-id> [options]`
-
-**Options:**
-
-| Flag | Description | Default | Required |
-|------|-------------|---------|----------|
-| `-p, --project <slug-or-id>` | Project slug or ID (default: the linked project) | - | No |
-| `--json` | Output in JSON format | - | No |
-
-#### `environments reachability get-preview-domain-status`
-
-Whether the preview domain can be reached
-
-**Options:**
-
-| Flag | Description | Default | Required |
-|------|-------------|---------|----------|
 | `--json` | Output in JSON format | - | No |
 
 ### `environments create-ingress-login-grant`
@@ -948,6 +636,7 @@ Change any setting of one environment (by its numeric ID); flags left out keep t
 | `--no-anti-affinity` | Set anti_affinity to false | - | No |
 | `--target-nodes <n>` | Only deploy to this node ID (repeatable) (repeatable) | - | No |
 | `--target-labels <json>` | Only deploy to nodes with these labels, as JSON, e.g. {"region":"eu"} (JSON) | - | No |
+| `--target-ssh-server-id <n>` | Only deploy to this verified agentless SSH server ID (overrides the project's) | - | No |
 | `--build-location <value>` | Where a source deployment's image is built (one of: control_plane, node, ci) | - | No |
 | `--cross-architecture-builds` | Build one image per architecture the eligible nodes run | - | No |
 | `--no-cross-architecture-builds` | Set cross_architecture_builds to false | - | No |

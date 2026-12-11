@@ -68,8 +68,8 @@ export function readFailureExplanation(
       : 'You do not have permission to read this resource. Sign in with an authorized account or ask an administrator for access.'
   }
   // A 4xx that is neither "missing" nor "refused" (a 413 from a proxy, say)
-  // is an answer: Temps, or whatever sits in front of it, was reached and
-  // declined the request. "Could not contact Temps" would be wrong.
+  // is an answer: Web.Casa, or whatever sits in front of it, was reached and
+  // declined the request. "Could not contact Web.Casa" would be wrong.
   const status = httpStatusOf(error)
   // A timeout or a rate limit is a passing condition: the retry policy treats
   // it as retryable, so telling the user a retry cannot help would be wrong.
@@ -81,18 +81,18 @@ export function readFailureExplanation(
           : t('ui.readFailure.reasonTimeout')
       return t('ui.readFailure.explainTransient', { status, reason })
     }
-    return `Temps or a proxy in front of it answered HTTP ${status} (${
+    return `Web.Casa or a proxy in front of it answered HTTP ${status} (${
       status === 429 ? 'too many requests' : 'request timeout'
     }). This is usually temporary: wait a moment, then retry.`
   }
   if (status !== undefined && status >= 400 && status < 500) {
     return t
       ? t('ui.readFailure.explainClientError', { status })
-      : `The request was rejected with HTTP ${status} by Temps or a proxy in front of it. Retrying the same request will not help.`
+      : `The request was rejected with HTTP ${status} by Web.Casa or a proxy in front of it. Retrying the same request will not help.`
   }
   return t
     ? t('ui.readFailure.explainNetwork')
-    : 'Could not contact Temps or the server could not complete the request. Retry to check its current state.'
+    : 'Could not contact Web.Casa or the server could not complete the request. Retry to check its current state.'
 }
 
 /**

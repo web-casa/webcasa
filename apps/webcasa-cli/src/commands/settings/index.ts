@@ -626,7 +626,7 @@ async function updateSettingsAction(options: UpdateOptions): Promise<void> {
       case 'geo': {
         const currentGeo = currentSettings?.geo
 
-        info('Temps re-downloads the MaxMind GeoLite2 city database on a schedule so country/city on proxy logs, analytics and audit entries stay correct.')
+        info('Web.Casa re-downloads the MaxMind GeoLite2 city database on a schedule so country/city on proxy logs, analytics and audit entries stay correct.')
         info(
           currentGeo?.maxmind_license_key_saved
             ? 'A MaxMind license key is configured; downloads use MaxMind directly.'

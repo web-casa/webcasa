@@ -105,7 +105,7 @@ describe('describeConflict', () => {
       winner_container_name: null,
     })
     expect(describeConflict(conflict)).toBe(
-      "console.example.com — 'impostor' cannot take a Temps-managed host"
+      "console.example.com — 'impostor' cannot take a Web.Casa-managed host"
     )
   })
 

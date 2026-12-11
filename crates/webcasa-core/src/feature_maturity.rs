@@ -10,7 +10,7 @@
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
-pub const FEATURE_MATURITY_DOCS_PATH: &str = "https://temps.sh/docs/feature-maturity";
+pub const FEATURE_MATURITY_DOCS_PATH: &str = "https://docs.web.casa/feature-maturity";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "lowercase")]
@@ -72,7 +72,7 @@ pub const FEATURE_MATURITY: &[FeatureMaturity] = &[
     feature(
         "service-template-catalog",
         Maturity::Beta,
-        "Native curated service templates currently support one application container with Temps-managed service bindings; multi-container template workloads are not available yet.",
+        "Native curated service templates currently support one application container with Web.Casa-managed service bindings; multi-container template workloads are not available yet.",
     ),
     feature(
         "web-analytics",
@@ -167,7 +167,7 @@ pub const FEATURE_MATURITY: &[FeatureMaturity] = &[
     feature(
         "ai-chat",
         Maturity::Beta,
-        "The Temps assistant runs on configured AI gateway providers; its conversation layout may still change.",
+        "The Web.Casa assistant runs on configured AI gateway providers; its conversation layout may still change.",
     ),
     feature(
         "ai-gateway",

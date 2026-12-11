@@ -69,7 +69,7 @@ fn mode_options() -> Vec<IdenticalBuildModeOption> {
             IdenticalBuildMode::Parallel => IdenticalBuildModeOption {
                 id: *mode,
                 label: "Build every deployment",
-                description: "Every deployment builds its own image, at the same time as any other build. This is how Temps has always built.",
+                description: "Every deployment builds its own image, at the same time as any other build. This is how Web.Casa builds by default.",
                 example: "3 projects building the same repository and path at the same commit run 3 builds at once.",
             },
             IdenticalBuildMode::Queue => IdenticalBuildModeOption {

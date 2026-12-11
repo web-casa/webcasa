@@ -59,7 +59,7 @@ const VIEWS = 'Storefront views'
 
 test("the project's views are the one row of tabs of its page", () => {
   mockApi({})
-  const view = renderAt('logs')
+  const view = renderAt('deployments')
   expect(view.getAllByRole('navigation')).toHaveLength(1)
   const nav = view.getByRole('navigation', { name: VIEWS })
   expect(
@@ -70,19 +70,25 @@ test("the project's views are the one row of tabs of its page", () => {
   ).toEqual([
     ['Overview', '/p/storefront'],
     ['Deployments', '/p/storefront/deployments'],
-    ['Logs', '/p/storefront/logs'],
-    ['Errors', '/p/storefront/errors'],
-    ['Traces', '/p/storefront/traces'],
-    ['Analytics', '/p/storefront/analytics'],
     ['Domains', '/p/storefront/domains'],
     // Two pages: a menu, so it is not a link itself.
     ['Databases', null],
     ['Shared variables', '/p/storefront/variables'],
     ['Settings', '/p/storefront/settings'],
   ])
-  expect(nav.querySelector('[aria-current="page"]')?.textContent).toBe('Logs')
-  // No parent groups them by kind of data.
-  for (const parent of ['Observe', 'Resources', 'Configure'])
+  expect(nav.querySelector('[aria-current="page"]')?.textContent).toBe(
+    'Deployments'
+  )
+  // No parent groups them by kind of data, and no disabled telemetry shells appear.
+  for (const parent of [
+    'Observe',
+    'Resources',
+    'Configure',
+    'Logs',
+    'Errors',
+    'Traces',
+    'Analytics',
+  ])
     expect(view.queryByText(parent)).toBeNull()
 })
 
@@ -91,7 +97,7 @@ test('a view no service uses yet is offered under Add, not as a tab', async () =
     'GET /projects/4/custom-domains': () => jsonResponse({ domains: [] }),
     'GET /projects/4/services': () => jsonResponse([{ id: 1 }]),
   })
-  const view = renderAt('logs')
+  const view = renderAt('deployments')
   const nav = view.getByRole('navigation', { name: VIEWS })
   await waitFor(() => expect(titles(nav)).not.toContain('Domains'))
   expect(titles(nav)).toContain('Databases')
@@ -109,16 +115,9 @@ test('a view no service uses yet is offered under Add, not as a tab', async () =
 
 test('a view none of its services can have is not offered at all', () => {
   mockApi({})
-  const view = renderAt('logs', [monitored(9, 'legacy')])
+  const view = renderAt('settings', [monitored(9, 'legacy')])
   const nav = view.getByRole('navigation', { name: VIEWS })
-  expect(titles(nav)).toEqual([
-    'Overview',
-    'Logs',
-    'Errors',
-    'Traces',
-    'Analytics',
-    'Settings',
-  ])
+  expect(titles(nav)).toEqual(['Overview', 'Settings'])
   expect(view.queryByRole('button', { name: 'Add' })).toBeNull()
 })
 
@@ -159,7 +158,9 @@ test('the Overview names the project; another view is named by its tab', () => {
     'sr-only'
   )
   cleanup()
-  const logs = renderAt('logs')
+  const deployments = renderAt('deployments')
   // Kept for assistive technology, not printed twice.
-  expect(logs.getByRole('heading', { level: 1 }).className).toContain('sr-only')
+  expect(deployments.getByRole('heading', { level: 1 }).className).toContain(
+    'sr-only'
+  )
 })

@@ -115,7 +115,7 @@ impl webcasa_core::audit::AuditOperation for PluginWriteAudit<'_> {
         None
     }
     fn user_agent(&self) -> &str {
-        "Temps AI assistant"
+        "Web.Casa AI assistant"
     }
     fn serialize(&self) -> webcasa_core::AuditResult<String> {
         webcasa_core::serialize_audit_operation(self)

@@ -60,7 +60,7 @@ grants.
 ## Local simulator
 
 First verify these subcommands with the installed CLI's `--help`. If unavailable, use an
-explicitly identified compatible CLI checkout/version or a real development Temps host;
+explicitly identified compatible CLI checkout/version or a real development Web.Casa host;
 do not silently substitute a naked UI server and claim protocol coverage.
 
 ```sh
@@ -71,7 +71,7 @@ bun test
 bunx --bun @webcasa/cli plugin dev --session authoring --grant events_read --exec bun -- run src/index.ts
 ```
 
-`temps plugin build` compiles the TypeScript plugin into an executable that
+`webcasa plugin build` compiles the TypeScript plugin into an executable that
 `plugin dev <binary>` can start instead; nothing is deployed from it.
 
 In another terminal:
@@ -87,7 +87,7 @@ bunx --bun @webcasa/cli plugin dev logs --session authoring --json
 
 The simulator supplies `database_url: null` and `host_data_dir: null`. Plugins whose
 manifest requires either capability cannot complete its handshake. Fixtures and host API
-grants do not supply these launch resources, and Temps refuses such a manifest too: a
+grants do not supply these launch resources, and Web.Casa refuses such a manifest too: a
 plugin service is never given the control-plane database or the instance data directory.
 Keep the plugin's files in its data directory (`TEMPS_PLUGIN_DATA_DIR`, `/data` by
 default) or a database linked to its service.
@@ -123,12 +123,12 @@ documented build process; the `Dockerfile` must build or copy them too. Simulato
 verification is local runtime evidence, not installation or publication. Do not claim
 runtime verification complete based on a failed handshake.
 
-A Rust plugin is published exactly like a TypeScript one: it runs as a Temps service from
+A Rust plugin is published exactly like a TypeScript one: it runs as a Web.Casa service from
 the image its `Dockerfile` builds, `plugin add --build` tries it on an instance, and a
 version tag makes the Publish image workflow publish it. See
 [publishing.md](publishing.md). Keep `[package.metadata.temps]` in `Cargo.toml` aligned
 with the manifest's name and permissions; the catalogue reads it. Copying or symlinking a
-Rust binary into the Temps plugin directory is not an installation path.
+Rust binary into the Web.Casa plugin directory is not an installation path.
 
 ## Evidence to retain
 

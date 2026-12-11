@@ -39,7 +39,7 @@ describe('the Claude app extension', () => {
   })
 
   test('the key is a sensitive setting the user enters on install', () => {
-    const manifest = claudeExtensionManifest('https://temps.example.com')
+    const manifest = claudeExtensionManifest('https://panel.example.com')
     expect(manifest.manifest_version).toBe('0.3')
     expect(manifest.user_config.api_key).toMatchObject({
       type: 'string',
@@ -51,30 +51,32 @@ describe('the Claude app extension', () => {
       command: 'node',
       args: ['${__dirname}/server/index.js', '${user_config.deploy_folders}'],
       env: {
-        TEMPS_URL: '${user_config.server_url}',
-        TEMPS_API_KEY: '${user_config.api_key}',
+        WEBCASA_URL: '${user_config.server_url}',
+        WEBCASA_API_KEY: '${user_config.api_key}',
       },
     })
   })
 
   test('it lists the write tools; the key decides what a write may do', () => {
-    const manifest = claudeExtensionManifest('https://temps.example.com')
+    const manifest = claudeExtensionManifest('https://panel.example.com')
     expect(manifest.tools.map((tool) => tool.name)).toEqual([
       'webcasa',
       'webcasa_write',
       'confirm_action',
-      'temps_deploy_folder',
+      'webcasa_deploy_folder',
     ])
+    expect(manifest.description).not.toContain('and errors')
+    expect(manifest.tools[0].description).not.toContain('errors')
     // Claude asking before it runs a write tool is the approval: the
     // extension does not promise one of its own.
     expect(manifest.long_description).toContain(
-      'keep Claude asking you before it runs confirm_action or temps_deploy_folder'
+      'keep Claude asking you before it runs confirm_action or webcasa_deploy_folder'
     )
     expect(manifest.long_description).not.toContain('asks you itself')
   })
 
   test('deploying from this computer is limited to folders the user picks, none by default', () => {
-    const manifest = claudeExtensionManifest('https://temps.example.com')
+    const manifest = claudeExtensionManifest('https://panel.example.com')
     expect(manifest.user_config.deploy_folders).toEqual({
       type: 'directory',
       title: 'Folders Claude may deploy',
@@ -94,7 +96,7 @@ describe('the Claude app extension', () => {
 
   test('it connects over HTTPS, or plain HTTP only to this computer or a tailnet', () => {
     for (const origin of [
-      'https://temps.example.com',
+      'https://panel.example.com',
       'https://192.168.1.10',
       'http://localhost:3014',
       'http://127.0.0.1:8080',
@@ -108,8 +110,8 @@ describe('the Claude app extension', () => {
     for (const origin of [
       'http://192.168.1.10:8080',
       'http://10.0.0.4',
-      'http://temps.example.com',
-      'ftp://temps.example.com',
+      'http://panel.example.com',
+      'ftp://panel.example.com',
       'not a url',
     ]) {
       expect(extensionCanConnect(origin)).toBe(false)

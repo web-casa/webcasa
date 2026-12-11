@@ -118,10 +118,10 @@ interface DeleteOptions {
 const CREATE_EXAMPLES = `
 Examples:
   # An env-type secret piped from a password manager
-  $ op read --no-newline op://vault/api/key | temps secrets create -n my_api_key --value-stdin
+  $ op read --no-newline op://vault/api/key | webcasa secrets create -n my_api_key --value-stdin
 
   # A file-type secret, sent byte-for-byte
-  $ temps secrets create -n gsc_creds -t file -m /home/temps/gsc.json --value-file ./gsc.json
+  $ webcasa secrets create -n gsc_creds -t file -m /home/webcasa/gsc.json --value-file ./gsc.json
 `
 
 export function registerSecretsCommands(program: Command): void {
@@ -285,10 +285,10 @@ async function listAction(options: ListOptions): Promise<void> {
     info('No secrets defined yet.')
     info('Examples:')
     info(
-      '  env:  op read --no-newline op://vault/api/key | temps secrets create -n my_api_key --value-stdin',
+      '  env:  op read --no-newline op://vault/api/key | webcasa secrets create -n my_api_key --value-stdin',
     )
     info(
-      '  file: temps secrets create -n gsc_creds -t file -m gsc.json --value-file ./gsc.json',
+      '  file: webcasa secrets create -n gsc_creds -t file -m gsc.json --value-file ./gsc.json',
     )
     newline()
     return

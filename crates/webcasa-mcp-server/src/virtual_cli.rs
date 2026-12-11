@@ -868,7 +868,7 @@ mod tests {
             .unwrap();
         assert!(result.content[0].text.contains("192.0.2.20"));
         assert!(result.content[0].text.contains("fixture-confirm-client"));
-        assert!(result.content[0].text.contains("via Temps AI assistant"));
+        assert!(result.content[0].text.contains("via Web.Casa AI assistant"));
         assert!(!result.content[0].text.contains("192.0.2.10"));
         assert!(audit.0.lock().unwrap()[0].contains("192.0.2.20"));
     }

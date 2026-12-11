@@ -22,7 +22,6 @@ import { ProjectConfigurator } from '@/components/project/ProjectConfigurator'
 import { GitConnectionRepositoryPicker } from '@/components/repositories/GitConnectionRepositoryPicker'
 import { TemplateList, TemplateConfigurator } from '@/components/templates'
 import { ManualProjectConfigurator } from '@/components/project/ManualProjectConfigurator'
-import { ExternalProjectConfigurator } from './ExternalProjectConfigurator'
 import type {
   RepositoryResponse,
   TemplateResponse,
@@ -41,7 +40,6 @@ import {
   type ProjectSource,
 } from '@/components/project/NewProjectShell'
 import { useJoinGroupAfterCreate } from '@/components/project-groups/useJoinGroupAfterCreate'
-import { MonitorProjectForm } from './MonitorProjectForm'
 import { Drop } from '@/pages/Drop'
 import { useSensitiveActionVerification } from '@/hooks/useSensitiveActionVerification'
 import { toast } from 'sonner'
@@ -65,7 +63,6 @@ const SOURCE_VALUES: ProjectSource[] = [
   'git-url',
   'manual',
   'drop',
-  'monitor',
 ]
 
 function isProjectSource(value: string | null): value is ProjectSource {
@@ -931,23 +928,6 @@ export function GitImportClone({
       )}
 
       {selectedSource === 'drop' && <Drop embedded />}
-      {selectedSource === 'monitor' &&
-        (targetGroupId === null ? (
-          <MonitorProjectForm
-            onCreated={mode === 'inline' ? onProjectCreated : undefined}
-          />
-        ) : (
-          // `?group=<id>`: the monitored service joins that project once
-          // created, which MonitorProjectForm (no created-project callback)
-          // cannot do.
-          <Card>
-            <CardContent className="pt-6">
-              <ExternalProjectConfigurator
-                onCancel={() => setSelectedSource(null)}
-              />
-            </CardContent>
-          </Card>
-        ))}
     </>
   )
 

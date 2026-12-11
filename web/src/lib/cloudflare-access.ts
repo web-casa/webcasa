@@ -28,7 +28,7 @@ export const ACCESS_TOKEN_PERMISSIONS = [
 
 /** Shown before the token is saved: Cloudflare has no narrower form. */
 export const ACCESS_SCOPE_NOTE =
-  'Both permissions are account-wide: this token can change or remove the protection of every Access app in the account, not only the ones Temps creates. That is why it is a token of its own, separate from the one that runs your tunnels.'
+  'Both permissions are account-wide: this token can change or remove the protection of every Access app in the account, not only the ones Web.Casa creates. That is why it is a token of its own, separate from the one that runs your tunnels.'
 
 /** A Cloudflare account id: 32 hexadecimal characters. */
 export function isAccountId(value: string): boolean {
@@ -64,12 +64,12 @@ export function protectsLabel(addresses: number): string {
 /** Why a saved token cannot be deleted now, or `null` when it can. */
 export function deleteBlockedReason(addresses: number): string | null {
   if (addresses === 0) return null
-  return `${protectsLabel(addresses)}. Switch ${addresses === 1 ? 'it' : 'them'} to the Temps sign-in, or remove ${addresses === 1 ? 'it' : 'them'}, before deleting this token.`
+  return `${protectsLabel(addresses)}. Switch ${addresses === 1 ? 'it' : 'them'} to the Web.Casa sign-in, or remove ${addresses === 1 ? 'it' : 'them'}, before deleting this token.`
 }
 
 /** What a listener has of the team's signing keys. */
 export function keysLabel(keyCount: number, fetchedAt?: string | null): string {
   if (!fetchedAt)
-    return 'Signing keys not fetched yet: Temps retries every hour.'
+    return 'Signing keys not fetched yet: Web.Casa retries every hour.'
   return keyCount === 1 ? '1 signing key' : `${keyCount} signing keys`
 }

@@ -54,7 +54,7 @@ use tracing::{info, warn};
 #[derive(Args)]
 pub struct MigrateCommand {
     /// Database connection URL. Prefer TEMPS_DATABASE_URL (or TEMPS_DATABASE_URL_FILE / the systemd credential temps_database_url): the flag form puts the password in the process command line
-    /// When unset, the installed `temps serve` service's URL is used.
+    /// When unset, the installed `webcasa serve` service's URL is used.
     #[arg(long, env = "TEMPS_DATABASE_URL", hide_env_values = true)]
     pub database_url: Option<String>,
 
@@ -66,7 +66,7 @@ pub struct MigrateCommand {
     #[arg(long, short = 'y')]
     pub yes: bool,
 
-    /// Data directory of the installation (same as `temps serve`). With
+    /// Data directory of the installation (same as `webcasa serve`). With
     /// `--pre-migration-backup` the backup is written to
     /// `<data dir>/backups/pre-migration/`. Defaults to the installed
     /// server's data directory when the database is that server's, else
@@ -79,7 +79,7 @@ pub struct MigrateCommand {
     /// `<data dir>/backups/pre-migration/` so you can roll back to the
     /// previous release; nothing is applied if that dump fails. Off by
     /// default. Also settable with `TEMPS_PRE_MIGRATION_BACKUP=true`, the same
-    /// variable `temps serve` reads.
+    /// variable `webcasa serve` reads.
     #[arg(
         long,
         env = "TEMPS_PRE_MIGRATION_BACKUP",
@@ -106,7 +106,7 @@ pub struct MigrateCommand {
     /// When set to `json`, one NDJSON line is written to stdout per migration
     /// event instead of the human-readable text output. Designed for use by a
     /// parent process (e.g. the "Update Now" orchestration worker) that spawns
-    /// `temps migrate --progress-format=json` as a child and parses its output
+    /// `webcasa migrate --progress-format=json` as a child and parses its output
     /// line-by-line to track progress. The human-readable format remains the
     /// default for interactive use.
     ///
@@ -159,7 +159,7 @@ async fn interrupted_maintenance_error(
         Ok(()) => anyhow::anyhow!(
             "{phase} was interrupted and PostgreSQL confirmed the statement on backend \
              {backend_pid} is no longer active. \
-             Re-run `temps migrate` to repair any invalid concurrent index and continue."
+             Re-run `webcasa migrate` to repair any invalid concurrent index and continue."
         ),
         Err(error) => anyhow::anyhow!(
             "{phase} was interrupted, but PostgreSQL did not confirm that backend {backend_pid} \
@@ -202,7 +202,7 @@ async fn run_post_migration_maintenance(
         println!(
             "{}",
             "  Non-transactional work that runs outside the migrations above. \
-             Ctrl+C cancels it safely; re-run `temps migrate` to resume."
+             Ctrl+C cancels it safely; re-run `webcasa migrate` to resume."
                 .dimmed()
         );
     }
@@ -270,7 +270,7 @@ async fn run_post_migration_maintenance(
                     "!".yellow(),
                     format!(
                         "Index build deferred: {error} (every migration is applied; the server \
-                         builds the remaining indexes at startup, or re-run `temps migrate`)"
+                         builds the remaining indexes at startup, or re-run `webcasa migrate`)"
                     )
                     .yellow()
                 );
@@ -649,7 +649,7 @@ impl MigrateCommand {
                 anyhow::bail!(
                     "Migration `{}` failed after {}: {}\n  \
                      The database is left at the last successfully-applied migration. \
-                     Fix the cause and re-run `temps migrate`.",
+                     Fix the cause and re-run `webcasa migrate`.",
                     failed.name,
                     format_elapsed(failed.elapsed),
                     reason
@@ -724,9 +724,9 @@ fn check_backup_destination(
     if let Some((owner, path)) = euid.and_then(|euid| owned_by_another_account(data_dir, euid)) {
         return Err(anyhow::anyhow!(
             "Not taking the pre-migration backup as root: {} belongs to uid {owner}, so the \
-             backup directory and its lock would be root's and `temps serve` running as that \
+             backup directory and its lock would be root's and `webcasa serve` running as that \
              account could no longer take its own backups. Run the command as that account \
-             (`sudo -u '#{owner}' temps migrate {}`), or pass --data-dir with a directory \
+             (`sudo -u '#{owner}' webcasa migrate {}`), or pass --data-dir with a directory \
              root owns. Nothing was changed",
             path.display(),
             crate::commands::schema_upgrade::BACKUP_FLAG

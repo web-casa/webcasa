@@ -182,11 +182,11 @@ pub struct SetupCommand {
     pub gcp_project_id: Option<String>,
 
     /// GitHub Personal Access Token (optional, for Git provider integration)
-    /// Skip with --skip-git to set up Temps without GitHub integration
+    /// Skip with --skip-git to set up Web.Casa without GitHub integration
     #[arg(long, env = "GITHUB_TOKEN")]
     pub github_token: Option<String>,
 
-    /// Skip Git provider setup (allows running Temps without GitHub)
+    /// Skip Git provider setup (allows running Web.Casa without GitHub)
     /// Useful for testing or when only using Docker image/static file deployments
     #[arg(long, default_value = "false")]
     pub skip_git: bool,
@@ -368,8 +368,8 @@ async fn create_admin_user(
             .ok_or_else(|| {
                 anyhow::anyhow!(
                 "Admin role not found. Database may not be properly initialized.\n\
-                 Try running 'temps setup' again, or check that database migrations completed successfully.\n\
-                 You can verify the database connection with: TEMPS_DATABASE_URL=<your-url> temps serve"
+                 Try running 'webcasa setup' again, or check that database migrations completed successfully.\n\
+                 You can verify the database connection with: TEMPS_DATABASE_URL=<your-url> webcasa serve"
             )
             })?;
 
@@ -429,8 +429,8 @@ async fn create_admin_user(
         .ok_or_else(|| {
             anyhow::anyhow!(
                 "Admin role not found. Database may not be properly initialized.\n\
-                 Try running 'temps setup' again, or check that database migrations completed successfully.\n\
-                 You can verify the database connection with: TEMPS_DATABASE_URL=<your-url> temps serve"
+                 Try running 'webcasa setup' again, or check that database migrations completed successfully.\n\
+                 You can verify the database connection with: TEMPS_DATABASE_URL=<your-url> webcasa serve"
             )
         })?;
 
@@ -483,7 +483,7 @@ async fn create_dns_provider(
         credentials: Set(encrypted_credentials),
         is_active: Set(true),
         description: Set(Some(format!(
-            "Auto-created by temps setup on {}",
+            "Auto-created by webcasa setup on {}",
             chrono::Utc::now().format("%Y-%m-%d %H:%M:%S UTC")
         ))),
         last_used_at: Set(None),
@@ -862,7 +862,7 @@ fn print_header() {
     );
     println!(
         "{}",
-        "           🚀 Temps Setup Wizard".bright_white().bold()
+        "           🚀 Web.Casa Setup Wizard".bright_white().bold()
     );
     println!(
         "{}",
@@ -1150,7 +1150,7 @@ fn show_geolite2_missing_warning(data_dir: &Path) {
     println!(
         "   {} Setup can continue; {} runs without geolocation until this file is provided.",
         "ℹ️ ".bright_blue(),
-        "temps serve".bright_cyan()
+        "webcasa serve".bright_cyan()
     );
     println!(
         "{}",
@@ -3145,7 +3145,7 @@ fn finish_setup(
         "{}",
         "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━".bright_green()
     );
-    println!("{}", "   🎉 Temps is ready to use!".bright_white().bold());
+    println!("{}", "   🎉 Web.Casa is ready to use!".bright_white().bold());
     println!(
         "{}",
         "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━".bright_green()
@@ -3214,7 +3214,7 @@ fn finish_setup(
     println!();
     println!("   {} Start the server:", "1.".bright_cyan());
     println!(
-        "      {} TEMPS_DATABASE_URL=<URL> temps serve",
+        "      {} TEMPS_DATABASE_URL=<URL> webcasa serve",
         "$".bright_cyan()
     );
     println!();

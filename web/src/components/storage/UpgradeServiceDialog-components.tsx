@@ -39,6 +39,7 @@ import {
   createUpgradeFormSchema,
   type UpgradeFormValues,
   getSupportedImages,
+  isWalgImage,
   type UpgradeServiceDialogProps,
 } from './UpgradeServiceDialog-shared'
 
@@ -257,8 +258,7 @@ export function UpgradeServiceDialog({
               />
             )}
 
-            {!currentImage?.includes('gotempsh/') &&
-              selectedImage?.includes('gotempsh/') && (
+            {!isWalgImage(currentImage) && isWalgImage(selectedImage) && (
                 <div className="rounded-lg border border-blue-500/20 bg-blue-500/10 p-3 flex gap-2">
                   <AlertCircle className="h-4 w-4 text-blue-600 dark:text-blue-400 mt-0.5 flex-shrink-0" />
                   <p className="text-xs text-blue-700 dark:text-blue-300">

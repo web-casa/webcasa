@@ -1,12 +1,14 @@
 ---
 name: add-react-analytics
 description: |
-  Add Temps analytics to React applications with comprehensive tracking capabilities including page views, custom events, scroll tracking, engagement monitoring, session recording, and Web Vitals performance metrics. Use when the user wants to: (1) Add analytics to a React app (Next.js App Router, Next.js Pages Router, Vite, Create React App, or Remix), (2) Track user events or interactions, (3) Monitor scroll depth or element visibility, (4) Add session recording/replay, (5) Track Web Vitals or performance metrics, (6) Measure user engagement or time on page, (7) Set up product analytics or telemetry. Triggers: "add analytics", "track events", "session recording", "web vitals", "user tracking", "temps analytics", "react analytics".
+  Add Web.Casa analytics to React applications with comprehensive tracking capabilities including page views, custom events, scroll tracking, engagement monitoring, session recording, and Web Vitals performance metrics. Use when the user wants to: (1) Add analytics to a React app (Next.js App Router, Next.js Pages Router, Vite, Create React App, or Remix), (2) Track user events or interactions, (3) Monitor scroll depth or element visibility, (4) Add session recording/replay, (5) Track Web Vitals or performance metrics, (6) Measure user engagement or time on page, (7) Set up product analytics or telemetry. Triggers: "add analytics", "track events", "session recording", "web vitals", "user tracking", "webcasa analytics", "react analytics".
 ---
 
 # Add React Analytics
 
-Integrate the `@webcasa/react-analytics` SDK into a React application.
+Integrate the `@webcasa/react-analytics` SDK into a React application deployed on Web.Casa.
+
+> **Note (Web.Casa 2.0 compatibility):** Keep all exported code symbols (`TempsAnalyticsProvider`, `useTempsAnalytics`, `/api/_temps`) unchanged in code snippets so `@webcasa/react-analytics` compiles and posts to the built-in `/api/_temps` analytics ingest route. Note that session-recording replay ingestion applies only to compatible session-replay deployments.
 
 > **Verified against `@webcasa/react-analytics@0.0.9`.** A prior version of
 > this skill documented props and hooks that do not exist
@@ -40,16 +42,16 @@ Peer deps: React 18 or 19 (`react`, `react-dom`).
 
 The SDK POSTs to `${basePath}/event`, `${basePath}/speed`, `${basePath}/heartbeat`, and session replay to `${basePath}/session-replay` (via `sendBeacon`, falling back to keepalive `fetch`).
 
-- **App deployed on Temps → no `basePath` is required.** The SDK default is `/api/_temps`, and the Temps proxy treats `/api/_temps/*` as a public ingest path: it bypasses the auth gate from any host and routes to the platform's analytics handlers. **No app-side route handler is needed.**
-- **App NOT on Temps** (Vercel, Netlify, static hosting, anywhere else) → there is no Host-based route-table entry for Temps to resolve a project from, so pointing `basePath` at an absolute Temps URL is not enough by itself; the request also needs a project-scoped **analytics ingest key** (`pa_...`) so the server can identify which project the event belongs to.
-  1. Set `basePath` to the **absolute** URL of the Temps instance's ingest endpoint, e.g. `basePath="https://your-temps-instance.example.com/api/_temps"`.
-  2. Mint a key in the Console (Project → Analytics → Setup → "Not hosted on Temps") or with `bunx @webcasa/cli analytics keys create -p <project-slug-or-id>`, and pass it as `ingestKey="pa_..."`.
+- **App deployed on Web.Casa → no `basePath` is required.** The SDK default is `/api/_temps`, and the Web.Casa Pingora proxy treats `/api/_temps/*` as a public ingest path: it bypasses the auth gate from any host and routes to the platform's analytics handlers. **No app-side route handler is needed.**
+- **App NOT on Web.Casa** (Vercel, Netlify, static hosting, anywhere else) → there is no Host-based route-table entry for Web.Casa to resolve a project from, so pointing `basePath` at an absolute Web.Casa URL is not enough by itself; the request also needs a project-scoped **analytics ingest key** (`pa_...`) so the server can identify which project the event belongs to.
+  1. Set `basePath` to the **absolute** URL of the Web.Casa instance's ingest endpoint, e.g. `basePath="https://your-webcasa-instance.example.com/api/_temps"`.
+  2. Mint a key in the Console (Project → Analytics → Setup → "Not hosted on Web.Casa") or with `bunx @webcasa/cli analytics keys create -p <project-slug-or-id>`, and pass it as `ingestKey="pa_..."`.
   3. The key is **not a secret** — it's designed to ship in client-side JS, same as a Sentry DSN public key.
-  > **Requires an SDK version with `ingestKey` support.** Check the installed package's exported prop types before using this pattern; if `ingestKey` is missing, either upgrade or fall back to a same-origin proxy route that forwards to Temps with the project resolved server-side.
+  > **Requires an SDK version with `ingestKey` support.** Check the installed package's exported prop types before using this pattern; if `ingestKey` is missing, either upgrade or fall back to a same-origin proxy route that forwards to Web.Casa with the project resolved server-side.
 
-- **No React, or no framework at all** → skip the SDK and call the HTTP API directly: `POST https://<temps-host>/api/_temps/event` with header `X-Temps-Analytics-Key: <pa_ key>` and a JSON body containing `event_name` (`page_view` or a custom name), `request_path`, `request_query`, `event_data`, plus a client-generated `visitor_id`/`session_id` and the site's `domain`. A `204` means it was recorded. `navigator.sendBeacon` cannot set headers, so pass the key as `?temps_key=` and send a `text/plain` body. The Console's **Analytics → Setup → Plain HTTP / any framework** option shows this project's exact URL, a `curl` example and a copyable agent prompt.
+- **No React, or no framework at all** → skip the SDK and call the HTTP API directly: `POST https://<webcasa-host>/api/_temps/event` with header `X-Temps-Analytics-Key: <pa_ key>` and a JSON body containing `event_name` (`page_view` or a custom name), `request_path`, `request_query`, `event_data`, plus a client-generated `visitor_id`/`session_id` and the site's `domain`. A `204` means it was recorded. `navigator.sendBeacon` cannot set headers, so pass the key as `?temps_key=` and send a `text/plain` body. The Console's **Analytics → Setup → Plain HTTP / any framework** option shows this project's exact URL, a `curl` example and a copyable agent prompt.
 
-The package's built-in default basePath is `/api/_temps`. Set `basePath` only when the app needs a custom same-origin proxy path, or is not hosted on Temps at all (see above).
+The package's built-in default basePath is `/api/_temps`. Set `basePath` only when the app needs a custom same-origin proxy path, or is not hosted on Web.Casa at all (see above).
 
 ## Framework Setup
 
@@ -219,8 +221,8 @@ A separate `SessionRecordingProvider` + `useSessionRecordingControl` exist for u
 
 1. **On localhost:** with `ignoreLocalhost` default `true` you'll see nothing — expected. Temporarily set `ignoreLocalhost={false}` to verify wiring.
 2. DevTools → Network: confirm POSTs to `/api/_temps/event` (and `/speed`, `/heartbeat`) on navigation and interaction.
-3. Confirm responses are `2xx` (when Temps-hosted, the proxy accepts them from any host).
-4. Check the Temps dashboard for incoming events / Web Vitals / session replays.
+3. Confirm responses are `2xx` (when Web.Casa-hosted, the proxy accepts them from any host).
+4. Check the Web.Casa dashboard for incoming events / Web Vitals.
 5. Run the project's existing local typecheck script (for example,
    `npm run typecheck -- --noEmit`). Do not use `npx`, because it may download
    and execute a package when the expected local binary is absent.

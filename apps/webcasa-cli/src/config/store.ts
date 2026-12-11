@@ -113,7 +113,7 @@ async function saveSecrets(secrets: Record<string, string>): Promise<void> {
   await mkdir(dir, { recursive: true })
 
   // Write secrets file
-  const lines = ['# Temps CLI secrets - DO NOT SHARE THIS FILE']
+  const lines = ['# Web.Casa CLI secrets - DO NOT SHARE THIS FILE']
   for (const [key, value] of Object.entries(secrets)) {
     lines.push(`${key}="${value}"`)
   }
@@ -123,11 +123,11 @@ async function saveSecrets(secrets: Record<string, string>): Promise<void> {
 export const config = {
   get<K extends keyof TempsConfig>(key: K): TempsConfig[K] {
     // For apiUrl, the resolution order is:
-    //   1. TEMPS_API_URL env var (CI / one-off override, most specific)
-    //   2. The active CLI context — selected by TEMPS_CONTEXT if set,
-    //      otherwise the on-disk active flag (`temps login` / `context use`)
+    //   1. WEBCASA_API_URL / TEMPS_API_URL env var (CI / one-off override, most specific)
+    //   2. The active CLI context — selected by WEBCASA_CONTEXT / TEMPS_CONTEXT if set,
+    //      otherwise the on-disk active flag (`webcasa login` / `context use`)
     //   3. The legacy single-instance `conf` store (back-compat for users
-    //      who haven't run `temps login` since this feature shipped)
+    //      who haven't run `webcasa login` since this feature shipped)
     if (key === 'apiUrl') {
       return getApiUrl() as TempsConfig[K]
     }
@@ -269,8 +269,8 @@ export const credentials = {
 }
 
 export function getApiUrl(context?: CliContext | null): string {
-  if (process.env.WEBCASA_API_URL) return process.env.WEBCASA_API_URL
-  if (process.env.TEMPS_API_URL) return process.env.TEMPS_API_URL
+  const envUrl = process.env.WEBCASA_API_URL || process.env.TEMPS_API_URL
+  if (envUrl) return envUrl
   const ctx = context === undefined ? getActiveContextSync() : context
   return ctx?.url || configStore.get('apiUrl')
 }
@@ -278,7 +278,7 @@ export function getApiUrl(context?: CliContext | null): string {
 export async function requireAuth(context?: CliContext | null): Promise<string> {
   const apiKey = await credentials.getApiKey(context)
   if (!apiKey) {
-    console.error(colors.error('Not authenticated. Please run: temps login'))
+    console.error(colors.error('Not authenticated. Please run: webcasa login'))
     process.exit(1)
   }
   return apiKey

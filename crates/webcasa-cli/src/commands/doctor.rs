@@ -21,10 +21,10 @@ const CHECK_TIMEOUT: Duration = Duration::from_secs(5);
 /// What to do when the daemon is unreachable; `temps serve` refuses to start
 /// the console in that state (the `full` profile).
 const DOCKER_REMEDIATION: &str = "Start the Docker daemon, or point DOCKER_HOST (or `docker \
-     context use`) at the socket it listens on; `temps serve --profile control-plane` runs \
+     context use`) at the socket it listens on; `webcasa serve --profile control-plane` runs \
      without a local daemon";
 
-/// Diagnose the temps installation and check system health
+/// Diagnose the Web.Casa installation and check system health
 #[derive(Args)]
 pub struct DoctorCommand {
     /// Database connection URL. Prefer TEMPS_DATABASE_URL (or TEMPS_DATABASE_URL_FILE / the systemd credential temps_database_url): the flag form puts the password in the process command line
@@ -189,7 +189,7 @@ impl DoctorCommand {
         println!();
         println!(
             "{}",
-            "  Temps Doctor - System Health Check".bright_white().bold()
+            "  Web.Casa Doctor - System Health Check".bright_white().bold()
         );
         println!("{}", "  ===================================".bright_cyan());
         println!();
@@ -414,7 +414,7 @@ impl DoctorCommand {
                 "Secrets",
                 CheckResult::Fail(format!(
                     "This shell sets {variable} to a value that is not valid Unicode, which \
-                     `temps serve` refuses to start with. Fix or unset it in this shell"
+                     `webcasa serve` refuses to start with. Fix or unset it in this shell"
                 )),
             );
         } else if !matches!(secrets_env, SecretsEnvironment::Unknown { .. }) {
@@ -902,7 +902,7 @@ impl DoctorCommand {
                 report.add(
                     "Settings",
                     CheckResult::Warn(
-                        "No settings found. Run `temps setup` to configure.".to_string(),
+                        "No settings found. Run `webcasa setup` to configure.".to_string(),
                     ),
                 );
             }
@@ -910,7 +910,7 @@ impl DoctorCommand {
                 report.add(
                     "Settings",
                     CheckResult::Warn(
-                        "Settings table not found. Run `temps serve` first.".to_string(),
+                        "Settings table not found. Run `webcasa serve` first.".to_string(),
                     ),
                 );
             }
@@ -1067,7 +1067,7 @@ impl DoctorCommand {
                 report.add(
                     "Configuration",
                     CheckResult::Warn(format!(
-                        "Could not inspect control-plane overlay state: {error}. Run `temps migrate` first."
+                        "Could not inspect control-plane overlay state: {error}. Run `webcasa migrate` first."
                     )),
                 );
                 return;
@@ -1105,13 +1105,13 @@ impl DoctorCommand {
             (Some(cidr), Some(underlay), false) => report.add(
                 "Control-plane overlay",
                 CheckResult::Fail(format!(
-                    "Reserved as {cidr} via {underlay}, but setup did not complete. Run `sudo temps network setup-multi-node`."
+                    "Reserved as {cidr} via {underlay}, but setup did not complete. Run `sudo webcasa network setup-multi-node`."
                 )),
             ),
             _ => report.add(
                 "Control-plane overlay",
                 CheckResult::Fail(
-                    "Not configured. Run `sudo temps network setup-multi-node` on the control plane."
+                    "Not configured. Run `sudo webcasa network setup-multi-node` on the control plane."
                         .to_string(),
                 ),
             ),
@@ -1151,7 +1151,7 @@ impl DoctorCommand {
                 CheckResult::Pass(format!("{overlay_name} exists"))
             } else {
                 CheckResult::Fail(format!(
-                    "{overlay_name} is missing. Run `sudo temps network setup-multi-node`."
+                    "{overlay_name} is missing. Run `sudo webcasa network setup-multi-node`."
                 ))
             },
         );
@@ -1161,7 +1161,7 @@ impl DoctorCommand {
                 CheckResult::Pass("All local standalone services are published".to_string())
             } else {
                 CheckResult::Fail(format!(
-                    "{missing} local service(s) have no internal endpoint. Run `sudo temps network setup-multi-node`."
+                    "{missing} local service(s) have no internal endpoint. Run `sudo webcasa network setup-multi-node`."
                 ))
             },
         );
@@ -1190,7 +1190,7 @@ impl DoctorCommand {
                 report.add(
                     "Name conflicts",
                     CheckResult::Warn(format!(
-                        "Could not read dns_name_conflicts: {error}. Run `temps migrate` first."
+                        "Could not read dns_name_conflicts: {error}. Run `webcasa migrate` first."
                     )),
                 );
                 return;
@@ -1310,7 +1310,7 @@ fn initial_admin_result(users: &UserCount, serving: Option<&ServiceDefinition>) 
             "Not checked: the database could not be reached (see Database above)".to_string(),
         ),
         UserCount::QueryFailed(error) => CheckResult::Warn(format!(
-            "Could not count users: {error}. If the schema is not migrated yet, run `temps migrate`"
+            "Could not count users: {error}. If the schema is not migrated yet, run `webcasa migrate`"
         )),
     }
 }
@@ -1325,7 +1325,7 @@ const ADMIN_PASSWORD_FILE_ENV: &str = "TEMPS_ADMIN_PASSWORD_FILE";
 /// service's environment says which case the server is in.
 fn no_admin_message(serving: Option<&ServiceDefinition>) -> String {
     let general = format!(
-        "No users exist yet. `temps serve` creates the first admin when its console starts: \
+        "No users exist yet. `webcasa serve` creates the first admin when its console starts: \
          in a terminal it asks for the admin's email; run as a service it needs \
          {ADMIN_EMAIL_ENV} and {ADMIN_PASSWORD_FILE_ENV} (a file holding the password) in its \
          environment, and its console does not start without them"
@@ -1346,16 +1346,16 @@ fn no_admin_message(serving: Option<&ServiceDefinition>) -> String {
     ) {
         (true, true) => format!(
             "No users exist yet. The installed service {path} sets {ADMIN_EMAIL_ENV} and \
-             {ADMIN_PASSWORD_FILE_ENV}, so `temps serve` creates the first admin when its \
+             {ADMIN_PASSWORD_FILE_ENV}, so `webcasa serve` creates the first admin when its \
              console starts. If the server is running, its console has not started: see the \
              server's log"
         ),
         (false, false) => format!(
             "No users exist yet, and the installed service {path} sets neither \
              {ADMIN_EMAIL_ENV} nor {ADMIN_PASSWORD_FILE_ENV}. With no terminal to ask for the \
-             admin's email, `temps serve` does not start its console: set both in the \
+             admin's email, `webcasa serve` does not start its console: set both in the \
              service's environment ({ADMIN_PASSWORD_FILE_ENV} is a file holding the password), \
-             or stop the service and run `temps serve` once in a terminal"
+             or stop the service and run `webcasa serve` once in a terminal"
         ),
         (email, _) => {
             let (set, missing) = if email {
@@ -1365,7 +1365,7 @@ fn no_admin_message(serving: Option<&ServiceDefinition>) -> String {
             };
             format!(
                 "No users exist yet, and the installed service {path} sets {set} but not \
-                 {missing}. `temps serve` needs both to create the first admin, and does not \
+                 {missing}. `webcasa serve` needs both to create the first admin, and does not \
                  start its console without them: set {missing} in the service's environment"
             )
         }
@@ -1567,20 +1567,20 @@ fn unreadable_by_this_user(error: &webcasa_config::ConfigServiceError) -> Option
 fn environment_unknown_result(definition: &Path, reason: &str) -> CheckResult {
     CheckResult::Warn(format!(
         "Could not verify: the environment {} gives the server could not be read completely \
-         ({reason}). Run `sudo temps doctor`, or run it as the user `temps serve` runs as",
+         ({reason}). Run `sudo webcasa doctor`, or run it as the user `webcasa serve` runs as",
         definition.display()
     ))
 }
 
 fn unverifiable(path: &Path) -> CheckResult {
     CheckResult::Warn(format!(
-        "Could not verify: {} cannot be read by this user. Run `sudo temps doctor`, or run it \
-         as the user `temps serve` runs as",
+        "Could not verify: {} cannot be read by this user. Run `sudo webcasa doctor`, or run it \
+         as the user `webcasa serve` runs as",
         path.display()
     ))
 }
 
-/// FAIL only where `temps serve` would refuse to start: a missing file is
+/// FAIL only where `webcasa serve` would refuse to start: a missing file is
 /// generated at startup, and one this user cannot read may be readable by
 /// the server.
 fn auth_secret_result(
@@ -1591,20 +1591,20 @@ fn auth_secret_result(
             match webcasa_core::CookieCrypto::new(value) {
                 Ok(_) => CheckResult::Pass(format!("Present ({})", describe_secret_source(source))),
                 Err(error) => CheckResult::Fail(format!(
-                    "{} holds an auth secret `temps serve` rejects: {error}",
+                    "{} holds an auth secret `webcasa serve` rejects: {error}",
                     describe_secret_source(source)
                 )),
             }
         }
         Ok(webcasa_config::InspectedSecret::NotCreatedYet { path }) => CheckResult::Warn(format!(
-            "{} does not exist yet. `temps serve` generates it when it starts, so this is \
+            "{} does not exist yet. `webcasa serve` generates it when it starts, so this is \
              expected before the first start; if the server is already running, it uses a \
              different data directory (pass --data-dir)",
             path.display()
         )),
         Err(error) => match unreadable_by_this_user(error) {
             Some(path) => unverifiable(path),
-            None => CheckResult::Fail(format!("`temps serve` would refuse to start: {error}")),
+            None => CheckResult::Fail(format!("`webcasa serve` would refuse to start: {error}")),
         },
     }
 }
@@ -1624,7 +1624,7 @@ fn encryption_key_result(
                     describe_secret_source(source)
                 )),
                 Err(error) => CheckResult::Fail(format!(
-                    "{} holds an encryption key `temps serve` rejects: {error}",
+                    "{} holds an encryption key `webcasa serve` rejects: {error}",
                     describe_secret_source(source)
                 )),
             }
@@ -1632,20 +1632,20 @@ fn encryption_key_result(
         Ok(webcasa_config::InspectedSecret::NotCreatedYet { path }) if initialized => {
             CheckResult::Fail(format!(
                 "{} is missing, but this data directory already has an auth secret: \
-                 `temps serve` would generate a new key that cannot decrypt the credentials \
+                 `webcasa serve` would generate a new key that cannot decrypt the credentials \
                  stored with the old one. Restore the original encryption_key",
                 path.display()
             ))
         }
         Ok(webcasa_config::InspectedSecret::NotCreatedYet { path }) => CheckResult::Warn(format!(
-            "{} does not exist yet. `temps serve` generates it when it starts, so this is \
+            "{} does not exist yet. `webcasa serve` generates it when it starts, so this is \
              expected before the first start; if the server is already running, it uses a \
              different data directory (pass --data-dir)",
             path.display()
         )),
         Err(error) => match unreadable_by_this_user(error) {
             Some(path) => unverifiable(path),
-            None => CheckResult::Fail(format!("`temps serve` would refuse to start: {error}")),
+            None => CheckResult::Fail(format!("`webcasa serve` would refuse to start: {error}")),
         },
     }
 }
@@ -1693,12 +1693,12 @@ fn data_dir_absence(data_dir: &Path, unverified: bool, has_service: bool) -> Opt
         ))
     } else if has_service {
         CheckResult::Warn(format!(
-            "{dir} does not exist yet. `temps serve` creates it when it first starts with this \
+            "{dir} does not exist yet. `webcasa serve` creates it when it first starts with this \
              data directory, so the installed server has not started yet, or it uses a \
              different one (pass --data-dir)"
         ))
     } else {
-        CheckResult::Fail("Data directory does not exist. Run `temps setup` first.".to_string())
+        CheckResult::Fail("Data directory does not exist. Run `webcasa setup` first.".to_string())
     })
 }
 
@@ -1709,13 +1709,13 @@ fn logs_dir_result(data_dir: &Path) -> CheckResult {
     }
     if logs.exists() {
         return CheckResult::Fail(format!(
-            "{} is not a directory, so `temps serve` cannot create its logs directory and \
+            "{} is not a directory, so `webcasa serve` cannot create its logs directory and \
              refuses to start",
             logs.display()
         ));
     }
     CheckResult::Warn(format!(
-        "{} does not exist. `temps serve` creates it each time its console starts, after \
+        "{} does not exist. `webcasa serve` creates it each time its console starts, after \
          checking Docker, so the server has not started with this data directory yet, its \
          console failed to start (see Docker above, and the server's log), or it runs with a \
          different data directory (pass --data-dir)",
@@ -1942,12 +1942,12 @@ fn parse_pg_url(url: &str) -> Result<(String, u16), String> {
 fn migration_check_result(status: Result<&webcasa_schema::SchemaStatus, &String>) -> CheckResult {
     use webcasa_schema::SchemaStatus;
     let pending_hint = |count: usize| {
-        format!("{count} PENDING — run `temps migrate` before restarting the server")
+        format!("{count} PENDING — run `webcasa migrate` before restarting the server")
     };
     match status {
         Err(error) => CheckResult::Warn(format!("Could not read the migration ledger: {error}")),
         Ok(SchemaStatus::Fresh) => CheckResult::Warn(
-            "No migrations applied yet. Run `temps migrate` to initialize the schema.".to_string(),
+            "No migrations applied yet. Run `webcasa migrate` to initialize the schema.".to_string(),
         ),
         Ok(SchemaStatus::UpToDate { applied }) => {
             CheckResult::Pass(format!("{applied} applied, up to date"))
@@ -2011,8 +2011,8 @@ fn telemetry_foreign_keys_result(
         }
         Ok(remaining) => CheckResult::Warn(format!(
             "{} foreign key(s) still tie telemetry tables to the project delete cascade ({}), so \
-             project deletes are refused. Post-migration maintenance drops them after `temps \
-             serve` starts; run `temps migrate` to do it now and see what stops it",
+             project deletes are refused. Post-migration maintenance drops them after `webcasa \
+             serve` starts; run `webcasa migrate` to do it now and see what stops it",
             remaining.len(),
             remaining
                 .iter()
@@ -2035,7 +2035,7 @@ fn update_check_result(
         }
         upgrade::UpdateVerdict::Available => CheckResult::Warn(format!(
             "{latest} available on the {channel_name} channel - run \
-             `temps upgrade --channel {channel_name}` to update"
+             `webcasa upgrade --channel {channel_name}` to update"
         )),
         upgrade::UpdateVerdict::AheadOfChannel => CheckResult::Pass(format!(
             "Up to date on the {channel_name} channel ({current} is newer than the newest \

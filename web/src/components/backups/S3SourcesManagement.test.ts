@@ -18,22 +18,16 @@ describe('shouldShowS3SourceHeaderAction', () => {
 
 describe('workerCredentialsPresentation', () => {
   test('a scoped source refuses rather than sending its key', () => {
-    const scoped = workerCredentialsPresentation('scoped', false)
+    const scoped = workerCredentialsPresentation('scoped')
     expect(scoped.warning).toBe(false)
     expect(scoped.label).toBe('Scoped per job')
     expect(scoped.description).toContain('refused')
-    expect(workerCredentialsPresentation(undefined, false)).toEqual(scoped)
+    expect(workerCredentialsPresentation(undefined)).toEqual(scoped)
   })
 
   test('allowing full credentials is shown as a warning that names the risk', () => {
-    const full = workerCredentialsPresentation('allow_full', false)
+    const full = workerCredentialsPresentation('allow_full')
     expect(full.warning).toBe(true)
     expect(full.description).toContain('delete every backup')
-  })
-
-  test('a managed source is always scoped by Temps Cloud', () => {
-    const managed = workerCredentialsPresentation('allow_full', true)
-    expect(managed.warning).toBe(false)
-    expect(managed.label).toBe('Scoped by Temps Cloud')
   })
 })

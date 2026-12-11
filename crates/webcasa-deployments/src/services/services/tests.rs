@@ -873,6 +873,7 @@ pub(super) fn create_deployment_service_for_test(
         node_scheduler: std::sync::OnceLock::new(),
         workflow_planner: std::sync::OnceLock::new(),
         workload_plane: std::sync::OnceLock::new(),
+        ssh_service: std::sync::OnceLock::new(),
     }
 }
 
@@ -962,6 +963,7 @@ pub(crate) fn create_cleanup_service_for_test(
         node_scheduler: std::sync::OnceLock::new(),
         workflow_planner: std::sync::OnceLock::new(),
         workload_plane: std::sync::OnceLock::new(),
+        ssh_service: std::sync::OnceLock::new(),
     }
 }
 
@@ -4062,6 +4064,7 @@ fn create_deployment_service_for_rebuild(
         node_scheduler: std::sync::OnceLock::new(),
         workflow_planner: std::sync::OnceLock::new(),
         workload_plane: std::sync::OnceLock::new(),
+        ssh_service: std::sync::OnceLock::new(),
     }
 }
 

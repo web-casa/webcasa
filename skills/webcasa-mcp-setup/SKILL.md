@@ -1,13 +1,13 @@
 ---
 name: webcasa-mcp-setup
 description: |
-  Configure Temps as an MCP (Model Context Protocol) server so AI assistants can interact with a Temps instance directly -- listing/inspecting projects and deployments, and (when write mode is enabled) triggering deployments with human confirmation. Use when the user wants to: (1) Set up the Temps MCP server, (2) Connect Claude Code/Desktop, Codex, Cursor, VS Code, Windsurf, or Zed to Temps, (3) Add Temps tools to an AI assistant, (4) Test the MCP wizard locally, (5) Manage multiple Temps MCP connections (dev, staging, prod, or several local dev slots) side by side. Triggers: "temps mcp", "configure temps tools", "add temps to claude", "temps ai assistant", "mcp server setup", "mcp add", "test the mcp wizard".
+  Configure Web.Casa as an MCP (Model Context Protocol) server so AI assistants can interact with a Web.Casa instance directly -- listing/inspecting projects and deployments, and (when write mode is enabled) triggering deployments with human confirmation. Use when the user wants to: (1) Set up the Web.Casa MCP server, (2) Connect Claude Code/Desktop, Codex, Cursor, VS Code, Windsurf, or Zed to Web.Casa, (3) Add Web.Casa tools to an AI assistant, (4) Test the MCP wizard locally, (5) Manage multiple Web.Casa MCP connections (dev, staging, prod, or several local dev slots) side by side. Triggers: "webcasa mcp", "configure webcasa tools", "add webcasa to claude", "webcasa ai assistant", "mcp server setup", "mcp add", "test the mcp wizard".
 ---
 
-# Temps MCP Setup
+# Web.Casa MCP Setup
 
-Temps serves MCP (Model Context Protocol) directly from the `temps` binary itself
-(ADR-039, `crates/temps-mcp-server`) -- there is no separate package to install or
+Web.Casa serves MCP (Model Context Protocol) directly from the `webcasa` binary itself
+(ADR-039, `crates/webcasa-mcp-server`) -- there is no separate package to install or
 keep up to date. The MCP endpoint calls the same service layer as the REST API, so
 it cannot drift from it the way the old standalone `@webcasa/mcp` npm package did
 (removed in PR #355 for exactly that reason -- do not reinstall it or point a
@@ -27,7 +27,7 @@ bunx @webcasa/cli mcp enable
 
 If you're not logged in yet, `mcp enable` offers to run the device-flow login
 inline (see [Auth model, precisely](#2-configure-your-ai-client-per-user-per-client)
-below) -- no separate `temps login` step required first.
+below) -- no separate `webcasa login` step required first.
 
 `mcp enable` does the same GET-modify-PUT round-trip against `/api/settings` the
 handler requires (it takes the **full** `AppSettings` object, not a partial patch),
@@ -62,9 +62,9 @@ bunx @webcasa/cli mcp add <client>
 into the CLI so the wizard can mint an API key on your behalf -- that login has
 nothing to do with MCP itself. If you're not already logged in, these commands
 detect that and offer to run the device-authorization flow right there (prompts
-"Log in now?", then "Temps server URL", defaulting to your current config) rather
-than erroring out and making you run `temps login` as a separate step first. Under
-the hood it's the same flow `temps login` uses (`/auth/cli/device/start` +
+"Log in now?", then "Web.Casa server URL", defaulting to your current config) rather
+than erroring out and making you run `webcasa login` as a separate step first. Under
+the hood it's the same flow `webcasa login` uses (`/auth/cli/device/start` +
 `/auth/cli/device/poll`, server-authoritative polling, no code to type, browser
 approval). In `--yes` (non-interactive) mode this inline offer is skipped --
 pass `--api-key` or ensure a context is already logged in. What actually gets
@@ -92,7 +92,7 @@ The wizard will:
 Other subcommands:
 
 ```bash
-bunx @webcasa/cli mcp status         # which clients on this machine have Temps configured
+bunx @webcasa/cli mcp status         # which clients on this machine have Web.Casa configured
 bunx @webcasa/cli mcp remove <client>
 ```
 
@@ -107,15 +107,15 @@ ports, database, and login, so treat the printed `web`/`api` URLs as this
 instance's identity for the rest of this section.
 
 Fastest path to a working test without the interactive prompts: `mcp add --yes`
-with an explicit `--api-key`, pointed at the slot's API URL via `TEMPS_API_URL` (or
-`--target-context`, if you've already run `temps login` against that instance and
+with an explicit `--api-key`, pointed at the slot's API URL via `WEBCASA_API_URL` (or
+`--target-context`, if you've already run `webcasa login` against that instance and
 saved a context).
 
 ```bash
 # One-time per slot: enable the flag (step 1) and mint a throwaway admin key
 # (or use the wizard's own key-creation step interactively instead).
 
-TEMPS_API_URL=http://localhost:<8080+slot*10> bunx @webcasa/cli mcp add claude-code \
+WEBCASA_API_URL=http://localhost:<8080+slot*10> bunx @webcasa/cli mcp add claude-code \
   --api-key <key> --yes
 ```
 
@@ -155,28 +155,29 @@ confirm the audit row landed: `SELECT * FROM audit_logs WHERE operation_type =
 'MCP_DEPLOYMENT_TRIGGERED' ORDER BY id DESC LIMIT 1;`.
 
 **Testing an actual AI client end-to-end:** after `mcp add <client>` and a restart,
-ask it something that requires a tool call ("list my Temps projects") and confirm
+ask it something that requires a tool call ("list my Web.Casa projects") and confirm
 it actually invokes `list_projects` rather than hallucinating an answer -- most
 clients show a tool-call approval prompt or a visible "using tool" indicator you
 can check against the request actually hitting your instance's logs.
 
 ## 4. Managing multiple installations
 
-You will commonly have more than one Temps instance you want an AI client talking
+You will commonly have more than one Web.Casa instance you want an AI client talking
 to at once -- several local dev slots, or dev + staging + prod. Each is a fully
 independent MCP connection: a distinct URL, a distinct API key, and (for clients
 that support named servers) a distinct entry in that client's config.
 
 - **Run `mcp add <client>` once per instance you want configured.** The wizard
-  does not currently namespace by instance -- it writes to the single `temps`
-  entry key most clients use (`mcpServers.temps` / `context_servers.temps` /
-  etc.), so adding a second instance for the *same* client **overwrites** the
-  first entry rather than adding a second one. If you need two Temps connections
-  live in the same client simultaneously today, hand-edit the client's config
-  file after running the wizard once, duplicating the `temps` entry under a
-  second key (e.g. `temps-staging`) with that instance's URL/key -- the wizard
-  itself doesn't offer this yet.
-- **`bunx @webcasa/cli mcp status`** only reports whether *a* Temps entry exists
+  does not currently namespace by instance -- it writes to the single `webcasa`
+  entry key most clients use (`mcpServers.webcasa` / `context_servers.webcasa` /
+  etc., while `status` and `remove` also detect legacy `temps` entries), so adding
+  a second instance for the *same* client **overwrites** the first entry rather
+  than adding a second one. If you need two Web.Casa connections live in the same
+  client simultaneously today, hand-edit the client's config file after running
+  the wizard once, duplicating the `webcasa` entry under a second key (e.g.
+  `webcasa-staging`) with that instance's URL/key -- the wizard itself doesn't
+  offer this yet.
+- **`bunx @webcasa/cli mcp status`** only reports whether *a* Web.Casa entry exists
   per client, not which instance it points at -- check the URL inside the config
   file directly if you've hand-edited it, or `bunx @webcasa/cli mcp remove
   <client>` and re-run `mcp add` when switching which instance a client talks to.
@@ -188,12 +189,12 @@ that support named servers) a distinct entry in that client's config.
   Settings -> API Keys doesn't touch the others.
 - **Local dev slots are the common case for this repo.** Each `start-temps` slot
   is already a fully separate instance (own port, own DB, own admin login) --
-  point `TEMPS_API_URL` at the specific slot you're testing (see the `start-temps`
+  point `WEBCASA_API_URL` (or `TEMPS_API_URL`) at the specific slot you're testing (see the `start-temps`
   skill for the port formula) and mint a key on that slot. Don't reuse a key
   minted on slot 0 against slot 3's API URL; it will 401 (different DB, different
   users table).
 - **Read-only vs. write connections are also separate "installations" in
-  practice.** If you want both a safe read-only Temps connection for everyday use
+  practice.** If you want both a safe read-only Web.Casa connection for everyday use
   and a write-enabled one for a specific deployment-management session, that's
   two `mcp add` runs (two keys, two config entries) rather than one -- the
   wizard's write-mode question is per-connection, not a runtime toggle.
@@ -250,7 +251,7 @@ permissions the key doesn't already have.
 
 **`mcp add` reports "this instance does not support MCP":**
 - The feature flag is off -- see step 1.
-- You're pointed at the wrong `TEMPS_API_URL` (check `bunx @webcasa/cli status`).
+- You're pointed at the wrong `WEBCASA_API_URL` / `TEMPS_API_URL` (check `bunx @webcasa/cli status`).
 
 **Tools not appearing in the AI client after `mcp add`:**
 - Restart the client completely.
@@ -272,5 +273,5 @@ permissions the key doesn't already have.
 response:** unrelated to MCP -- the global `temps-preview-gateway` Docker
 container's host port mapping can coincidentally collide with a dev slot's HTTP
 port. Hit the machine's real LAN IP (`ifconfig`, not `localhost`/`127.0.0.1`)
-instead; the `temps serve` process binds `0.0.0.0`, so it's reachable on any
+instead; the `webcasa serve` process binds `0.0.0.0`, so it's reachable on any
 interface even when `127.0.0.1:<port>` is claimed by the gateway container.

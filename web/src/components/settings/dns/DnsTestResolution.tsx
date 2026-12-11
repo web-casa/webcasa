@@ -33,7 +33,6 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { ProjectSelect } from '@/components/project/ProjectSelect'
-import { SandboxSelect } from '@/components/sandboxes/SandboxSelect'
 import { useI18n, type TranslateFn } from '@/i18n'
 import { problemDetail } from '@/lib/api-problem'
 import {
@@ -52,13 +51,7 @@ import {
   type TestResolutionValues,
 } from '@/lib/dns-observability'
 
-function ResolveResult({
-  result,
-  sandboxId,
-}: {
-  result: DnsResolveResponse
-  sandboxId: string | null
-}) {
+function ResolveResult({ result }: { result: DnsResolveResponse }) {
   const { t } = useI18n()
   return (
     <section
@@ -128,23 +121,16 @@ function ResolveResult({
         </p>
       )}
       {result.note ? <Callout tone="info">{result.note}</Callout> : null}
-      <InternalAccessResult result={result} sandboxId={sandboxId} />
+      <InternalAccessResult result={result} />
     </section>
   )
 }
 
 /**
  * A name that resolves is half a working call: another project's internal
- * address answers 403 unless that project allows the caller (ADR 101), and
- * a sandbox's call unless the project allows that sandbox (ADR 105).
+ * address answers 403 unless that project allows the caller (ADR 101).
  */
-function InternalAccessResult({
-  result,
-  sandboxId,
-}: {
-  result: DnsResolveResponse
-  sandboxId: string | null
-}) {
+function InternalAccessResult({ result }: { result: DnsResolveResponse }) {
   const { t } = useI18n()
   const access = result.internal_access
   if (!access) return null
@@ -157,57 +143,34 @@ function InternalAccessResult({
     setupPath: string | null
   } | null = null
 
-  if (sandboxId) {
-    diagnostic =
-      access.reach === 'granted'
-        ? {
-            tone: 'success',
-            title: t('settingsDns.test.accessAllowedTitle'),
-            detail: t('settingsDns.test.accessAllowedSandboxDetail', {
-              owner,
-              sandboxId,
-            }),
-            setupPath: null,
-          }
-        : {
-            tone: 'error',
-            title: t('settingsDns.test.accessRefusedTitle'),
-            detail: t('settingsDns.test.accessRefusedSandboxDetail', {
-              sandboxId,
-              targetProject: access.target_project_name,
-            }),
-            setupPath: access.setup_path,
-          }
-  } else {
-    const caller = t('settingsDns.test.selectedProject')
-    if (access.reach === 'granted') {
-      diagnostic = {
-        tone: 'success',
-        title: t('settingsDns.test.accessAllowedTitle'),
-        detail: t('settingsDns.test.accessAllowedProjectDetail', {
-          owner,
-          caller,
-        }),
-        setupPath: null,
-      }
-    } else if (access.reach === 'some_environments') {
-      diagnostic = {
-        tone: 'warning',
-        title: t('settingsDns.test.accessSomeEnvsTitle'),
-        detail: t('settingsDns.test.accessSomeEnvsDetail', { owner, caller }),
-        setupPath: access.setup_path,
-      }
-    } else if (access.reach !== 'same_project') {
-      diagnostic = {
-        tone: 'error',
-        title: t('settingsDns.test.accessRefusedTitle'),
-        detail: t('settingsDns.test.accessRefusedProjectDetail', {
-          owner,
-          caller,
-          targetProject: access.target_project_name,
-        }),
-        setupPath: access.setup_path,
-      }
+  const caller = t('settingsDns.test.selectedProject')
+  if (access.reach === 'granted') {
+    diagnostic = {
+      tone: 'success',
+      title: t('settingsDns.test.accessAllowedTitle'),
+      detail: t('settingsDns.test.accessAllowedProjectDetail', {
+        owner,
+        caller,
+      }),
+      setupPath: null,
+    }
+  } else if (access.reach === 'some_environments') {
+    diagnostic = {
+      tone: 'warning',
+      title: t('settingsDns.test.accessSomeEnvsTitle'),
+      detail: t('settingsDns.test.accessSomeEnvsDetail', { owner, caller }),
+      setupPath: access.setup_path,
+    }
+  } else if (access.reach !== 'same_project') {
+    diagnostic = {
+      tone: 'error',
+      title: t('settingsDns.test.accessRefusedTitle'),
+      detail: t('settingsDns.test.accessRefusedProjectDetail', {
+        owner,
+        caller,
+        targetProject: access.target_project_name,
+      }),
+      setupPath: access.setup_path,
     }
   }
 
@@ -307,7 +270,6 @@ export function DnsTestResolution({
         name: values.name,
         record_type: values.record_type,
         project_id: values.project_id ?? undefined,
-        sandbox_id: values.sandbox_id ?? undefined,
       }),
   })
   const onSubmit = (values: TestResolutionValues) => {
@@ -317,7 +279,7 @@ export function DnsTestResolution({
         values.record_type === 'A' ? undefined : values.record_type,
       [DNS_PARAMS.testNode]: values.node_id,
       [DNS_PARAMS.testProject]: values.project_id ?? undefined,
-      [DNS_PARAMS.testSandbox]: values.sandbox_id ?? undefined,
+      [DNS_PARAMS.testSandbox]: undefined,
     })
     resolve.mutate(values)
   }
@@ -327,7 +289,7 @@ export function DnsTestResolution({
       <Form {...form}>
         <form
           onSubmit={form.handleSubmit(onSubmit)}
-          className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-[2fr_1fr_1fr_1fr_1fr_auto] lg:items-end"
+          className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-[2fr_1fr_1fr_1fr_auto] lg:items-end"
         >
           <FormField
             control={form.control}
@@ -410,33 +372,9 @@ export function DnsTestResolution({
                 <ProjectSelect
                   ariaLabel={t('settingsDns.test.fieldAsProject')}
                   value={field.value}
-                  onValueChange={(next) => {
-                    field.onChange(next)
-                    // A test is asked as a project or a sandbox, not both.
-                    if (next !== null) form.setValue('sandbox_id', null)
-                  }}
+                  onValueChange={field.onChange}
                   allowAll
                   allLabel={t('settingsDns.test.projectAny')}
-                  className="w-full"
-                />
-                <FormMessage />
-              </FormItem>
-            )}
-          />
-          <FormField
-            control={form.control}
-            name="sandbox_id"
-            render={({ field }) => (
-              <FormItem className={FIELD_ITEM}>
-                <FormLabel>{t('settingsDns.test.fieldAsSandbox')}</FormLabel>
-                <SandboxSelect
-                  ariaLabel={t('settingsDns.test.fieldAsSandbox')}
-                  value={field.value}
-                  onValueChange={(next) => {
-                    field.onChange(next)
-                    if (next !== null) form.setValue('project_id', null)
-                  }}
-                  noneLabel={t('settingsDns.test.sandboxNone')}
                   className="w-full"
                 />
                 <FormMessage />
@@ -458,12 +396,7 @@ export function DnsTestResolution({
           {problemDetail(resolve.error, t('settingsDns.test.errorFallback'))}
         </Callout>
       ) : null}
-      {resolve.data ? (
-        <ResolveResult
-          result={resolve.data}
-          sandboxId={resolve.variables?.sandbox_id ?? null}
-        />
-      ) : null}
+      {resolve.data ? <ResolveResult result={resolve.data} /> : null}
     </div>
   )
 }

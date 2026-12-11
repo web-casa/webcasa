@@ -106,7 +106,7 @@ export function registerAnalyticsCommands(program: Command): void {
       'requests',
     )
     .option('--order <direction>', 'Sort direction: asc or desc', 'desc')
-    .option('--include-synthetic', 'Include Temps status-monitor checks')
+    .option('--include-synthetic', 'Include Web.Casa status-monitor checks')
     .option('--json', 'Output in JSON format')
     .action(apiRoutes)
 
@@ -129,7 +129,7 @@ export function registerAnalyticsCommands(program: Command): void {
     .option('--offset <n>', 'Number of ranked callers to skip (default: 0)')
     .option('--sort-by <metric>', 'Sort by requests or error_rate', 'requests')
     .option('--order <direction>', 'Sort direction: asc or desc', 'desc')
-    .option('--include-synthetic', 'Include Temps status-monitor checks')
+    .option('--include-synthetic', 'Include Web.Casa status-monitor checks')
     .option('--json', 'Output in JSON format')
     .action(apiCallers)
 
@@ -149,7 +149,7 @@ export function registerAnalyticsCommands(program: Command): void {
       'requests',
     )
     .option('--order <direction>', 'Sort direction: asc or desc', 'desc')
-    .option('--include-synthetic', 'Include Temps status-monitor checks')
+    .option('--include-synthetic', 'Include Web.Casa status-monitor checks')
     .option('--json', 'Output in JSON format')
     .action(apiIp)
 
@@ -165,7 +165,7 @@ export function registerAnalyticsCommands(program: Command): void {
     .option('--page <n>', 'Page number', '1')
     .option('--sort-by <metric>', 'Sort by requests or error_rate', 'requests')
     .option('--order <direction>', 'Sort direction: asc or desc', 'desc')
-    .option('--include-synthetic', 'Include Temps status-monitor checks')
+    .option('--include-synthetic', 'Include Web.Casa status-monitor checks')
     .option('--json', 'Output in JSON format')
     .action(apiPath)
 
@@ -193,7 +193,7 @@ export function registerAnalyticsCommands(program: Command): void {
     .option('--period <period>', 'Time period (e.g. 1h, 24h, 7d, 30d)', '24h')
     .option('--page <n>', 'Page number', '1')
     .option('--limit <n>', 'Rows per page (default: 20, max: 100)')
-    .option('--include-synthetic', 'Include Temps status-monitor checks')
+    .option('--include-synthetic', 'Include Web.Casa status-monitor checks')
     .option('--json', 'Output in JSON format')
     .action(apiQuery)
 
@@ -202,18 +202,18 @@ export function registerAnalyticsCommands(program: Command): void {
     `
 Examples:
   AI agents (proxy-backed):
-  $ temps analytics ai-agents -p my-app --period 24h
-  $ temps analytics ai-agents -p my-app --group-by provider --period 7d
-  $ temps analytics ai-agents -p my-app --path /docs --json
-  $ temps analytics ai-pages   -p my-app --period 24h
-  $ temps analytics ai-pages   -p my-app --period 7d --with-agents --limit 10
-  $ temps analytics ai-page /docs -p my-app --period 24h
+  $ webcasa analytics ai-agents -p my-app --period 24h
+  $ webcasa analytics ai-agents -p my-app --group-by provider --period 7d
+  $ webcasa analytics ai-agents -p my-app --path /docs --json
+  $ webcasa analytics ai-pages   -p my-app --period 24h
+  $ webcasa analytics ai-pages   -p my-app --period 7d --with-agents --limit 10
+  $ webcasa analytics ai-page /docs -p my-app --period 24h
 
   API traffic (built on proxy_logs):
-  $ temps analytics api-routes   -p my-app --period 7d --limit 50
-  $ temps analytics api-callers  -p my-app --period 24h --json
-  $ temps analytics api-ip 203.0.113.10 -p my-app --period 7d
-  $ temps analytics api-path /api/health -p my-app --sort-by error_rate
-  $ temps analytics api-query -p my-app --group-by client_ip,path --metrics requests,error_rate,latency_p95 --filter method:eq:GET --json`,
+  $ webcasa analytics api-routes   -p my-app --period 7d --limit 50
+  $ webcasa analytics api-callers  -p my-app --period 24h --json
+  $ webcasa analytics api-ip 203.0.113.10 -p my-app --period 7d
+  $ webcasa analytics api-path /api/health -p my-app --sort-by error_rate
+  $ webcasa analytics api-query -p my-app --group-by client_ip,path --metrics requests,error_rate,latency_p95 --filter method:eq:GET --json`,
   )
 }

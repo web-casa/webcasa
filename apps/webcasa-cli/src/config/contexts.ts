@@ -128,8 +128,9 @@ function warnMissingContext(name: string, available: CliContext[]): void {
   if (warnedMissingContext) return
   warnedMissingContext = true
   const names = available.map((c) => c.name).join(', ') || '(none)'
+  const envVar = process.env.WEBCASA_CONTEXT?.trim() ? 'WEBCASA_CONTEXT' : 'TEMPS_CONTEXT'
   process.stderr.write(
-    `[temps] TEMPS_CONTEXT="${name}" does not match any configured context. ` +
+    `[webcasa] ${envVar}="${name}" does not match any configured context. ` +
       `Available: ${names}. Not authenticated.\n`,
   )
 }

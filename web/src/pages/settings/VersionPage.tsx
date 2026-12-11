@@ -340,7 +340,7 @@ export function VersionPage() {
                   {t('settingsVersion.console.flagOverridePrefix')}
                   <span className="font-mono">--disable-self-update</span>
                   {t('settingsVersion.console.flagOverrideOr')}
-                  <span className="font-mono">TEMPS_DISABLE_SELF_UPDATE</span>
+                  <span className="font-mono">WEBCASA_DISABLE_SELF_UPDATE</span>
                   {t('settingsVersion.console.flagOverrideSuffix')}
                 </span>
               </p>

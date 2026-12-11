@@ -188,6 +188,16 @@ class NewMajorTests(unittest.TestCase):
             self.assertEqual(new_majors(spec(image), ["pg17", "pg18", "0.8.1-pg18"]), [])
             self.assertEqual(new_majors(spec(image), ["pg18", "pg19", "pg19-ts2.22"]), ["19"])
 
+    def test_mysql_valkey_and_mariadb_watch_their_upstreams(self):
+        self.assertEqual(new_majors(spec("mysql-walg"), ["8.4.5", "9.7.0", "26.10.0"]), [])
+        self.assertEqual(new_majors(spec("mysql-walg"), ["8.4.5", "26.10.0", "27.0.1"]), ["27.0"])
+
+        self.assertEqual(new_majors(spec("valkey-walg"), ["7.2.8", "8.1.1", "9.2.0"]), [])
+        self.assertEqual(new_majors(spec("valkey-walg"), ["8.1.1", "9.2.0", "9.3.0"]), ["9.3"])
+
+        self.assertEqual(new_majors(spec("mariadb-walg"), ["11.4.12", "11.8.2", "12.3.0"]), [])
+        self.assertEqual(new_majors(spec("mariadb-walg"), ["11.4.12", "12.3.0", "12.4.0"]), ["12.4"])
+
     def test_majors_sort_numerically(self):
         tags = ["10.0.0", "9.0.1", "11.0.0"]
         self.assertEqual(new_majors(spec("redis-walg"), tags), ["9", "10", "11"])
@@ -210,6 +220,9 @@ class NewMajorTests(unittest.TestCase):
             "library/postgres": UPSTREAM_TAGS,
             "library/redis": REDIS_UPSTREAM_TAGS,
             "library/mongo": ["8.0.12", "8.2.1", "9.0.4"],
+            "library/mysql": ["8.4.5", "9.7.0", "26.10.0"],
+            "valkey/valkey": ["7.2.8", "8.1.1", "9.2.0"],
+            "library/mariadb": ["11.4.12", "11.8.2", "12.3.0"],
             "pgvector/pgvector": ["pg17", "pg18"],
             "timescale/timescaledb-ha": ["pg17", "pg18"],
         }
@@ -239,6 +252,9 @@ class PlanTests(unittest.TestCase):
             self.assertIn(tag, walg)
         self.assertNotIn("18.1-bookworm", walg)  # beyond PINNED_MINORS_PER_MAJOR
         self.assertEqual(tags(include, "mongodb-walg"), ["7.0", "8.0"])
+        self.assertEqual(tags(include, "mysql-walg"), ["8.4", "9.7", "26.10"])
+        self.assertEqual(tags(include, "valkey-walg"), ["7.2-bookworm", "8.1-bookworm", "9.2-bookworm"])
+        self.assertEqual(tags(include, "mariadb-walg"), ["11.4", "11.8", "12.3"])
         self.assertEqual(tags(include, "pgvector-walg"), ["pg17", "pg18"])
 
     def test_scheduled_run_skips_frozen_minors_already_published(self):
@@ -287,7 +303,14 @@ class PlanTests(unittest.TestCase):
 
     def test_images_without_an_upstream_skip_the_version_check(self):
         for entry in run(FakeRegistry()):
-            if entry["image"] in {"mongodb-walg", "timescaledb-walg", "pgvector-walg"}:
+            if entry["image"] in {
+                "mongodb-walg",
+                "mysql-walg",
+                "valkey-walg",
+                "mariadb-walg",
+                "timescaledb-walg",
+                "pgvector-walg",
+            }:
                 self.assertEqual(entry["expect_version"], "")
                 self.assertEqual(entry["version_command"], "")
 
@@ -306,6 +329,9 @@ class PlanTests(unittest.TestCase):
             "postgres-ha:17-bookworm", "postgres-ha:18-bookworm",
             "postgres-ha:18-bookworm-walg",
             "redis-walg:8-trixie", "mongodb-walg:7.0", "mongodb-walg:8.0",
+            "mysql-walg:8.4", "mysql-walg:9.7", "mysql-walg:26.10",
+            "valkey-walg:7.2-bookworm", "valkey-walg:8.1-bookworm", "valkey-walg:9.2-bookworm",
+            "mariadb-walg:11.4", "mariadb-walg:11.8", "mariadb-walg:12.3",
         ]:
             self.assertIn(reference, published)
 
@@ -318,6 +344,30 @@ class PlanTests(unittest.TestCase):
             self.assertTrue(os.path.isfile(dockerfile), dockerfile)
             with open(dockerfile, encoding="utf-8") as handle:
                 self.assertRegex(handle.read(), rf"ARG {re.escape(spec['build_arg'])}=")
+
+    def test_new_database_dockerfiles_match_base_distros_and_args(self):
+        import os
+
+        root = os.path.join(os.path.dirname(__file__), "..", "..")
+        with open(os.path.join(root, "images", "mysql-walg", "Dockerfile"), encoding="utf-8") as handle:
+            mysql_df = handle.read()
+        mysql_commands = "\n".join(
+            line for line in mysql_df.splitlines() if not line.lstrip().startswith("#")
+        )
+        self.assertIn("microdnf", mysql_commands)
+        self.assertNotIn("apt-get", mysql_commands)
+        self.assertIn("ARG MYSQL_VERSION=8.4", mysql_df)
+
+        with open(os.path.join(root, "images", "valkey-walg", "Dockerfile"), encoding="utf-8") as handle:
+            valkey_df = handle.read()
+        self.assertIn("FROM valkey/valkey:${VALKEY_VERSION}-bookworm", valkey_df)
+        self.assertIn("valkey-cli --version", valkey_df)
+        self.assertIn("ARG VALKEY_VERSION=8.1", valkey_df)
+
+        with open(os.path.join(root, "images", "mariadb-walg", "Dockerfile"), encoding="utf-8") as handle:
+            mariadb_df = handle.read()
+        self.assertIn("ARG MARIADB_VERSION=11.4", mariadb_df)
+        self.assertIn("ARG MARIADB_IMAGE=mariadb:${MARIADB_VERSION}", mariadb_df)
 
     def test_pinned_minor_count_matches_constant(self):
         include = run(FakeRegistry())
@@ -427,7 +477,7 @@ class ReleaseModeTests(unittest.TestCase):
     def test_rejects_unknown_images_and_uppercase_owner(self):
         for argv in (
             ["--owner", "gotempsh", "--force", "postgres-wal"],
-            ["--owner", "gotempsh", "--only", "mariadb-walg"],
+            ["--owner", "gotempsh", "--only", "unknown-walg"],
             ["--owner", "GoTempsh"],
         ):
             with self.subTest(argv=argv), self.assertRaises(SystemExit):

@@ -25,7 +25,7 @@ function normalizeHost(value: string | null | undefined): string | null {
   }
 }
 
-/** Hostname the Temps console is served on, derived from `external_url`. */
+/** Hostname the Web.Casa console is served on, derived from `external_url`. */
 export function consoleHostname(
   settings: { external_url?: string | null } | undefined | null
 ): string | null {
@@ -50,7 +50,7 @@ export function reservedHostnameReason(
   if (consoleHostname(settings) === host) {
     return t
       ? t('projectDomains.reserved.console')
-      : 'This is the Temps console domain. Routing it to a service would make the console unreachable.'
+      : 'This is the Web.Casa console domain. Routing it to a service would make the console unreachable.'
   }
 
   const preview = settings?.preview_domain
@@ -60,7 +60,7 @@ export function reservedHostnameReason(
   if (preview && preview === host) {
     return t
       ? t('projectDomains.reserved.preview')
-      : 'This is the preview domain Temps generates deployment URLs from and cannot be assigned to a service.'
+      : 'This is the preview domain Web.Casa generates deployment URLs from and cannot be assigned to a service.'
   }
 
   return null

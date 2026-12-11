@@ -146,7 +146,7 @@ impl GitPrCommenter {
         // silently falling back to a timeout-less, redirect-following client.
         let http = reqwest::Client::builder()
             .timeout(Duration::from_secs(10))
-            .user_agent("Temps-PR-Commenter/1.0")
+            .user_agent("WebCasa-PR-Commenter/2.0")
             .redirect(reqwest::redirect::Policy::none())
             .build()
             .map_err(|e| {

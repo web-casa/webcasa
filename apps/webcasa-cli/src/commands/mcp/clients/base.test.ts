@@ -67,7 +67,7 @@ describe('JsonConfigMcpClientAdapter', () => {
     expect(await adapter.isServerInstalled()).toBe(true)
 
     const written = JSON.parse(readFileSync(configPath, 'utf8'))
-    expect(written.mcpServers.temps).toEqual({
+    expect(written.mcpServers.webcasa).toEqual({
       url: entry.url,
       headers: { Authorization: 'Bearer secret-key' },
     })
@@ -88,7 +88,7 @@ describe('JsonConfigMcpClientAdapter', () => {
     expect(result).toEqual({ success: true })
 
     const written = JSON.parse(readFileSync(configPath, 'utf8'))
-    expect(written.mcpServers.temps.url).toBe('http://localhost:3000/mcp?write=1')
+    expect(written.mcpServers.webcasa.url).toBe('http://localhost:3000/mcp?write=1')
   })
 
   test('the key an entry sends is read back from it, whatever entry it is', async () => {
@@ -141,7 +141,28 @@ describe('JsonConfigMcpClientAdapter', () => {
     expect(content).toContain('a comment a human wrote')
     const parsed = jsonc.parse(content)
     expect(parsed.mcpServers.other).toEqual({ command: 'npx', args: ['-y', 'other-mcp'] })
-    expect(parsed.mcpServers.temps.url).toBe(entry.url)
+    expect(parsed.mcpServers.webcasa.url).toBe(entry.url)
+  })
+
+  test('detects and removes legacy temps entries for backwards compatibility', async () => {
+    mkdirSync(join(dir, 'nested'), { recursive: true })
+    writeFileSync(
+      configPath,
+      JSON.stringify({
+        mcpServers: {
+          temps: { url: 'http://localhost:3000/mcp', headers: { Authorization: 'Bearer legacy-key' } },
+          other: { url: 'http://other.local/mcp' },
+        },
+      }),
+    )
+    expect(await adapter.isServerInstalled()).toBe(true)
+    expect(await adapter.getServerUrl()).toBe('http://localhost:3000/mcp')
+    expect(await adapter.installedApiKey()).toBe('legacy-key')
+    expect(await adapter.removeServer()).toEqual({ success: true })
+    expect(await adapter.isServerInstalled()).toBe(false)
+    const after = JSON.parse(readFileSync(configPath, 'utf8'))
+    expect(after.mcpServers.temps).toBeUndefined()
+    expect(after.mcpServers.other).toEqual({ url: 'http://other.local/mcp' })
   })
 
   test('removeServer is a no-op success when nothing is installed', async () => {
@@ -311,7 +332,7 @@ describe('the local bridge entry', () => {
     const adapter = new TestAdapter(configPath)
     expect(await adapter.addServer(entry)).toEqual({ success: true })
     const written = JSON.parse(readFileSync(configPath, 'utf8'))
-    expect(written.mcpServers.temps).toEqual(localBridgeCommand(entry, entry.bridge!))
+    expect(written.mcpServers.webcasa).toEqual(localBridgeCommand(entry, entry.bridge!))
     expect(statSync(configPath).mode & 0o777).toBe(0o600)
     expect(await adapter.getServerUrl()).toBe('https://temps.example.test/mcp?write=1')
   })
@@ -325,8 +346,8 @@ describe('the local bridge entry', () => {
     }
     await new TempVsCode().addServer(entry)
     const written = JSON.parse(readFileSync(join(dir, 'mcp.json'), 'utf8'))
-    expect(written.servers.temps.type).toBe('stdio')
-    expect(written.servers.temps.command).toBe('npx')
+    expect(written.servers.webcasa.type).toBe('stdio')
+    expect(written.servers.webcasa.command).toBe('npx')
   })
 
   test('the URL of a bridge entry, from its arguments or from printed text', () => {

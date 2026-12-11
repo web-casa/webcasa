@@ -12,7 +12,7 @@ Browse templates and create them
 
 - `list` (`ls`) - List available templates
 - `create` - Create a template: every service (an app, what `projects` manages), the databases it needs, its shared variables and path routes
-- `validate` - Validate a Temps-native template YAML file or directory offline
+- `validate` - Validate a Web.Casa-native template YAML file or directory offline
 - `list-tags` - List all available template tags
 
 ### `templates list` (alias: `ls`)
@@ -60,7 +60,7 @@ Create a template: every service (an app, what `projects` manages), the database
 
 ### `templates validate`
 
-Validate a Temps-native template YAML file or directory offline
+Validate a Web.Casa-native template YAML file or directory offline
 
 **Usage:** `templates validate <path> [options]`
 

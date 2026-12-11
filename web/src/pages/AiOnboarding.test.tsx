@@ -196,4 +196,7 @@ test('prompts are a flat list, each with its own copy action', async () => {
     expect(
       view.getByRole('button', { name: `Copy ${title} prompt` })
     ).toBeTruthy()
+  expect(view.container.textContent).toContain('Use the Web.Casa skill')
+  expect(view.container.textContent).toContain('(Web.Casa services)')
+  expect(view.container.textContent).not.toContain('Use the Temps skill')
 })

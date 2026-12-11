@@ -103,7 +103,7 @@ Create a backup schedule
 | `--target-all-services` | Back up every external service (the default when no --service-ids) | - | No |
 | `--no-target-all-services` | Set target_all_services to false | - | No |
 | `--service-ids <n>` | Back up only these external services (repeatable) (repeatable) | - | No |
-| `--include-control-plane` | Also back up Temps' own database | - | No |
+| `--include-control-plane` | Also back up Web.Casa's own database | - | No |
 | `--no-include-control-plane` | Set include_control_plane to false | - | No |
 | `--max-runtime-secs <n>` | Cancel a run that takes longer than this | - | No |
 

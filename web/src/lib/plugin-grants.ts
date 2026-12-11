@@ -12,7 +12,7 @@ export const pluginPermissionValues = [
   'api_write',
 ] as const
 
-/** The areas of Temps a permission to change can be narrowed to. */
+/** The areas of Web.Casa a permission to change can be narrowed to. */
 export const pluginWriteAreaValues = [
   'projects',
   'environments',
@@ -160,7 +160,7 @@ export const pluginPermissionLabels = {
       'Receive subscribed service, deployment, and domain events across this instance.',
   },
   api_write: {
-    label: 'Change things in Temps',
+    label: 'Change things in Web.Casa',
     description:
       'Make changes on behalf of a signed-in user, within that user’s permissions and only in the areas and services chosen below. Does not grant AI or credential access.',
   },

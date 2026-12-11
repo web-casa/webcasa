@@ -312,10 +312,10 @@ export const enMonitoringAlerts = {
   // No node samples empty state
   'noNodeSamples.controlPlane.title': 'No server samples in this window',
   'noNodeSamples.controlPlane.description':
-    'No CPU, memory, disk or network sample was recorded for this host in the last {{range}}. The sampler runs inside temps serve and writes one every {{interval}}, so a fresh install fills in shortly after it starts. If none arrive, check that temps serve is running and review the collection settings.',
+    'No CPU, memory, disk or network sample was recorded for this host in the last {{range}}. The sampler runs inside webcasa serve and writes one every {{interval}}, so a fresh install fills in shortly after it starts. If none arrive, check that webcasa serve is running and review the collection settings.',
   'noNodeSamples.worker.title': 'No worker samples in this window',
   'noNodeSamples.worker.description':
-    'No CPU, memory or disk sample was recorded for this worker in the last {{range}}. Its agent reports them with every heartbeat (about every 30 s), so a newly joined worker fills in within a minute. If none arrive, check that temps agent is running on the worker and can reach the control plane, and review the collection settings.',
+    'No CPU, memory or disk sample was recorded for this worker in the last {{range}}. Its agent reports them with every heartbeat (about every 30 s), so a newly joined worker fills in within a minute. If none arrive, check that webcasa agent is running on the worker and can reach the control plane, and review the collection settings.',
   'noNodeSamples.action': 'Metrics monitoring settings',
   'serverMon.cpuUsage': 'CPU usage',
   'serverMon.cpuAllNodesDesc':
@@ -335,8 +335,7 @@ export const enMonitoringAlerts = {
   'serverMon.disk.free': '{{size}} free',
   'serverMon.disk.insufficient':
     '{{free}} · collecting history to project growth (needs {{hours}} h)',
-  'serverMon.disk.steady':
-    '{{free}} · no steady growth over the last {{span}}',
+  'serverMon.disk.steady': '{{free}} · no steady growth over the last {{span}}',
   'serverMon.disk.unreliable':
     '{{free}} · usage jumped recently; too irregular to project',
   'serverMon.disk.growing':
@@ -347,4 +346,49 @@ export const enMonitoringAlerts = {
   'serverMon.days.other': '{{count}} days',
   'serverMon.days.months': '{{count}} months',
   'serverMon.days.years': '{{count}} years',
+
+  // Alarms - localized alarm types & bulk messages
+  'alarms.bulk.noneToAcknowledge': 'No firing alarms to acknowledge',
+  'alarms.bulk.noneToResolve': 'No active alarms to resolve',
+  'alarms.bulk.acknowledgedOne': 'Acknowledged {{count}} alarm',
+  'alarms.bulk.acknowledgedOther': 'Acknowledged {{count}} alarms',
+  'alarms.bulk.resolvedOne': 'Resolved {{count}} alarm',
+  'alarms.bulk.resolvedOther': 'Resolved {{count}} alarms',
+  'alarms.selection.allMatching':
+    'All active alarms matching the current filters',
+  'alarms.selection.count': '{{count}} selected',
+  'alarms.type.container_restart': 'Container restart',
+  'alarms.type.container_oom_killed': 'Container OOM killed',
+  'alarms.type.container_crash': 'Container crash',
+  'alarms.type.high_response_time': 'High response time',
+  'alarms.type.outage': 'Outage',
+  'alarms.type.high_cpu': 'High CPU',
+  'alarms.type.high_memory': 'High memory',
+  'alarms.type.deployment_failed': 'Deployment failed',
+  'alarms.type.health_check_failed': 'Health check failed',
+  'alarms.type.database_metric_threshold': 'Database metric threshold',
+  'alarms.type.container_metric_threshold': 'Container metric threshold',
+  'alarms.type.deployment_metric_threshold': 'Deployment metric threshold',
+  'alarms.type.node_metric_threshold': 'Node metric threshold',
+  'alarms.type.otel_rate_limited': 'OTLP rate limited',
+  'alarms.type.external_service_down': 'Managed service down',
+  'alarms.type.backup_failed': 'Backup failed',
+  'alarms.type.tls_renewal_failed': 'TLS renewal failed',
+  'alarms.type.tls_cert_expiring': 'TLS certificate expiring',
+  'alarms.type.git_provider_connection_down': 'Git provider connection down',
+  'alarms.type.error_tracking_threshold': 'Error tracking threshold',
+  'alarms.type.vulnerability_found': 'Vulnerability found',
+  'alarms.type.disk_space_low': 'Disk space low',
+  'alarms.type.node_offline': 'Node offline',
+  'alarms.type.node_failover': 'Node failover',
+  'alarms.type.node_resource_pressure': 'Node resource pressure',
+  'alarms.type.traefik_container_drift': 'Traefik container drift',
+  'alarms.type.cron_job_failed': 'Cron job failed',
+  'alarms.type.runtime_probe_failed': 'Runtime probe failed',
+  'alarms.type.runtime_monitoring_lost': 'Runtime monitoring lost',
+  'alarms.type.dns_resolver_down': 'DNS resolver down',
+  'alarms.type.dns_sync_stale': 'DNS sync stale',
+  'alarms.type.dns_query_failures': 'DNS query failures',
+  'alarms.type.dns_internal_proxy_down': 'DNS internal proxy down',
+  'alarms.type.control_plane_unreachable': 'Control plane unreachable',
 } as const

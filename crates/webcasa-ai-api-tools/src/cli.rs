@@ -93,10 +93,10 @@ pub(crate) fn resolve_with_project_context<'a>(
     project_selected: bool,
 ) -> CliAction<'a> {
     let tokens = tokenize(command);
-    // Tolerate a leading program name — the model may write `temps deploy …`.
+    // Tolerate a leading program name — the model may write `webcasa deploy …` or legacy `temps deploy …`.
     let tokens: &[String] = if tokens
         .first()
-        .map(|t| t.eq_ignore_ascii_case("temps"))
+        .map(|t| t.eq_ignore_ascii_case("webcasa") || t.eq_ignore_ascii_case("temps"))
         .unwrap_or(false)
     {
         &tokens[1..]
@@ -247,9 +247,9 @@ fn mutation_redirect(op_name: &str) -> String {
     let leading_verb = lower.split('_').next().unwrap_or(&lower);
     let looks_mutating = MUTATION_VERBS.contains(&leading_verb);
     if looks_mutating {
-        " This looks like a mutation — the read-only `temps` tool cannot change \
-         state. Propose it with the `temps_write` tool instead (e.g. \
-         `temps_write` with command `<operation> --help`), then let the user confirm."
+        " This looks like a mutation — the read-only `webcasa` tool cannot change \
+         state. Propose it with the `webcasa_write` tool instead (e.g. \
+         `webcasa_write` with command `<operation> --help`), then let the user confirm."
             .to_string()
     } else {
         String::new()
@@ -282,9 +282,9 @@ fn render_root_help(
 ) -> String {
     let secs = sections(index, permit);
     let title = match mode {
-        CliMode::ReadOnly => "Temps read-only API — a CLI over the platform's GET endpoints.",
+        CliMode::ReadOnly => "Web.Casa read-only API — a CLI over the platform's GET endpoints.",
         CliMode::Write => {
-            "Temps write API — a CLI over the platform's state-changing endpoints \
+            "Web.Casa write API — a CLI over the platform's state-changing endpoints \
              (POST/PUT/PATCH/DELETE). A command is only proposed here: it runs after the \
              user confirms it."
         }
@@ -1238,8 +1238,8 @@ mod tests {
         ] {
             let hint = mutation_redirect(op);
             assert!(
-                hint.contains("temps_write"),
-                "expected `{op}` to redirect to temps_write, got: {hint:?}"
+                hint.contains("webcasa_write"),
+                "expected `{op}` to redirect to webcasa_write, got: {hint:?}"
             );
         }
         // ...read/query verbs do not.
@@ -1342,7 +1342,7 @@ mod tests {
         };
 
         assert!(
-            message.contains("temps_write"),
+            message.contains("webcasa_write"),
             "redirect missing: {message}"
         );
         assert!(
@@ -1592,7 +1592,7 @@ mod tests {
         else {
             panic!("root help must be terminal");
         };
-        assert!(write.contains("Temps write API"), "{write}");
+        assert!(write.contains("Web.Casa write API"), "{write}");
         assert!(write.contains("after the user confirms"), "{write}");
         assert!(!write.contains("read-only"), "{write}");
         assert!(!write.contains("GET endpoints"), "{write}");
@@ -1602,7 +1602,7 @@ mod tests {
             panic!("root help must be terminal");
         };
         assert!(
-            read.starts_with("Temps read-only API — a CLI over the platform's GET endpoints."),
+            read.starts_with("Web.Casa read-only API — a CLI over the platform's GET endpoints."),
             "{read}"
         );
     }

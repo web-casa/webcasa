@@ -13,7 +13,7 @@ export const enNodesShared = {
     'Registered but never reached the control plane — check that the mesh UDP port is open on both ends.',
   'nodesShared.mesh.connection.notRegistered': 'Waiting for agent',
   'nodesShared.mesh.connection.notRegisteredHint':
-    'The node joins the mesh once its agent is running (temps agent).',
+    'The node joins the mesh once its agent is running (webcasa agent).',
   'nodesShared.mesh.connection.waitingForControlPlane':
     'Waiting for control plane',
   'nodesShared.mesh.connection.waitingForControlPlaneHint':
@@ -39,7 +39,7 @@ export const enNodesShared = {
   'nodesShared.mesh.sshStep.connecting': 'connecting',
   'nodesShared.mesh.sshStep.authenticating': 'authenticating',
   'nodesShared.mesh.sshStep.checkingServer': 'checking the server',
-  'nodesShared.mesh.sshStep.installingTemps': 'installing temps',
+  'nodesShared.mesh.sshStep.installingTemps': 'installing Web.Casa',
   'nodesShared.mesh.sshStep.pairing': 'pairing',
   'nodesShared.mesh.sshStep.startingAgent': 'starting the agent',
   'nodesShared.mesh.sshStep.waitingHeartbeat':

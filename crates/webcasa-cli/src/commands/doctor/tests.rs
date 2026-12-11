@@ -155,7 +155,7 @@ fn migration_check_reports_every_schema_state() {
     };
     match migration_check_result(Ok(&rolled_back)) {
         CheckResult::Warn(msg) => {
-            assert!(msg.contains("newer than this Temps binary"), "{msg}");
+            assert!(msg.contains("newer than this Web.Casa binary"), "{msg}");
             assert!(msg.contains("m_from_newer_release"), "{msg}");
             assert!(!msg.contains("lacks"), "{msg}");
         }
@@ -196,7 +196,7 @@ fn test_update_check_suggests_channel_specific_upgrade() {
     ) {
         CheckResult::Warn(msg) => {
             assert!(msg.contains("v0.1.0-nightly.20261004.32a8e9c1"), "{msg}");
-            assert!(msg.contains("temps upgrade --channel nightly"), "{msg}");
+            assert!(msg.contains("webcasa upgrade --channel nightly"), "{msg}");
         }
         other => panic!("expected Warn, got {other:?}"),
     }
@@ -272,7 +272,7 @@ fn initial_admin_does_not_treat_a_failed_query_as_an_empty_database() {
     assert!(matches!(
         initial_admin_result(&UserCount::QueryFailed("relation \"users\" does not exist".into()), None),
         CheckResult::Warn(message)
-            if message.contains("Could not count users") && message.contains("temps migrate")
+            if message.contains("Could not count users") && message.contains("webcasa migrate")
     ));
 }
 
@@ -343,11 +343,11 @@ fn initial_admin_says_the_service_cannot_create_it_without_its_inputs() {
     assert!(
         message.contains("sets neither")
             && message.contains("does not start its console")
-            && message.contains("run `temps serve` once in a terminal"),
+            && message.contains("run `webcasa serve` once in a terminal"),
         "{message}"
     );
     assert!(
-        !message.contains("Run `temps serve` to complete"),
+        !message.contains("Run `webcasa serve` to complete"),
         "{message}"
     );
 
@@ -368,7 +368,7 @@ fn initial_admin_says_the_service_cannot_create_it_without_its_inputs() {
          TEMPS_ADMIN_PASSWORD_FILE=/etc/temps/admin-password\n",
     )));
     assert!(
-        message.contains("so `temps serve` creates the first admin")
+        message.contains("so `webcasa serve` creates the first admin")
             && message.contains("its console has not started"),
         "{message}"
     );
@@ -980,20 +980,20 @@ fn a_missing_data_dir_is_not_a_setup_step_when_a_server_is_installed() {
     assert!(
         matches!(&result, Some(CheckResult::Warn(message))
             if message.contains("creates it when it first starts")
-                && !message.contains("temps setup")),
+                && !message.contains("webcasa setup")),
         "{result:?}"
     );
     // A guess while the server's is unknown says nothing about the server.
     let result = data_dir_absence(&missing, true, true);
     assert!(
         matches!(&result, Some(CheckResult::Warn(message))
-            if message.contains("only this user's default") && !message.contains("temps setup")),
+            if message.contains("only this user's default") && !message.contains("webcasa setup")),
         "{result:?}"
     );
     // Nothing installed: setting up is the next step.
     assert!(matches!(
         data_dir_absence(&missing, false, false),
-        Some(CheckResult::Fail(message)) if message.contains("temps setup")
+        Some(CheckResult::Fail(message)) if message.contains("webcasa setup")
     ));
 }
 

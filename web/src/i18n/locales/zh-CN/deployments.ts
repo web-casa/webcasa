@@ -130,8 +130,7 @@ export const zhCNDeployments = {
   'deploymentDetails.reportCardDescription':
     '可将脱敏后的故障追踪日志提交给团队，或前往 GitHub 创建 Issue。',
   'deploymentDetails.sendReportButton': '发送故障报告',
-  'deploymentDetails.reportingDisabledTooltip':
-    '当前实例已禁用外发故障上报（TEMPS_TELEMETRY）。',
+  'deploymentDetails.reportingDisabledTooltip': '当前实例已禁用外发故障上报。',
   'deploymentDetails.reportDialogDescription':
     '以下是失败阶段的脱敏构建日志。发送前你可以审阅并编辑，点击“发送”前不会上传任何内容。',
   'deploymentDetails.reportTextareaAria': '故障报告内容',

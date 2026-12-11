@@ -1,4 +1,4 @@
-# Temps console — brand guidelines
+# Web.Casa console — brand guidelines
 
 ## Why: the emotional job
 

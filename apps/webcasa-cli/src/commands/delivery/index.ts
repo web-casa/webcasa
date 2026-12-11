@@ -531,7 +531,7 @@ function printSettings(
   if (settings.environment_overrides.length === 0) {
     info('No environment overrides; every environment uses the project default')
     info(
-      'Run: temps delivery settings set -p <project> --env <environment-id>=<profile-id>'
+      'Run: webcasa delivery settings set -p <project> --env <environment-id>=<profile-id>'
     )
   } else {
     const columns: TableColumn<EnvironmentDeliveryOverride>[] = [
@@ -547,7 +547,7 @@ function printSettings(
   if (noneExist) {
     newline()
     info(
-      'No delivery profiles exist yet. Run: temps delivery-profiles capabilities'
+      'No delivery profiles exist yet. Run: webcasa delivery-profiles capabilities'
     )
   }
   newline()
@@ -708,7 +708,7 @@ async function bindingsListAction(options: BindingsListOptions): Promise<void> {
   if (result.total === 0) {
     info('No domains are routed through a delivery provider')
     info(
-      'Run: temps delivery bindings preview -p <project> --environment-id <id> --hostname <host> --zone <zone> --dns-provider <id> --origin-target <target>'
+      'Run: webcasa delivery bindings preview -p <project> --environment-id <id> --hostname <host> --zone <zone> --dns-provider <id> --origin-target <target>'
     )
     newline()
     return
@@ -811,11 +811,11 @@ async function bindingsPreviewAction(options: PreviewOptions): Promise<void> {
     : ''
   if (preview.record.requires_adoption) {
     warning(
-      `An existing ${preview.record.record_type} record "${preview.record.name}" is not managed by Temps; applying replaces it only if you adopt it explicitly.`
+      `An existing ${preview.record.record_type} record "${preview.record.name}" is not managed by Web.Casa; applying replaces it only if you adopt it explicitly.`
     )
   }
   info(
-    `Apply with: temps delivery bindings apply -p ${project.slug} --preview-id ${preview.preview_id}${adopt}`
+    `Apply with: webcasa delivery bindings apply -p ${project.slug} --preview-id ${preview.preview_id}${adopt}`
   )
   newline()
 }

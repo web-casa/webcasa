@@ -80,7 +80,7 @@ export function registerTraefikDiscoveryTlsCommands(parent: Command): void {
   tls
     .command('request <host>')
     .description(
-      'Authorize Temps to obtain a Let\'s Encrypt certificate for a discovered route ' +
+      'Authorize Web.Casa to obtain a Let\'s Encrypt certificate for a discovered route ' +
         '(Path A). The certificate renews automatically using the declared challenge type.'
     )
     .option(
@@ -98,8 +98,8 @@ export function registerTraefikDiscoveryTlsCommands(parent: Command): void {
   tls
     .command('revoke <host>')
     .description(
-      'Remove TLS authorization for a discovered route. Stops Temps from attempting ' +
-        'renewal. Does NOT delete the certificate — use `temps domains delete <host>` ' +
+      'Remove TLS authorization for a discovered route. Stops Web.Casa from attempting ' +
+        'renewal. Does NOT delete the certificate — use `webcasa domains delete <host>` ' +
         'to remove the certificate itself.'
     )
     .option('--json', 'Output in JSON format')
@@ -120,7 +120,7 @@ export function registerTraefikDiscoveryTlsCommands(parent: Command): void {
     )
     .option(
       '--renewal-method <method>',
-      'How Temps will renew when the imported cert expires: http-01 (default) or dns-01',
+      'How Web.Casa will renew when the imported cert expires: http-01 (default) or dns-01',
       'http-01'
     )
     .option(
@@ -176,7 +176,7 @@ async function requestCertAction(
   console.log(colors.muted(`  Challenge type : ${challengeType}`))
   console.log(
     colors.muted(
-      `  The ACME challenge is now in flight. Use 'temps domains list' to monitor issuance.`
+      `  The ACME challenge is now in flight. Use 'webcasa domains list' to monitor issuance.`
     )
   )
   if (challengeType === 'dns-01') {
@@ -215,8 +215,8 @@ async function revokeCertAction(
   newline()
   console.log(
     colors.muted(
-      '  Temps will no longer renew the certificate. The existing cert in the domains table ' +
-        `is still there — use 'temps domains delete ${host}' to remove it.`
+      '  Web.Casa will no longer renew the certificate. The existing cert in the domains table ' +
+        `is still there — use 'webcasa domains delete ${host}' to remove it.`
     )
   )
   newline()

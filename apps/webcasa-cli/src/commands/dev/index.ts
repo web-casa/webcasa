@@ -20,9 +20,9 @@ async function dev(): Promise<void> {
   info('for testing webhooks, OAuth callbacks, and more.')
   newline()
   info(`${colors.bold('In the meantime, you can:')}`)
-  info(`  ${colors.muted('1.')} Deploy preview environments: ${colors.bold('temps up -e preview')}`)
-  info(`  ${colors.muted('2.')} Use environment variables locally: ${colors.bold('temps env:pull')}`)
-  info(`  ${colors.muted('3.')} Check project status: ${colors.bold('temps status')}`)
+  info(`  ${colors.muted('1.')} Deploy preview environments: ${colors.bold('webcasa up -e preview')}`)
+  info(`  ${colors.muted('2.')} Use environment variables locally: ${colors.bold('webcasa env:pull')}`)
+  info(`  ${colors.muted('3.')} Check project status: ${colors.bold('webcasa status')}`)
   newline()
   warning('This feature will be available in a future release.')
 }

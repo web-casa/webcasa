@@ -1,21 +1,21 @@
 # Publishing a plugin and listing it in the catalogue
 
-A plugin runs as an ordinary Temps service, from a container image. Temps never builds
+A plugin runs as an ordinary Web.Casa service, from a container image. Web.Casa never builds
 or runs a plugin executable. Publishing is one flow for both SDKs (TypeScript
 `@webcasa/plugin` and Rust `temps-plugin-sdk`):
 
 1. write the plugin from a `plugin init` project;
 2. push a version tag: the project's workflow builds and publishes its image;
-3. share the `temps plugin add --image` line the workflow prints;
+3. share the `webcasa plugin add --image` line the workflow prints;
 4. optionally, list the plugin in the public catalogue.
 
-The SDKs with the service runtime are released as `0.1.0-beta.66`, and Temps runs
+The SDKs with the service runtime are released as `0.1.0-beta.66`, and Web.Casa runs
 plugins as services from the first release after `v0.1.0-beta.65`. Verify the target
 host's version before relying on this flow. Current authoritative sources:
 
 - `apps/webcasa-cli/src/commands/plugin/init.ts`: what `plugin init` writes.
 - `crates/temps-plugin-sdk/examples/service-plugin.rs`: the Rust project's source.
-- [Catalogue contribution guide](https://github.com/gotempsh/plugins/blob/main/registry/README.md)
+- [Catalogue contribution guide](https://github.com/web-casa/plugins/blob/main/registry/README.md)
 
 ## 1. Write the plugin
 
@@ -25,9 +25,9 @@ bunx --bun @webcasa/cli plugin init route-checker --name route-checker --rust   
 ```
 
 `--name` is the plugin's name: lowercase letters, digits and inner dashes, 64 characters
-at most. These are the names Temps adds a plugin under, so `plugins` (Temps' own API) and
+at most. These are the names Web.Casa adds a plugin under, so `plugins` (Web.Casa's own API) and
 a name ending in a dash are refused here instead of after the plugin is deployed. Two
-dashes in a row are refused as well: Temps takes such a name, the catalogue does not list
+dashes in a row are refused as well: Web.Casa takes such a name, the catalogue does not list
 it. A scoped
 npm name (`@your-scope/route-checker`) is also accepted; the plugin is then named after
 its last part and the TypeScript package takes the scoped name. A Rust name must start
@@ -91,7 +91,7 @@ cargo build
 bunx --bun @webcasa/cli plugin dev target/debug/route-checker
 ```
 
-Try it on a Temps instance without a registry. `plugin add --build` builds the
+Try it on a Web.Casa instance without a registry. `plugin add --build` builds the
 `Dockerfile` in the current directory, uploads the image, deploys it as a service and
 adds it as a plugin; `plugin add --local-image <image>` does the same with an image the
 local Docker already has:
@@ -101,7 +101,7 @@ bunx --bun @webcasa/cli plugin add --build
 bunx --bun @webcasa/cli plugin add --local-image route-checker:dev
 ```
 
-`temps plugin build` still exists, but it only compiles a TypeScript plugin into an
+`webcasa plugin build` still exists, but it only compiles a TypeScript plugin into an
 executable for `plugin dev <binary>`: for the machine it runs on by default, the
 platforms in `temps.platforms` when that is set, or every supported platform with
 `--all`. Nothing is deployed from those executables, and a new project has no
@@ -143,7 +143,7 @@ no `+`, so a version with build metadata such as `1.2.0+build.7` tags the image
 
 - the line that adds the plugin:
   `bunx --bun @webcasa/cli plugin add --image ghcr.io/<owner>/<repository>@sha256:<digest>`
-  (written with `bunx --bun` because the `temps` executable installed from npm runs on
+  (written with `bunx --bun` because the `webcasa` executable installed from npm runs on
   Node and refuses plugin commands);
 - the `image` and `commit` values a catalogue listing needs.
 
@@ -159,14 +159,14 @@ Plugins → Add plugin**:
 bunx --bun @webcasa/cli plugin add --image ghcr.io/your-org/route-checker@sha256:<digest>
 ```
 
-It creates the service, deploys the image like `temps deploy:image`, waits for it to be
+It creates the service, deploys the image like `webcasa deploy:image`, waits for it to be
 live and adds it. A tag works too, but only a digest is exactly what was reviewed. Any
 registry the server can pull from works for adding directly
 (`registry.example.com/your-org/route-checker@sha256:<digest>`). To release a new
 version run the same command with `--project <service>` and the new image: it waits for
 an administrator's approval.
 
-Temps records the content each image resolved to and lists it with the image, so a tag
+Web.Casa records the content each image resolved to and lists it with the image, so a tag
 that was moved shows as the same reference with other content. A running plugin never
 follows a moved tag; deploying it again is an update that waits.
 
@@ -189,14 +189,14 @@ instance data directory is refused.
 
 A newly added plugin has no permissions. Grant only permissions declared and used by the
 plugin. A declaration does not self-approve a grant. An update is a new deployment of the
-service. Temps does not follow it: the plugin is pinned to the build an administrator
+service. Web.Casa does not follow it: the plugin is pinned to the build an administrator
 approved, the new build waits with what it asks for beyond the approved one, and it runs
 as the plugin only once an administrator approves that deployment. Approving allows no
 new permission, and consent to the plugin's AI tools is asked for again.
-An administrator can disable a plugin in one step (`temps plugin disable <name>`): Temps
-closes its channel and sends it nothing until `temps plugin enable <name>`, while the
+An administrator can disable a plugin in one step (`webcasa plugin disable <name>`): Web.Casa
+closes its channel and sends it nothing until `webcasa plugin enable <name>`, while the
 service keeps running with its grants and approved build kept. The container runs with
-the memory and CPU limits of its service (`temps plugin limits <name>`), and each change
+the memory and CPU limits of its service (`webcasa plugin limits <name>`), and each change
 the plugin makes through the API is audited with the plugin and the acting user.
 Removing a plugin revokes its permissions and leaves its service and files in place;
 adding the service again is a new identity with fresh grants.
@@ -208,7 +208,7 @@ update that waits.
 ## 4. Optional: list it in the catalogue
 
 A plugin can be shared with its add line before it has a listing. To list it, open a
-pull request to `gotempsh/plugins` adding `registry/<plugin-name>.json`, named after the
+pull request to `web-casa/plugins` adding `registry/<plugin-name>.json`, named after the
 plugin:
 
 `registry/route-checker.json`
@@ -235,10 +235,10 @@ image exists and that anyone can pull it; it does not build or run it, and a lis
 discovery metadata, not a security audit. A listed plugin shows a one-step **Add** in
 **Settings → Plugins**. Submit the small listing file, never a hand-edited generated
 catalogue, and follow the
-[contribution guide](https://github.com/gotempsh/plugins/blob/main/registry/README.md)
+[contribution guide](https://github.com/web-casa/plugins/blob/main/registry/README.md)
 for its validation and any changes to these fields.
 
-A new version is another pull request to `gotempsh/plugins` that changes `image` and
+A new version is another pull request to `web-casa/plugins` that changes `image` and
 `commit` together; a listing never moves on its own, and installed plugins update only
 through the approval described above. After merge, confirm the catalogue shows the
 intended image; do not promise an immediate refresh.

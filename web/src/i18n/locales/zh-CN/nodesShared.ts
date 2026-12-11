@@ -15,7 +15,7 @@ export const zhCNNodesShared = {
     '已注册但从未连通控制平面——请检查两端是否已开放网格 UDP 端口。',
   'nodesShared.mesh.connection.notRegistered': '等待代理启动',
   'nodesShared.mesh.connection.notRegisteredHint':
-    '当节点上的代理（temps agent）运行后，该节点将自动加入网格。',
+    '当节点上的代理（webcasa agent）运行后，该节点将自动加入网格。',
   'nodesShared.mesh.connection.waitingForControlPlane': '等待控制平面就绪',
   'nodesShared.mesh.connection.waitingForControlPlaneHint':
     '控制平面端启动完成后，该节点将自动切入网格。',
@@ -38,7 +38,7 @@ export const zhCNNodesShared = {
   'nodesShared.mesh.sshStep.connecting': '正在连接',
   'nodesShared.mesh.sshStep.authenticating': '正在认证',
   'nodesShared.mesh.sshStep.checkingServer': '正在检查服务器',
-  'nodesShared.mesh.sshStep.installingTemps': '正在安装 temps',
+  'nodesShared.mesh.sshStep.installingTemps': '正在安装 Web.Casa',
   'nodesShared.mesh.sshStep.pairing': '正在配对',
   'nodesShared.mesh.sshStep.startingAgent': '正在启动代理',
   'nodesShared.mesh.sshStep.waitingHeartbeat': '正在等待首次心跳',

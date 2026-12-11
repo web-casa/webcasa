@@ -98,10 +98,10 @@ export const enProjectBuild = {
   'projectSettings.general.toast.deleted': 'Service deleted',
   'projectSettings.general.identity.title': 'Identity',
   'projectSettings.general.identity.description':
-    'How this service is named in the console, its URL, alerts and traces.',
+    'How this service is named in the console, its URL and alerts.',
   'projectSettings.general.nameLabel': 'Service name',
   'projectSettings.general.nameDescription':
-    'Also the OpenTelemetry service name for future deployments, so renaming starts a new series in traces and metrics.',
+    'Display name shown across the console, deployments and alerts.',
   'projectSettings.general.slugLabel': 'Service slug',
   'projectSettings.general.slugDescription': "Used in this service's URL.",
   'projectSettings.general.telemetry.title': 'Telemetry',

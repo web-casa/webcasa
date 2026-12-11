@@ -53,7 +53,7 @@ describe('claudeCodeAddArgs', () => {
       'http',
       '--scope',
       'user',
-      'temps',
+      'webcasa',
       'https://temps.example.com/mcp?write=1',
       '--header',
       'Authorization: Bearer k',
@@ -72,7 +72,7 @@ describe('claudeCodeAddArgs', () => {
       'add',
       '--scope',
       'user',
-      'temps',
+      'webcasa',
       '-e',
       `TEMPS_API_KEY_FILE=${bridgeKeyFilePath('claude-code', 'https://temps.example.com')}`,
       '--',
@@ -159,7 +159,7 @@ describe('ClaudeCodeAdapter.addServer with a bridge', () => {
 
     const result = await adapter.addServer(bridgeTo('https://b.example.test', 'key-b'))
     expect(result.success).toBe(false)
-    expect(result.reason).toContain('already has a temps server for https://a.example.test')
+    expect(result.reason).toContain('already has a webcasa server for https://a.example.test')
     // The entry still reads A's file, which still holds A's key, and B's key
     // is nowhere on disk.
     expect(installedKeyFile(env.STATE_DIR)).toBe(fileA)
@@ -182,7 +182,7 @@ describe('ClaudeCodeAdapter.addServer with a bridge', () => {
     const withFolder = await adapter.addServer(bridgeTo('https://a.example.test', 'key-a2'))
     expect(withFolder.success).toBe(false)
     expect(withFolder.reason).toContain('set up differently')
-    expect(withFolder.reason).toContain('temps mcp remove claude-code')
+    expect(withFolder.reason).toContain('webcasa mcp remove claude-code')
 
     // A bridge asked for other folders is not the installed one either.
     expect((await adapter.removeServer()).success).toBe(true)
@@ -209,7 +209,7 @@ describe('ClaudeCodeAdapter.addServer with a bridge', () => {
     // With it, as Claude Code keeps it, the arguments are exact.
     writeFileSync(
       join(dir, '.claude.json'),
-      JSON.stringify({ mcpServers: { temps: { type: 'stdio', command: 'npx', args: savedArgs(entry) } } }),
+      JSON.stringify({ mcpServers: { webcasa: { type: 'stdio', command: 'npx', args: savedArgs(entry) } } }),
     )
     expect(await adapter.addServer({ ...entry, apiKey: 'key-a3' })).toEqual({
       success: true,

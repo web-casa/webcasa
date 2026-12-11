@@ -179,7 +179,7 @@ pub(crate) enum ServerSecretsError {
     #[error(
         "The server's encryption key {} does not exist ({environment}), so nothing can be \
          encrypted for the installed service {}. If this is the server's data directory and \
-         its key is not injected, start `temps serve` once so it creates the key; otherwise \
+         its key is not injected, start `webcasa serve` once so it creates the key; otherwise \
          pass --data-dir with the server's data directory. A key created by this command \
          could not be read by the server",
         path.display(),
@@ -201,13 +201,13 @@ pub(crate) enum ServerSecretsError {
         source: Box<webcasa_config::ConfigServiceError>,
     },
     #[error(
-        "This shell sets {variable} to a value that is not valid Unicode, which `temps serve` \
+        "This shell sets {variable} to a value that is not valid Unicode, which `webcasa serve` \
          refuses to start with, so which encryption key to use cannot be told. Nothing was \
          changed. Fix or unset {variable} in this shell"
     )]
     ShellVariableNotUnicode { variable: &'static str },
     #[error(
-        "The encryption key {origin} is not a valid Temps encryption key: {source}. Nothing \
+        "The encryption key {origin} is not a valid Web.Casa encryption key: {source}. Nothing \
          was changed. Set it to the server's key, 64 hex characters"
     )]
     InvalidKey {
@@ -377,7 +377,7 @@ fn encryption_key_in(
             .map(|secrets| ServerKey {
                 value: secrets.encryption_key,
                 origin: format!(
-                    "for data directory {}, as `temps serve` would read it on this host",
+                    "for data directory {}, as `webcasa serve` would read it on this host",
                     data_dir.display()
                 ),
                 notice: None,
@@ -385,7 +385,7 @@ fn encryption_key_in(
             })
             .map_err(|source| ServerSecretsError::Secrets {
                 data_dir: data_dir.to_path_buf(),
-                environment: "as `temps serve` would read it on this host".to_string(),
+                environment: "as `webcasa serve` would read it on this host".to_string(),
                 source: Box::new(source),
             }),
     }

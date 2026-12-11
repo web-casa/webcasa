@@ -75,8 +75,8 @@ export async function requireProjectSlug(flagValue?: string): Promise<ResolvedPr
   throw new Error(
     'No project specified. You can:\n' +
     '  • Pass --project <slug> flag\n' +
-    '  • Run "temps link" to link this directory to a project\n' +
-    '  • Set TEMPS_PROJECT environment variable\n' +
-    '  • Run "temps configure" to set a default project'
+    '  • Run "webcasa link" to link this directory to a project\n' +
+    '  • Set WEBCASA_PROJECT (or TEMPS_PROJECT) environment variable\n' +
+    '  • Run "webcasa configure" to set a default project'
   )
 }

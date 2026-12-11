@@ -36,23 +36,23 @@ import { addValueSourceOptions, resolveValueSource, valueSourceInput, type Value
 const SET_VAR_EXAMPLES = `
 Examples:
   # Store a secret from a file (recommended: nothing lands in shell history)
-  $ temps environments vars set DB_PASSWORD --secret --value-file ./db-password.txt
+  $ webcasa environments vars set DB_PASSWORD --secret --value-file ./db-password.txt
 
   # Pipe a secret from a password manager (\`op read -n\` omits its trailing
   # newline; environments are picked on the terminal, or pass --environments in CI)
-  $ op read op://vault/db/password | temps environments vars set DB_PASSWORD --secret --value-stdin
+  $ op read op://vault/db/password | webcasa environments vars set DB_PASSWORD --secret --value-stdin
 
   # A file written by an editor or echo usually ends in a newline; drop it
-  $ temps environments vars set API_TOKEN --secret --value-file ./token.txt --trim-trailing-newline
+  $ webcasa environments vars set API_TOKEN --secret --value-file ./token.txt --trim-trailing-newline
 
   # A plain, non-secret value can still be passed inline
-  $ temps environments vars set LOG_LEVEL debug --environments production
+  $ webcasa environments vars set LOG_LEVEL debug --environments production
 
   # Let the server generate a random secret (32 bytes, hex); it is never shown
-  $ temps environments vars set SESSION_SECRET --generate-secret --environments production
+  $ webcasa environments vars set SESSION_SECRET --generate-secret --environments production
 
   # Laravel's APP_KEY gets the base64: key its cipher needs
-  $ temps environments vars set APP_KEY --generate-secret --environments production
+  $ webcasa environments vars set APP_KEY --generate-secret --environments production
 `
 
 export function registerEnvironmentsCommands(program: Command): void {
@@ -823,7 +823,7 @@ async function setEnvVar(
   if (saved?.secret_suggestion) {
     warning(
       `${saved.secret_suggestion.message}. Consider rotating it and storing it as a secret: ` +
-        `temps environments vars set ${key} --update --secret --value-file <path>`
+        `webcasa environments vars set ${key} --update --secret --value-file <path>`
     )
   }
 
@@ -1454,7 +1454,7 @@ function displayResources(env: EnvironmentResponse | null | undefined): void {
   info(`${colors.bold('Limits')} = maximum resources the container can use`)
   info(`${colors.bold('Requests')} = recorded with the settings, not currently enforced`)
   newline()
-  info(`Example: ${colors.muted('temps env resources my-project production --cpu 1000 --memory 512')}`)
+  info(`Example: ${colors.muted('webcasa env resources my-project production --cpu 1000 --memory 512')}`)
 }
 
 // ============ Request Timeouts Command ============
@@ -1594,9 +1594,9 @@ async function timeoutsCmd(environment: string, options: TimeoutsOptions): Promi
     info('which is "no timeout" unless an operator has configured one. Nonzero values are')
     info('always clamped to the global hard ceiling regardless of what\'s configured here.')
     newline()
-    info(`Set it with: ${colors.muted('temps env timeouts ' + environment + ' --request 30 --sse-idle 900')}`)
-    info(`Force no timeout: ${colors.muted('temps env timeouts ' + environment + ' --request 0')}`)
-    info(`Clear overrides: ${colors.muted('temps env timeouts ' + environment + ' --inherit')}`)
+    info(`Set it with: ${colors.muted('webcasa env timeouts ' + environment + ' --request 30 --sse-idle 900')}`)
+    info(`Force no timeout: ${colors.muted('webcasa env timeouts ' + environment + ' --request 0')}`)
+    info(`Clear overrides: ${colors.muted('webcasa env timeouts ' + environment + ' --inherit')}`)
   }
 }
 

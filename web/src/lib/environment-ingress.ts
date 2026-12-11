@@ -64,7 +64,7 @@ export function ingressStatusSummary(
     if (settings.require_login) {
       return t
         ? t('projectEnvIngress.status.legacyWithLogin')
-        : 'The existing access rules decide. The Temps login is saved but only applies in Enforce mode.'
+        : 'The existing access rules decide. The Web.Casa login is saved but only applies in Enforce mode.'
     }
     return t
       ? t('projectEnvIngress.status.legacy')
@@ -74,7 +74,7 @@ export function ingressStatusSummary(
     if (settings.require_login) {
       return t
         ? t('projectEnvIngress.status.shadowWithLogin')
-        : 'The existing access rules decide; the compiled endpoint, including the Temps login, is evaluated alongside and disagreements are counted.'
+        : 'The existing access rules decide; the compiled endpoint, including the Web.Casa login, is evaluated alongside and disagreements are counted.'
     }
     return t
       ? t('projectEnvIngress.status.shadow')
@@ -83,7 +83,7 @@ export function ingressStatusSummary(
   if (settings.login_enforced) {
     return t
       ? t('projectEnvIngress.status.enforceWithLogin')
-      : 'The compiled endpoint decides, and visitors must sign in to Temps.'
+      : 'The compiled endpoint decides, and visitors must sign in to Web.Casa.'
   }
   return t
     ? t('projectEnvIngress.status.enforce')

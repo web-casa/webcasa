@@ -64,7 +64,7 @@ export function describePathStyleReason(reason: PathStyleReason): string {
     case 'ip_address_endpoint':
       return 'Forced: the endpoint is an IP address, where bucket.host addressing cannot resolve.'
     case 'managed_object_store':
-      return 'Forced: the endpoint is a Temps-managed object store, which serves path-style requests only.'
+      return 'Forced: the endpoint is a Web.Casa-managed object store, which serves path-style requests only.'
     case 'configured':
       return 'As configured on this source.'
   }

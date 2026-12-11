@@ -1973,7 +1973,7 @@ impl BuildImageJob {
         if !plan.withheld.is_empty() {
             let reason = if plan.unreadable {
                 format!(
-                    "Temps could not tell which stages of '{shown}' reach the final image (name \
+                    "Web.Casa could not tell which stages of '{shown}' reach the final image (name \
                      each ARG literally and close every heredoc), so none of them are passed"
                 )
             } else {
@@ -3048,7 +3048,7 @@ impl BuildImageJob {
              build on a host with more RAM, lower the maximum number of concurrent builds, \
              reduce the build's memory use (for Node.js builds set the build variable \
              NODE_OPTIONS=--max-old-space-size=<MB>), or build the image in CI and deploy it \
-             as an image (https://temps.sh/docs/set-up-ci-cd-pipeline). Underlying error: \
+             as an image (https://docs.web.casa/set-up-ci-cd-pipeline). Underlying error: \
              {message}"
         )
     }
@@ -3094,7 +3094,7 @@ impl BuildImageJob {
              this host runs, and across every node behind the same WAN IP on a multi-node cluster. \
              Configure a registry mirror on this host's Docker daemon (the `registry-mirrors` option \
              in /etc/docker/daemon.json) and restart Docker — see \
-             https://temps.sh/docs/configure-a-docker-registry-mirror for the steps, including how \
+             https://docs.web.casa/configure-a-docker-registry-mirror for the steps, including how \
              to also raise the pull ceiling with an authenticated pull-through cache."
         ))
     }
@@ -6627,7 +6627,7 @@ mod tests {
             msg
         );
         assert!(
-            msg.contains("https://temps.sh/docs/set-up-ci-cd-pipeline"),
+            msg.contains("https://docs.web.casa/set-up-ci-cd-pipeline"),
             "got: {}",
             msg
         );

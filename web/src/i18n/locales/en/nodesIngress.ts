@@ -218,7 +218,7 @@ export const enNodesIngress = {
     'It manages its own ingress, so Web.Casa cannot add a tunnel to it.',
   'nodesIngress.setup.controlPlaneName': 'Control plane',
   'nodesIngress.setup.offlineWorkerReason':
-    'It is offline, so it cannot run a tunnel. Start its agent on that machine: with the systemd service run the command below, otherwise start `temps agent` under its supervisor again. It shows as active here within a minute.',
+    'It is offline, so it cannot run a tunnel. Start its agent on that machine: with the systemd service run the command below, otherwise start `webcasa agent` under its supervisor again. It shows as active here within a minute.',
   'nodesIngress.setup.inactiveWorkerReason':
     'It is {{status}}, so it cannot run a tunnel. Bring it back from its page under Worker nodes.',
   'nodesIngress.setup.tunnelNotEnabled':
@@ -238,7 +238,7 @@ export const enNodesIngress = {
   'nodesIngress.setup.unavailable.wrongRole':
     "Node '{{name}}' is a {{role}}, not a worker; only workers run tunnels.",
   'nodesIngress.setup.unavailable.fixOffline':
-    'Start its agent on that machine ({{command}} with the systemd service, otherwise `temps agent` under its supervisor)',
+    'Start its agent on that machine ({{command}} with the systemd service, otherwise `webcasa agent` under its supervisor)',
   'nodesIngress.setup.unavailable.fixOther':
     'Bring it back from its page under Worker nodes',
   'nodesIngress.setup.unavailable.inactive':

@@ -3,6 +3,7 @@
 
 import type { CreatableServiceTypeRoute } from '@/api/client'
 import type { TranslateFn, TranslationKey } from '@/i18n'
+import { localizeProviderDescription } from '@/lib/service-schema-i18n'
 
 export interface AddServiceTypeOption {
   id: CreatableServiceTypeRoute
@@ -27,6 +28,11 @@ export const ADD_SERVICE_TYPES: AddServiceTypeOption[] = [
     description: 'MySQL-compatible Database',
   },
   {
+    id: 'mysql',
+    name: 'MySQL',
+    description: 'Popular open-source relational SQL database',
+  },
+  {
     id: 'mongodb',
     name: 'MongoDB',
     description: 'NoSQL Document Database',
@@ -37,9 +43,14 @@ export const ADD_SERVICE_TYPES: AddServiceTypeOption[] = [
     description: 'In-Memory Data Store',
   },
   {
-    id: 's3',
-    name: 'S3 / RustFS',
-    description: 'S3-compatible Object Storage',
+    id: 'valkey',
+    name: 'Valkey',
+    description: 'High-performance open-source Redis-compatible key-value store',
+  },
+  {
+    id: 'tursodb',
+    name: 'TursoDB',
+    description: 'Self-hosted libSQL / SQLite server over HTTP with JWT auth',
   },
 ]
 
@@ -68,10 +79,6 @@ const SERVICE_TYPE_KEYS: Partial<
     name: 'projectAddService.redis.name',
     description: 'projectAddService.redis.description',
   },
-  s3: {
-    name: 'projectAddService.s3.name',
-    description: 'projectAddService.s3.description',
-  },
 }
 
 /**
@@ -82,7 +89,16 @@ export function getAddServiceTypes(t?: TranslateFn): AddServiceTypeOption[] {
   if (!t) return ADD_SERVICE_TYPES
   return ADD_SERVICE_TYPES.map((option) => {
     const keys = SERVICE_TYPE_KEYS[option.id]
-    if (!keys) return option
+    if (!keys) {
+      return {
+        ...option,
+        description: localizeProviderDescription(
+          option.id,
+          option.description,
+          t
+        ),
+      }
+    }
     return {
       ...option,
       name: t(keys.name),

@@ -168,7 +168,7 @@ async function listCustomDomains(options: ListOptions): Promise<void> {
 
   if (domainsData.length === 0) {
     info('No custom domains configured')
-    info(`Run: temps custom-domains create --project-id ${projectId} --domain example.com -y`)
+    info(`Run: webcasa custom-domains create --project-id ${projectId} --domain example.com -y`)
     newline()
     return
   }

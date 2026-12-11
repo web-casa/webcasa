@@ -30,20 +30,17 @@ export const SERVER_BRANCHES: readonly TreeBranchId[] = [
 /** The server areas each branch stands for, by area id. */
 const BRANCH_OF_AREA: Record<string, TreeBranchId> = {
   projects: 'projects',
-  logs: 'projects',
-  errors: 'projects',
-  traces: 'projects',
-  analytics: 'projects',
   alerts: 'projects',
   databases: 'databases',
   domains: 'domains',
   servers: 'servers',
 }
 
-/** Record pages of a branch: `/storage/12`, `/domains/4`, a node. */
+/** Record pages of a branch: `/storage/12`, `/domains/4`, a server or node. */
 const RECORD_PATHS: [TreeBranchId, RegExp][] = [
   ['databases', /^\/storage\/(\d+)(?:\/|$)/],
   ['domains', /^\/domains\/(\d+)(?:\/|$)/],
+  ['servers', /^\/servers\/ssh\/(\d+)(?:\/|$)/],
   ['servers', /^\/settings\/nodes\/(\d+)(?:\/|$)/],
 ]
 

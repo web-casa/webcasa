@@ -5162,7 +5162,7 @@ mod tests {
     /// - The issued certificate chains to Pebble's CA.
     #[tokio::test(flavor = "multi_thread")]
     async fn test_provision_on_demand_real_pebble_http01_and_method_switches() {
-        use temps_test_containers::TestContainerExt;
+        use webcasa_test_utils::TestContainerExt;
         use testcontainers::core::{IntoContainerPort, WaitFor};
         use testcontainers::{runners::AsyncRunner, GenericImage, ImageExt};
 
@@ -5637,7 +5637,7 @@ mod tests {
     /// Skips gracefully (returns) when Docker is unavailable; it is NOT #[ignore].
     #[tokio::test(flavor = "multi_thread")]
     async fn test_provision_dns01_wildcard_real_pebble() {
-        use temps_test_containers::TestContainerExt;
+        use webcasa_test_utils::TestContainerExt;
         use testcontainers::core::{IntoContainerPort, WaitFor};
         use testcontainers::{runners::AsyncRunner, GenericImage, ImageExt};
 

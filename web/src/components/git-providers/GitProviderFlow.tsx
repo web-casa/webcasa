@@ -202,7 +202,7 @@ export function GitProviderFlow({
     (d) => d.domain.startsWith('*.') && d.status === 'active'
   )
   const externalUrl = wildcardDomain
-    ? `https://temps.${wildcardDomain.domain.replace('*.', '')}`
+    ? `https://panel.${wildcardDomain.domain.replace('*.', '')}`
     : null
 
   // Detect GitHub installation processing from query parameters
@@ -218,9 +218,8 @@ export function GitProviderFlow({
         setIsWaitingForWebhook(true)
         expectedInstallationIdRef.current = searchParams.get('installation_id')
 
-        toast.info('Setting up GitHub installation...', {
-          description:
-            'Waiting for webhook to process. This usually takes a few seconds.',
+        toast.info(t('gitProviderFlow.toast.settingUpInstall'), {
+          description: t('gitProviderFlow.toast.waitingWebhook'),
           duration: 5000,
         })
       })
@@ -248,7 +247,7 @@ export function GitProviderFlow({
       url.searchParams.delete('github_installation_complete')
       url.searchParams.delete('installation_id')
       window.history.replaceState(window.history.state, '', url)
-      toast.success('GitHub App installation detected!')
+      toast.success(t('gitProviderFlow.toast.installDetected'))
       onSuccess?.()
     })
   }, [appConnections, isWaitingForWebhook, onSuccess, queryClient])
@@ -267,8 +266,8 @@ export function GitProviderFlow({
     if (isPollingInstallations) {
       pollingTimeoutRef.current = setTimeout(() => {
         setIsPollingInstallations(false)
-        toast.info('Stopped waiting for installation', {
-          description: 'You can manually refresh if needed',
+        toast.info(t('gitProviderFlow.toast.stoppedWaiting'), {
+          description: t('gitProviderFlow.toast.manualRefresh'),
         })
       }, 60000) // 60 seconds timeout
 
@@ -311,11 +310,11 @@ export function GitProviderFlow({
 
           // Show success message
           const message = isWaitingForWebhook
-            ? 'GitHub App installation detected!'
-            : 'GitHub App created successfully!'
+            ? t('gitProviderFlow.toast.installDetected')
+            : t('gitProviderFlow.toast.appCreated')
           const description = isWaitingForWebhook
-            ? 'Your installation has been processed'
-            : 'Now install it to connect your repositories'
+            ? t('gitProviderFlow.toast.installProcessed')
+            : t('gitProviderFlow.toast.nowInstall')
 
           toast.success(message, {
             description,
@@ -340,24 +339,22 @@ export function GitProviderFlow({
 
   const isHttps = window.location.protocol === 'https:'
   const canCreateGitHubApp = isHttps || isLocalhost
-  const httpWarningMessage = !isHttps
-    ? 'GitHub Apps require HTTPS. Please use a secure connection or provide an HTTPS URL.'
-    : ''
+  const httpWarningMessage = !isHttps ? t('gitProviderFlow.httpWarning') : ''
 
   const startManifestFlow = useMutation({
     ...startGithubManifestFlowMutation(),
     meta: {
-      errorTitle: 'Failed to start the GitHub App setup',
+      errorTitle: t('gitProviderFlow.err.startManifest'),
     },
   })
 
   const createGitHubPAT = useMutation({
     ...createGithubPatProviderMutation(),
     meta: {
-      errorTitle: 'Failed to add GitHub provider',
+      errorTitle: t('gitProviderFlow.err.addGithub'),
     },
     onSuccess: async () => {
-      toast.success('Git provider added successfully!')
+      toast.success(t('gitProviderFlow.toast.addedGeneric'))
       await queryClient.invalidateQueries({ queryKey: ['listGitProviders'] })
       await queryClient.invalidateQueries({ queryKey: ['listConnections'] })
       setCurrentStep('success')
@@ -370,10 +367,10 @@ export function GitProviderFlow({
   const createGitLabPAT = useMutation({
     ...createGitlabPatProviderMutation(),
     meta: {
-      errorTitle: 'Failed to add GitLab provider',
+      errorTitle: t('gitProviderFlow.err.addGitlab'),
     },
     onSuccess: async () => {
-      toast.success('GitLab provider added successfully!')
+      toast.success(t('gitProviderFlow.toast.addedGitlab'))
       await queryClient.invalidateQueries({ queryKey: ['listGitProviders'] })
       await queryClient.invalidateQueries({ queryKey: ['listConnections'] })
       setCurrentStep('success')
@@ -386,10 +383,10 @@ export function GitProviderFlow({
   const createGitLabOAuth = useMutation({
     ...createGitlabOauthProviderMutation(),
     meta: {
-      errorTitle: 'Failed to add GitLab OAuth provider',
+      errorTitle: t('gitProviderFlow.err.addGitlabOauth'),
     },
     onSuccess: async () => {
-      toast.success('GitLab OAuth provider added successfully!')
+      toast.success(t('gitProviderFlow.toast.addedGitlabOauth'))
       await queryClient.invalidateQueries({ queryKey: ['listGitProviders'] })
       await queryClient.invalidateQueries({ queryKey: ['listConnections'] })
       setCurrentStep('success')
@@ -402,10 +399,10 @@ export function GitProviderFlow({
   const createGiteaPAT = useMutation({
     ...createGiteaPatProviderMutation(),
     meta: {
-      errorTitle: 'Failed to add Gitea provider',
+      errorTitle: t('gitProviderFlow.err.addGitea'),
     },
     onSuccess: async () => {
-      toast.success('Gitea provider added successfully!')
+      toast.success(t('gitProviderFlow.toast.addedGitea'))
       await queryClient.invalidateQueries({ queryKey: ['listGitProviders'] })
       await queryClient.invalidateQueries({ queryKey: ['listConnections'] })
       setCurrentStep('success')
@@ -418,11 +415,11 @@ export function GitProviderFlow({
   const createBitbucket = useMutation({
     ...createBitbucketProviderMutation(),
     meta: {
-      errorTitle: 'Failed to add Bitbucket provider',
+      errorTitle: t('gitProviderFlow.err.addBitbucket'),
     },
     onSuccess: async () => {
-      toast.success('Bitbucket provider added successfully!', {
-        description: 'A webhook has been automatically registered.',
+      toast.success(t('gitProviderFlow.toast.addedBitbucket'), {
+        description: t('gitProviderFlow.toast.webhookRegistered'),
       })
       await queryClient.invalidateQueries({ queryKey: ['listGitProviders'] })
       await queryClient.invalidateQueries({ queryKey: ['listConnections'] })
@@ -436,10 +433,10 @@ export function GitProviderFlow({
   const createGeneric = useMutation({
     ...createGenericProviderMutation(),
     meta: {
-      errorTitle: 'Failed to add git provider',
+      errorTitle: t('gitProviderFlow.err.addGeneric'),
     },
     onSuccess: async () => {
-      toast.success('Git provider added successfully!')
+      toast.success(t('gitProviderFlow.toast.addedGeneric'))
       await queryClient.invalidateQueries({ queryKey: ['listGitProviders'] })
       await queryClient.invalidateQueries({ queryKey: ['listConnections'] })
       setCurrentStep('success')
@@ -463,11 +460,10 @@ export function GitProviderFlow({
       if (!githubEventsUrl) {
         toast.error(
           publicIngress.isError
-            ? "Couldn't load the public callback URL"
-            : 'The public callback URL is still loading',
+            ? t('gitProviderFlow.err.callbackLoadFailed')
+            : t('gitProviderFlow.err.callbackStillLoading'),
           {
-            description:
-              'The GitHub App needs the URL GitHub will deliver webhooks to. Try again in a moment.',
+            description: t('gitProviderFlow.err.callbackNeededDesc'),
           }
         )
         if (publicIngress.isError) void publicIngress.refetch()
@@ -475,7 +471,7 @@ export function GitProviderFlow({
       }
 
       if (!canCreateGitHubApp) {
-        toast.error('GitHub apps require HTTPS', {
+        toast.error(t('gitProviderFlow.err.httpsRequired'), {
           description: httpWarningMessage,
           duration: 5000,
         })
@@ -483,9 +479,7 @@ export function GitProviderFlow({
       }
 
       if (isLocalhost) {
-        toast.error(
-          'Please use Manual Setup for localhost or provide a public HTTPS URL'
-        )
+        toast.error(t('gitProviderFlow.err.localhostManual'))
         return
       }
 
@@ -519,14 +513,13 @@ export function GitProviderFlow({
       }
       if (!githubWindowUsable(githubWindow)) {
         setIsCreatingApp(false)
-        toast.error('Could not open the GitHub window', {
-          description:
-            'The window was blocked or closed. Allow popups for this site and try again.',
+        toast.error(t('gitProviderFlow.err.openWindowFailed'), {
+          description: t('gitProviderFlow.err.openWindowBlocked'),
         })
         return
       }
 
-      const appName = `temps-${Math.random().toString(36).substring(2, 8)}`
+      const appName = `webcasa-${Math.random().toString(36).substring(2, 8)}`
 
       const manifestData = githubAppManifest({
         name: appName,
@@ -536,8 +529,8 @@ export function GitProviderFlow({
 
       submitGitHubManifest(manifestData, manifestState, githubWindowName)
       manifestSetup.manifestPosted()
-      toast.success('Opening GitHub App creation page...', {
-        description: 'Complete the setup in the new tab, then return here',
+      toast.success(t('gitProviderFlow.toast.openingAppCreation'), {
+        description: t('gitProviderFlow.toast.completeInNewTab'),
         duration: 5000,
       })
 
@@ -548,8 +541,8 @@ export function GitProviderFlow({
 
         // Start polling for new installations
         setIsPollingInstallations(true)
-        toast.info('Watching for new installations...', {
-          description: 'Will auto-detect when you complete the setup',
+        toast.info(t('gitProviderFlow.toast.watchingInstalls'), {
+          description: t('gitProviderFlow.toast.autoDetectSetup'),
         })
       }, 100)
     } catch (error) {
@@ -557,20 +550,19 @@ export function GitProviderFlow({
       setIsCreatingApp(false)
 
       if (error instanceof TypeError) {
-        toast.error('Network error', {
-          description:
-            'Unable to connect to GitHub. Please check your internet connection.',
+        toast.error(t('gitProviderFlow.err.networkError'), {
+          description: t('gitProviderFlow.err.networkGithub'),
         })
       } else if (error instanceof DOMException) {
-        toast.error('Browser blocked the popup', {
-          description: 'Please allow popups for this site and try again.',
+        toast.error(t('gitProviderFlow.err.popupBlocked'), {
+          description: t('gitProviderFlow.err.allowPopups'),
         })
       } else {
-        toast.error('Failed to create GitHub app', {
+        toast.error(t('gitProviderFlow.err.createAppFailed'), {
           description:
             error instanceof Error
               ? error.message
-              : 'An unexpected error occurred. Please try again.',
+              : t('gitProviderFlow.err.unexpected'),
         })
       }
     }
@@ -582,32 +574,28 @@ export function GitProviderFlow({
     const gitlabUrl = gitlabBaseUrl || 'https://gitlab.com'
     openExternal(`${gitlabUrl}/-/user_settings/applications`)
 
-    toast.success('Opening GitLab Applications page...', {
-      description: 'Please fill in the form with the information shown below',
+    toast.success(t('gitProviderFlow.toast.openingGitlabApps'), {
+      description: t('gitProviderFlow.toast.fillGitlabForm'),
       duration: 5000,
     })
   }
 
   const handleExistingAppInstall = () => {
     if (!existingGitHubApp) {
-      toast.error('No existing GitHub app found')
+      toast.error(t('gitProviderFlow.err.noExistingApp'))
       return
     }
 
     if (!existingGitHubApp.base_url) {
-      toast.error('The GitHub app installation URL is not configured')
+      toast.error(t('gitProviderFlow.err.installUrlMissing'))
       return
     }
 
     if (!appConnections) {
       if (installationError) {
-        toast.error(
-          'Could not load existing GitHub installations. Please retry.'
-        )
+        toast.error(t('gitProviderFlow.err.loadInstallsFailed'))
       } else {
-        toast.info(
-          'Existing installations are still loading. Please try again.'
-        )
+        toast.info(t('gitProviderFlow.toast.installsLoading'))
       }
       return
     }
@@ -620,8 +608,8 @@ export function GitProviderFlow({
     const installUrl = `${existingGitHubApp.base_url}/installations/new`
     window.open(installUrl, '_blank', 'noopener,noreferrer')
 
-    toast.success('Opening GitHub App installation...', {
-      description: 'Complete the installation in the new tab, then return here',
+    toast.success(t('gitProviderFlow.toast.openingInstall'), {
+      description: t('gitProviderFlow.toast.completeInstallInNewTab'),
       duration: 5000,
     })
 
@@ -653,7 +641,7 @@ export function GitProviderFlow({
 
   const handleConfigureSubmit = async () => {
     if (!patToken) {
-      toast.error('Please enter a personal access token')
+      toast.error(t('gitProviderFlow.err.enterPat'))
       return
     }
 
@@ -697,7 +685,7 @@ export function GitProviderFlow({
 
   const handleGitLabOAuthSubmit = async () => {
     if (!gitlabClientId || !gitlabClientSecret) {
-      toast.error('Please enter both client ID and client secret')
+      toast.error(t('gitProviderFlow.err.enterClientCreds'))
       return
     }
 
@@ -717,11 +705,11 @@ export function GitProviderFlow({
 
   const handleGiteaSubmit = async () => {
     if (!giteaBaseUrl || !/^https:\/\/.+/.test(giteaBaseUrl)) {
-      toast.error('Please enter a valid HTTPS Gitea URL')
+      toast.error(t('gitProviderFlow.err.enterGiteaUrl'))
       return
     }
     if (!patToken) {
-      toast.error('Please enter a personal access token')
+      toast.error(t('gitProviderFlow.err.enterPat'))
       return
     }
 
@@ -737,7 +725,7 @@ export function GitProviderFlow({
   const handleBitbucketSubmit = async () => {
     if (bitbucketAuthMethod === 'access_token') {
       if (!patToken) {
-        toast.error('Please enter an access token')
+        toast.error(t('gitProviderFlow.err.enterAccessToken'))
         return
       }
       await createBitbucket.mutateAsync({
@@ -748,7 +736,7 @@ export function GitProviderFlow({
       })
     } else {
       if (!bitbucketUsername || !patToken) {
-        toast.error('Please enter both username and app password')
+        toast.error(t('gitProviderFlow.err.enterBitbucketCreds'))
         return
       }
       await createBitbucket.mutateAsync({
@@ -766,11 +754,11 @@ export function GitProviderFlow({
 
   const handleGenericSubmit = async () => {
     if (!genericCloneUrl || !/^https:\/\/.+/.test(genericCloneUrl)) {
-      toast.error('Please enter a valid HTTPS clone URL')
+      toast.error(t('gitProviderFlow.err.enterCloneUrl'))
       return
     }
     if (genericMode === 'private' && !patToken) {
-      toast.error('Please enter an access token for the private repository')
+      toast.error(t('gitProviderFlow.err.enterPrivateToken'))
       return
     }
 
@@ -831,7 +819,8 @@ export function GitProviderFlow({
         </div>
         {installationError && (
           <Callout tone="error" title="Could not check GitHub installations">
-            Check your connection to Temps. We will keep trying automatically.
+            Check your connection to Web.Casa. We will keep trying
+            automatically.
           </Callout>
         )}
         <Button variant="outline" onClick={() => setIsWaitingForWebhook(false)}>
@@ -1390,7 +1379,7 @@ export function GitProviderFlow({
                       tone="error"
                       title="Could not load existing installations"
                     >
-                      Check your connection to Temps, then retry before
+                      Check your connection to Web.Casa, then retry before
                       installing the GitHub App.
                     </Callout>
                   )}
@@ -1668,7 +1657,7 @@ export function GitProviderFlow({
                     className="p-0 h-auto font-normal text-sm"
                     onClick={() =>
                       openExternal(
-                        'https://github.com/settings/tokens/new?description=Temps%20Platform&scopes=repo,read:user,read:org'
+                        'https://github.com/settings/tokens/new?description=Web.Casa%20Platform&scopes=repo,read:user,read:org'
                       )
                     }
                   >
@@ -2311,9 +2300,9 @@ export function GitProviderFlow({
                       variant="ghost"
                       className="h-7 gap-1"
                       onClick={() => {
-                        const appName = `Temps GitLab App`
+                        const appName = `Web.Casa GitLab App`
                         navigator.clipboard.writeText(appName)
-                        toast.success('Copied to clipboard!')
+                        toast.success(t('gitProviderFlow.toast.copied'))
                       }}
                     >
                       <Copy className="h-3 w-3" />
@@ -2321,7 +2310,7 @@ export function GitProviderFlow({
                     </Button>
                   </div>
                   <div className="bg-muted px-3 py-2 rounded-md font-mono text-sm">
-                    Temps GitLab App
+                    Web.Casa GitLab App
                   </div>
                   <p className="text-xs text-muted-foreground mt-1">
                     You can use any name you prefer
@@ -2341,7 +2330,7 @@ export function GitProviderFlow({
                         const baseUrl = `${window.location.origin}`
                         const redirectUri = `${baseUrl}/api/webhook/git/gitlab/auth`
                         navigator.clipboard.writeText(redirectUri)
-                        toast.success('Copied to clipboard!')
+                        toast.success(t('gitProviderFlow.toast.copied'))
                       }}
                     >
                       <Copy className="h-3 w-3" />
@@ -2368,7 +2357,7 @@ export function GitProviderFlow({
                         navigator.clipboard.writeText(
                           'api read_repository write_repository'
                         )
-                        toast.success('Copied to clipboard!')
+                        toast.success(t('gitProviderFlow.toast.copied'))
                       }}
                     >
                       <Copy className="h-3 w-3" />

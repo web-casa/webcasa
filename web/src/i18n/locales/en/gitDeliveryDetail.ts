@@ -447,4 +447,88 @@ export const enGitDeliveryDetail = {
   'addClusterMember.step.done.label': 'Joining cluster',
   'addClusterMember.step.done.desc':
     'pg_autoctl registers with the monitor; reconciler refreshes role-aliased VIPs on its next tick (≤30s).',
+
+  // GitProviderFlow toasts & validation notices
+  'gitProviderFlow.toast.settingUpInstall': 'Setting up GitHub installation...',
+  'gitProviderFlow.toast.waitingWebhook':
+    'Waiting for webhook to process. This usually takes a few seconds.',
+  'gitProviderFlow.toast.installDetected': 'GitHub App installation detected!',
+  'gitProviderFlow.toast.stoppedWaiting': 'Stopped waiting for installation',
+  'gitProviderFlow.toast.manualRefresh': 'You can manually refresh if needed',
+  'gitProviderFlow.toast.appCreated': 'GitHub App created successfully!',
+  'gitProviderFlow.toast.installProcessed':
+    'Your installation has been processed',
+  'gitProviderFlow.toast.nowInstall':
+    'Now install it to connect your repositories',
+  'gitProviderFlow.httpWarning':
+    'GitHub Apps require HTTPS. Please use a secure connection or provide an HTTPS URL.',
+  'gitProviderFlow.err.startManifest': 'Failed to start the GitHub App setup',
+  'gitProviderFlow.err.addGithub': 'Failed to add GitHub provider',
+  'gitProviderFlow.err.addGitlab': 'Failed to add GitLab provider',
+  'gitProviderFlow.err.addGitlabOauth': 'Failed to add GitLab OAuth provider',
+  'gitProviderFlow.err.addGitea': 'Failed to add Gitea provider',
+  'gitProviderFlow.err.addBitbucket': 'Failed to add Bitbucket provider',
+  'gitProviderFlow.err.addGeneric': 'Failed to add git provider',
+  'gitProviderFlow.toast.addedGeneric': 'Git provider added successfully!',
+  'gitProviderFlow.toast.addedGitlab': 'GitLab provider added successfully!',
+  'gitProviderFlow.toast.addedGitlabOauth':
+    'GitLab OAuth provider added successfully!',
+  'gitProviderFlow.toast.addedGitea': 'Gitea provider added successfully!',
+  'gitProviderFlow.toast.addedBitbucket':
+    'Bitbucket provider added successfully!',
+  'gitProviderFlow.toast.webhookRegistered':
+    'A webhook has been automatically registered.',
+  'gitProviderFlow.err.callbackLoadFailed':
+    "Couldn't load the public callback URL",
+  'gitProviderFlow.err.callbackStillLoading':
+    'The public callback URL is still loading',
+  'gitProviderFlow.err.callbackNeededDesc':
+    'The GitHub App needs the URL GitHub will deliver webhooks to. Try again in a moment.',
+  'gitProviderFlow.err.httpsRequired': 'GitHub apps require HTTPS',
+  'gitProviderFlow.err.localhostManual':
+    'Please use Manual Setup for localhost or provide a public HTTPS URL',
+  'gitProviderFlow.err.openWindowFailed': 'Could not open the GitHub window',
+  'gitProviderFlow.err.openWindowBlocked':
+    'The window was blocked or closed. Allow popups for this site and try again.',
+  'gitProviderFlow.toast.openingAppCreation':
+    'Opening GitHub App creation page...',
+  'gitProviderFlow.toast.completeInNewTab':
+    'Complete the setup in the new tab, then return here',
+  'gitProviderFlow.toast.watchingInstalls': 'Watching for new installations...',
+  'gitProviderFlow.toast.autoDetectSetup':
+    'Will auto-detect when you complete the setup',
+  'gitProviderFlow.err.networkError': 'Network error',
+  'gitProviderFlow.err.networkGithub':
+    'Unable to connect to GitHub. Please check your internet connection.',
+  'gitProviderFlow.err.popupBlocked': 'Browser blocked the popup',
+  'gitProviderFlow.err.allowPopups':
+    'Please allow popups for this site and try again.',
+  'gitProviderFlow.err.createAppFailed': 'Failed to create GitHub app',
+  'gitProviderFlow.err.unexpected':
+    'An unexpected error occurred. Please try again.',
+  'gitProviderFlow.toast.openingGitlabApps':
+    'Opening GitLab Applications page...',
+  'gitProviderFlow.toast.fillGitlabForm':
+    'Please fill in the form with the information shown below',
+  'gitProviderFlow.err.noExistingApp': 'No existing GitHub app found',
+  'gitProviderFlow.err.installUrlMissing':
+    'The GitHub app installation URL is not configured',
+  'gitProviderFlow.err.loadInstallsFailed':
+    'Could not load existing GitHub installations. Please retry.',
+  'gitProviderFlow.toast.installsLoading':
+    'Existing installations are still loading. Please try again.',
+  'gitProviderFlow.toast.openingInstall': 'Opening GitHub App installation...',
+  'gitProviderFlow.toast.completeInstallInNewTab':
+    'Complete the installation in the new tab, then return here',
+  'gitProviderFlow.err.enterPat': 'Please enter a personal access token',
+  'gitProviderFlow.err.enterClientCreds':
+    'Please enter both client ID and client secret',
+  'gitProviderFlow.err.enterGiteaUrl': 'Please enter a valid HTTPS Gitea URL',
+  'gitProviderFlow.err.enterAccessToken': 'Please enter an access token',
+  'gitProviderFlow.err.enterBitbucketCreds':
+    'Please enter both username and app password',
+  'gitProviderFlow.err.enterCloneUrl': 'Please enter a valid HTTPS clone URL',
+  'gitProviderFlow.err.enterPrivateToken':
+    'Please enter an access token for the private repository',
+  'gitProviderFlow.toast.copied': 'Copied to clipboard!',
 } as const

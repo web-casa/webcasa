@@ -26,7 +26,7 @@ export function requireNoStartSupport(start: boolean, plan: Pick<ImportPlan, 'st
 
 /** Used when the plan does not carry the notice (an older server). */
 const GENERIC_NOTICE =
-  'Executing this import starts the application in temps with the copied variables. A bot, queue consumer or scheduler inside it then runs in both places until you stop the old copy.'
+  'Executing this import starts the application in Web.Casa with the copied variables. A bot, queue consumer or scheduler inside it then runs in both places until you stop the old copy.'
 
 export function startMessage(start: boolean, plan: Pick<ImportPlan, 'start_notice'> | null | undefined): string {
   if (!start) {

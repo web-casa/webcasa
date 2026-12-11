@@ -19,9 +19,9 @@ export const zhCNSharedShellWidgets = {
   'layoutShell.protected.network.step1':
     '检查你的网络连接以及 VPN（如已开启）。',
   'layoutShell.protected.network.step2':
-    '确认 Web.Casa 服务正在运行：`systemctl status temps` 或 `docker ps`。',
+    '确认 Web.Casa 服务正在运行：`systemctl status webcasa` 或 `docker ps`。',
   'layoutShell.protected.network.step3':
-    '如果是自托管部署，确认 `TEMPS_ADDRESS` 已绑定到正确的网络接口。',
+    '如果是自托管部署，确认 `WEBCASA_ADDRESS` 已绑定到正确的网络接口。',
   'layoutShell.protected.network.step4':
     '打开浏览器开发者工具 → 网络（Network）面板，查看失败请求的详情。',
   'layoutShell.protected.timeout.title': '服务器响应超时',
@@ -51,7 +51,7 @@ export const zhCNSharedShellWidgets = {
     '{{status}} 服务器内部错误',
   'layoutShell.protected.server.step1': '几秒后重试——许多 5xx 错误会自动恢复。',
   'layoutShell.protected.server.step2':
-    '检查服务器日志：`journalctl -u temps -f` 或 Web.Casa 日志输出。',
+    '检查服务器日志：`journalctl -u webcasa -f` 或 Web.Casa 日志输出。',
   'layoutShell.protected.server.step3':
     '确认数据目录下的嵌入式 Turso 数据库文件可写。',
   'layoutShell.protected.server.step4': '如果问题持续存在，请检查服务器日志。',
@@ -128,7 +128,7 @@ export const zhCNSharedShellWidgets = {
   'welcomeSetup.claude.tryItBody':
     '在新对话中尝试询问“我的 Web.Casa 服务器上正在运行什么？”或“将 ~/code/my-app 部署到 Web.Casa”。所有修改都会等待你的确认。',
   'welcomeSetup.claude.coworkNote':
-    'Cowork 和 Code 会话不运行扩展。在这些会话中，如果能通过公网 HTTPS 访问 Web.Casa，可以使用编码智能体提示词通过 Web.Casa CLI 登录并使用 temps drop 部署。',
+    'Cowork 和 Code 会话不运行扩展。在这些会话中，如果能通过公网 HTTPS 访问 Web.Casa，可以使用编码智能体提示词通过 Web.Casa CLI 登录并使用 webcasa drop 部署。',
   'welcomeSetup.claude.showCodingAgentPrompt': '查看编码智能体提示词',
   'welcomeSetup.other.nextCopySettings': '复制配置',
   'welcomeSetup.other.whichApp': '选择应用',

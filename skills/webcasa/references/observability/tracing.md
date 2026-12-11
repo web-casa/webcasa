@@ -1,8 +1,8 @@
 # OpenTelemetry Traces
 
-Temps ingests standard OTLP/HTTP (protobuf) trace exports. There is no Temps-specific tracing SDK: install and initialize the official OpenTelemetry SDK for the application's language, then point its standard exporter variables at Temps.
+Web.Casa ingests standard OTLP/HTTP (protobuf) trace exports. There is no Web.Casa-specific tracing SDK: install and initialize the official OpenTelemetry SDK for the application's language, then point its standard exporter variables at Web.Casa.
 
-Apps deployed on Temps receive `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_EXPORTER_OTLP_PROTOCOL`, `OTEL_EXPORTER_OTLP_HEADERS`, `OTEL_SERVICE_NAME`, and `OTEL_SERVICE_VERSION`. This configures export only—it does not install instrumentation, choose production sampling, filter health traffic, propagate context, or flush on shutdown. `OTEL_EXPORTER_OTLP_HEADERS` contains a live deployment token and is server-only.
+Apps deployed on Web.Casa receive `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_EXPORTER_OTLP_PROTOCOL`, `OTEL_EXPORTER_OTLP_HEADERS`, `OTEL_SERVICE_NAME`, and `OTEL_SERVICE_VERSION`. This configures export only—it does not install instrumentation, choose production sampling, filter health traffic, propagate context, or flush on shutdown. `OTEL_EXPORTER_OTLP_HEADERS` contains a live deployment token and is server-only.
 
 ## Contents
 
@@ -31,7 +31,7 @@ Implemented in `temps-otel` crate: `src/handlers/mod.rs` (route table, doc comme
 ## Standard OTLP exporter config
 
 ```bash
-OTEL_EXPORTER_OTLP_ENDPOINT=https://<temps-host>/api/otel
+OTEL_EXPORTER_OTLP_ENDPOINT=https://<webcasa-host>/api/otel
 OTEL_EXPORTER_OTLP_HEADERS=Authorization=Bearer%20<dt_or_tk_token>
 OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf
 ```
@@ -46,7 +46,7 @@ OTEL_EXPORTER_OTLP_HEADERS=Authorization=Bearer%20<tk_token>,X-Temps-Project-Id=
 
 `dt_` deployment tokens don't need the project-id header. `si_` integration tokens are for infrastructure metrics ingestion; do not use them for application traces or logs.
 
-**Always set `OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf` explicitly.** Several official SDKs (Node, Python, Java, .NET) default their generic OTLP exporter to gRPC — Temps only accepts OTLP/HTTP with a protobuf body, so a gRPC export will silently fail to connect rather than fall back.
+**Always set `OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf` explicitly.** Several official SDKs (Node, Python, Java, .NET) default their generic OTLP exporter to gRPC — Web.Casa only accepts OTLP/HTTP with a protobuf body, so a gRPC export will silently fail to connect rather than fall back.
 
 ## Required: exclude the health-check path
 
@@ -110,7 +110,7 @@ process.once('SIGTERM', async () => {
 
 Start with `NODE_OPTIONS="--require ./tracing.cjs"` or `node --require ./tracing.cjs app.js`.
 
-Framework wrappers may expose different filters. Confirm that the option applies to **incoming server requests**; an outbound `fetch` ignore list does not suppress the server span created when Temps calls the app. If the wrapper cannot filter incoming requests, use its supported sampler/span-processor approach or a configurable SDK bootstrap, and verify the result rather than assuming the route is ignored.
+Framework wrappers may expose different filters. Confirm that the option applies to **incoming server requests**; an outbound `fetch` ignore list does not suppress the server span created when Web.Casa calls the app. If the wrapper cannot filter incoming requests, use its supported sampler/span-processor approach or a configurable SDK bootstrap, and verify the result rather than assuming the route is ignored.
 
 Verification is behavioral: call the health route several times and confirm no corresponding server spans appear in **Observe → Traces**, then call a normal route and confirm that its span still appears. If either side fails, the exclusion is too narrow or too broad.
 
@@ -131,14 +131,14 @@ Apply [hygiene.md](hygiene.md) before enabling production export:
   `0.05` is an example. Base the real ratio on traffic volume and debugging needs.
 - Exclude health checks, static assets, and low-value middleware/socket spans at the source.
 - Use route-template span names and drop high-cardinality attributes.
-- Extract inbound and inject outbound W3C `traceparent`/`tracestate`. Temps configures export; application instrumentation remains responsible for propagation.
+- Extract inbound and inject outbound W3C `traceparent`/`tracestate`. Web.Casa configures export; application instrumentation remains responsible for propagation.
 - Preserve parent sampling decisions across services.
-- Flush/shut down the provider during `SIGTERM` inside Temps' 10-second container stop window.
+- Flush/shut down the provider during `SIGTERM` inside Web.Casa's 10-second container stop window.
 - Never put raw tokens, authorization/cookie headers, request bodies, sensitive query values, or unredacted GenAI prompts/completions in spans.
 
 ## Quickstart: instrument any language
 
-Every OpenTelemetry SDK reads the three env vars above and needs no Temps-specific code — set them, run the app, and spans land in **Observe → Traces**. These are the same setup patterns from the [add-error-tracking](../../../add-error-tracking/SKILL.md) skill's platform list, applied to traces instead of Sentry.
+Every OpenTelemetry SDK reads the three env vars above and needs no Web.Casa-specific code — set them, run the app, and spans land in **Observe → Traces**. These are the same setup patterns from the [add-error-tracking](../../../add-error-tracking/SKILL.md) skill's platform list, applied to traces instead of Sentry.
 
 The install snippets below deliberately contain `<reviewed-version>` and, where applicable,
 `<reviewed-sha256>` placeholders. Resolve exact versions through the repository's normal
@@ -158,7 +158,7 @@ node --require @opentelemetry/auto-instrumentations-node/register app.js
 
 Or set `NODE_OPTIONS="--require @opentelemetry/auto-instrumentations-node/register"` in the deployment env so it applies without changing the start command.
 
-For a Temps deployment, replace this zero-code preload with the configurable `tracing.cjs` bootstrap above so the `.temps.yaml` health path is excluded.
+For a Web.Casa deployment, replace this zero-code preload with the configurable `tracing.cjs` bootstrap above so the `.temps.yaml` health path is excluded.
 
 For Next.js specifically, use the built-in `instrumentation.ts` hook instead:
 
@@ -175,11 +175,11 @@ export function register() {
 }
 ```
 
-`@vercel/otel` reads the same `OTEL_EXPORTER_OTLP_*` env vars — no Temps-specific config needed.
+`@vercel/otel` reads the same `OTEL_EXPORTER_OTLP_*` env vars — no Web.Casa-specific config needed.
 
-`instrumentationConfig.fetch.ignoreUrls` controls outbound fetch instrumentation; it does not prove the incoming Next.js health request is suppressed. Use the wrapper/version's supported incoming-span filter or a custom processor/bootstrap and verify behavior in Temps. Do not mark the integration complete merely because `/healthz` appears in an outbound ignore list.
+`instrumentationConfig.fetch.ignoreUrls` controls outbound fetch instrumentation; it does not prove the incoming Next.js health request is suppressed. Use the wrapper/version's supported incoming-span filter or a custom processor/bootstrap and verify behavior in Web.Casa. Do not mark the integration complete merely because `/healthz` appears in an outbound ignore list.
 
-**Critical gotcha if the app also uses `@sentry/nextjs`**: Sentry's Next.js SDK registers its own global `TracerProvider`/`ContextManager` by default. If `Sentry.init()` runs before `registerOTel()` — which it normally does, since Sentry's config files load ahead of `instrumentation.ts`'s `register()` — every span becomes non-recording and **traces silently stop reaching Temps with no error anywhere**. Fix by passing `skipOpenTelemetrySetup: true` to `Sentry.init()` in `sentry.server.config.ts` (and `sentry.edge.config.ts` if used) so `@vercel/otel` remains the sole tracer provider:
+**Critical gotcha if the app also uses `@sentry/nextjs`**: Sentry's Next.js SDK registers its own global `TracerProvider`/`ContextManager` by default. If `Sentry.init()` runs before `registerOTel()` — which it normally does, since Sentry's config files load ahead of `instrumentation.ts`'s `register()` — every span becomes non-recording and **traces silently stop reaching Web.Casa with no error anywhere**. Fix by passing `skipOpenTelemetrySetup: true` to `Sentry.init()` in `sentry.server.config.ts` (and `sentry.edge.config.ts` if used) so `@vercel/otel` remains the sole tracer provider:
 
 ```ts
 // sentry.server.config.ts
@@ -190,7 +190,7 @@ Sentry.init({
 });
 ```
 
-This is a real, previously-hit bug, not a hypothetical: a Temps example app went through several iterations before landing on this fix (`observability-starter` in `temps-examples`, commits fixing "let @vercel/otel own tracing so traces reach Temps"). If error tracking and traces are both being wired up on the same Next.js app, apply this from the start.
+This is a real, previously-hit bug, not a hypothetical: an observability starter app went through several iterations before landing on this fix (ensuring `@vercel/otel` owns tracing so traces reach Web.Casa). If error tracking and traces are both being wired up on the same Next.js app, apply this from the start.
 
 ### Python
 
@@ -341,29 +341,29 @@ builder.Services.AddOpenTelemetry()
 
 ### Browser (React, Vue, Svelte, Angular)
 
-Do not export browser traces directly to Temps with a `dt_`/`tk_` bearer token. Those are live server credentials, and putting one in JavaScript or a public build-time variable exposes it to every visitor. Temps' OTLP routes are not a public browser-ingest surface.
+Do not export browser traces directly to Web.Casa with a `dt_`/`tk_` bearer token. Those are live server credentials, and putting one in JavaScript or a public build-time variable exposes it to every visitor. Web.Casa's OTLP routes are not a public browser-ingest surface.
 
 If browser tracing is required:
 
 1. Collect with the OpenTelemetry Web SDK.
 2. Send to a same-origin application backend or trusted collector.
 3. Validate and rate-limit the public request there.
-4. Add the Temps OTLP credential only on the server-side hop.
+4. Add the Web.Casa OTLP credential only on the server-side hop.
 
-For most browser applications, use Temps analytics/Web Vitals plus Sentry-compatible error tracking and keep full OTLP export on the server. See [hygiene.md](hygiene.md).
+For most browser applications, use Web.Casa analytics/Web Vitals plus Sentry-compatible error tracking and keep full OTLP export on the server. See [hygiene.md](hygiene.md).
 
 ### React Native / Flutter
 
-Never embed a Temps `dt_`/`tk_` token in a mobile binary. Send mobile telemetry through an authenticated application backend/collector. Error tracking is the more mature direct-device signal — see [add-error-tracking](../../../add-error-tracking/SKILL.md).
+Never embed a Web.Casa `dt_`/`tk_` token in a mobile binary. Send mobile telemetry through an authenticated application backend/collector. Error tracking is the more mature direct-device signal — see [add-error-tracking](../../../add-error-tracking/SKILL.md).
 
 ## Auth
 
-- `Authorization: Bearer <token>` (Temps also accepts literal `Bearer%20<token>` produced by some exporters)
+- `Authorization: Bearer <token>` (Web.Casa also accepts literal `Bearer%20<token>` produced by some exporters)
 - `X-Temps-Api-Key: <token>` as an alternative
 - `X-Temps-Project-Id: <id>` — required with `tk_`; unnecessary with `dt_`
 - `si_` — infrastructure metrics only, not application traces/logs
 
-Prefer the header-based endpoint with a `dt_` so Temps resolves project/environment/deployment attribution from authentication. Do not expose machine tokens to untrusted clients.
+Prefer the header-based endpoint with a `dt_` so Web.Casa resolves project/environment/deployment attribution from authentication. Do not expose machine tokens to untrusted clients.
 
 ## Rate limits and quota
 
@@ -389,4 +389,4 @@ This bit the AI trace-summarization feature (see `crates/temps-otel/src/handlers
 
 - **401s**: check token prefix matches what the endpoint expects and the header is well-formed (`Bearer <token>`, not just the raw token).
 - **429s under load testing**: expected past 1000 req/60s per token — use multiple tokens or reduce export frequency (batch spans) rather than treating it as a bug.
-- **Spans not appearing**: confirm `Content-Type: application/x-protobuf` — Temps does not accept OTLP/JSON on these endpoints.
+- **Spans not appearing**: confirm `Content-Type: application/x-protobuf` — Web.Casa does not accept OTLP/JSON on these endpoints.

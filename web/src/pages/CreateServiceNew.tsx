@@ -23,7 +23,15 @@ import { PageHeader } from '@/components/layout/PageContainer'
 import { usePageTitle } from '@/hooks/usePageTitle'
 import { useI18n, type TranslationKey } from '@/i18n'
 import { Button } from '@/components/ui/button'
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from '@/components/ui/card'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
+import { localizeProviderDescription } from '@/lib/service-schema-i18n'
 import { JsonSchemaForm } from '@/components/forms/JsonSchemaForm'
 import { useServiceTypePreset } from '@/components/forms/ServiceTypePresets'
 import { Input } from '@/components/ui/input'
@@ -86,34 +94,30 @@ import { restoreRequestFailure } from '@/pages/service-restore/restore-state'
 /** Service types that support HA cluster topology */
 const CLUSTER_SERVICE_TYPES: ServiceTypeRoute[] = ['postgres']
 const CREATABLE_SERVICE_TYPES: CreatableServiceTypeRoute[] = [
-  'mariadb',
-  'mongodb',
   'postgres',
+  'mariadb',
+  'mysql',
+  'mongodb',
   'redis',
-  's3',
-  'kv',
-  'blob',
-  'rustfs',
+  'valkey',
+  'tursodb',
 ]
 
-/** Cluster roles the operator chooses at provisioning time.
- *
- * "Primary" used to be in this list, but pg_auto_failover *elects* the
- * primary at runtime — the operator doesn't pick one. Storing one row
- * as `primary` produced lag bugs after every failover (UI showed two
- * primaries until the reconciler caught up). The new model: every data
- * node is a `replica` at config time, and the live primary comes from
- * the monitor's FSM state (`live_state` on `ServiceMemberInfo`).
- */
+/** Removed legacy managed types that show a guided migration card instead of a blank page. */
+const REMOVED_MANAGED_SERVICE_TYPES = new Set([
+  's3',
+  'rustfs',
+  'blob',
+  'minio',
+  'kv',
+])
+
 /** Service types a new service can be restored into from a backup. */
 const RESTORABLE_SERVICE_TYPES: CreatableServiceTypeRoute[] = [
   'mariadb',
   'mongodb',
   'postgres',
   'redis',
-  's3',
-  'blob',
-  'rustfs',
 ]
 
 type StartFrom = 'empty' | 'backup'
@@ -353,7 +357,8 @@ function ClusterMemberConfig({
 }
 
 export function CreateService() {
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
+  const isZh = locale === 'zh-CN'
   usePageTitle(t('serviceCreate.title'))
   const navigate = useNavigate()
   const [backupDestination, setBackupDestination] = useState('later')
@@ -516,7 +521,12 @@ export function CreateService() {
   })
 
   // Fetch JSON Schema for the selected service type
-  const { data: jsonSchema, isLoading: isLoadingSchema } = useQuery({
+  const {
+    data: jsonSchema,
+    isLoading: isLoadingSchema,
+    isError: isSchemaError,
+    refetch: refetchSchema,
+  } = useQuery({
     ...getServiceTypeParametersOptions({
       path: {
         service_type: serviceType || '',
@@ -698,6 +708,52 @@ export function CreateService() {
     enabled: !serviceType,
   })
 
+  const normalizedRequestedType = requestedServiceType?.toLowerCase() ?? ''
+  if (
+    !serviceType &&
+    REMOVED_MANAGED_SERVICE_TYPES.has(normalizedRequestedType)
+  ) {
+    return (
+      <div className="flex-1 overflow-auto">
+        <div className="w-full max-w-2xl space-y-6 px-4 py-6 sm:px-6 lg:px-8">
+          <Link to="/storage">
+            <Button variant="ghost" size="sm" className="gap-2">
+              <ArrowLeft className="h-4 w-4" />
+              {t('serviceCreate.backToDatabases')}
+            </Button>
+          </Link>
+
+          <Card>
+            <CardHeader>
+              <CardTitle>
+                {isZh
+                  ? '托管对象存储 / KV 已从 Web.Casa 2.0 移除'
+                  : 'Managed S3 / RustFS / KV is not included in Web.Casa 2.0'}
+              </CardTitle>
+              <CardDescription>
+                {isZh
+                  ? '为了保持单机部署轻量可靠，Web.Casa 2.0 不再内置托管 S3 / RustFS / Blob / KV 容器。如需为数据库配置 S3 兼容备份存储（如 Cloudflare R2、AWS S3、阿里云 OSS、自建 MinIO/RustFS），请前往备份中心添加外部 S3 存储源；如需键值缓存，请创建 Redis 或 Valkey。'
+                  : 'To keep Web.Casa 2.0 lean and reliable, managed S3 / RustFS / Blob / KV containers have been removed. To configure S3-compatible backup storage (Cloudflare R2, AWS S3, or self-hosted MinIO/RustFS), add an external S3 source in Backups. For key-value caching, create a Redis or Valkey service.'}
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="flex flex-wrap gap-3">
+              <Button asChild>
+                <Link to="/backups">
+                  {isZh ? '配置外部 S3 备份源' : 'Configure external S3 backup source'}
+                </Link>
+              </Button>
+              <Button variant="outline" asChild>
+                <Link to="/storage/create">
+                  {isZh ? '选择托管数据库' : 'Choose a managed database'}
+                </Link>
+              </Button>
+            </CardContent>
+          </Card>
+        </div>
+      </div>
+    )
+  }
+
   if (!serviceType) {
     return (
       <div className="flex-1 overflow-auto">
@@ -751,7 +807,11 @@ export function CreateService() {
                   <div className="min-w-0">
                     <p className="font-medium">{provider.display_name}</p>
                     <p className="text-xs text-muted-foreground truncate">
-                      {provider.description}
+                      {localizeProviderDescription(
+                        provider.service_type,
+                        provider.description,
+                        t
+                      )}
                     </p>
                   </div>
                 </button>
@@ -783,8 +843,41 @@ export function CreateService() {
     )
   }
 
-  if (!jsonSchema) {
-    return null
+  if (isSchemaError || !jsonSchema) {
+    return (
+      <div className="flex-1 overflow-auto">
+        <div className="w-full max-w-2xl space-y-6 px-4 py-6 sm:px-6 lg:px-8">
+          <Link to="/storage/create">
+            <Button variant="ghost" size="sm" className="gap-2">
+              <ArrowLeft className="h-4 w-4" />
+              {t('serviceCreate.backToDatabases')}
+            </Button>
+          </Link>
+          <Alert variant="destructive">
+            <AlertTitle>
+              {isZh
+                ? '无法加载该数据库的配置表单'
+                : 'Unable to load configuration schema'}
+            </AlertTitle>
+            <AlertDescription className="mt-2 space-y-3">
+              <p>
+                {isZh
+                  ? '获取服务参数定义失败，请检查后端服务状态后重试，或返回重新选择数据库类型。'
+                  : 'Failed to load service parameters from the server. Check backend availability and retry, or return to pick another database.'}
+              </p>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => refetchSchema()}
+              >
+                {isZh ? '重试加载' : 'Retry'}
+              </Button>
+            </AlertDescription>
+          </Alert>
+        </div>
+      </div>
+    )
   }
 
   return (
@@ -820,7 +913,11 @@ export function CreateService() {
                 title={t('serviceCreate.createServiceTitle', {
                   name: providerMetadata.display_name,
                 })}
-                description={providerMetadata.description}
+                description={localizeProviderDescription(
+                  providerMetadata.service_type,
+                  providerMetadata.description,
+                  t
+                )}
               />
             </div>
           )}
@@ -959,7 +1056,7 @@ export function CreateService() {
             </AlertTitle>
             <AlertDescription>
               {t('serviceCreate.placement.noTargetPrefix')}{' '}
-              <Link to="/settings/nodes" className="underline">
+              <Link to="/servers/ssh" className="underline">
                 {t('serviceCreate.placement.joinWorkerLink')}
               </Link>{' '}
               {t('serviceCreate.placement.noTargetSuffix')}

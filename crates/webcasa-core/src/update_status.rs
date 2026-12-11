@@ -12,7 +12,7 @@ use chrono::{DateTime, Utc};
 use std::sync::RwLock;
 
 /// Docs page operators are pointed at when a newer release is available.
-pub const UPGRADE_DOCS_URL: &str = "https://temps.sh/docs/upgrade-temps";
+pub const UPGRADE_DOCS_URL: &str = "https://docs.web.casa/upgrade";
 
 /// A newer published release found for this install's channel.
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -55,7 +55,7 @@ describe('token template link', () => {
       'https://dash.cloudflare.com/profile/api-tokens?permissionGroupKeys=' +
         '%5B%7B%22key%22%3A%22zone%22%2C%22type%22%3A%22read%22%7D%2C%7B%22key%22%3A%22dns%22%2C' +
         '%22type%22%3A%22edit%22%7D%2C%7B%22key%22%3A%22argotunnel%22%2C%22type%22%3A%22edit%22' +
-        '%7D%5D&accountId=*&zoneId=all&name=Temps'
+        '%7D%5D&accountId=*&zoneId=all&name=Web.Casa'
     )
     expect(templateKeys(CLOUDFLARE_TOKEN_TEMPLATE_URL)).toEqual([
       { key: 'zone', type: 'read' },

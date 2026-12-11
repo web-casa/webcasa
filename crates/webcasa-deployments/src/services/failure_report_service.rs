@@ -365,7 +365,7 @@ impl FailureReportService {
                 .unwrap_or_default()
         );
         let github_issue_body = format!(
-            "**Temps version:** {}\n**Failed stage:** {} ({})\n{}\n\
+            "**Web.Casa version:** {}\n**Failed stage:** {} ({})\n{}\n\
              Paste your (redacted) deployment log below:\n\n```\n[paste here]\n```\n",
             env!("CARGO_PKG_VERSION"),
             failed_job.name,

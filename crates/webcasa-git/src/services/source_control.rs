@@ -488,7 +488,7 @@ impl GitSourceControl {
     pub fn new(db: Arc<DatabaseConnection>, manager: Arc<dyn GitProviderManagerTrait>) -> Self {
         let http = guarded_client_builder()
             .timeout(Duration::from_secs(10))
-            .user_agent("Temps-Error-Tracking/1.0")
+            .user_agent("WebCasa-Engine/2.0")
             .build()
             .map_err(|error| {
                 warn!(%error, "Failed to build the source control HTTP client; issue links and suspect commits are unavailable");

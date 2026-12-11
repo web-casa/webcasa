@@ -33,6 +33,11 @@ import {
 } from '@/components/ui/select'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useI18n } from '@/i18n'
+import {
+  localizeServiceEnumValue,
+  localizeServiceFieldDescription,
+  localizeServiceFieldLabel,
+} from '@/lib/service-schema-i18n'
 import { serviceCreationDefaults } from '@/lib/service-creation-defaults'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { AlertTriangle, ChevronDown, ChevronRight } from 'lucide-react'
@@ -87,7 +92,7 @@ function collectClientErrorPaths(
 /**
  * Parameter names that get tucked into the "Advanced" collapsible by
  * default. Heroku/Render users were confused by `database`, `username`,
- * and `password` showing up at the top — Temps gives each linked project
+ * and `password` showing up at the top — Web.Casa gives each linked project
  * environment its own database, logical database, or bucket automatically
  * (see `service-link-copy.ts`), so the default admin credentials are rarely
  * what the user needs to edit.
@@ -107,6 +112,14 @@ const WALG_SERVICE_TYPES = ['postgres', 'redis', 'mongodb']
  * Shows a warning when the user selects a Docker image without WAL-G support
  * for a database service type that supports streaming backups.
  */
+function isOfficialServiceImage(image: string): boolean {
+  return (
+    image.includes('gotempsh/') ||
+    /(?:^|\/)ghcr\.io\/web-casa\/[^:\s]+-walg(?::|$)/.test(image) ||
+    image.includes('ghcr.io/web-casa/')
+  )
+}
+
 function BackupWarning({
   control,
   serviceType,
@@ -122,9 +135,9 @@ function BackupWarning({
 
   if (!WALG_SERVICE_TYPES.includes(serviceType)) return null
 
-  // Default images (gotempsh/*) include WAL-G — no warning needed
+  // Official built-in images include WAL-G — no warning needed
   const image = (dockerImage as string) || ''
-  if (!image || image.includes('gotempsh/')) return null
+  if (!image || isOfficialServiceImage(image)) return null
 
   return (
     <div className="rounded-lg border border-amber-500/20 bg-amber-500/10 p-3 flex gap-2">
@@ -134,9 +147,7 @@ function BackupWarning({
           {t('serviceCreate.backupWarning.title')}
         </p>
         <p className="text-xs text-amber-700 dark:text-amber-300">
-          {t('serviceCreate.backupWarning.prefix')}{' '}
-          <code className="font-mono">gotempsh/</code>{' '}
-          {t('serviceCreate.backupWarning.suffix')}
+          {t('serviceCreate.backupWarning.body')}
         </p>
       </div>
     </div>
@@ -164,11 +175,25 @@ type ParamFieldObj = {
 function ParamField({
   paramObj,
   control,
+  serviceType,
 }: {
   paramObj: ParamFieldObj
   control: any
+  serviceType: string
 }) {
   const { t } = useI18n()
+  const fieldLabel = localizeServiceFieldLabel(
+    serviceType,
+    paramObj.name,
+    paramObj.name,
+    t
+  )
+  const fieldDescription = localizeServiceFieldDescription(
+    serviceType,
+    paramObj.name,
+    paramObj.description || undefined,
+    t
+  )
 
   return (
     <FormField
@@ -177,7 +202,7 @@ function ParamField({
       render={({ field }) => (
         <FormItem>
           <FormLabel>
-            {paramObj.name}
+            {fieldLabel}
             {paramObj.required && <span className="text-destructive">*</span>}
           </FormLabel>
           <FormControl>
@@ -189,15 +214,26 @@ function ParamField({
                 <SelectTrigger>
                   <SelectValue
                     placeholder={
-                      paramObj.default_value ||
-                      t('serviceCreate.form.selectValue')
+                      paramObj.default_value
+                        ? localizeServiceEnumValue(
+                            serviceType,
+                            paramObj.name,
+                            paramObj.default_value,
+                            t
+                          )
+                        : t('serviceCreate.form.selectValue')
                     }
                   />
                 </SelectTrigger>
                 <SelectContent>
                   {paramObj.enum_values.map((value) => (
                     <SelectItem key={value} value={value}>
-                      {value}
+                      {localizeServiceEnumValue(
+                        serviceType,
+                        paramObj.name,
+                        value,
+                        t
+                      )}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -219,10 +255,8 @@ function ParamField({
               />
             )}
           </FormControl>
-          {paramObj.description && (
-            <p className="text-sm text-muted-foreground">
-              {paramObj.description}
-            </p>
+          {fieldDescription && (
+            <p className="text-sm text-muted-foreground">{fieldDescription}</p>
           )}
           <FormMessage />
         </FormItem>
@@ -563,6 +597,7 @@ export function CreateServiceForm({
                     key={paramObj.name}
                     paramObj={paramObj}
                     control={form.control}
+                    serviceType={serviceType}
                   />
                 ))}
                 {advanced.length > 0 && (
@@ -592,6 +627,7 @@ export function CreateServiceForm({
                           key={paramObj.name}
                           paramObj={paramObj}
                           control={form.control}
+                          serviceType={serviceType}
                         />
                       ))}
                     </CollapsibleContent>

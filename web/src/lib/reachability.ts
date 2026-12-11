@@ -6,11 +6,7 @@
 // page makes from a plan and a run (D4, ADR 069).
 
 export type Audience =
-  | 'public'
-  | 'private'
-  | 'signed_in'
-  | 'tailnet_users'
-  | 'unsupported'
+  'public' | 'private' | 'signed_in' | 'tailnet_users' | 'unsupported'
 export type GateKind = 'temps' | 'cloudflare_access' | 'unsupported'
 export type ReachState = 'reachable' | 'not_reachable' | 'checking' | 'unknown'
 export type RunState =
@@ -26,15 +22,9 @@ export type RunState =
   | 'undone'
 export type Decision = 'keep' | 'overwrite'
 export type AddressSource =
-  | 'generated'
-  | 'environment_domain'
-  | 'custom_domain'
-  | 'tunnel_host'
+  'generated' | 'environment_domain' | 'custom_domain' | 'tunnel_host'
 export type AddressKind =
-  | 'custom_domain'
-  | 'tunnel_host'
-  | 'generated'
-  | 'private'
+  'custom_domain' | 'tunnel_host' | 'generated' | 'private'
 export type ActionKind =
   | 'make_reachable'
   | 'deploy'
@@ -45,15 +35,14 @@ export type ActionKind =
   | 'run_command'
   | 'serve_privately'
 export type FindingKind =
-  | 'plain_http_served'
-  | 'plain_http_not_chosen'
-  | 'plain_http_allowed'
+  'plain_http_served' | 'plain_http_not_chosen' | 'plain_http_allowed'
 export type FindingLevel = 'info' | 'warning'
 export type JournalState = 'pending' | 'done' | 'absent' | 'conflict'
 export type PrincipalKind = 'login' | 'tag'
 export type EdgeRulePurpose = 'https_redirect' | 'standard_ports'
 export type HttpPolicy = 'https_only' | 'allow_http' | 'allow_all'
-export type RunStepStatus = 'pending' | 'running' | 'done' | 'failed' | 'skipped'
+export type RunStepStatus =
+  'pending' | 'running' | 'done' | 'failed' | 'skipped'
 export type PlanOptionKind =
   | 'existing_tunnel'
   | 'direct_managed_dns'
@@ -99,7 +88,11 @@ export type FieldKind =
   | { type: 'text' }
   | { type: 'secret' }
   | { provider_type?: string | null; type: 'dns_provider' }
-  | { allow_subdomain?: boolean; provider_field: string; type: 'managed_domain' }
+  | {
+      allow_subdomain?: boolean
+      provider_field: string
+      type: 'managed_domain'
+    }
   | { type: 'teams' }
   | { type: 'users' }
   | { choices: FieldChoice[]; type: 'choice' }
@@ -557,11 +550,11 @@ export const AUDIENCE_LABELS: Record<AddressReachability['audience'], string> =
     private: 'My network',
     signed_in: 'Signed-in people',
     tailnet_users: 'Listed tailnet users',
-    unsupported: 'Set by a newer Temps',
+    unsupported: 'Set by a newer Web.Casa',
   }
 
 /**
- * The run is still doing something (or Temps is recovering it after a
+ * The run is still doing something (or Web.Casa is recovering it after a
  * restart); keep polling it.
  */
 export function isActiveRun(state: RunState): boolean {
@@ -634,7 +627,7 @@ export function conflictChoices(
   if (!undoing)
     return [
       { decision: 'keep', label: 'Keep their value' },
-      { decision: 'overwrite', label: 'Let Temps set it' },
+      { decision: 'overwrite', label: 'Let Web.Casa set it' },
     ]
   if (type === 'connector')
     return [
@@ -654,7 +647,7 @@ export function conflictChoices(
       { decision: 'overwrite', label: 'Delete it anyway' },
     ]
   if (type === 'dns_record') return [{ decision: 'keep', label: 'Leave it' }]
-  // ADR 065 D4: Temps never removes Serve configuration it did not write.
+  // ADR 065 D4: Web.Casa never removes Serve configuration it did not write.
   if (type === 'tailscale_serve')
     return [{ decision: 'keep', label: 'Leave the worker as it is' }]
   // ADR 065 D4: a Service is deleted only when a person confirms what undo
@@ -861,8 +854,8 @@ export interface CertificateChoices {
 /**
  * Which certificate methods Add Domain offers. HTTP-01 is only recommended
  * when a direct ingress takes port 80 (ADR 064 D4). It stays listed when
- * Temps sees none: port forwarding or a load balancer can bring port 80 to
- * a server that listens elsewhere, which Temps cannot see from inside.
+ * Web.Casa sees none: port forwarding or a load balancer can bring port 80 to
+ * a server that listens elsewhere, which Web.Casa cannot see from inside.
  */
 export function certificateChoices({
   coveringTunnels,
@@ -891,7 +884,7 @@ export function certificateChoices({
     recommended,
     http01Note:
       !wildcard && coveringTunnels === 0 && http01Available === false
-        ? 'Temps does not see a public listener on port 80. HTTP-01 works only if port 80 reaches this server, for example through port forwarding; otherwise use DNS-01 or a tunnel.'
+        ? 'Web.Casa does not see a public listener on port 80. HTTP-01 works only if port 80 reaches this server, for example through port forwarding; otherwise use DNS-01 or a tunnel.'
         : null,
   }
 }
@@ -906,8 +899,8 @@ export const SIGN_IN_GATES: ReadonlyArray<{
 }> = [
   {
     value: 'temps',
-    label: 'Temps sign-in',
-    help: 'People with access to this project sign in with their Temps account.',
+    label: 'Web.Casa sign-in',
+    help: 'People with access to this project sign in with their Web.Casa account.',
   },
   {
     value: 'cloudflare_access',

@@ -307,7 +307,7 @@ export const FIELDS: FieldMeta[] = [
   {
     id: 'bot_class',
     label: 'Bot class',
-    hint: 'From Temps crawler and AI-agent detection.',
+    hint: 'From Web.Casa crawler and AI-agent detection.',
     operators: ['eq', 'in'],
     valueKind: 'options',
     options: BOT_CLASSES,

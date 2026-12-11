@@ -224,7 +224,7 @@ impl ProjectService {
         // Switching back to hosted re-enables deploys, so it is gated like
         // the other settings that widen what can deploy the project.
         if hosting == webcasa_entities::types::Hosting::Hosted {
-            self.guard_granted_project_write(&project.slug, "whether Temps hosts it", caller)?;
+            self.guard_granted_project_write(&project.slug, "whether Web.Casa hosts it", caller)?;
         }
         let mut active_project: projects::ActiveModel = project.into();
         active_project.hosting = Set(hosting);

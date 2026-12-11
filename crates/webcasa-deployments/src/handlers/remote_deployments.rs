@@ -118,7 +118,7 @@ pub(crate) fn refuse_external_project(project: &projects::Model) -> Result<(), P
     match project.hosting.deploy_refusal(&project.name) {
         Some(reason) => Err(problemdetails::new(StatusCode::CONFLICT)
             .with_type("https://temps.sh/probs/project-hosted-externally")
-            .with_title("Project Runs Outside Temps")
+            .with_title("Project Runs Outside Web.Casa")
             .with_detail(reason)),
         None => Ok(()),
     }
@@ -677,7 +677,7 @@ async fn claim_local_image(
     let (repository, tag) = internal_ref.rsplit_once(':').ok_or_else(|| {
         problemdetails::new(StatusCode::INTERNAL_SERVER_ERROR)
             .with_title("Internal Image Reference Error")
-            .with_detail("Temps generated an invalid internal image reference")
+            .with_detail("Web.Casa generated an invalid internal image reference")
     })?;
     docker
         .tag_image(
@@ -694,7 +694,7 @@ async fn claim_local_image(
             error!(image = %source_ref, image_id = %image_id, %error, "Failed to establish local image claim");
             problemdetails::new(StatusCode::INTERNAL_SERVER_ERROR)
                 .with_title("Local Image Claim Failed")
-                .with_detail("Temps could not create the project-owned local image reference")
+                .with_detail("Web.Casa could not create the project-owned local image reference")
         })?;
 
     Ok((internal_ref, image_id))
@@ -1778,7 +1778,7 @@ pub async fn deploy_from_image_upload(
             error!(image = %image_tag, %error, "Failed to inspect imported image");
             problemdetails::new(StatusCode::INTERNAL_SERVER_ERROR)
                 .with_title("Imported Image Verification Failed")
-                .with_detail("Temps could not record the imported image's immutable ID")
+                .with_detail("Web.Casa could not record the imported image's immutable ID")
         })?
         .id;
     if imported_image_id.is_empty() {

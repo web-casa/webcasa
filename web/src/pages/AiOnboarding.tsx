@@ -40,27 +40,23 @@ import { sensitiveActionErrorMessage } from '@/lib/sensitiveActionProblem'
 import { cn } from '@/lib/utils'
 import { toast } from 'sonner'
 
-const STARTER_PROMPTS = [
-  {
-    title: 'Verify access',
-    prompt:
-      'Use the Temps skill to verify my connection and list the services (Temps projects) on this instance. Do not make any changes.',
-  },
-  {
-    title: 'Create a service',
-    prompt:
-      'Use the Temps skill to create a manual project (a single deployable service) named api-playground. Explain the target and ask for confirmation before creating it, then verify it appears in the project list.',
-  },
-  {
-    title: 'Create PostgreSQL',
-    prompt:
-      'Use the Temps skill to create a PostgreSQL service named app-db. Explain the target and ask for confirmation before creating it, then verify the service is running.',
-  },
-] as const
-
 export function AiOnboarding() {
   const { setBreadcrumbs } = useBreadcrumbs()
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
+  const starterPrompts = [
+    {
+      title: t('aiOnboarding.prompt1.title'),
+      prompt: t('aiOnboarding.prompt1.body'),
+    },
+    {
+      title: t('aiOnboarding.prompt2.title'),
+      prompt: t('aiOnboarding.prompt2.body'),
+    },
+    {
+      title: t('aiOnboarding.prompt3.title'),
+      prompt: t('aiOnboarding.prompt3.body'),
+    },
+  ] as const
   const [createdKey, setCreatedKey] = useState<CreatedHarnessKey | null>(null)
   const createdKeySecret = createdKey?.secret ?? null
   const origin = typeof window === 'undefined' ? '' : window.location.origin
@@ -96,7 +92,7 @@ export function AiOnboarding() {
   const createHarnessKey = useMutation({
     ...createApiKeyMutation(),
     meta: {
-      errorTitle: 'Failed to create AI harness key',
+      errorTitle: t('aiOnboarding.toast.createFailed'),
     },
     onSuccess: async (response) => {
       setCreatedKey({
@@ -105,7 +101,7 @@ export function AiOnboarding() {
         acknowledged: false,
       })
       await refetchHarness()
-      toast.success('Admin key created')
+      toast.success(t('aiOnboarding.toast.keyCreated'))
     },
     onError: (error, variables) => {
       if (
@@ -116,10 +112,7 @@ export function AiOnboarding() {
         return
       }
       toast.error(
-        sensitiveActionErrorMessage(
-          error,
-          'Failed to create the AI harness key'
-        )
+        sensitiveActionErrorMessage(error, t('aiOnboarding.toast.createFailed'))
       )
     },
   })
@@ -130,7 +123,7 @@ export function AiOnboarding() {
   const removePendingKey = useMutation({
     ...deleteApiKeyMutation(),
     meta: {
-      errorTitle: 'Failed to remove the pending AI harness key',
+      errorTitle: t('aiOnboarding.toast.removeFailed'),
     },
     onSuccess: async () => {
       setCreatedKey(null)
@@ -141,18 +134,15 @@ export function AiOnboarding() {
         toast.error(
           error instanceof Error
             ? error.message
-            : 'Could not mark the harness step as done'
+            : t('aiOnboarding.toast.markFailed')
         )
       }
       await invalidateApiKeyQueries(queryClient)
-      toast.success('Pending key removed')
+      toast.success(t('aiOnboarding.toast.pendingRemoved'))
     },
     onError: (error) => {
       toast.error(
-        sensitiveActionErrorMessage(
-          error,
-          'Failed to remove the pending AI harness key'
-        )
+        sensitiveActionErrorMessage(error, t('aiOnboarding.toast.removeFailed'))
       )
     },
   })
@@ -161,10 +151,10 @@ export function AiOnboarding() {
 
   useEffect(() => {
     setBreadcrumbs([
-      { label: 'Settings', href: '/settings' },
-      { label: 'Connect' },
+      { label: t('nav.settings'), href: '/settings' },
+      { label: t('aiOnboarding.breadcrumbConnect') },
     ])
-  }, [setBreadcrumbs])
+  }, [setBreadcrumbs, t])
 
   const reconciledKey = reconcileCreatedKey(createdKey, harness)
   if (reconciledKey !== createdKey) setCreatedKey(reconciledKey)
@@ -189,7 +179,7 @@ export function AiOnboarding() {
   // unused). Creating another would conflict on its name, so link to it.
   const harnessKeyUnusable =
     effectiveHarnessStatus === 'missing' && harnessKeyId !== null
-  const connectedVia = describeHarnessConnection(harness?.connected_via)
+  const connectedVia = describeHarnessConnection(harness?.connected_via, locale)
 
   const handleCreateHarnessKey = () => {
     createHarnessKey.mutate({ body: buildAiHarnessKeyRequest() })
@@ -360,7 +350,7 @@ export function AiOnboarding() {
           </a>
         </div>
         <ul className="divide-y rounded-lg border bg-card text-card-foreground">
-          {STARTER_PROMPTS.map((example) => (
+          {starterPrompts.map((example) => (
             <li key={example.title} className="flex items-start gap-3 p-4">
               <div className="min-w-0 flex-1 space-y-1">
                 <h3 className="text-sm font-medium">{example.title}</h3>
@@ -372,7 +362,9 @@ export function AiOnboarding() {
                 value={example.prompt}
                 minimal
                 className="size-8 shrink-0"
-                label={`Copy ${example.title} prompt`}
+                label={t('aiOnboarding.prompts.copyAria', {
+                  title: example.title,
+                })}
               />
             </li>
           ))}
@@ -385,10 +377,10 @@ export function AiOnboarding() {
         onOpenChange={(open) => {
           if (!open) setRemovalKeyId(null)
         }}
-        resourceType="API key"
+        resourceType={t('aiOnboarding.removeDialog.resourceType')}
         resourceName={AI_HARNESS_KEY_NAME}
-        verb="Remove"
-        consequences="The unused admin key stops working and this setup step is marked done. An agent already connected with another credential keeps working. The removal is recorded in the audit log."
+        verb={t('aiOnboarding.removeDialog.verb')}
+        consequences={t('aiOnboarding.removeDialog.consequences')}
         isPending={removePendingKey.isPending}
         onConfirm={() => {
           // Re-check at the moment of confirmation, not when the dialog opened.
@@ -485,6 +477,7 @@ function Command({
   value: string
   multiline?: boolean
 }) {
+  const { t } = useI18n()
   return (
     <div className="space-y-1.5">
       <p className="text-sm font-medium">{label}</p>
@@ -502,7 +495,9 @@ function Command({
           value={value}
           minimal
           className="size-7 shrink-0 rounded-md"
-          label={`Copy ${label.toLowerCase()}`}
+          label={t('aiOnboarding.copyCommandAria', {
+            label: label.toLowerCase(),
+          })}
         />
       </div>
     </div>
@@ -517,7 +512,7 @@ function OneTimeKeySecret({ value }: { value: string }) {
       <div className="flex min-w-0 items-center gap-2 rounded-md border bg-muted/40 px-3 py-2">
         <ScrollRegion
           className="min-w-0 flex-1"
-          regionLabel="Admin key, scrollable"
+          regionLabel={t('aiOnboarding.step1.regionAria')}
         >
           <code className="block w-max select-all whitespace-nowrap font-mono text-xs">
             {value}
@@ -527,7 +522,7 @@ function OneTimeKeySecret({ value }: { value: string }) {
           value={value}
           minimal
           className="size-7 shrink-0 rounded-md"
-          label="Copy admin key"
+          label={t('aiOnboarding.step1.copyKeyAria')}
         />
       </div>
     </div>

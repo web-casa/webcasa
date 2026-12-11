@@ -22,7 +22,8 @@ export const zhCNBackups = {
   'backupCoverage.error.nothingToBackUp':
     '此计划不会备份任何内容。请至少选择一个数据库，或开启“同时备份 Web.Casa 控制平面”。',
   'backupCoverage.summary.all': '所有数据库',
-  'backupCoverage.summary.allWithControlPlane': '所有数据库与 Web.Casa 控制平面',
+  'backupCoverage.summary.allWithControlPlane':
+    '所有数据库与 Web.Casa 控制平面',
   'backupCoverage.summary.controlPlaneOnly': '仅 Web.Casa 控制平面',
   'backupCoverage.summary.nothing':
     '无内容：未关联任何数据库且控制平面备份已关闭',
@@ -151,7 +152,7 @@ export const zhCNBackups = {
   's3SourceDetail.fact.bucket': '存储桶',
   's3SourceDetail.fact.region': '区域',
   's3SourceDetail.fact.source': '来源',
-  's3SourceDetail.fact.sourceCloud': 'Web.Casa Cloud',
+  's3SourceDetail.fact.sourceCloud': '托管对象存储',
   's3SourceDetail.fact.sourceDefault': '默认',
   's3SourceDetail.fact.sourceManual': '手动配置',
   's3SourceDetail.fact.created': '创建时间',
@@ -229,9 +230,9 @@ export const zhCNBackups = {
   's3SourceDetail.connection.workerCredentials': '工作节点凭据',
   's3SourceDetail.connection.accessKeyId': 'Access Key ID',
   's3SourceDetail.connection.secretKey': 'Secret Key',
-  's3SourceDetail.workerCreds.cloud.label': '由 Web.Casa Cloud 签发受限凭据',
+  's3SourceDetail.workerCreds.cloud.label': '由托管存储签发受限凭据',
   's3SourceDetail.workerCreds.cloud.description':
-    '每个工作节点任务仅获取由 Web.Casa Cloud 签发的、限定到对应服务前缀的短期凭据。',
+    '每个工作节点任务仅获取限定到对应服务前缀的短期凭据。',
   's3SourceDetail.workerCreds.allowFull.label': '允许使用完整凭据',
   's3SourceDetail.workerCreds.allowFull.description':
     '如果该存储无法签发受限凭据，工作节点将收到此存储源自身的密钥，并可读取或删除存储桶中的所有备份。',

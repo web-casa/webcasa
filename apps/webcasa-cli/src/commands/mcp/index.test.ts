@@ -423,7 +423,7 @@ describe('the key an install replaces or leaves behind', () => {
   test('the install whose entry was replaced deletes only its own key, never the one sent now', async () => {
     const lost = await add({ racing: [RACED], storedById: racedStored, after: 'tk_raced_secret' })
     expect(lost.deleted).toEqual([50])
-    expect(lost.printed).toContain('Another temps mcp add changed')
+    expect(lost.printed).toContain('Another webcasa mcp add changed')
     expect(lost.settled).toEqual([])
   })
 
@@ -431,7 +431,7 @@ describe('the key an install replaces or leaves behind', () => {
     const lost = await add({ afterSettle: 'tk_raced_secret' })
     expect(lost.deleted).toEqual([50])
     expect(lost.recordedAfter.at(-1)).toBeNull()
-    expect(lost.printed).toContain('Another temps mcp add changed')
+    expect(lost.printed).toContain('Another webcasa mcp add changed')
   })
 
   test('logged in only through the environment, a key on that instance is deleted with that login', async () => {
@@ -604,7 +604,7 @@ describe('the key an install replaces or leaves behind', () => {
     )
     expect(deleted).toEqual([50])
     expect(printed).not.toContain('tk_new_secret')
-    expect(printed).toContain('<your Temps API key>')
+    expect(printed).toContain('<your Web.Casa API key>')
   })
 
   test('removing an entry deletes the key minted for it, with the login saved for its instance', async () => {
@@ -850,7 +850,7 @@ test('the Codex token export shows only a key this command minted', () => {
   expect(codexTokenExportLine(key, true)).toContain(`Bearer ${key}`)
   const supplied = codexTokenExportLine(key, false)
   expect(supplied).not.toContain(key)
-  expect(supplied).toContain('<your Temps API key>')
+  expect(supplied).toContain('<your Web.Casa API key>')
 })
 
 test('of two accounts on one instance, the one in use is the one a key is made with', async () => {

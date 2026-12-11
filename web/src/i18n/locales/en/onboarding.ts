@@ -38,6 +38,7 @@ export const enOnboarding = {
   'welcome.cfTokenLabel': 'Cloudflare API token',
   'welcome.planWhoTitle': 'Who can open an app',
   'welcome.planFirstAppTitle': 'A first app would be at',
+  'welcome.planConsoleUrlTitle': 'Suggested console URL',
   'welcome.planDnsHeading': 'DNS',
   'welcome.planYouAddIt': 'you add it',
   'welcome.planTempsAddsIt': 'Web.Casa adds it',
@@ -45,7 +46,7 @@ export const enOnboarding = {
   'welcome.planTempsHeading': 'Web.Casa',
   'welcome.saveChoiceErrorFallback':
     'The choice could not be saved. Try again.',
-  'welcome.saveAndTunnel': 'Save and set up the tunnel',
+  'welcome.skipPublicDomainNow': 'Use local / LAN access for now',
   'welcome.doThisLater': 'Do this later',
   'welcome.tokenPermissions': 'Token permissions',
   'welcome.agentsQuestion': 'What do you use?',
@@ -94,39 +95,39 @@ export const enOnboarding = {
   'getStarted.exploreOtherFeatures': 'Explore the other features',
   'getStarted.sectionAria': 'Get started with Web.Casa',
   'getStarted.navAria': 'Choose a starting point',
-  'getStarted.choiceDeployTitle': 'Deploy an app',
+  'getStarted.choiceDeployTitle': 'Deploy your first app',
   'getStarted.choiceDeployEstimate': '5–10 min',
   'getStarted.choiceDeployDesc':
-    'Create a project from a starter template and deploy your app.',
+    'Create a project from a starter template and deploy your first live container service.',
   'getStarted.choiceDeployPrereq':
-    'Choose a template. Deployment needs an available worker.',
+    'Runs on local Docker, a worker node, or a bound remote SSH server.',
   'getStarted.choiceDeployAction': 'Create project',
-  'getStarted.choiceEmailTitle': 'Send email',
-  'getStarted.choiceEmailEstimate': '5–10 min',
-  'getStarted.choiceEmailDesc':
-    'Connect an email provider and send your first test message.',
-  'getStarted.choiceEmailPrereq':
-    'Needs provider credentials and a verified sender domain.',
-  'getStarted.choiceEmailAction': 'Set up email',
-  'getStarted.choiceSandboxTitle': 'Run a sandbox',
-  'getStarted.choiceSandboxEstimate': '3–5 min',
-  'getStarted.choiceSandboxDesc':
-    'Create an isolated environment, then use its terminal or API.',
-  'getStarted.choiceSandboxPrereq':
-    'Needs an available worker. No AI provider is required.',
-  'getStarted.choiceSandboxAction': 'Create sandbox',
-  'getStarted.choiceMonitorTitle': 'Monitor an app',
-  'getStarted.choiceMonitorEstimate': '5–15 min',
-  'getStarted.choiceMonitorDesc':
-    'Connect an existing app for errors, analytics or OpenTelemetry.',
-  'getStarted.choiceMonitorPrereq':
-    'Needs access to your app’s SDK or exporter configuration.',
-  'getStarted.choiceMonitorAction': 'Connect app',
+  'getStarted.choiceSshTitle': 'Add an agentless SSH server',
+  'getStarted.choiceSshEstimate': '2–5 min',
+  'getStarted.choiceSshDesc':
+    'Onboard any remote Linux host over SSH with TOFU host-key fingerprint pinning and remote inspection.',
+  'getStarted.choiceSshPrereq':
+    'Needs SSH credentials for a Linux server. Zero remote agent installation required.',
+  'getStarted.choiceSshAction': 'Add SSH server',
+  'getStarted.choiceMcpTitle': 'Connect MCP AI assistant',
+  'getStarted.choiceMcpEstimate': '2–5 min',
+  'getStarted.choiceMcpDesc':
+    'Connect Claude, Cursor, or Codex via MCP with the embedded Turso operations memory store.',
+  'getStarted.choiceMcpPrereq':
+    'Enable the built-in MCP server and issue a scoped API key.',
+  'getStarted.choiceMcpAction': 'Connect MCP',
+  'getStarted.choiceDbTitle': 'Provision managed database & backups',
+  'getStarted.choiceDbEstimate': '3–5 min',
+  'getStarted.choiceDbDesc':
+    'Launch managed PostgreSQL, MariaDB, MongoDB, or Redis containers with scheduled encrypted S3 backups.',
+  'getStarted.choiceDbPrereq':
+    'Runs on Docker; connect any S3-compatible bucket to schedule automated backups.',
+  'getStarted.choiceDbAction': 'Create database',
   'getStarted.effortSrPrefix': 'Estimated hands-on effort: ',
   'getStarted.effortDisclaimer':
     'Estimated hands-on effort with prerequisites ready; not a completion-time guarantee. Templates and required services vary. Builds, downloads, DNS verification and app releases can add waiting time.',
-  'getStarted.justExploring': 'Just exploring',
-  'getStarted.otherWays': 'Other ways to create a project',
+  'getStarted.justExploring': 'View project overview',
+  'getStarted.otherWays': 'All deployment methods',
   'sampleDeploy.createErrorTitle': 'Could not create the sample app',
   'sampleDeploy.deployingToast': 'Deploying the sample app to {{env}}',
   'sampleDeploy.notStartedFallback': 'The deployment did not start.',
@@ -339,7 +340,8 @@ export const enOnboarding = {
   'drop.leftOutEnvHint':
     'Add the variables your app needs under Environment variables. ',
   'drop.leftOutTemplatesKept': 'Templates such as .env.example are kept.',
-  'drop.noProjectTitle': 'Nothing in these files tells Web.Casa how to build them',
+  'drop.noProjectTitle':
+    'Nothing in these files tells Web.Casa how to build them',
   'drop.noProjectDescStart': 'Add a ',
   'drop.noProjectDescEnd':
     ' at the root of your project to deploy any application, or add the manifest your language uses, then drop the files again.',
@@ -428,7 +430,7 @@ export const enOnboarding = {
   'welcome.host.memoryLabel': 'Memory',
   'welcome.host.memoryValue': '{{total}}, {{available}} available',
   'welcome.host.memoryLowNote':
-    'Web.Casa needs about 2 GB with an external database, 4 GB with its own.',
+    'Web.Casa 2.0 uses a single-binary embedded Turso (SQLite) store; at least 1–2 GB of RAM is recommended to leave room for containers.',
   'welcome.host.diskLabel': 'Disk',
   'welcome.host.diskValue': '{{total}}, {{free}} free on {{mount}}',
   'welcome.host.diskUnknown': 'unknown',
@@ -444,7 +446,7 @@ export const enOnboarding = {
   'welcome.host.portsJoiner': ' and ',
   'welcome.host.portsInUse': '{{ports}} in use by another program',
   'welcome.host.portsInUseNote':
-    'Open ports won’t work until it stops. A tunnel still does.',
+    'Direct HTTPS on ports 80 and 443 won’t work until those ports are freed, unless an upstream reverse proxy forwards traffic to Web.Casa.',
   'welcome.host.portsServedByTemps': 'served by Web.Casa',
   'welcome.host.portsFree': 'free on this box',
   'welcome.host.internetLabel': 'From the internet',
@@ -490,14 +492,15 @@ export const enOnboarding = {
   'welcome.reach.directNoteLanSuffix': ' to {{lanIp}}',
   'welcome.reach.directNoteUnchecked':
     'Not checked from outside: open http://{{ip}} from a phone off this network to see if it answers.',
-  'welcome.reach.wayTunnelLabel': 'Cloudflare Tunnel',
-  'welcome.reach.wayTunnelDetail':
-    'This box dials out to Cloudflare; no port is opened. Needs a domain on Cloudflare.',
-  'welcome.reach.wayTunnelNote':
-    'Works behind a router or firewall: nothing has to reach this box.',
-  'welcome.reach.wayDirectLabel': 'Open ports 80 and 443',
+  'welcome.reach.wayDirectLabel': 'Public direct HTTPS (ports 80 & 443)',
   'welcome.reach.wayDirectDetail':
-    'A wildcard record to {{ip}}. Any DNS provider; certificates from Let’s Encrypt.',
+    'Built-in Pingora proxy on {{ip}} with automatic Let’s Encrypt ACME / DNS-01 wildcard certificates.',
+  'welcome.reach.modeLocalLabel':
+    'Skip public domain for now (local / LAN access only)',
+  'welcome.reach.modeLocalDetail':
+    'Keep apps on localhost or your LAN for now. You can configure public domains and DNS-01 certificates anytime under Domains settings.',
+  'welcome.reach.modeLocalLanNote':
+    'Reachable on your local network at {{lanIp}}.',
   'welcome.reach.wayTailnetDomainLabel': 'My domain, on my private network',
   'welcome.reach.wayTailnetDomainDetail':
     'A wildcard record to this box’s {{label}} address, {{address}}. One certificate for all apps.',
@@ -572,7 +575,7 @@ export const enOnboarding = {
   'welcome.reach.planDirectTempsWildcard':
     'Serve every app under {{name}} on ports 80 and 443',
   'welcome.reach.planDirectTempsCert':
-    'Get each app a certificate from Let’s Encrypt on its first visit',
+    'Issue automatic HTTPS certificates via Let’s Encrypt HTTP-01 or DNS-01 wildcard challenges',
   'welcome.reach.planDirectCaveatCt':
     'Each app’s name appears in public certificate logs.',
   'welcome.reach.planZonesPerApp': 'the zones your apps’ names are in',

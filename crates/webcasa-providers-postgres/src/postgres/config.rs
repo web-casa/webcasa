@@ -123,7 +123,7 @@ pub struct PostgresInputConfig {
     pub server_tls_material: Option<ServerTlsMaterial>,
 
     /// Extra container environment variables, e.g. `{"TZ": "Europe/Madrid"}`.
-    /// Variables Temps manages are refused: `POSTGRES_*` and libpq's `PG*`
+    /// Variables Web.Casa manages are refused: `POSTGRES_*` and libpq's `PG*`
     /// (credentials, authentication, data directory), loader and proxy
     /// settings, backup storage (`AWS_*`, `WALG_*`) and `TEMPS_*`. Values of
     /// secret-like names (passwords, tokens, keys) are write-only. Applied

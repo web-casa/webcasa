@@ -92,10 +92,11 @@ export const PLATFORM_SETTINGS_INDEX: readonly Pick<
   },
   {
     anchor: settingAnchor('response-branding'),
-    title: 'Show Temps branding in responses',
+    title: 'Show Web.Casa branding in responses',
     page: '/settings/security',
     keywords: [
       'branding',
+      'web.casa',
       'response privacy',
       'fingerprinting',
       'headers',
@@ -119,24 +120,6 @@ export const PROJECT_SETTINGS_INDEX: readonly ProjectSettingEntry[] = [
     keywords: ['rename', 'name', 'slug', 'identity', 'url'],
   },
   {
-    anchor: settingAnchor('cross-project-trace-sharing'),
-    title: 'Cross-service trace sharing',
-    page: GENERAL,
-    keywords: ['traces', 'distributed tracing', 'cross project', 'telemetry'],
-  },
-  {
-    anchor: settingAnchor('error-source-context'),
-    title: 'Source code in stack traces',
-    page: GENERAL,
-    keywords: ['source context', 'stack trace', 'errors', 'source code'],
-  },
-  {
-    anchor: settingAnchor('serves-own-temps-api'),
-    title: 'App serves its own Temps API',
-    page: GENERAL,
-    keywords: ['temps api', 'proxy', 'api'],
-  },
-  {
     anchor: settingAnchor('danger-zone'),
     title: 'Delete service',
     page: GENERAL,
@@ -144,13 +127,6 @@ export const PROJECT_SETTINGS_INDEX: readonly ProjectSettingEntry[] = [
   },
 
   // Build & deploy
-  {
-    anchor: settingAnchor('where-it-runs'),
-    title: 'Where it runs',
-    page: DELIVERY,
-    section: 'source',
-    keywords: ['hosting', 'external', 'runs outside temps', 'self managed'],
-  },
   {
     anchor: settingAnchor('deployment-source'),
     title: 'Deployment source',
@@ -353,12 +329,6 @@ export const PROJECT_SETTINGS_INDEX: readonly ProjectSettingEntry[] = [
     keywords: ['allowlist', 'blocklist', 'shield', 'block'],
   },
   {
-    anchor: 'ai-assistance',
-    title: 'AI alert summaries',
-    page: PROTECTION,
-    keywords: ['ai', 'summaries', 'alerts'],
-  },
-  {
     anchor: 'container-security',
     title: 'Container security',
     page: PROTECTION,
@@ -497,24 +467,4 @@ export function projectSettingUrl(entry: ProjectSettingEntry): string {
   if (entry.section) params.set(SETTINGS_SECTION_PARAM, entry.section)
   const query = params.toString()
   return `${entry.page}${query ? `?${query}` : ''}#${entry.anchor}`
-}
-
-/** The AI access control in a plugin's header; a link to it opens its dialog. */
-export const PLUGIN_AI_TOOLS_ANCHOR = 'setting-plugin-ai-tools'
-
-/** Per-installation settings join the command palette without a project prefix. */
-export function pluginAiToolSetting(name: string): ProjectSettingEntry {
-  return {
-    anchor: PLUGIN_AI_TOOLS_ANCHOR,
-    title: `${name}: AI access`,
-    page: `/plugins/${encodeURIComponent(name)}`,
-    keywords: [
-      'plugin AI access',
-      'AI tools',
-      'chat tools',
-      'consent',
-      'allow AI',
-      name,
-    ],
-  }
 }

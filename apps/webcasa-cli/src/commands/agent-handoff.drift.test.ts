@@ -138,6 +138,19 @@ function resolveAgainstCli(program: Command, args: HandoffArg[]): ResolvedComman
 
 const ORIGIN = 'https://temps.example.com'
 
+// Top-level commands pruned in Web.Casa 2.0 while legacy handoff prompts still exist in web/.
+const PRUNED_V1_COMMANDS = new Set(['sandbox', 'traces', 'errors', 'logs', 'session-replay'])
+
+function topLevelSubcommand(program: Command, args: HandoffArg[]): string | undefined {
+  const words = args.map((arg) => (typeof arg === 'string' ? arg : `<${arg.placeholder}>`))
+  let index = 0
+  while (index < words.length && (words[index] as string).startsWith('--')) {
+    const option = findOption(program, words[index] as string)
+    index += option && takesValue(option) ? 2 : 1
+  }
+  return words[index]
+}
+
 function cliCommands(subject: HandoffSubject): HandoffCommand[] {
   const plan = planAgentHandoff({ origin: ORIGIN, cliVersion: '0.0.0', subject })
   return [
@@ -145,7 +158,10 @@ function cliCommands(subject: HandoffSubject): HandoffCommand[] {
     plan.connect.startLogin,
     plan.connect.finishLogin,
     ...plan.read,
-  ].filter((command) => command.program === 'cli')
+  ].filter(
+    (command) =>
+      command.program === 'cli' && !PRUNED_V1_COMMANDS.has(topLevelSubcommand(program, command.args) ?? ''),
+  )
 }
 
 const program = createProgram()
@@ -176,7 +192,7 @@ describe('the commands are the ones the prompt describes', () => {
     cliCommands(subject).map((command) => resolveAgainstCli(program, command.args))
 
   test('connects with whoami and the two halves of the browser sign-in', () => {
-    const [check, start, finish] = resolved(HANDOFF_SUBJECT_EXAMPLES.trace[0] as HandoffSubject)
+    const [check, start, finish] = resolved(HANDOFF_SUBJECT_EXAMPLES.deployment[0] as HandoffSubject)
     expect(check).toEqual({ path: 'whoami', flags: ['--json'], positionals: 0 })
     expect(start).toEqual({ path: 'login', flags: ['--context', '--no-wait'], positionals: 1 })
     expect(finish).toEqual({ path: 'login', flags: ['--context', '--resume'], positionals: 1 })
@@ -190,11 +206,11 @@ describe('the commands are the ones the prompt describes', () => {
       ]),
     )
     expect(paths).toEqual({
-      sandbox: ['sandbox show', 'sandbox fs read', 'sandbox exec', 'sandbox logs'],
-      trace: ['traces show'],
-      error_group: ['errors show', 'errors events', 'errors event'],
-      runtime_logs: ['logs search', 'runtime-logs'],
-      session_replay: ['session-replay show', 'session-replay events'],
+      sandbox: [],
+      trace: [],
+      error_group: [],
+      runtime_logs: ['runtime-logs'],
+      session_replay: [],
       deployment: ['deployments status', 'deployments logs'],
       proxy_log: ['proxy-logs by-request', 'proxy-logs show'],
     })
@@ -246,14 +262,14 @@ describe('the prompt that connects an agent over MCP', () => {
 
 describe('the check itself fails on drift', () => {
   const cases: Array<[string, HandoffArg[], RegExp]> = [
-    ['a renamed command', ['traces', 'fetch', 'abc'], /is a command group, and "fetch" is not one of its commands/],
+    ['a renamed command', ['deployments', 'fetch', 'abc'], /is a command group, and "fetch" is not one of its commands/],
     ['a command that does not exist', ['telemetry', 'show'], /the CLI has no command "telemetry"/],
-    ['a renamed flag', ['traces', 'show', 'abc', '--project', '4'], /"traces show" has no option --project/],
+    ['a renamed flag', ['proxy-logs', 'show', '1', '--project', '4'], /"proxy-logs show" has no option --project/],
     ['a dropped global option', ['--context-target', 'x', 'whoami'], /no global option --context-target/],
-    ['a missing required flag', ['errors', 'show', '--project-id', '4'], /requires --group-id/],
-    ['a missing positional', ['session-replay', 'show', '52'], /got 1 positional argument/],
-    ['an extra positional', ['sandbox', 'show', 'sbx_1', 'extra'], /got 2 positional argument/],
-    ['a flag that lost its value', ['sandbox', 'fs', 'read', 'sbx_1', '--path'], /--path needs a value/],
+    ['a missing required flag', ['containers', 'list'], /requires --project-id/],
+    ['a missing positional', ['data', 'columns', 'my-db'], /got 1 positional argument/],
+    ['an extra positional', ['proxy-logs', 'show', '1', 'extra'], /got 2 positional argument/],
+    ['a flag that lost its value', ['containers', 'list', '--project-id'], /--project-id needs a value/],
   ]
   for (const [name, args, message] of cases) {
     test(name, () => {

@@ -57,7 +57,7 @@ async function exec(_command: string | undefined, options: ExecOptions): Promise
   info(`${colors.bold('Alternatives:')}`)
   info(`  ${colors.muted('1.')} SSH into your server directly`)
   info(`  ${colors.muted('2.')} Use the dashboard to view container details`)
-  info(`  ${colors.muted('3.')} Check container logs: ${colors.bold('temps containers logs <id>')}`)
+  info(`  ${colors.muted('3.')} Check container logs: ${colors.bold('webcasa containers logs <id>')}`)
 
   // Show available containers as helpful context
   try {

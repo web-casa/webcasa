@@ -39,7 +39,7 @@ pub struct NetworkCommand {
 pub enum NetworkSubcommand {
     /// Configure or repair the control-plane side of multi-node networking.
     /// Existing services are attached and their internal DNS records are
-    /// republished without restarting `temps serve`.
+    /// republished without restarting `webcasa serve`.
     #[command(alias = "setup-control-plane-network")]
     SetupMultiNode(SetupMultiNodeCommand),
     /// Show the local overlay state: bridge, vxlan device, routes, fdb,
@@ -60,7 +60,7 @@ pub struct SetupMultiNodeCommand {
     pub database_url: Option<String>,
 
     /// Private address of this control plane on the multi-node underlay.
-    /// When omitted, the value saved by `temps serve --private-address` is
+    /// When omitted, the value saved by `webcasa serve --private-address` is
     /// used.
     #[arg(long, env = "TEMPS_PRIVATE_ADDRESS")]
     pub private_address: Option<String>,
@@ -80,7 +80,7 @@ pub struct SetupMultiNodeCommand {
     #[arg(long, env = "TEMPS_COMPUTE_SUBNET_PREFIX_LEN")]
     pub node_prefix_len: Option<u8>,
 
-    /// Temps data directory containing the existing encryption_key.
+    /// Web.Casa data directory containing the existing encryption_key.
     #[arg(long, env = "TEMPS_DATA_DIR")]
     pub data_dir: Option<PathBuf>,
 
@@ -230,7 +230,7 @@ fn resolve_auth(
         .ok_or_else(|| {
             anyhow::anyhow!(
                 "missing --control-plane-url (or TEMPS_CONTROL_PLANE_URL). \
-                 Run `temps join` first or pass the flag."
+                 Run `webcasa join` first or pass the flag."
             )
         })?;
     let node_id = cli_node_id
@@ -284,7 +284,7 @@ async fn execute_setup_multi_node(cmd: SetupMultiNodeCommand) -> anyhow::Result<
         Some(dir) => dir,
         None => crate::server_secrets::service_data_dir(&database)?
             .or_else(|| dirs::home_dir().map(|home| home.join(".temps")))
-            .ok_or_else(|| anyhow::anyhow!("could not determine the Temps data directory"))?,
+            .ok_or_else(|| anyhow::anyhow!("could not determine the Web.Casa data directory"))?,
     };
 
     // Before connecting, so a missing or malformed key fails with the pool,
@@ -294,7 +294,7 @@ async fn execute_setup_multi_node(cmd: SetupMultiNodeCommand) -> anyhow::Result<
     let encryption = Arc::new(key.into_encryption()?);
     let db = webcasa_schema::establish_connection(database.url())
         .await
-        .map_err(|error| anyhow::anyhow!("could not connect to the Temps database: {error}"))?;
+        .map_err(|error| anyhow::anyhow!("could not connect to the Web.Casa database: {error}"))?;
 
     let allocator = webcasa_network::allocator::PostgresAllocator::new(db.clone());
     let current_network = allocator
@@ -340,7 +340,7 @@ async fn execute_setup_multi_node(cmd: SetupMultiNodeCommand) -> anyhow::Result<
             anyhow::anyhow!(
                 "the control-plane private address is not configured; pass \
                      --private-address <IP> or start once with \
-                     `temps serve --private-address <IP>`"
+                     `webcasa serve --private-address <IP>`"
             )
         })?,
     };
@@ -428,11 +428,11 @@ async fn execute_setup_multi_node(cmd: SetupMultiNodeCommand) -> anyhow::Result<
     println!("  Managed-service DNS: {published} published, {skipped} skipped");
     if cmd_wireguard {
         println!(
-            "  A running `temps serve` and every agent move onto the mesh on their own within \
+            "  A running `webcasa serve` and every agent move onto the mesh on their own within \
              a minute; cross-node traffic pauses while nodes switch."
         );
     }
-    println!("  No `temps serve` restart is required.");
+    println!("  No `webcasa serve` restart is required.");
     Ok(())
 }
 
@@ -719,7 +719,7 @@ async fn execute_diag(cmd: NetworkDiagCommand) -> anyhow::Result<()> {
             "WARN:".bright_yellow().bold(),
             failures
         );
-        println!("  Run `temps network status` to inspect local kernel state.");
+        println!("  Run `webcasa network status` to inspect local kernel state.");
         std::process::exit(2);
     }
     Ok(())

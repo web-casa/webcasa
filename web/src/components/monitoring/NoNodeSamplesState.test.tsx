@@ -50,6 +50,6 @@ test('worker wording names the agent heartbeat and leaves out the network the ag
   )
   expect(html).toContain('No worker samples in this window')
   expect(html).toContain('every heartbeat')
-  expect(html).toContain('temps agent')
+  expect(html).toContain('webcasa agent')
   expect(html).not.toContain('network')
 })

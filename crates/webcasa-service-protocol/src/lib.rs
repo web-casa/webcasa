@@ -36,9 +36,12 @@ pub struct ServiceConfig {
 #[serde(rename_all = "lowercase")]
 pub enum ServiceType {
     Mariadb,
+    Mysql,
     Mongodb,
     Postgres,
     Redis,
+    Valkey,
+    Tursodb,
     /// S3-compatible object storage (RustFS-backed by default)
     S3,
     /// RustFS S3-compatible object storage (standalone)
@@ -59,9 +62,12 @@ impl std::fmt::Display for ServiceType {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             ServiceType::Mariadb => write!(f, "mariadb"),
+            ServiceType::Mysql => write!(f, "mysql"),
             ServiceType::Mongodb => write!(f, "mongodb"),
             ServiceType::Postgres => write!(f, "postgres"),
             ServiceType::Redis => write!(f, "redis"),
+            ServiceType::Valkey => write!(f, "valkey"),
+            ServiceType::Tursodb => write!(f, "tursodb"),
             ServiceType::S3 => write!(f, "s3"),
             ServiceType::Rustfs => write!(f, "rustfs"),
             ServiceType::Kv => write!(f, "kv"),
@@ -77,9 +83,12 @@ impl ServiceType {
     pub fn from_str(s: &str) -> Result<Self, ServiceTypeParseError> {
         match s.to_lowercase().as_str() {
             "mariadb" => Ok(ServiceType::Mariadb),
+            "mysql" => Ok(ServiceType::Mysql),
             "mongodb" => Ok(ServiceType::Mongodb),
             "postgres" => Ok(ServiceType::Postgres),
             "redis" => Ok(ServiceType::Redis),
+            "valkey" => Ok(ServiceType::Valkey),
+            "tursodb" => Ok(ServiceType::Tursodb),
             "s3" => Ok(ServiceType::S3),
             "rustfs" => Ok(ServiceType::Rustfs),
             "kv" => Ok(ServiceType::Kv),
@@ -96,9 +105,12 @@ impl ServiceType {
     pub fn get_all() -> Vec<ServiceType> {
         vec![
             ServiceType::Mariadb,
+            ServiceType::Mysql,
             ServiceType::Mongodb,
             ServiceType::Postgres,
             ServiceType::Redis,
+            ServiceType::Valkey,
+            ServiceType::Tursodb,
             ServiceType::S3,
             ServiceType::Rustfs,
             ServiceType::Kv,
@@ -124,7 +136,7 @@ impl ServiceType {
 /// reads `service_type`.
 #[derive(Debug, thiserror::Error)]
 #[error(
-    "Invalid service type: expected one of mariadb, mongodb, postgres, redis, s3, rustfs, kv, \
+    "Invalid service type: expected one of mariadb, mysql, mongodb, postgres, redis, valkey, tursodb, s3, rustfs, kv, \
      blob, minio"
 )]
 pub struct ServiceTypeParseError {

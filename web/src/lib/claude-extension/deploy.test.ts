@@ -467,7 +467,7 @@ describe('which folders may be deployed', () => {
     )
   })
 
-  test('for an app the Temps CLI set up, it says how to allow a folder there', async () => {
+  test('for an app the Web.Casa CLI set up, it says how to allow a folder there', async () => {
     const messages: string[] = []
     for (const folders of [[], [allowed]]) {
       try {
@@ -480,9 +480,9 @@ describe('which folders may be deployed', () => {
         messages.push((error as Error).message)
       }
     }
-    expect(messages[0]).toContain('temps mcp add <app> --deploy-folder')
+    expect(messages[0]).toContain('webcasa mcp add <app> --deploy-folder')
     expect(messages[1]).toContain('outside the folders this agent may deploy')
-    expect(messages[1]).toContain('temps mcp add <app> --deploy-folder')
+    expect(messages[1]).toContain('webcasa mcp add <app> --deploy-folder')
     expect(messages.join(' ')).not.toContain('Claude')
   })
 })

@@ -198,7 +198,7 @@ async function readValueStdin(spec: ValueSourceSpec, flag: string, maxBytes: num
   if (io.stdin.isTTY) {
     throw new ValueSourceError(
       `${flag} reads ${spec.subject} from stdin, but stdin is a terminal with nothing piped in. ` +
-        `Pipe it in (e.g. \`op read op://vault/item/field | temps … ${flag}\`) or use ${spec.flags.file} <path>.`,
+        `Pipe it in (e.g. \`op read op://vault/item/field | webcasa … ${flag}\`) or use ${spec.flags.file} <path>.`,
     )
   }
   const chunks: Uint8Array[] = []

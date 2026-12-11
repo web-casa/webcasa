@@ -26,14 +26,7 @@ import {
 } from '@/components/ui/select'
 import { Separator } from '@/components/ui/separator'
 import { Switch } from '@/components/ui/switch'
-import {
-  Bot,
-  ListChecks,
-  ScanSearch,
-  Shield,
-  ShieldCheck,
-  TrafficCone,
-} from 'lucide-react'
+import { ListChecks, Shield, ShieldCheck, TrafficCone } from 'lucide-react'
 import { useEffect, useRef } from 'react'
 import { useForm, Controller, useWatch } from 'react-hook-form'
 import { toast } from 'sonner'
@@ -70,9 +63,6 @@ interface SecurityConfig {
 interface FormData {
   security: SecurityConfig
   shield_mode: ShieldMode
-  ai_alert_summaries_enabled?: boolean
-  ai_api_traffic_summary_enabled?: boolean
-  vulnerability_scanning_enabled?: boolean
 }
 
 export function ProjectSecuritySettings({
@@ -106,11 +96,6 @@ export function ProjectSecuritySettings({
   } = useForm<FormData>({
     defaultValues: {
       shield_mode: project.shield_mode ?? 'log',
-      ai_alert_summaries_enabled: project.ai_alert_summaries_enabled ?? false,
-      ai_api_traffic_summary_enabled:
-        project.ai_api_traffic_summary_enabled ?? false,
-      vulnerability_scanning_enabled:
-        project.vulnerability_scanning_enabled ?? false,
       security: {
         enabled: project.deployment_config?.security?.enabled ?? undefined,
         headers: {
@@ -163,11 +148,6 @@ export function ProjectSecuritySettings({
     syncedProjectId.current = project.id
     reset({
       shield_mode: project.shield_mode ?? 'log',
-      ai_alert_summaries_enabled: project.ai_alert_summaries_enabled ?? false,
-      ai_api_traffic_summary_enabled:
-        project.ai_api_traffic_summary_enabled ?? false,
-      vulnerability_scanning_enabled:
-        project.vulnerability_scanning_enabled ?? false,
       security: {
         enabled: project.deployment_config?.security?.enabled ?? undefined,
         headers: {
@@ -205,53 +185,17 @@ export function ProjectSecuritySettings({
   }, [project, reset])
 
   const securityConfig = useWatch({ control, name: 'security' })
-  const aiAlertSummariesEnabled = useWatch({
-    control,
-    name: 'ai_alert_summaries_enabled',
-  })
-  const aiApiTrafficSummaryEnabled = useWatch({
-    control,
-    name: 'ai_api_traffic_summary_enabled',
-  })
-  const vulnerabilityScanningEnabled = useWatch({
-    control,
-    name: 'vulnerability_scanning_enabled',
-  })
 
   const onSubmit = async (data: FormData) => {
     if (!project?.id) return
 
     try {
-      // Collect changed project-level settings (Shield mode + AI opt-ins).
+      // Collect changed project-level settings (Shield mode).
       const projectSettings: {
         shield_mode?: ShieldMode
-        ai_alert_summaries_enabled?: boolean
-        ai_api_traffic_summary_enabled?: boolean
-        vulnerability_scanning_enabled?: boolean
       } = {}
       if (data.shield_mode !== project.shield_mode) {
         projectSettings.shield_mode = data.shield_mode
-      }
-      if (
-        (data.ai_alert_summaries_enabled ?? false) !==
-        (project.ai_alert_summaries_enabled ?? false)
-      ) {
-        projectSettings.ai_alert_summaries_enabled =
-          data.ai_alert_summaries_enabled
-      }
-      if (
-        (data.ai_api_traffic_summary_enabled ?? false) !==
-        (project.ai_api_traffic_summary_enabled ?? false)
-      ) {
-        projectSettings.ai_api_traffic_summary_enabled =
-          data.ai_api_traffic_summary_enabled
-      }
-      if (
-        (data.vulnerability_scanning_enabled ?? false) !==
-        (project.vulnerability_scanning_enabled ?? false)
-      ) {
-        projectSettings.vulnerability_scanning_enabled =
-          data.vulnerability_scanning_enabled
       }
       if (Object.keys(projectSettings).length > 0) {
         await toast.promise(
@@ -397,86 +341,6 @@ export function ProjectSecuritySettings({
         <ShieldEntriesPanel
           scope={{ kind: 'project', projectId: project.id }}
         />
-      </SettingsSection>
-
-      {/* AI Assistance Card */}
-      <SettingsSection
-        id="ai-assistance"
-        title={t('projectSecurity.ai.title')}
-        description={t('projectSecurity.ai.description')}
-        icon={Bot}
-      >
-        <div className="space-y-4">
-          <div className="flex items-center justify-between">
-            <div className="space-y-0.5">
-              <Label htmlFor="ai-alert-summaries">
-                {t('projectSecurity.ai.alertSummariesLabel')}
-              </Label>
-              <p className="text-sm text-muted-foreground">
-                {t('projectSecurity.ai.alertSummariesHelp')}
-              </p>
-            </div>
-            <Switch
-              id="ai-alert-summaries"
-              checked={aiAlertSummariesEnabled ?? false}
-              onCheckedChange={(checked) =>
-                setValue('ai_alert_summaries_enabled', checked, {
-                  shouldDirty: true,
-                })
-              }
-            />
-          </div>
-          <Separator />
-          <div className="flex items-center justify-between">
-            <div className="space-y-0.5">
-              <Label htmlFor="ai-api-traffic-summary">
-                {t('projectSecurity.ai.apiTrafficSummaryLabel')}
-              </Label>
-              <p className="text-sm text-muted-foreground">
-                {t('projectSecurity.ai.apiTrafficSummaryHelp')}
-              </p>
-            </div>
-            <Switch
-              id="ai-api-traffic-summary"
-              checked={aiApiTrafficSummaryEnabled ?? false}
-              onCheckedChange={(checked) =>
-                setValue('ai_api_traffic_summary_enabled', checked, {
-                  shouldDirty: true,
-                })
-              }
-            />
-          </div>
-        </div>
-      </SettingsSection>
-
-      {/* Vulnerability Scanning Card */}
-      <SettingsSection
-        id="vulnerability-scanning"
-        title={t('projectSecurity.vuln.title')}
-        description={t('projectSecurity.vuln.description')}
-        icon={ScanSearch}
-      >
-        <div className="space-y-4">
-          <div className="flex items-center justify-between">
-            <div className="space-y-0.5">
-              <Label htmlFor="vulnerability-scanning-enabled">
-                {t('projectSecurity.vuln.enableLabel')}
-              </Label>
-              <p className="text-sm text-muted-foreground">
-                {t('projectSecurity.vuln.enableHelp')}
-              </p>
-            </div>
-            <Switch
-              id="vulnerability-scanning-enabled"
-              checked={vulnerabilityScanningEnabled ?? false}
-              onCheckedChange={(checked) =>
-                setValue('vulnerability_scanning_enabled', checked, {
-                  shouldDirty: true,
-                })
-              }
-            />
-          </div>
-        </div>
       </SettingsSection>
 
       {/* Security Headers Card */}

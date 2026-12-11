@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 import { useTheme } from 'next-themes'
-import { useIsInstanceAdmin } from '@/hooks/useIsInstanceAdmin'
 import {
   getProjectsInfiniteOptions,
   listProjectGroupsOptions,
@@ -29,7 +28,6 @@ import { projectHasPage } from '@/lib/project-navigation'
 import { settingsSectionPath } from '@/lib/project-settings-sections'
 import {
   PROJECT_SETTINGS_INDEX,
-  pluginAiToolSetting,
   projectHasSetting,
   projectSettingUrl,
   type SettingPreset,
@@ -59,7 +57,7 @@ import { groupSectionDestinations } from '@/lib/console-scope'
 import { ALERTS_URL } from '@/lib/server-navigation'
 import { isSettingsSidebarRoute } from '@/components/dashboard/primary-navigation'
 import { openOperationsTray } from '@/components/operations/operations-tray-store'
-import { CLUSTER_DNS_URL, WORKER_NODES_URL } from '@/lib/worker-nodes'
+import { CLUSTER_DNS_URL } from '@/lib/worker-nodes'
 import {
   mergeSettingsNavigationGroups,
   type SettingsNavigationIcon,
@@ -75,13 +73,11 @@ import {
   BarChart3,
   Bell,
   BellPlus,
-  Box,
   Boxes,
   Cloud,
   Database,
   DatabaseBackup,
   FileLock2,
-  Flag,
   Folder,
   FolderPlus,
   Cpu,
@@ -93,11 +89,8 @@ import {
   Home,
   Key,
   KeyRound,
-  Mail,
-  MessageSquare,
   Monitor,
   Network,
-  Puzzle,
   Rocket,
   ScrollText,
   Search,
@@ -106,7 +99,6 @@ import {
   Settings2,
   Shield,
   ShieldCheck,
-  Sparkles,
   SquareTerminal,
   SunMoon,
   Upload,
@@ -192,15 +184,12 @@ const CROSS_PROJECT_PAGE_URLS = new Set([
   'deployments',
   'environments',
   'runtime',
-  'analytics',
-  'errors',
   'storage',
   'monitors',
   'metrics',
   'settings/general',
   'domains',
   'environment-variables',
-  'flags',
   'git',
   'build',
 ])
@@ -241,19 +230,6 @@ const mainNavItems: NavigationItem[] = [
     keywords: ['apps', 'applications', 'sites'],
   },
   {
-    title: 'Sandboxes',
-    url: '/sandboxes',
-    icon: Box,
-    keywords: [
-      'sandbox',
-      'sandboxes',
-      'workspace',
-      'shell',
-      'terminal',
-      'environment',
-    ],
-  },
-  {
     title: 'Get started',
     url: '/get-started',
     icon: Rocket,
@@ -264,10 +240,9 @@ const mainNavItems: NavigationItem[] = [
       'demo',
       'first deploy',
       'templates',
-      'sandbox',
-      'email',
-      'analytics',
-      'otel',
+      'ssh',
+      'mcp',
+      'database',
       'onboarding',
       'hello',
     ],
@@ -352,22 +327,19 @@ const mainNavItems: NavigationItem[] = [
       'health',
     ],
   },
-  // Main navigation, not Settings: worker nodes are what builds and
-  // deployments run on. The URL stays /settings/nodes (see lib/worker-nodes),
-  // so this entry is filtered back out of the main category unless the page
-  // is absent from the settings registry — which it now is, by design.
   {
-    title: 'Servers',
-    url: WORKER_NODES_URL,
-    icon: Network,
+    title: 'SSH Servers',
+    url: '/servers/ssh',
+    icon: SquareTerminal,
     keywords: [
-      'worker nodes',
-      'worker',
-      'nodes',
-      'cluster',
-      'multinode',
+      'ssh',
+      'ssh servers',
+      'servers',
+      'agentless',
+      'tofu',
+      'remote',
       'infrastructure',
-      'build',
+      'host',
       'deploy',
     ],
   },
@@ -501,88 +473,12 @@ const settingsNavItems: NavigationItem[] = [
       'services',
       'postgres',
       'postgresql',
+      'mariadb',
       'mysql',
       'redis',
       'mongodb',
       's3',
     ],
-  },
-  {
-    title: 'Email',
-    url: '/email',
-    icon: Mail,
-    keywords: ['email', 'mail', 'smtp', 'transactional', 'send'],
-  },
-  {
-    title: 'AI Gateway',
-    url: '/ai-gateway',
-    icon: Sparkles,
-    keywords: [
-      'ai',
-      'llm',
-      'openai',
-      'anthropic',
-      'gateway',
-      'models',
-      'providers',
-      'chat',
-      'gpt',
-      'claude',
-    ],
-  },
-  {
-    title: 'AI chat',
-    url: '/chat',
-    icon: MessageSquare,
-    keywords: ['ai', 'chat', 'assistant', 'conversation', 'ask'],
-  },
-  {
-    title: 'AI usage',
-    url: '/ai-gateway/usage',
-    icon: BarChart3,
-    keywords: ['ai', 'usage', 'credits', 'cost', 'tokens', 'spend', 'billing'],
-  },
-  {
-    title: 'AI models and coding agents',
-    url: '/ai-gateway/models',
-    icon: Boxes,
-    keywords: [
-      'ai',
-      'models',
-      'catalog',
-      'pricing',
-      'prices',
-      'new model',
-      'refresh',
-      'coding agents',
-      'claude code',
-      'codex',
-      'opencode',
-      'cli',
-      'update',
-      'version',
-    ],
-  },
-  {
-    title: 'AI limits',
-    url: '/ai-gateway/limits',
-    icon: Gauge,
-    keywords: [
-      'ai',
-      'limits',
-      'rate limit',
-      'budget',
-      'quota',
-      'cap',
-      'spend',
-      '429',
-    ],
-  },
-  {
-    title: 'AI activity',
-    url: '/ai-gateway/activity',
-    icon: Activity,
-    keywords: ['ai', 'activity', 'traces', 'telemetry', 'otel', 'spans'],
   },
   {
     // Always listed: Settings drops its Setup entry once the checklist is
@@ -604,13 +500,29 @@ const settingsNavItems: NavigationItem[] = [
     keywords: [
       'connect ai',
       'ai harness',
-      'install temps skill',
+      'install webcasa skill',
       'bunx skills',
       'admin api key',
       'codex',
       'claude code',
       'cursor',
       'agent setup',
+    ],
+  },
+  {
+    title: 'MCP server',
+    url: '/settings/mcp-server',
+    icon: Wand2,
+    keywords: [
+      'mcp',
+      'mcp server',
+      'model context protocol',
+      'claude',
+      'cursor',
+      'codex',
+      'turso',
+      'ai',
+      'agent',
     ],
   },
   {
@@ -710,12 +622,6 @@ const settingsNavItems: NavigationItem[] = [
       'recent',
     ],
   },
-  {
-    title: 'Plugins',
-    url: '/settings/plugins',
-    icon: Puzzle,
-    keywords: ['plugins', 'extensions', 'addons', 'modules'],
-  },
   // Security
   {
     title: 'Security headers',
@@ -740,26 +646,6 @@ const settingsNavItems: NavigationItem[] = [
     url: '/settings/disk-monitoring',
     icon: HardDrive,
     keywords: ['disk', 'space', 'storage', 'alerts', 'monitoring'],
-  },
-  {
-    title: 'Temps Cloud',
-    url: '/settings/cloud',
-    icon: Cloud,
-    // "connect"/"link"/"enroll" are what the docs and the CLI call this, and
-    // "backup"/"retention" are what someone is actually shopping for when they
-    // go looking for it.
-    keywords: [
-      'cloud',
-      'temps cloud',
-      'managed',
-      'connect',
-      'link',
-      'enroll',
-      'telemetry',
-      'retention',
-      'backup',
-      'subscription',
-    ],
   },
   {
     title: 'Metrics monitoring',
@@ -846,12 +732,6 @@ export const projectNavItems: NavigationItem[] = [
     keywords: ['settings', 'configuration', 'general', 'service'],
   },
   {
-    title: 'Feature flags',
-    url: settingsSectionPath('delivery', 'feature-flags'),
-    icon: Flag,
-    keywords: ['flags', 'feature flags', 'toggles', 'rollout'],
-  },
-  {
     title: 'Domains',
     url: 'domains',
     icon: Globe,
@@ -898,12 +778,6 @@ export const projectNavItems: NavigationItem[] = [
     url: 'settings/security',
     icon: Shield,
     keywords: ['security', 'headers', 'rate limiting', 'protection'],
-  },
-  {
-    title: 'Vulnerability scanning',
-    url: 'settings/security#vulnerability-scanning',
-    icon: ShieldCheck,
-    keywords: ['scan', 'scans', 'cve', 'trivy', 'vulnerabilities', 'image'],
   },
   {
     title: 'Security headers',
@@ -991,7 +865,6 @@ function readShowFullCommandCatalog(): boolean {
 }
 
 export function CommandPalette() {
-  const isAdmin = useIsInstanceAdmin()
   const { resolvedTheme, setTheme } = useTheme()
   const [open, setOpen] = useState(false)
   const [search, setSearch] = useState('')
@@ -1000,7 +873,7 @@ export function CommandPalette() {
   const navigate = useNavigate()
   const location = useLocation()
   const { t, tLabel } = useI18n()
-  const { platformNavEntries, settingsNavEntries, projectNavEntries, plugins } =
+  const { platformNavEntries, settingsNavEntries, projectNavEntries } =
     usePluginsContext()
   const showFullBrowseCatalog = useMemo(() => readShowFullCommandCatalog(), [])
 
@@ -1200,24 +1073,14 @@ export function CommandPalette() {
   // route, so mapping the manifests here sent every plugin command to a 404
   // while the sidebar, which uses the resolved entries, worked.
   const pluginNavItems: NavigationItem[] = useMemo(
-    () => [
-      ...[...platformNavEntries, ...settingsNavEntries].map((entry) => ({
+    () =>
+      [...platformNavEntries, ...settingsNavEntries].map((entry) => ({
         title: entry.label,
         url: entry.path,
         icon: resolvePluginIcon(entry.icon),
         keywords: ['plugin', entry.pluginName, entry.label.toLowerCase()],
       })),
-      ...(isAdmin ? plugins : []).map((plugin) => {
-        const setting = pluginAiToolSetting(plugin.name)
-        return {
-          title: setting.title,
-          url: projectSettingUrl(setting),
-          icon: resolvePluginIcon('bot'),
-          keywords: setting.keywords,
-        }
-      }),
-    ],
-    [platformNavEntries, settingsNavEntries, plugins, isAdmin]
+    [platformNavEntries, settingsNavEntries]
   )
 
   // Project-scoped plugin nav entries (relative URLs, prefixed at render time)
@@ -1258,7 +1121,10 @@ export function CommandPalette() {
   // Create Fuse instances for fuzzy search (indexing both localized display
   // labels and English aliases so queries in either language find destinations)
   const navFuse = useMemo(() => {
-    const localizeNav = <T extends NavigationItem>(item: T, category: string) => {
+    const localizeNav = <T extends NavigationItem>(
+      item: T,
+      category: string
+    ) => {
       const displayTitle = tLabel(item.title)
       const keywords = Array.from(
         new Set([
@@ -1440,7 +1306,7 @@ export function CommandPalette() {
 
     const instancePages = [
       ...browseResults.navigation.map((item) =>
-        destination(`instance:${item.url}`, item, 'Temps')
+        destination(`instance:${item.url}`, item, 'Web.Casa')
       ),
       ...browseResults.settings.map((item) =>
         destination(`settings:${item.url}`, item, 'Instance settings')
@@ -1645,14 +1511,14 @@ export function CommandPalette() {
       const hit = actionFuse.search(search)[0]
       if (!hit) continue
       const Icon = action.icon
-        out.push({
-          key: `action:${action.id}`,
-          title: action.title,
-          category: t('command.group.actions'),
-          icon: <Icon className="h-4 w-4" />,
-          score: rank(`action:${action.id}`, action.title, hit.score),
-          run: action.run,
-        })
+      out.push({
+        key: `action:${action.id}`,
+        title: action.title,
+        category: t('command.group.actions'),
+        icon: <Icon className="h-4 w-4" />,
+        score: rank(`action:${action.id}`, action.title, hit.score),
+        run: action.run,
+      })
     }
 
     // The current project's pages are indexed by both navFuse and the

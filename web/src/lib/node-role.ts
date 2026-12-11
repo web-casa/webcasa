@@ -97,6 +97,6 @@ export function targetNodesHint(
  */
 export function nodeRoleChangeCommand(labels: unknown): string {
   return nodeSchedulingRole(labels)
-    ? `temps agent labels unset ${NODE_ROLE_LABEL}`
-    : `temps agent labels set ${NODE_ROLE_LABEL}=dedicated`
+    ? `webcasa agent labels unset ${NODE_ROLE_LABEL}`
+    : `webcasa agent labels set ${NODE_ROLE_LABEL}=dedicated`
 }

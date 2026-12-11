@@ -110,10 +110,10 @@ function TempsAddressStep() {
   )
 }
 
-test('the step for the address apps call Temps at links the field that sets it', () => {
+test('the step for the external Web.Casa URL links the field that sets it', () => {
   const html = renderAs('admin', <TempsAddressStep />)
   // Nothing has answered yet, so it is not done.
   expect(html).toContain(
-    'Let your apps reach Temps|/settings#external-url|Set address|false'
+    'Set external Web.Casa URL|/settings#external-url|Set address|false'
   )
 })

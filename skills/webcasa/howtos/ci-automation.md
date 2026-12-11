@@ -2,7 +2,7 @@
 
 Use `@webcasa/cli@beta` and the runtime preflight from [the CLI runtime](../references/cli-runtime.md).
 
-- Store `TEMPS_TOKEN` and `TEMPS_API_URL` in the CI provider's secret store.
+- Store `TEMPS_TOKEN` and `WEBCASA_API_URL` (or `TEMPS_API_URL`) in the CI provider's secret store.
 - Use a dedicated least-privilege identity and named `ci` context; never copy a
   developer's local `~/.temps` directory into CI.
 - Run `whoami` and a read-only project query against the explicit context before

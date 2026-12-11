@@ -685,7 +685,7 @@ pub fn ip_denied_message(sandbox_hex: &str, client_ip: Option<IpAddr>) -> String
     format!(
         "This preview of sandbox sbx_{sandbox_hex} only accepts requests from its IP \
          allow-list, and {seen}.\n\
-         To change the list, edit Preview access on the sandbox's page in the Temps \
+         To change the list, edit Preview access on the sandbox's page in the Web.Casa \
          console, or call PUT /v1/sandboxes/sbx_{sandbox_hex}/preview-access with the \
          addresses or CIDR ranges to allow (an empty list allows every address).\n"
     )
@@ -696,7 +696,7 @@ pub fn password_missing_message(sandbox_hex: &str) -> String {
     format!(
         "This preview of sandbox sbx_{sandbox_hex} requires a password, but none is \
          set, so it is not served.\n\
-         Set one on the sandbox's page in the Temps console, or with \
+         Set one on the sandbox's page in the Web.Casa console, or with \
          PUT /v1/sandboxes/sbx_{sandbox_hex}/preview-password.\n"
     )
 }
@@ -706,7 +706,7 @@ pub fn password_missing_message(sandbox_hex: &str) -> String {
 /// redirected, since it could not follow a login page.
 pub fn temps_login_required_message(sandbox_hex: &str) -> String {
     format!(
-        "This preview of sandbox sbx_{sandbox_hex} requires signing in to Temps.\n\
+        "This preview of sandbox sbx_{sandbox_hex} requires signing in to Web.Casa.\n\
          Open it in a browser to sign in; only page loads are sent to the login.\n"
     )
 }
@@ -715,10 +715,10 @@ pub fn temps_login_required_message(sandbox_hex: &str) -> String {
 /// the instance has no external URL to send the visitor to.
 pub fn temps_login_unconfigured_message(sandbox_hex: &str) -> String {
     format!(
-        "This preview of sandbox sbx_{sandbox_hex} requires signing in to Temps, but \
-         this Temps instance has no external URL configured, so the proxy cannot send \
+        "This preview of sandbox sbx_{sandbox_hex} requires signing in to Web.Casa, but \
+         this Web.Casa instance has no external URL configured, so the proxy cannot send \
          you to the login page.\n\
-         An administrator can set the external URL in the Temps console settings. \
+         An administrator can set the external URL in the Web.Casa console settings. \
          Alternatively set a preview password (PUT /v1/sandboxes/sbx_{sandbox_hex}/preview-password) \
          or change the access with PUT /v1/sandboxes/sbx_{sandbox_hex}/preview-access.\n"
     )

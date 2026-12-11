@@ -3333,7 +3333,7 @@ mod teardown_tests {
         let mut events: Box<dyn JobReceiver> = Box::new(RouteEvents(Default::default()));
         assert!(MarkDeploymentCompleteJob::wait_for_route_ready(
             &mut events,
-            &DbConnection::Disconnected,
+            &DbConnection::default(),
             1,
             2,
             std::time::Duration::from_millis(20)

@@ -3,7 +3,10 @@
 
 use crate::externalsvc::{
     is_empty_parameter_value as is_empty_value,
-    mariadb::{validate_immutable_mariadb_image, MariaDbSizeProfile, MARIADB_DEFAULT_IMAGE},
+    mariadb::{validate_mariadb_image, MariaDbSizeProfile, MARIADB_DEFAULT_IMAGE},
+    mysql::{MysqlService, DEFAULT_MYSQL_IMAGE},
+    tursodb::{generate_tursodb_jwt_credentials, TursodbService, DEFAULT_TURSODB_IMAGE},
+    valkey::{ValkeyService, DEFAULT_VALKEY_IMAGE},
     ServiceResourceLimits,
 };
 use serde_json::{json, Value as JsonValue};
@@ -475,7 +478,7 @@ impl ParameterStrategy for MariaDbParameterStrategy {
             .and_then(JsonValue::as_str)
             .filter(|image| !image.trim().is_empty())
         {
-            validate_immutable_mariadb_image(image)?;
+            validate_mariadb_image(image)?;
         }
         validate_mariadb_credentials(params)?;
         mariadb_size_profile_from_params(params)?;
@@ -556,9 +559,9 @@ impl ParameterStrategy for MariaDbParameterStrategy {
         }
         if let Some(image) = updates.get("docker_image") {
             let image = image.as_str().ok_or_else(|| {
-                "MariaDB docker_image must be a string containing an immutable digest".to_string()
+                "MariaDB docker_image must be a string containing an immutable digest or curated official tag".to_string()
             })?;
-            validate_immutable_mariadb_image(image)?;
+            validate_mariadb_image(image)?;
         }
         Ok(())
     }
@@ -885,12 +888,266 @@ impl ParameterStrategy for MongodbParameterStrategy {
     }
 }
 
+/// Valkey parameter strategy
+pub struct ValkeyParameterStrategy;
+
+impl ParameterStrategy for ValkeyParameterStrategy {
+    fn validate_for_creation(&self, params: &HashMap<String, JsonValue>) -> Result<(), String> {
+        reject_internal_only_keys(params, &["container_name"])?;
+        reject_non_loopback_host(params)?;
+        validate_service_resource_limits(params)?;
+        Ok(())
+    }
+
+    fn auto_generate_missing(&self, params: &mut HashMap<String, JsonValue>) -> Result<(), String> {
+        if is_empty_value(params.get("host")) {
+            params.insert(
+                "host".to_string(),
+                JsonValue::String("localhost".to_string()),
+            );
+        }
+        if is_empty_value(params.get("port")) {
+            if let Some(port) = find_available_port(6379) {
+                params.insert("port".to_string(), JsonValue::String(port.to_string()));
+            }
+        }
+        if is_empty_value(params.get("password")) {
+            params.insert(
+                "password".to_string(),
+                JsonValue::String(generate_secure_password()),
+            );
+        }
+        if is_empty_value(params.get("docker_image")) {
+            params.insert(
+                "docker_image".to_string(),
+                JsonValue::String(DEFAULT_VALKEY_IMAGE.to_string()),
+            );
+        }
+        Ok(())
+    }
+
+    fn validate_for_update(&self, updates: &HashMap<String, JsonValue>) -> Result<(), String> {
+        for key in updates.keys() {
+            if !self.updateable_keys().contains(&key.as_str()) {
+                return Err(format!(
+                    "Cannot update parameter '{}' for Valkey. Updateable parameters: {}",
+                    key,
+                    self.updateable_keys().join(", ")
+                ));
+            }
+        }
+        Ok(())
+    }
+
+    fn updateable_keys(&self) -> Vec<&'static str> {
+        vec!["port", "docker_image"]
+    }
+
+    fn readonly_keys(&self) -> Vec<&'static str> {
+        vec!["host", "password"]
+    }
+
+    fn merge_updates(
+        &self,
+        existing: &mut HashMap<String, JsonValue>,
+        updates: HashMap<String, JsonValue>,
+    ) -> Result<(), String> {
+        self.validate_for_update(&updates)?;
+        for (key, value) in updates {
+            existing.insert(key, value);
+        }
+        Ok(())
+    }
+
+    fn get_schema(&self) -> Option<JsonValue> {
+        ValkeyService::parameter_schema()
+    }
+
+    fn service_name(&self) -> &'static str {
+        "Valkey"
+    }
+}
+
+/// MySQL parameter strategy
+pub struct MysqlParameterStrategy;
+
+impl ParameterStrategy for MysqlParameterStrategy {
+    fn validate_for_creation(&self, params: &HashMap<String, JsonValue>) -> Result<(), String> {
+        reject_internal_only_keys(params, &["container_name"])?;
+        reject_non_loopback_host(params)?;
+        validate_service_resource_limits(params)?;
+        Ok(())
+    }
+
+    fn auto_generate_missing(&self, params: &mut HashMap<String, JsonValue>) -> Result<(), String> {
+        if is_empty_value(params.get("host")) {
+            params.insert(
+                "host".to_string(),
+                JsonValue::String("localhost".to_string()),
+            );
+        }
+        if is_empty_value(params.get("database")) {
+            params.insert("database".to_string(), JsonValue::String("app".to_string()));
+        }
+        if is_empty_value(params.get("username")) {
+            params.insert("username".to_string(), JsonValue::String("app".to_string()));
+        }
+        if is_empty_value(params.get("port")) {
+            if let Some(port) = find_available_port(3306) {
+                params.insert("port".to_string(), JsonValue::String(port.to_string()));
+            }
+        }
+        if is_empty_value(params.get("password")) {
+            params.insert(
+                "password".to_string(),
+                JsonValue::String(generate_secure_password()),
+            );
+        }
+        if is_empty_value(params.get("root_password")) {
+            params.insert(
+                "root_password".to_string(),
+                JsonValue::String(generate_secure_password()),
+            );
+        }
+        if is_empty_value(params.get("docker_image")) {
+            params.insert(
+                "docker_image".to_string(),
+                JsonValue::String(DEFAULT_MYSQL_IMAGE.to_string()),
+            );
+        }
+        Ok(())
+    }
+
+    fn validate_for_update(&self, updates: &HashMap<String, JsonValue>) -> Result<(), String> {
+        for key in updates.keys() {
+            if !self.updateable_keys().contains(&key.as_str()) {
+                return Err(format!(
+                    "Cannot update parameter '{}' for MySQL. Updateable parameters: {}",
+                    key,
+                    self.updateable_keys().join(", ")
+                ));
+            }
+        }
+        Ok(())
+    }
+
+    fn updateable_keys(&self) -> Vec<&'static str> {
+        vec!["port", "docker_image"]
+    }
+
+    fn readonly_keys(&self) -> Vec<&'static str> {
+        vec!["host", "database", "username", "password", "root_password"]
+    }
+
+    fn merge_updates(
+        &self,
+        existing: &mut HashMap<String, JsonValue>,
+        updates: HashMap<String, JsonValue>,
+    ) -> Result<(), String> {
+        self.validate_for_update(&updates)?;
+        for (key, value) in updates {
+            existing.insert(key, value);
+        }
+        Ok(())
+    }
+
+    fn get_schema(&self) -> Option<JsonValue> {
+        MysqlService::parameter_schema()
+    }
+
+    fn service_name(&self) -> &'static str {
+        "MySQL"
+    }
+}
+
+/// TursoDB (libSQL Server) parameter strategy
+pub struct TursodbParameterStrategy;
+
+impl ParameterStrategy for TursodbParameterStrategy {
+    fn validate_for_creation(&self, params: &HashMap<String, JsonValue>) -> Result<(), String> {
+        reject_internal_only_keys(params, &["container_name", "jwt_public_key"])?;
+        reject_non_loopback_host(params)?;
+        validate_service_resource_limits(params)?;
+        Ok(())
+    }
+
+    fn auto_generate_missing(&self, params: &mut HashMap<String, JsonValue>) -> Result<(), String> {
+        if is_empty_value(params.get("host")) {
+            params.insert(
+                "host".to_string(),
+                JsonValue::String("localhost".to_string()),
+            );
+        }
+        if is_empty_value(params.get("port")) {
+            if let Some(port) = find_available_port(8080) {
+                params.insert("port".to_string(), JsonValue::String(port.to_string()));
+            }
+        }
+        if is_empty_value(params.get("auth_token")) || is_empty_value(params.get("jwt_public_key")) {
+            let (pub_key, token) = generate_tursodb_jwt_credentials();
+            params.insert("jwt_public_key".to_string(), JsonValue::String(pub_key));
+            params.insert("auth_token".to_string(), JsonValue::String(token));
+        }
+        if is_empty_value(params.get("docker_image")) {
+            params.insert(
+                "docker_image".to_string(),
+                JsonValue::String(DEFAULT_TURSODB_IMAGE.to_string()),
+            );
+        }
+        Ok(())
+    }
+
+    fn validate_for_update(&self, updates: &HashMap<String, JsonValue>) -> Result<(), String> {
+        for key in updates.keys() {
+            if !self.updateable_keys().contains(&key.as_str()) {
+                return Err(format!(
+                    "Cannot update parameter '{}' for TursoDB. Updateable parameters: {}",
+                    key,
+                    self.updateable_keys().join(", ")
+                ));
+            }
+        }
+        Ok(())
+    }
+
+    fn updateable_keys(&self) -> Vec<&'static str> {
+        vec!["port", "docker_image"]
+    }
+
+    fn readonly_keys(&self) -> Vec<&'static str> {
+        vec!["host", "auth_token", "jwt_public_key"]
+    }
+
+    fn merge_updates(
+        &self,
+        existing: &mut HashMap<String, JsonValue>,
+        updates: HashMap<String, JsonValue>,
+    ) -> Result<(), String> {
+        self.validate_for_update(&updates)?;
+        for (key, value) in updates {
+            existing.insert(key, value);
+        }
+        Ok(())
+    }
+
+    fn get_schema(&self) -> Option<JsonValue> {
+        TursodbService::parameter_schema()
+    }
+
+    fn service_name(&self) -> &'static str {
+        "TursoDB"
+    }
+}
+
 /// Helper: Get strategy for a service type
 pub fn get_strategy(service_type: &str) -> Option<Box<dyn ParameterStrategy>> {
     match service_type {
         "mariadb" => Some(Box::new(MariaDbParameterStrategy)),
+        "mysql" => Some(Box::new(MysqlParameterStrategy)),
         "postgres" => Some(Box::new(PostgresParameterStrategy)),
         "redis" => Some(Box::new(RedisParameterStrategy)),
+        "valkey" => Some(Box::new(ValkeyParameterStrategy)),
+        "tursodb" => Some(Box::new(TursodbParameterStrategy)),
         "mongodb" => Some(Box::new(MongodbParameterStrategy)),
         // KV service uses Redis backend
         "kv" => Some(Box::new(RedisParameterStrategy)),

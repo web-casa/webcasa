@@ -162,7 +162,7 @@ export function registerServerCommands(program: Command): void {
   const server = program
     .command("server")
     .description(
-      "Resource usage of the machine running the Temps control plane (what /monitoring/server shows)",
+      "Resource usage of the machine running the Web.Casa control plane (what /monitoring/server shows)",
     );
 
   server

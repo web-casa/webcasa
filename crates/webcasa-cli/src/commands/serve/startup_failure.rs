@@ -47,7 +47,7 @@ pub enum ConsoleStartupError {
 
     #[error(
         "No users exist and no admin email was provided. Set TEMPS_ADMIN_EMAIL and \
-         TEMPS_ADMIN_PASSWORD_FILE, or run `temps serve` interactively once to enter it"
+         TEMPS_ADMIN_PASSWORD_FILE, or run `webcasa serve` interactively once to enter it"
     )]
     AdminEmailRequired,
 
@@ -73,14 +73,14 @@ fn docker_message(endpoint: &str, reason: &str) -> String {
            - macOS: Check Docker Desktop application\n\
            - Linux: Run 'sudo systemctl start docker'\n\n\
         2. Verify Docker socket permissions (\"permission denied\" above)\n\
-           - Linux: Run 'sudo usermod -aG docker <user running temps>'\n\
+           - Linux: Run 'sudo usermod -aG docker <user running webcasa>'\n\
            - systemd service: add a drop-in with SupplementaryGroups=docker\n\
-             under [Service] ('sudo systemctl edit temps'), then restart it\n\n\
+             under [Service] ('sudo systemctl edit webcasa'), then restart it\n\n\
         3. Check Docker environment variables\n\
            - DOCKER_HOST may need to be set\n\n\
         4. Run this control plane without local workloads\n\
-           - `temps serve --profile control-plane` needs no Docker daemon; \
-             applications then run on worker nodes joined with `temps join`\n\n\
+           - `webcasa serve --profile control-plane` needs no Docker daemon; \
+             applications then run on worker nodes joined with `webcasa join`\n\n\
         Deployment features will not be available until Docker is accessible."
     )
 }
@@ -113,9 +113,9 @@ fn logs_directory_message(
 /// The fix for "the socket exists but this user may not open it", the usual
 /// cause on a Linux host where Temps runs as a dedicated service user.
 const SOCKET_ACCESS_STEP: &str =
-    "On Linux, give the user running Temps access to the Docker socket: \
+    "On Linux, give the user running Web.Casa access to the Docker socket: \
      `sudo usermod -aG docker <user>`, or for a systemd service add a drop-in with \
-     `SupplementaryGroups=docker` under [Service] (`sudo systemctl edit temps`). \
+     `SupplementaryGroups=docker` under [Service] (`sudo systemctl edit webcasa`). \
      Then restart the service.";
 
 /// Does this Docker connection error mean the socket refused this user?
@@ -174,9 +174,9 @@ pub fn summarize(error: &anyhow::Error) -> ConsoleStartupFailure {
         vec![
             "Read the full error in the server log; the message above is its beginning."
                 .to_string(),
-            "Run `temps doctor` on the server to check Docker, the database and migrations."
+            "Run `webcasa doctor` on the server to check Docker, the database and migrations."
                 .to_string(),
-            "Restart `temps serve` after fixing the cause.".to_string(),
+            "Restart `webcasa serve` after fixing the cause.".to_string(),
         ],
     )
 }
@@ -187,7 +187,7 @@ fn summarize_typed(error: &ConsoleStartupError) -> ConsoleStartupFailure {
             let permission_denied = is_permission_denied(reason);
             let summary = if permission_denied {
                 format!(
-                    "Docker socket not reachable at {endpoint}: permission denied for the user running Temps"
+                    "Docker socket not reachable at {endpoint}: permission denied for the user running Web.Casa"
                 )
             } else {
                 format!("Docker socket not reachable at {endpoint}")
@@ -204,8 +204,8 @@ fn summarize_typed(error: &ConsoleStartupError) -> ConsoleStartupFailure {
                 remediation.push(SOCKET_ACCESS_STEP.to_string());
             }
             remediation.extend([
-                "To run this server without local workloads, start it with `temps serve --profile control-plane` and add worker nodes with `temps join`.".to_string(),
-                "Restart `temps serve` and check its log. `sudo -u <user> temps doctor` tests the account's own groups; it does not see a group added only by a systemd SupplementaryGroups= drop-in.".to_string(),
+                "To run this server without local workloads, start it with `webcasa serve --profile control-plane` and add worker nodes with `webcasa join`.".to_string(),
+                "Restart `webcasa serve` and check its log. `sudo -u <user> webcasa doctor` tests the account's own groups; it does not see a group added only by a systemd SupplementaryGroups= drop-in.".to_string(),
             ]);
             ConsoleStartupFailure::new(ConsoleStartupCheck::Docker, summary, reason, remediation)
         }
@@ -219,11 +219,11 @@ fn summarize_typed(error: &ConsoleStartupError) -> ConsoleStartupFailure {
             reason,
             vec![
                 format!(
-                    "Make the data directory {} writable by the user running Temps.",
+                    "Make the data directory {} writable by the user running Web.Casa.",
                     data_dir.display()
                 ),
                 "Check free disk space with `df -h`.".to_string(),
-                "Restart `temps serve`.".to_string(),
+                "Restart `webcasa serve`.".to_string(),
             ],
         ),
         ConsoleStartupError::LogStorage { source } => summarize_log_storage(source),
@@ -232,8 +232,8 @@ fn summarize_typed(error: &ConsoleStartupError) -> ConsoleStartupFailure {
             "No admin account exists and no admin email was provided",
             error.to_string(),
             vec![
-                "Set TEMPS_ADMIN_EMAIL and TEMPS_ADMIN_PASSWORD_FILE (a file containing the password) in the environment of `temps serve`.".to_string(),
-                "Or run `temps serve` once in an interactive terminal and enter the admin email when prompted.".to_string(),
+                "Set TEMPS_ADMIN_EMAIL and TEMPS_ADMIN_PASSWORD_FILE (a file containing the password) in the environment of `webcasa serve`.".to_string(),
+                "Or run `webcasa serve` once in an interactive terminal and enter the admin email when prompted.".to_string(),
             ],
         ),
         ConsoleStartupError::PluginInitialization { reason } => ConsoleStartupFailure::new(
@@ -242,8 +242,8 @@ fn summarize_typed(error: &ConsoleStartupError) -> ConsoleStartupFailure {
             first_lines(reason, 12),
             vec![
                 "Read the plugin error above and the lines before \"Plugin initialization FAILED\" in the server log.".to_string(),
-                "Run `temps doctor` to check the database, migrations and Docker.".to_string(),
-                "Restart `temps serve` after fixing the cause.".to_string(),
+                "Run `webcasa doctor` to check the database, migrations and Docker.".to_string(),
+                "Restart `webcasa serve` after fixing the cause.".to_string(),
             ],
         ),
         ConsoleStartupError::ListenerBind { address, source } => ConsoleStartupFailure::new(
@@ -255,7 +255,7 @@ fn summarize_typed(error: &ConsoleStartupError) -> ConsoleStartupFailure {
                     "Make sure nothing else is listening on {address} (for example `ss -ltnp` or `lsof -i -P | grep LISTEN`)."
                 ),
                 "Or choose a free address with --console-address / TEMPS_CONSOLE_ADDRESS.".to_string(),
-                "Restart `temps serve`.".to_string(),
+                "Restart `webcasa serve`.".to_string(),
             ],
         ),
     }
@@ -270,7 +270,7 @@ fn summarize_initial_admin(error: &InitialAdminConfigError) -> ConsoleStartupFai
             "Set both TEMPS_ADMIN_EMAIL and TEMPS_ADMIN_PASSWORD_FILE, or neither (to be prompted in an interactive terminal).".to_string(),
         ],
         InitialAdminConfigError::ReadPasswordFile { .. } => vec![
-            "Make sure TEMPS_ADMIN_PASSWORD_FILE points at a file that exists and is readable by the user running Temps.".to_string(),
+            "Make sure TEMPS_ADMIN_PASSWORD_FILE points at a file that exists and is readable by the user running Web.Casa.".to_string(),
         ],
         InitialAdminConfigError::InvalidPassword { .. } => vec![
             "Put a password of 8 to 128 characters with at least one uppercase letter, one lowercase letter, one digit and one special character in the TEMPS_ADMIN_PASSWORD_FILE file.".to_string(),
@@ -288,7 +288,7 @@ fn summarize_initial_admin(error: &InitialAdminConfigError) -> ConsoleStartupFai
         error.to_string(),
         remediation
             .into_iter()
-            .chain(std::iter::once("Restart `temps serve`.".to_string())),
+            .chain(std::iter::once("Restart `webcasa serve`.".to_string())),
     )
 }
 
@@ -299,7 +299,7 @@ fn summarize_log_storage(error: &LogStorageConfigError) -> ConsoleStartupFailure
         error.to_string(),
         vec![
             "Set every TEMPS_LOG_S3_* variable, or unset TEMPS_LOG_STORAGE_BACKEND to keep logs on local disk.".to_string(),
-            "Restart `temps serve`.".to_string(),
+            "Restart `webcasa serve`.".to_string(),
         ],
     )
 }

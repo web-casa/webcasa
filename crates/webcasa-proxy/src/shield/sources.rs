@@ -138,7 +138,7 @@ impl ShieldSources {
         feeds: &'static [Feed],
     ) -> Result<Self, reqwest::Error> {
         let http = reqwest::Client::builder()
-            .user_agent(concat!("temps/", env!("CARGO_PKG_VERSION"), " (shield)"))
+            .user_agent(concat!("webcasa/", env!("CARGO_PKG_VERSION"), " (shield)"))
             .connect_timeout(Duration::from_secs(15))
             .timeout(Duration::from_secs(60))
             .build()?;

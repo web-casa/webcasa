@@ -33,7 +33,7 @@ export function PlatformFeatureNotice({
         <p>
           {t('platformNotice.unavailableBefore', { label: tLabel(label) })}{' '}
           <code className="rounded bg-muted px-1 py-0.5 text-xs">
-            temps join
+            webcasa join
           </code>
           {t('platformNotice.unavailableAfter')}
         </p>

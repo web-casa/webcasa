@@ -46,7 +46,6 @@ import { useMutation, useQuery } from '@tanstack/react-query'
 import {
   CheckCircle2,
   ChevronRight,
-  Cloud,
   Database,
   EllipsisVertical,
   Pencil,
@@ -191,8 +190,8 @@ function S3SourceForm({
                 Worker nodes get a credential limited to one service&rsquo;s
                 prefix for each backup or restore. If this store cannot mint
                 one, the job is refused. Allowing full credentials sends this
-                source&rsquo;s own key instead, so a worker node could read
-                and delete every backup in the bucket.
+                source&rsquo;s own key instead, so a worker node could read and
+                delete every backup in the bucket.
               </p>
             </div>
           </Label>
@@ -502,7 +501,6 @@ export function S3SourcesManagement() {
           <ul role="list" className="divide-y">
             {sources.map((source) => {
               const isDefault = source.is_default === true
-              const isManagedByCloud = source.managed_by_cloud === true
               const isTestingThis =
                 testConnectionMutation.isPending &&
                 testConnectionMutation.variables === source.id
@@ -542,15 +540,6 @@ export function S3SourcesManagement() {
                               Default
                             </Badge>
                           )}
-                          {isManagedByCloud && (
-                            <Badge
-                              variant="outline"
-                              className="gap-1 border-sky-400/40 text-sky-700 dark:text-sky-300"
-                            >
-                              <Cloud className="size-3 fill-current" />
-                              Managed by Temps Cloud
-                            </Badge>
-                          )}
                         </div>
                         <p className="mt-0.5 truncate text-xs text-muted-foreground">
                           {source.region}
@@ -573,17 +562,15 @@ export function S3SourcesManagement() {
                         </Button>
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align="end">
-                        {!isManagedByCloud && (
-                          <DropdownMenuItem
-                            onSelect={(e) => {
-                              e.preventDefault()
-                              handleEditSource(source)
-                            }}
-                          >
-                            <Pencil className="mr-2 h-4 w-4" />
-                            Edit
-                          </DropdownMenuItem>
-                        )}
+                        <DropdownMenuItem
+                          onSelect={(e) => {
+                            e.preventDefault()
+                            handleEditSource(source)
+                          }}
+                        >
+                          <Pencil className="mr-2 h-4 w-4" />
+                          Edit
+                        </DropdownMenuItem>
                         <DropdownMenuItem
                           onSelect={(e) => {
                             e.preventDefault()
@@ -625,22 +612,18 @@ export function S3SourcesManagement() {
                             Set as default
                           </DropdownMenuItem>
                         )}
-                        {!isManagedByCloud && (
-                          <>
-                            <DropdownMenuSeparator />
-                            <DropdownMenuItem
-                              onSelect={(e) => {
-                                e.preventDefault()
-                                setSourceToDelete(source)
-                              }}
-                              className="text-destructive"
-                              disabled={deleteMutation.isPending}
-                            >
-                              <Trash2 className="mr-2 h-4 w-4" />
-                              Delete
-                            </DropdownMenuItem>
-                          </>
-                        )}
+                        <DropdownMenuSeparator />
+                        <DropdownMenuItem
+                          onSelect={(e) => {
+                            e.preventDefault()
+                            setSourceToDelete(source)
+                          }}
+                          className="text-destructive"
+                          disabled={deleteMutation.isPending}
+                        >
+                          <Trash2 className="mr-2 h-4 w-4" />
+                          Delete
+                        </DropdownMenuItem>
                       </DropdownMenuContent>
                     </DropdownMenu>
                   </div>
@@ -659,7 +642,7 @@ export function S3SourcesManagement() {
         resourceType="S3 source"
         resourceName={sourceToDelete?.name ?? ''}
         confirmLabel="Delete source"
-        consequences={`Removes it (bucket ${sourceToDelete?.bucket_name ?? ''}) from Temps. Backup schedules pointing at this source will fail on their next run, and services that rely on it for WAL archiving will stop shipping new data until reconfigured. Objects already in the bucket will not be deleted.`}
+        consequences={`Removes it (bucket ${sourceToDelete?.bucket_name ?? ''}) from Web.Casa. Backup schedules pointing at this source will fail on their next run, and services that rely on it for WAL archiving will stop shipping new data until reconfigured. Objects already in the bucket will not be deleted.`}
         isPending={deleteMutation.isPending}
         onConfirm={confirmDeleteSource}
       />

@@ -1014,7 +1014,7 @@ mod tests {
         );
 
         let root = caller.cli_write_root_help(&scope.auth);
-        assert!(root.contains("Temps write API"), "{root}");
+        assert!(root.contains("Web.Casa write API"), "{root}");
         assert!(!root.contains("read-only"), "{root}");
     }
     fn plugin_spec() -> utoipa::openapi::OpenApi {

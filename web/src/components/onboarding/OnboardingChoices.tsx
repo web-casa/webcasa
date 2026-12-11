@@ -4,7 +4,14 @@
 import { Button } from '@webcasa/ds'
 import { Badge, Card, CardContent, CardHeader } from '@webcasa/ui'
 import { useI18n, type TranslationKey } from '@/i18n'
-import { Activity, ArrowRight, Box, Clock, Mail, Rocket } from 'lucide-react'
+import {
+  ArrowRight,
+  Bot,
+  Clock,
+  Database,
+  Rocket,
+  Terminal,
+} from 'lucide-react'
 import { Link } from 'react-router'
 
 const choices: ReadonlyArray<{
@@ -26,31 +33,31 @@ const choices: ReadonlyArray<{
     href: '/projects/new?source=templates',
   },
   {
-    titleKey: 'getStarted.choiceEmailTitle',
-    icon: Mail,
-    estimateKey: 'getStarted.choiceEmailEstimate',
-    descriptionKey: 'getStarted.choiceEmailDesc',
-    prerequisiteKey: 'getStarted.choiceEmailPrereq',
-    actionKey: 'getStarted.choiceEmailAction',
-    href: '/email',
+    titleKey: 'getStarted.choiceSshTitle',
+    icon: Terminal,
+    estimateKey: 'getStarted.choiceSshEstimate',
+    descriptionKey: 'getStarted.choiceSshDesc',
+    prerequisiteKey: 'getStarted.choiceSshPrereq',
+    actionKey: 'getStarted.choiceSshAction',
+    href: '/servers/ssh',
   },
   {
-    titleKey: 'getStarted.choiceSandboxTitle',
-    icon: Box,
-    estimateKey: 'getStarted.choiceSandboxEstimate',
-    descriptionKey: 'getStarted.choiceSandboxDesc',
-    prerequisiteKey: 'getStarted.choiceSandboxPrereq',
-    actionKey: 'getStarted.choiceSandboxAction',
-    href: '/sandboxes?new=sandbox',
+    titleKey: 'getStarted.choiceMcpTitle',
+    icon: Bot,
+    estimateKey: 'getStarted.choiceMcpEstimate',
+    descriptionKey: 'getStarted.choiceMcpDesc',
+    prerequisiteKey: 'getStarted.choiceMcpPrereq',
+    actionKey: 'getStarted.choiceMcpAction',
+    href: '/settings/mcp-server',
   },
   {
-    titleKey: 'getStarted.choiceMonitorTitle',
-    icon: Activity,
-    estimateKey: 'getStarted.choiceMonitorEstimate',
-    descriptionKey: 'getStarted.choiceMonitorDesc',
-    prerequisiteKey: 'getStarted.choiceMonitorPrereq',
-    actionKey: 'getStarted.choiceMonitorAction',
-    href: '/projects/new?source=monitor',
+    titleKey: 'getStarted.choiceDbTitle',
+    icon: Database,
+    estimateKey: 'getStarted.choiceDbEstimate',
+    descriptionKey: 'getStarted.choiceDbDesc',
+    prerequisiteKey: 'getStarted.choiceDbPrereq',
+    actionKey: 'getStarted.choiceDbAction',
+    href: '/storage/create',
   },
 ]
 
@@ -116,7 +123,7 @@ export function OnboardingChoices({
         {t('getStarted.effortDisclaimer')}
       </p>
       <div className="flex flex-wrap items-center gap-4 border-t pt-4 text-sm">
-        <Link to="/resources" className="underline underline-offset-4">
+        <Link to="/projects" className="underline underline-offset-4">
           {t('getStarted.justExploring')}
         </Link>
         <Link

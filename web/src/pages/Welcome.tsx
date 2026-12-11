@@ -1,10 +1,7 @@
 // SPDX-FileCopyrightText: 2024-2026 Temps Contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-import {
-  getHostFactsOptions,
-  getPrivateIngressOptions,
-} from '@/api/client/@tanstack/react-query.gen'
+import { getHostFactsOptions } from '@/api/client/@tanstack/react-query.gen'
 import { PageContainer } from '@/components/layout/PageContainer'
 import { factsFromHost } from '@/components/welcome/access'
 import { AgentsStep } from '@/components/welcome/AgentsStep'
@@ -57,13 +54,6 @@ export function Welcome() {
   const update = useUpdateOnboarding()
   const host = useQuery({
     ...getHostFactsOptions(),
-    staleTime: 60_000,
-    enabled: isAdmin,
-  })
-  // This machine's private networks (ADR-115 D8); absent where the proxy
-  // runs in another process, and the facts then fall back to Tailscale.
-  const privateIngress = useQuery({
-    ...getPrivateIngressOptions(),
     staleTime: 60_000,
     enabled: isAdmin,
   })
@@ -153,7 +143,7 @@ export function Welcome() {
           ) : step === 'reach' ? (
             host.data ? (
               <ReachStep
-                facts={factsFromHost(host.data, privateIngress.data)}
+                facts={factsFromHost(host.data)}
                 onContinue={() => goTo(following('reach'))}
               />
             ) : host.isError ? (

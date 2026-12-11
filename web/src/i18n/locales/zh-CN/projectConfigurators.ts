@@ -198,19 +198,14 @@ export const zhCNProjectConfigurators = {
   'projectTour.step.overview.title': '总览',
   'projectTour.step.overview.body':
     '你的服务主页——部署记录、运行状态与基础配置都在这里。',
-  'projectTour.step.analytics.title': '数据分析',
-  'projectTour.step.analytics.body':
-    '查看应用的页面浏览量、访客、漏斗与会话回放。',
-  'projectTour.step.traces.title': '链路追踪',
-  'projectTour.step.traces.body':
-    '分布式 OpenTelemetry 链路追踪——逐 Span 查看每次请求。',
-  'projectTour.step.errors.title': '错误追踪',
-  'projectTour.step.errors.body': '带堆栈信息的异常聚合与告警。',
-  'projectTour.step.metrics.title': '监控指标',
-  'projectTour.step.metrics.body':
-    '计数器、直方图与仪表盘指标，并支持异常告警。',
+  'projectTour.step.deployments.title': '部署记录',
+  'projectTour.step.deployments.body':
+    '查看构建状态、一键回滚版本，并管理运行环境与构建参数。',
   'projectTour.step.logs.title': '运行日志',
-  'projectTour.step.logs.body': '直接从运行中容器实时流式输出的日志。',
+  'projectTour.step.logs.body':
+    '直接从运行中容器与 HTTP 请求实时查看输出日志。',
+  'projectTour.step.variables.title': '环境变量',
+  'projectTour.step.variables.body': '统一管理多环境密钥、环境变量与部署令牌。',
   'projectTour.progress': '快速导览 · {{current}}/{{total}}',
   'projectTour.closeAria': '关闭导览',
   'projectTour.back': '上一步',
@@ -238,4 +233,22 @@ export const zhCNProjectConfigurators = {
   'projectDeliveryOption.loadError': '无法加载分发可用性状态。',
   'projectDeliveryOption.cloudflareChoiceHint':
     '已连接 DNS。请先点击上方按钮创建配置后使用。',
+
+  // ProjectConfigurator - Compose file & service filter
+  'projectConfigurator.compose.servicesInFile': '该文件中的服务',
+  'projectConfigurator.compose.databaseTooltip':
+    '该服务看起来像数据库容器，不会自动享有 Web.Casa 备份与恢复能力。建议取消勾选并改用 Web.Casa 托管数据库。',
+  'projectConfigurator.compose.uncheckedExcludedHint':
+    '未勾选的服务将被完全排除在本次部署之外。',
+  'projectConfigurator.compose.filePathLabel': 'Compose 文件路径',
+  'projectConfigurator.compose.backToDetected': '返回已检测文件',
+  'projectConfigurator.compose.filePathHint':
+    'Compose 文件路径（例如 docker-compose.yml、compose.yaml）。',
+  'projectConfigurator.compose.readingServices': '正在读取 Compose 文件中的服务…',
+  'projectConfigurator.compose.fileLabel': 'Compose 文件',
+  'projectConfigurator.compose.enterCustomPath': '输入自定义路径',
+  'projectConfigurator.compose.filesFoundOne':
+    '检测到 {{count}} 个 Compose 文件。每个暴露端口的服务都将自动获得子域名。',
+  'projectConfigurator.compose.filesFoundOther':
+    '检测到 {{count}} 个 Compose 文件。每个暴露端口的服务都将自动获得子域名。',
 } as const satisfies Record<keyof typeof enProjectConfigurators, string>

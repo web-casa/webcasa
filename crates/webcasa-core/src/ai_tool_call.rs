@@ -102,7 +102,7 @@ pub fn require_human_caller(
 /// `unknown` for both. The caller that holds the real approver's metadata
 /// inserts it next to [`AiToolCall`]; [`crate::request_metadata`] folds it into
 /// the [`crate::RequestMetadata`] the handlers hand to the audit log, together
-/// with a visible "via Temps AI assistant" label.
+/// with a visible "via Web.Casa AI assistant" label.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AiToolOrigin {
     pub chat_id: Option<i64>,
@@ -114,13 +114,13 @@ pub struct AiToolOrigin {
 
 /// Suffix appended to the recorded `user_agent` of every request issued by the
 /// AI assistant, so an audit entry reads as "done from the assistant".
-pub const AI_ASSISTANT_USER_AGENT_LABEL: &str = "via Temps AI assistant";
+pub const AI_ASSISTANT_USER_AGENT_LABEL: &str = "via Web.Casa AI assistant";
 
 /// The `user_agent` an audit entry records for an assistant-issued request.
 pub fn assistant_user_agent(origin: Option<&AiToolOrigin>) -> String {
     match origin {
         Some(origin) => format!("{} ({})", origin.user_agent, AI_ASSISTANT_USER_AGENT_LABEL),
-        None => format!("Temps AI assistant ({AI_ASSISTANT_USER_AGENT_LABEL})"),
+        None => format!("Web.Casa AI assistant ({AI_ASSISTANT_USER_AGENT_LABEL})"),
     }
 }
 
@@ -167,9 +167,9 @@ mod tests {
         };
         assert_eq!(
             assistant_user_agent(Some(&origin)),
-            "Mozilla/5.0 (via Temps AI assistant)"
+            "Mozilla/5.0 (via Web.Casa AI assistant)"
         );
-        assert!(assistant_user_agent(None).contains("via Temps AI assistant"));
+        assert!(assistant_user_agent(None).contains("via Web.Casa AI assistant"));
     }
 }
 

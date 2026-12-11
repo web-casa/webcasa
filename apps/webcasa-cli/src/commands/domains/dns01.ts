@@ -41,7 +41,7 @@ export function chooseDns01Route(domain: string, candidates: ProviderZones[]): D
   if (unlisted) {
     return {
       mode: 'manual',
-      reason: `Could not list the zones of DNS provider ${unlisted.provider.name} (${unlisted.listingError}), so Temps cannot tell which provider manages ${host}.`,
+      reason: `Could not list the zones of DNS provider ${unlisted.provider.name} (${unlisted.listingError}), so Web.Casa cannot tell which provider manages ${host}.`,
     }
   }
   const covering: Array<{ providerId: number; providerName: string; zone: string }> = []
@@ -58,7 +58,7 @@ export function chooseDns01Route(domain: string, candidates: ProviderZones[]): D
   if (covering.length === 0) {
     return {
       mode: 'manual',
-      reason: `No DNS provider in Temps manages a verified zone for ${host} with automatic DNS on.`,
+      reason: `No DNS provider in Web.Casa manages a verified zone for ${host} with automatic DNS on.`,
     }
   }
   const longest = Math.max(...covering.map((c) => c.zone.length))
@@ -66,7 +66,7 @@ export function chooseDns01Route(domain: string, candidates: ProviderZones[]): D
   if (best.length > 1) {
     return {
       mode: 'manual',
-      reason: `More than one DNS provider manages ${best[0]!.zone}, so Temps cannot tell which one to use.`,
+      reason: `More than one DNS provider manages ${best[0]!.zone}, so Web.Casa cannot tell which one to use.`,
     }
   }
   const [only] = best

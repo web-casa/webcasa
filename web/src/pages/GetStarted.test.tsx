@@ -33,7 +33,10 @@ test('Get started opens the feature chooser with one page heading', () => {
     'What would you like to try first?'
   )
   expect(html).toContain('/projects/new?source=templates')
-  expect(html).toContain('/sandboxes?new=sandbox')
+  expect(html).toContain('/servers/ssh')
+  expect(html).toContain('/settings/mcp-server')
+  expect(html).toContain('/storage/create')
+  expect(html).not.toContain('/sandboxes')
   expect(html).not.toContain('Deploy sample app')
 })
 

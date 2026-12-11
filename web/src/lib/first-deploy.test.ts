@@ -49,15 +49,15 @@ function sampleDeps(
 
 describe('sampleProjectName', () => {
   test('uses the base name when it is free', () => {
-    expect(sampleProjectName([])).toBe('hello-temps')
-    expect(sampleProjectName(['api', 'web'])).toBe('hello-temps')
+    expect(sampleProjectName([])).toBe('hello-webcasa')
+    expect(sampleProjectName(['api', 'web'])).toBe('hello-webcasa')
   })
 
   test('appends the first free numeric suffix', () => {
-    expect(sampleProjectName(['hello-temps'])).toBe('hello-temps-2')
+    expect(sampleProjectName(['hello-webcasa'])).toBe('hello-webcasa-2')
     expect(
-      sampleProjectName(['Hello-Temps', 'hello-temps-2', 'hello-temps-4'])
-    ).toBe('hello-temps-3')
+      sampleProjectName(['Hello-Webcasa', 'hello-webcasa-2', 'hello-webcasa-4'])
+    ).toBe('hello-webcasa-3')
   })
 })
 
@@ -108,7 +108,9 @@ describe('firstDeployFailureHint', () => {
       'Failed to create container: error trying to connect: No such file or directory (os error 2) at /var/run/docker.sock'
     )
     expect(hint.kind).toBe('docker_unavailable')
+    expect(hint.title).toBe('Docker is not reachable from Web.Casa')
     expect(hint.remedy).toContain('Start Docker')
+    expect(hint.remedy).toContain('Web.Casa')
     expect(
       firstDeployFailureHint(
         'Cannot connect to the Docker daemon at unix:///var/run/docker.sock. Is the docker daemon running?'
@@ -138,8 +140,8 @@ describe('firstDeployFailureHint', () => {
 
 describe('firstDeployTrackingPath', () => {
   test('encodes the project slug', () => {
-    expect(firstDeployTrackingPath('hello-temps')).toBe(
-      '/get-started?project=hello-temps'
+    expect(firstDeployTrackingPath('hello-webcasa')).toBe(
+      '/get-started?project=hello-webcasa'
     )
     expect(firstDeployTrackingPath('a b&c')).toBe(
       '/get-started?project=a+b%26c'
@@ -150,16 +152,16 @@ describe('firstDeployTrackingPath', () => {
 describe('startSampleDeploy', () => {
   test('creates the sample project and deploys its image to production', async () => {
     const r = sampleDeps()
-    const result = await startSampleDeploy('hello-temps', r.deps)
+    const result = await startSampleDeploy('hello-webcasa', r.deps)
 
     expect(result).toEqual({
       status: 'started',
-      projectSlug: 'hello-temps',
+      projectSlug: 'hello-webcasa',
       environmentName: 'Production',
     })
     expect(r.created).toEqual([
       {
-        name: 'hello-temps',
+        name: 'hello-webcasa',
         imageRef: SAMPLE_APP.image,
         port: SAMPLE_APP.port,
       },
@@ -171,7 +173,7 @@ describe('startSampleDeploy', () => {
 
   test('propagates project creation errors without deploying', async () => {
     const r = sampleDeps({ createError: new Error('name taken') })
-    await expect(startSampleDeploy('hello-temps', r.deps)).rejects.toThrow(
+    await expect(startSampleDeploy('hello-webcasa', r.deps)).rejects.toThrow(
       'name taken'
     )
     expect(r.deploys).toEqual([])
@@ -180,22 +182,22 @@ describe('startSampleDeploy', () => {
   test('returns the project when the deployment fails to start', async () => {
     const error = new Error('Docker unavailable')
     const r = sampleDeps({ deployError: error })
-    const result = await startSampleDeploy('hello-temps', r.deps)
+    const result = await startSampleDeploy('hello-webcasa', r.deps)
 
     expect(result).toEqual({
       status: 'deploy_failed',
-      projectSlug: 'hello-temps',
+      projectSlug: 'hello-webcasa',
       error,
     })
   })
 
   test('reports a project without an environment', async () => {
     const r = sampleDeps({ envs: [] })
-    const result = await startSampleDeploy('hello-temps', r.deps)
+    const result = await startSampleDeploy('hello-webcasa', r.deps)
 
     expect(result).toEqual({
       status: 'no_environment',
-      projectSlug: 'hello-temps',
+      projectSlug: 'hello-webcasa',
     })
     expect(r.deploys).toEqual([])
   })

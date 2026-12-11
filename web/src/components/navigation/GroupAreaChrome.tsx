@@ -40,8 +40,6 @@ const TAB_TITLE_KEYS: Record<string, TranslationKey> = {
 }
 
 const SECTION_MISSING_KEYS: Partial<Record<GroupSectionId, TranslationKey>> = {
-  traces: 'groupChrome.missing.traces',
-  analytics: 'groupChrome.missing.analytics',
   domains: 'groupChrome.missing.domains',
   databases: 'groupChrome.missing.databases',
 }

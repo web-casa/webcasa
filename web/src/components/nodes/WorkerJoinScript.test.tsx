@@ -41,7 +41,7 @@ describe('WorkerOsChoice', () => {
     expect(shown).toContain('development and personal use')
     expect(shown).toContain('offline while the Mac sleeps')
     expect(shown).not.toContain('must run Linux')
-    expect(shown).toContain('temps join --private-address')
+    expect(shown).toContain('webcasa join --private-address')
   })
 })
 

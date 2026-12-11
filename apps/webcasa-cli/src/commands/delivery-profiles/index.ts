@@ -428,7 +428,7 @@ async function capabilitiesAction(options: JsonOptions): Promise<void> {
   if (capabilities.some((c) => c.supported && !c.configured)) {
     newline()
     info(
-      'Configure the missing pieces, then run: temps delivery-profiles create --kind <kind> --name <name>'
+      'Configure the missing pieces, then run: webcasa delivery-profiles create --kind <kind> --name <name>'
     )
   }
   newline()
@@ -484,10 +484,10 @@ async function listAction(options: ListOptions): Promise<void> {
   if (result.total === 0) {
     info('No delivery profiles configured')
     info(
-      'Run: temps delivery-profiles capabilities   (to see what each provider needs)'
+      'Run: webcasa delivery-profiles capabilities   (to see what each provider needs)'
     )
     info(
-      'Run: temps delivery-profiles create --kind cloudflare --name cloudflare'
+      'Run: webcasa delivery-profiles create --kind cloudflare --name cloudflare'
     )
     newline()
     return
@@ -601,7 +601,7 @@ async function createAction(options: CreateOptions): Promise<void> {
     info(`Bunny pull zone hostname: ${profile.bunny_hostname}`)
   }
   info(
-    `Use it as a project default: temps delivery settings set -p <project> --default-profile ${profile.id}`
+    `Use it as a project default: webcasa delivery settings set -p <project> --default-profile ${profile.id}`
   )
 }
 

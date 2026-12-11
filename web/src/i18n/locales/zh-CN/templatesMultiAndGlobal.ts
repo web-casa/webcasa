@@ -142,10 +142,10 @@ export const zhCNTemplatesMultiAndGlobal = {
     '在容器内部，该名称指向容器自身。请使用此主机的域名或局域网地址。',
   'globalAlerts.reach.toastTitle': '已保存外部 URL',
   'globalAlerts.reach.toastDescription':
-    '请重新部署调用 Web.Casa、发送遥测数据或上报错误的应用，使其获取新地址。',
+    '请重新部署需要回调 Web.Casa API 的服务，使其获取更新后的外部访问地址。',
   'globalAlerts.reach.title': '已部署的应用无法连接到 Web.Casa',
   'globalAlerts.reach.description':
-    '它们对 Web.Casa API 的调用、遥测数据和错误报告均无法送达。',
+    '已部署容器向 Web.Casa API 发起的回调请求无法送达。',
   'globalAlerts.reach.askAdmin': '请联系管理员修改外部 URL。',
   'globalAlerts.reach.why': '为什么？',
   'globalAlerts.reach.externalUrlAria': '外部 URL',

@@ -26,8 +26,8 @@ import { addressNeedsSetting } from '@/lib/control-plane-reach'
 export interface ActivationSignals {
   /** An external AI harness authenticated (see `GET /api-keys/ai-harness/status`) */
   aiHarnessConfigured: boolean
-  /** Active provider can power Temps' built-in chat and AI features */
-  aiProviderConfigured: boolean
+  /** Built-in MCP server is enabled in platform settings */
+  mcpServerEnabled: boolean
   /** Git provider connected and active */
   gitConnected: boolean
   /** At least one active wildcard domain in the database */
@@ -175,7 +175,7 @@ export function useActivationSignals(): ActivationSignals {
   if (SIMULATE_EMPTY_INSTALL) {
     return {
       aiHarnessConfigured: false,
-      aiProviderConfigured: false,
+      mcpServerEnabled: false,
       gitConnected: false,
       wildcardDomainReady: false,
       appsReachable: false,
@@ -209,7 +209,7 @@ export function useActivationSignals(): ActivationSignals {
     !usersLoading &&
     !aiHarnessStatusLoading
 
-  const aiProviderConfigured = false
+  const mcpServerEnabled = settings?.mcp_server?.enabled === true
   const aiHarnessConfigured = harnessStatusOf(aiHarnessStatus) === 'connected'
 
   const gitConnected =
@@ -272,7 +272,7 @@ export function useActivationSignals(): ActivationSignals {
 
   return {
     aiHarnessConfigured,
-    aiProviderConfigured,
+    mcpServerEnabled,
     gitConnected,
     wildcardDomainReady,
     appsReachable,

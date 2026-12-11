@@ -171,7 +171,7 @@ describe('formatPendingLoginInstructions', () => {
     expect(lines).toContain('  https://temps.example.com/cli-login/ABCD-EFGH')
     expect(lines).toContain('Code: ABCD-EFGH (valid for 15 minutes)')
     expect(lines).toContain(
-      '  temps login https://temps.example.com --context temps-example-com --resume',
+      '  webcasa login https://temps.example.com --context temps-example-com --resume',
     )
     expect(lines.join('\n')).toContain('Nothing is signed in yet')
   })
@@ -381,7 +381,7 @@ describe('split browser sign-in against a device-authorization server', () => {
     await expect(
       resumeDeviceLogin({ url: 'https://temps.example.com', context: 'temps-example-com' }),
     ).rejects.toThrow(
-      'No sign-in is waiting for context "temps-example-com". Start one with: temps login https://temps.example.com --context temps-example-com --no-wait',
+      'No sign-in is waiting for context "temps-example-com". Start one with: webcasa login https://temps.example.com --context temps-example-com --no-wait',
     )
   })
 
@@ -510,7 +510,7 @@ describe('a context name that belongs to another server', () => {
     expect(error).toBeInstanceOf(ContextTakenError)
     expect((error as Error).message).toBe(
       'Context "temps-example-com" already points to https://temps-example.com/api, not https://temps.example.com/api. Nothing was changed. ' +
-        'Sign in under another name with --context <name>, or run `temps context remove temps-example-com` first if that context is no longer used.',
+        'Sign in under another name with --context <name>, or run `webcasa context remove temps-example-com` first if that context is no longer used.',
     )
     expect(fake.requests).toEqual([])
     expect(await getPendingLogin('temps-example-com')).toBeNull()

@@ -41,7 +41,7 @@ export function McpServerStep({ mcp }: { mcp: McpAccess }) {
             busyLabel={t('welcomeSetup.serverStep.turningOn')}
             onClick={() =>
               mcp.turnOn.mutate(
-                { mcp_server: { enabled: true } },
+                { mcp_server: { enabled: true, write_enabled: true } },
                 {
                   onSuccess: () =>
                     toast.success(t('welcomeSetup.serverStep.turnedOnToast')),

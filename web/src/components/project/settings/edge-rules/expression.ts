@@ -549,7 +549,7 @@ export function ruleWarnings(draft: EdgeRuleDraft, t?: TranslateFn): string[] {
         ? t('projectEdgeRules.warnings.spoofableHeader', {
             header: spoofable[0].key ?? '',
           })
-        : `${spoofable[0].key} is set by the client and can be forged. Use the Client IP field, which Temps resolves through trusted proxies.`
+        : `${spoofable[0].key} is set by the client and can be forged. Use the Client IP field, which Web.Casa resolves through trusted proxies.`
     )
   }
   const pathConditions = conditions.filter((c) => c.field === 'path')

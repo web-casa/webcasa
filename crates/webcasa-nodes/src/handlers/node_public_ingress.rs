@@ -77,7 +77,7 @@ pub struct PublicIngressSettings {
     pub https_port: u16,
     /// Configured public address; `None` means the listen address.
     pub public_address: Option<String>,
-    /// The address DNS should point at, as far as Temps can tell.
+    /// The address DNS should point at, as far as Web.Casa can tell.
     pub effective_public_address: Option<String>,
     pub effective_public_scope: Option<AddressScope>,
     /// Whether the agent reported its addresses: an agent that predates
@@ -86,7 +86,7 @@ pub struct PublicIngressSettings {
     pub interfaces: Vec<PublicIngressInterface>,
     /// What the worker allows, as it last reported: `off` (no public ports),
     /// `fixed` (the worker chose its listen address and ports) or `delegated`
-    /// (Temps picks among the worker's addresses). `None` from agents that
+    /// (Web.Casa picks among the worker's addresses). `None` from agents that
     /// predate ingress modes.
     pub mode: Option<IngressMode>,
     pub listening_http: Option<String>,
@@ -411,14 +411,14 @@ pub async fn update_public_ingress_settings(
     match mode {
         Some(IngressMode::Off) if request.enabled => {
             return Err(conflict(
-                "This worker does not allow public traffic. On the worker, run `temps agent ingress delegated` to let Temps choose how it listens, or `temps agent ingress fixed` to choose yourself, then enable it here.",
+                "This worker does not allow public traffic. On the worker, run `webcasa agent ingress delegated` to let Web.Casa choose how it listens, or `webcasa agent ingress fixed` to choose yourself, then enable it here.",
             ));
         }
         // ADR 064 D5: a private-mode worker listens only on its private
         // network, on the address and ports its owner chose.
         Some(IngressMode::Private) if request.enabled => {
             return Err(conflict(
-                "This worker listens only on its private network (`private` mode), so it takes no public traffic. To take public traffic too, run `temps agent ingress delegated` or `temps agent ingress fixed` on the worker. Private addresses are set up with Make it reachable → Only my private network.",
+                "This worker listens only on its private network (`private` mode), so it takes no public traffic. To take public traffic too, run `webcasa agent ingress delegated` or `webcasa agent ingress fixed` on the worker. Private addresses are set up with Make it reachable → Only my private network.",
             ));
         }
         Some(IngressMode::Off | IngressMode::Fixed) => {
@@ -429,7 +429,7 @@ pub async fn update_public_ingress_settings(
                 || https_port != stored_https
             {
                 return Err(conflict(
-                    "This worker chooses its own listen address and ports. Change them on the worker with `temps agent ingress fixed --listen <address|auto> --http-port <port> --https-port <port>`, or run `temps agent ingress delegated` to manage them here.",
+                    "This worker chooses its own listen address and ports. Change them on the worker with `webcasa agent ingress fixed --listen <address|auto> --http-port <port> --https-port <port>`, or run `webcasa agent ingress delegated` to manage them here.",
                 ));
             }
         }
@@ -595,7 +595,7 @@ async fn run_check(node: &nodes::Model, settings: &PublicIngressSettings) -> Pub
     else {
         return fail(
             None,
-            "Temps doesn't know this worker's public address yet. Enter the IP your DNS points at."
+            "Web.Casa doesn't know this worker's public address yet. Enter the IP your DNS points at."
                 .into(),
             vec![],
         );

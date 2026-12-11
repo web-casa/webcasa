@@ -115,7 +115,7 @@ export function reachabilityPath(
 }
 
 /**
- * The environment the route names: by id, as Temps' own links do, else by
+ * The environment the route names: by id, as Web.Casa's own links do, else by
  * name or slug, ignoring case, for a hand-typed URL.
  */
 export function resolveEnvironmentParam<
@@ -306,7 +306,7 @@ export function dnsHandling(
   if (kinds.has('show_dns_record'))
     return 'You add one DNS record; the plan shows exactly which.'
   if (kinds.has('set_dns_record') || kinds.has('manage_domain'))
-    return 'Temps writes the DNS record with your DNS provider.'
+    return 'Web.Casa writes the DNS record with your DNS provider.'
   if (option.way_in.startsWith('tunnel:'))
     return 'The tunnel publishes the DNS record in Cloudflare.'
   if (option.kind.startsWith('tailscale_'))

@@ -2,11 +2,15 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 import { useState } from 'react'
-import type { StepKey } from '@/components/welcome/onboarding'
+import {
+  localizeLaterReason,
+  type StepKey,
+} from '@/components/welcome/onboarding'
 import { useOnboarding } from '@/components/welcome/useOnboarding'
+import { useI18n } from '@/i18n'
+import { TEMPS_ADDRESS_SETTINGS_PATH } from '@/lib/control-plane-reach'
 import { useActivationSignals } from './useActivationSignals'
 import { useManualHarnessCompletion } from './useManualHarnessCompletion'
-import { TEMPS_ADDRESS_SETTINGS_PATH } from '@/lib/control-plane-reach'
 
 const DISMISSED_KEY = 'temps_getting_started_dismissed'
 
@@ -29,6 +33,7 @@ const WELCOME_STEP: Partial<Record<string, StepKey>> = {
 }
 
 export function useGettingStarted() {
+  const { t, locale } = useI18n()
   const [dismissed, setDismissed] = useState(
     () => localStorage.getItem(DISMISSED_KEY) === 'true'
   )
@@ -38,110 +43,92 @@ export function useGettingStarted() {
   const onboarding = useOnboarding()
   const laterReason = (key: string) => {
     const step = WELCOME_STEP[key]
-    return step
+    const raw = step
       ? onboarding.data?.later?.find((l) => l.step === step)?.reason
       : undefined
+    return step && raw ? localizeLaterReason(step, raw, locale) : raw
   }
 
   const allItems: GettingStartedItem[] = [
-    // Reuse project creation: template configuration and deployment progress
-    // remain in their existing feature pages.
     {
       key: 'deploy',
-      label: 'Deploy your first app',
-      description:
-        'Choose a starter template, configure your project, and follow its first deployment to a live URL.',
+      label: t('setup.step.deploy.label'),
+      description: t('setup.step.deploy.desc'),
       done: signals.firstDeploySucceeded,
       href: '/projects/new?source=templates',
-      cta: 'Deploy an app',
+      cta: t('setup.step.deploy.cta'),
     },
     {
       key: 'ai',
-      label: 'Connect your AI harness',
-      description:
-        'Create a dedicated admin key, install the Temps skill, and verify access from your harness.',
+      label: t('setup.step.ai.label'),
+      description: t('setup.step.ai.desc'),
       done: signals.aiHarnessConfigured || manualHarness.completed,
       href: '/setup/ai',
-      cta: 'Connect harness',
+      cta: t('setup.step.ai.cta'),
     },
     {
       key: 'git',
-      label: 'Connect a Git provider',
-      description:
-        'Link GitHub, GitLab, or Bitbucket to enable git-push deploys.',
+      label: t('setup.step.git.label'),
+      description: t('setup.step.git.desc'),
       done: signals.gitConnected,
-      // Navigate to the full page rather than a modal — the in-modal
-      // GitProviderFlow overflows on smaller viewports (horizontal scroll).
       href: '/git-providers/add',
-      cta: 'Connect Git',
+      cta: t('setup.step.git.cta'),
     },
-    // Ordered by importance: foundational platform setup that affects every
-    // deployment (HTTPS routing, failure alerts, the DNS automation that backs
-    // them) comes before per-app extras (databases and their backups), with
-    // team collaboration last.
     {
       key: 'domain',
-      label: 'Make your apps reachable',
-      description:
-        'Give apps an address others can open: a wildcard preview domain pointed at this server, or a tunnel that publishes environment hosts.',
+      label: t('setup.step.domain.label'),
+      description: t('setup.step.domain.desc'),
       done: signals.appsReachable,
       href: '/settings#preview-domain',
-      cta: 'Set up',
+      cta: t('setup.step.domain.cta'),
     },
-    // What every deployed app is told to call: without a usable address its
-    // calls to Temps, its telemetry and its error reports go nowhere.
     {
       key: 'temps-address',
-      label: 'Let your apps reach Temps',
-      description:
-        'Set the address deployed apps use to call Temps, send telemetry and report errors: this machine’s domain or LAN address, not localhost.',
+      label: t('setup.step.externalUrl.label'),
+      description: t('setup.step.externalUrl.desc'),
       done: signals.appsReachTemps,
       href: TEMPS_ADDRESS_SETTINGS_PATH,
-      cta: 'Set address',
+      cta: t('setup.step.externalUrl.cta'),
     },
     {
       key: 'notifications',
-      label: 'Configure notifications',
-      description:
-        'Get alerted on Slack, email, or webhook when deployments fail.',
+      label: t('setup.step.notifications.label'),
+      description: t('setup.step.notifications.desc'),
       done: signals.notificationsConfigured,
       href: '/settings/notifications',
-      cta: 'Set up',
+      cta: t('setup.step.notifications.cta'),
     },
     {
       key: 'dns',
-      label: 'Add a DNS provider',
-      description:
-        'Connect Cloudflare or Route53 for automatic wildcard SSL certificates.',
+      label: t('setup.step.dns.label'),
+      description: t('setup.step.dns.desc'),
       done: signals.dnsProviderConnected,
       href: '/dns-providers/add',
-      cta: 'Connect',
+      cta: t('setup.step.dns.cta'),
     },
     {
       key: 'database',
-      label: 'Add a database',
-      description:
-        'Provision a managed Postgres, Redis, or MongoDB to attach to a service.',
+      label: t('setup.step.database.label'),
+      description: t('setup.step.database.desc'),
       done: signals.hasDatabase,
       href: '/storage/create',
-      cta: 'Add database',
+      cta: t('setup.step.database.cta'),
     },
     {
       key: 'backups',
-      label: 'Set up backups',
-      description:
-        'Schedule automatic backups so your databases are protected.',
+      label: t('setup.step.backups.label'),
+      description: t('setup.step.backups.desc'),
       done: signals.backupsConfigured,
       href: '/backups',
-      cta: 'Set up',
+      cta: t('setup.step.backups.cta'),
     },
     {
       key: 'team',
-      label: 'Invite your team',
-      description: 'Add teammates so they can manage services and deployments.',
+      label: t('setup.step.team.label'),
+      description: t('setup.step.team.desc'),
       done: signals.teamInvited,
       href: '/settings/users',
-      cta: 'Invite',
+      cta: t('setup.step.team.cta'),
     },
   ]
 
@@ -150,8 +137,6 @@ export function useGettingStarted() {
   const items = allItems
     .filter(
       (item) =>
-        // Only an administrator can set the address, so nobody else is
-        // given a step that ends on a page they cannot open.
         !(
           item.key === 'temps-address' &&
           (signals.unreadable.controlPlaneReach ||
@@ -168,8 +153,6 @@ export function useGettingStarted() {
   const completedCount = items.filter((i) => i.done).length
   const totalCount = items.length
   const allDone = completedCount === totalCount
-  // Only allow dismissing once at least one item is done — prevents new
-  // users from instantly hiding the checklist before engaging with it.
   const canDismiss = completedCount >= 1
   const visible = signals.isLoaded && !allDone && !dismissed
 

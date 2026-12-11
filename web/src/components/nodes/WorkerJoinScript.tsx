@@ -74,7 +74,7 @@ export function WorkerOsChoice({
       </RadioGroup>
       <p className="text-xs text-muted-foreground">
         {t('nodesJoin.script.os.windowsPrefix')}
-        <code>temps join --private-address &lt;ip&gt;</code>
+        <code>webcasa join --private-address &lt;ip&gt;</code>
         {t('nodesJoin.script.os.windowsMiddle')}
         <strong>{t('nodesJoin.addWorker.otherWays')}</strong>
         {t('nodesJoin.script.os.windowsSuffix')}
@@ -84,7 +84,7 @@ export function WorkerOsChoice({
 }
 
 /**
- * `temps join` refuses a machine that is already a worker of another
+ * `webcasa join` refuses a machine that is already a worker of another
  * control plane unless it gets `--force`. The choice is explicit because
  * moving the machine takes it away from its old cluster.
  */
@@ -109,7 +109,7 @@ export function ForceJoinOption({
           <span className="text-sm">{t('nodesJoin.script.force.label')}</span>
           <span className="text-xs text-muted-foreground">
             {t('nodesJoin.script.force.descBefore')}
-            <code>temps join</code>
+            <code>webcasa join</code>
             {t('nodesJoin.script.force.descMiddle')}
             <code>--force</code>
             {t('nodesJoin.script.force.descAfter')}

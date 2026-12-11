@@ -2,14 +2,14 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 /**
- * `temps_deploy_folder`: deploy a project folder on this computer in one
+ * `webcasa_deploy_folder`: deploy a project folder on this computer in one
  * step. The extension's bridge answers this tool itself, because only it runs
- * where the files are; the Temps server never reads a path it is given.
+ * where the files are; the Web.Casa server never reads a path it is given.
  *
  * The model chooses the path, so a prompt it read could ask for any folder.
  * What may leave this computer is decided here, not by the model:
  * - Only folders inside one the user allowed (the extension's settings, or
- *   `temps mcp add --deploy-folder`), after
+ *   `webcasa mcp add --deploy-folder`), after
  *   resolving symlinks; never the home folder or a filesystem root itself.
  * - Symlinks inside the folder are left out, and each file is opened without
  *   following one and must be the very file listed (same device and inode),
@@ -23,7 +23,7 @@
  *   refused unread). Directories are read as a stream and at most
  *   LIMITS.entries entries are listed in all; what is left out is counted,
  *   and only the first names shown are kept.
- * Then it uploads a ZIP to the endpoint `temps deploy` uses. The server checks
+ * Then it uploads a ZIP to the endpoint `webcasa deploy` uses. The server checks
  * the key there: it must be allowed to deploy that project. Claude asks the
  * user before running the tool (it is marked as making changes).
  */
@@ -40,7 +40,7 @@ const { promisify } = require('node:util')
 const fsp = fs.promises
 const deflateRaw = promisify(zlib.deflateRaw)
 
-const DEPLOY_TOOL_NAME = 'temps_deploy_folder'
+const DEPLOY_TOOL_NAME = 'webcasa_deploy_folder'
 const LIMITS = {
   files: 10000,
   bytes: 100 * 1024 * 1024,
@@ -57,7 +57,7 @@ const DEPLOY_TOOL = {
   name: DEPLOY_TOOL_NAME,
   title: 'Deploy a folder',
   description:
-    "Deploy a project folder on the user's computer to a Temps project in one step: it uploads the source and Temps builds and deploys it. The app asks the user before it runs this tool, so tell them what you are about to deploy and where. The folder must be inside one the user allowed for Temps deploys. It leaves out .git, node_modules, build caches, .env files, keys and whatever .gitignore lists. The project must accept uploaded source (a project created for upload does). Find project_id, and environment_id if the project has several environments, with the temps tool. Returns the deployment id; follow the build with the temps tool.",
+    "Deploy a project folder on the user's computer to a Web.Casa project in one step: it uploads the source and Web.Casa builds and deploys it. The app asks the user before it runs this tool, so tell them what you are about to deploy and where. The folder must be inside one the user allowed for Web.Casa deploys. It leaves out .git, node_modules, build caches, .env files, keys and whatever .gitignore lists. The project must accept uploaded source (a project created for upload does). Find project_id, and environment_id if the project has several environments, with the webcasa tool. Returns the deployment id; follow the build with the webcasa tool.",
   inputSchema: {
     type: 'object',
     properties: {
@@ -69,7 +69,7 @@ const DEPLOY_TOOL = {
       project_id: {
         type: 'integer',
         minimum: 1,
-        description: 'The Temps project to deploy to.',
+        description: 'The Web.Casa project to deploy to.',
       },
       environment_id: {
         type: 'integer',
@@ -454,31 +454,34 @@ function megabytes(bytes) {
 
 /**
  * Where the user changes the bridge's settings, for the messages that say
- * what to do: the Claude app extension, or an app the Temps CLI configured
- * (`temps mcp add`), which starts the bridge with TEMPS_BRIDGE_HOST=cli.
+ * what to do: the Claude app extension, or an app the Web.Casa CLI configured
+ * (`webcasa mcp add`), which starts the bridge with WEBCASA_BRIDGE_HOST=cli
+ * (or TEMPS_BRIDGE_HOST=cli).
  */
 const HOSTS = {
   extension: {
     settings: 'the extension settings',
     folders: 'the folders Claude may deploy',
     noFolders:
-      'No folder may be deployed yet. In Claude, open Settings, then Extensions, then Temps, add the project folder (or a folder above it) under "Folders Claude may deploy", and try again.',
+      'No folder may be deployed yet. In Claude, open Settings, then Extensions, then Web.Casa, add the project folder (or a folder above it) under "Folders Claude may deploy", and try again.',
     addFolder:
-      'To allow it, add it or a folder above it in Claude: Settings, then Extensions, then Temps.',
+      'To allow it, add it or a folder above it in Claude: Settings, then Extensions, then Web.Casa.',
   },
   cli: {
-    settings: 'the app’s Temps MCP settings (run temps mcp add again)',
+    settings: 'the app’s Web.Casa MCP settings (run webcasa mcp add again)',
     folders: 'the folders this agent may deploy',
     noFolders:
-      'No folder may be deployed yet. Run temps mcp add <app> --deploy-folder <folder> with the folder that holds your projects, restart the app, and try again.',
+      'No folder may be deployed yet. Run webcasa mcp add <app> --deploy-folder <folder> with the folder that holds your projects, restart the app, and try again.',
     addFolder:
-      'To allow it, run temps mcp add <app> --deploy-folder <folder> with it or a folder above it, and restart the app.',
+      'To allow it, run webcasa mcp add <app> --deploy-folder <folder> with it or a folder above it, and restart the app.',
   },
 }
 
 /** The host whose wording the bridge uses, from its environment. */
 function hostFor(env) {
-  return env && env.TEMPS_BRIDGE_HOST === 'cli' ? HOSTS.cli : HOSTS.extension
+  return env && (env.WEBCASA_BRIDGE_HOST || env.TEMPS_BRIDGE_HOST) === 'cli'
+    ? HOSTS.cli
+    : HOSTS.extension
 }
 
 /**
@@ -1015,7 +1018,7 @@ function positiveId(value, field) {
       ? Number(value)
       : value
   if (!Number.isInteger(number) || number < 1 || number > 2147483647) {
-    throw new Error(`${field} must be a Temps id, a whole number such as 4.`)
+    throw new Error(`${field} must be a Web.Casa id, a whole number such as 4.`)
   }
   return number
 }
@@ -1044,21 +1047,21 @@ async function packFolder(root) {
 }
 
 /**
- * Whether the Temps MCP server is on: the operator turning it off stops
+ * Whether the Web.Casa MCP server is on: the operator turning it off stops
  * this tool too, as it stops every tool the server has. Throws when off.
  */
 async function requireMcpEnabled(api, config) {
   const res = await api('GET', '/mcp/tools', { accept: 'application/json' })
   if (res.status === 404) {
     throw new Error(
-      `The Temps MCP server is turned off at ${config.origin}, so nothing is deployed. An administrator can turn it on in Settings.`
+      `The Web.Casa MCP server is turned off at ${config.origin}, so nothing is deployed. An administrator can turn it on in Settings.`
     )
   }
-  apiJson(res, config, 'check that the Temps MCP server is on')
+  apiJson(res, config, 'check that the Web.Casa MCP server is on')
 }
 
 function rejectedKey(origin, host = HOSTS.extension) {
-  return `Temps at ${origin} rejected the API key. Create a new key in the Temps console and update it in ${host.settings}.`
+  return `Web.Casa at ${origin} rejected the API key. Create a new key in the Web.Casa console and update it in ${host.settings}.`
 }
 
 function problemDetail(text) {
@@ -1076,7 +1079,7 @@ function apiJson(res, config, action) {
   const host = config.host || HOSTS.extension
   if (res.status >= 300 && res.status < 400) {
     throw new Error(
-      `Temps at ${origin} redirected the request. The extension does not follow redirects, so your key only goes to the address you set.`
+      `Web.Casa at ${origin} redirected the request. The extension does not follow redirects, so your key only goes to the address you set.`
     )
   }
   if (res.status === 401) throw new Error(rejectedKey(origin, host))
@@ -1084,16 +1087,16 @@ function apiJson(res, config, action) {
     const detail = problemDetail(res.text)
     if (res.status === 403) {
       throw new Error(
-        `The API key may not ${action}${detail ? `: ${detail}` : '.'} Use a key that can make changes: create one in the Temps console and update it in ${host.settings}.`
+        `The API key may not ${action}${detail ? `: ${detail}` : '.'} Use a key that can make changes: create one in the Web.Casa console and update it in ${host.settings}.`
       )
     }
     if (res.status === 404) {
       throw new Error(
-        `Could not ${action}: ${detail || 'not found'}. Check the ids with the temps tool.`
+        `Could not ${action}: ${detail || 'not found'}. Check the ids with the webcasa tool.`
       )
     }
     throw new Error(
-      `Could not ${action}: Temps at ${origin} answered ${res.status}${detail ? `: ${detail}` : '.'}`
+      `Could not ${action}: Web.Casa at ${origin} answered ${res.status}${detail ? `: ${detail}` : '.'}`
     )
   }
   const type = String(res.headers['content-type'] || '').toLowerCase()
@@ -1102,7 +1105,7 @@ function apiJson(res, config, action) {
     return JSON.parse(res.text)
   } catch {
     throw new Error(
-      `${origin} answered with ${type ? type.split(';')[0] : 'something'} instead of the Temps API. Set the server address to the address of your Temps console.`
+      `${origin} answered with ${type ? type.split(';')[0] : 'something'} instead of the Web.Casa API. Set the server address to the address of your Web.Casa console.`
     )
   }
 }
@@ -1128,7 +1131,7 @@ async function chooseEnvironment(api, config, projectId, environmentId) {
   if (chosen) return { id: chosen.id, name: chosen.name || null }
   if (standing.length === 0) {
     throw new Error(
-      `Project ${projectId} has no environment to deploy to, or there is no project ${projectId}. Check the id with the temps tool.`
+      `Project ${projectId} has no environment to deploy to, or there is no project ${projectId}. Check the id with the webcasa tool.`
     )
   }
   throw new Error(
@@ -1146,7 +1149,7 @@ function leftOutLine({ leftOut, leftOutCount }) {
 
 /**
  * Run the tool. `api(method, path, headers?, body?)` sends a request to the
- * Temps server with the key and resolves to `{ status, headers, text }`.
+ * Web.Casa server with the key and resolves to `{ status, headers, text }`.
  * Resolves to the text Claude shows; throws an Error with what to do.
  */
 async function deployFolder(config, args, api) {
@@ -1167,7 +1170,7 @@ async function deployFolder(config, args, api) {
     )
   }
 
-  const boundary = `temps-${crypto.randomBytes(16).toString('hex')}`
+  const boundary = `webcasa-${crypto.randomBytes(16).toString('hex')}`
   const body = Buffer.concat([
     Buffer.from(
       `--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="source.zip"\r\nContent-Type: application/zip\r\n\r\n`
@@ -1190,16 +1193,16 @@ async function deployFolder(config, args, api) {
   )
   const id = deployment && deployment.id
   if (id === undefined || id === null || id === '') {
-    // Temps answered without saying what it started: no build to follow.
+    // Web.Casa answered without saying what it started: no build to follow.
     throw new Error(
-      `Temps took the upload for ${target} but did not say which deployment it started, so the deploy may not have begun. Check the project in Temps before you try again.`
+      `Web.Casa took the upload for ${target} but did not say which deployment it started, so the deploy may not have begun. Check the project in Web.Casa before you try again.`
     )
   }
   return [
-    `Deployment ${id} of ${target} started: Temps is building it now.`,
+    `Deployment ${id} of ${target} started: Web.Casa is building it now.`,
     `Uploaded ${packed.length} file${packed.length === 1 ? '' : 's'} (${megabytes(bytes)}, ${megabytes(zip.length)} zipped) from ${root}.`,
     leftOutLine(collected),
-    `Follow the build and its logs with the temps tool (deployment ${id}).`,
+    `Follow the build and its logs with the webcasa tool (deployment ${id}).`,
   ].join('\n')
 }
 

@@ -70,11 +70,11 @@ pub fn generate_preview_form_with_identity(
         let js_origin = js_string(&origin);
         let js_next = js_string(next);
         let key = js_string(&format!("temps:preview-handoff:{label}:{port}"));
-        let intro = if hide { "" } else { "If you use Temps, " };
+        let intro = if hide { "" } else { "If you use Web.Casa, " };
         let sign_in = if hide {
             "sign in to the console"
         } else {
-            "open or sign in to Temps"
+            "open or sign in to Web.Casa"
         };
         (
             format!("<p class=\"managed-help\">{intro}<a id=\"console-link\" href=\"{}\" target=\"_blank\" rel=\"noopener noreferrer\">{sign_in}</a> to restore access. You can also use the preview password below.</p><p id=\"handoff-status\" class=\"managed-help\" hidden>Automatic sign-in did not complete. Check that preview cookies are enabled, or use the link above to retry.</p>", html_escape(&url)),
@@ -106,7 +106,7 @@ pub fn generate_preview_form_with_identity(
 </script>"#),
         )
     } else {
-        let help = "<p class=\"managed-help\">This preview is protected. Enter its password below. To enable automatic sign-in through Temps, an administrator must configure the console external URL.</p>".to_string();
+        let help = "<p class=\"managed-help\">This preview is protected. Enter its password below. To enable automatic sign-in through Web.Casa, an administrator must configure the console external URL.</p>".to_string();
         (
             if hide {
                 crate::branded_404::neutralize_access_response(help)
@@ -458,7 +458,9 @@ mod identity_tests {
                 );
                 assert!(html.contains(&format!("value=\"{}\"", html_escape(next))));
                 assert!(!html.contains("open or sign in to Temps"));
+                assert!(!html.contains("open or sign in to Web.Casa"));
                 assert!(!html.contains("Protected by Temps"));
+                assert!(!html.contains("Protected by Web.Casa"));
                 if console.is_some() {
                     assert!(html.contains(&js_string(next)));
                 }

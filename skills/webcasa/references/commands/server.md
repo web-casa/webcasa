@@ -6,7 +6,7 @@ Apply [the CLI runtime and safety contract](../cli-runtime.md) before executing 
 
 ## `server`
 
-Resource usage of the machine running the Temps control plane (what /monitoring/server shows)
+Resource usage of the machine running the Web.Casa control plane (what /monitoring/server shows)
 
 **Subcommands:**
 

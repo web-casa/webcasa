@@ -71,7 +71,7 @@ export const SETTINGS_EXTRA = fieldFlags<NonNullable<UpdateProjectSettingsData['
   preview_envs_on_demand: { kind: 'bool', help: 'New preview environments start on demand and stop when idle' },
   preview_envs_idle_timeout_seconds: { kind: 'int', help: 'Idle seconds (60-86400) before an on-demand preview stops' },
   preview_envs_wake_timeout_seconds: { kind: 'int', help: 'Seconds (5-120) to wait for an on-demand preview to wake' },
-  serves_own_temps_api: { kind: 'bool', help: "Send /api/_temps* and /api/otel* on the project's domains to the app instead of Temps" },
+  serves_own_temps_api: { kind: 'bool', help: "Send /api/_temps* and /api/otel* on the project's domains to the app instead of Web.Casa" },
   shield_mode: { kind: 'string', help: 'How Shield acts on its verdicts', values: SHIELD_MODES },
 })
 

@@ -97,7 +97,7 @@ export async function pauseDeploymentAction(
   })
 
   success(`Deployment #${options.deploymentId} paused`)
-  info('Use "temps deployments resume" to resume')
+  info('Use "webcasa deployments resume" to resume')
 }
 
 export async function resumeDeploymentAction(

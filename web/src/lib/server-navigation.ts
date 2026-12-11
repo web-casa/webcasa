@@ -31,7 +31,6 @@ import { createSolarNavIcon } from '@/components/icons/SolarIcon'
 const ProjectsSolarIcon = createSolarNavIcon('projects')
 const BellSolarIcon = createSolarNavIcon('bell')
 const ServersSolarIcon = createSolarNavIcon('servers')
-const ServerSquareSolarIcon = createSolarNavIcon('serverSquare')
 const TerminalSolarIcon = createSolarNavIcon('terminal')
 const BinarySolarIcon = createSolarNavIcon('binary')
 const DatabaseSolarIcon = createSolarNavIcon('database')
@@ -131,14 +130,16 @@ export const SERVER_VIEWS: ServerNavArea[] = [
 
 const SERVER_NODES: ServerNavArea = {
   id: 'servers',
-  title: 'Nodes',
+  title: 'Servers',
   icon: ServersSolarIcon,
-  url: '/settings/nodes',
+  url: '/servers/ssh',
   description: 'The machines that build and run your services.',
-  add: { label: 'Add server', href: '/settings/nodes' },
+  add: { label: 'Add SSH server', href: '/servers/ssh' },
+  prefixes: ['/settings/nodes'],
   keywords: [
     'servers',
-    'worker nodes',
+    'ssh',
+    'ssh servers',
     'cpu',
     'memory',
     'disk',
@@ -146,12 +147,6 @@ const SERVER_NODES: ServerNavArea = {
     'host',
   ],
   tabs: [
-    {
-      title: 'Nodes',
-      icon: ServerSquareSolarIcon,
-      url: '/settings/nodes',
-      featureKey: 'multi-node-worker-join',
-    },
     { title: 'SSH Servers', icon: TerminalSolarIcon, url: '/servers/ssh' },
     { title: 'This server', icon: BinarySolarIcon, url: '/monitoring/server' },
   ],

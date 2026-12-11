@@ -824,7 +824,7 @@ fn no_deployable_project_problem() -> Problem {
         .with_type(DROP_NO_PROJECT_PROBLEM_TYPE)
         .with_title("No Deployable Project Found")
         .with_detail(format!(
-            "No deployable project was found in the archive. Temps looks for one of \
+            "No deployable project was found in the archive. Web.Casa looks for one of \
              {} at the archive root or in a folder up to 4 levels deep. Add a \
              Dockerfile to deploy any other application, or add the manifest \
              your language uses.",
@@ -1149,7 +1149,7 @@ fn refuse_assistant_supplied_service_secrets(
     Err(webcasa_core::error_builder::bad_request()
         .title("Credentials Are Generated")
         .detail(format!(
-            "Leave out {} for managed service '{service_name}': Temps generates a service's \
+            "Leave out {} for managed service '{service_name}': Web.Casa generates a service's \
              credentials, and a value the assistant passes would go through the chat. The user \
              can change them in the console afterwards.",
             supplied.join(", ")
@@ -3455,7 +3455,7 @@ pub async fn trigger_project_pipeline(
         return Err(
             webcasa_core::error_builder::ErrorBuilder::new(StatusCode::CONFLICT)
                 .type_("https://temps.sh/probs/project-hosted-externally")
-                .title("Project Runs Outside Temps")
+                .title("Project Runs Outside Web.Casa")
                 .detail(reason)
                 .build(),
         );

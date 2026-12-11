@@ -116,7 +116,7 @@ pub enum DnsError {
         reason: String,
     },
 
-    #[error("DNS record {record_type} '{name}' in zone {domain} is owned by temps instance '{owner_instance}', not this one; refusing to modify it")]
+    #[error("DNS record {record_type} '{name}' in zone {domain} is owned by Web.Casa instance '{owner_instance}', not this one; refusing to modify it")]
     NotOwnedByInstance {
         domain: String,
         name: String,
@@ -144,7 +144,7 @@ pub enum DnsError {
     /// owner — and no adopt or skip decision for them. Nothing was changed. A
     /// preview lists each conflict and whether it can be adopted.
     #[error(
-        "Cannot sync generated hostnames in zone '{zone}': {}. Temps never overwrites a record it does not manage, so nothing was changed; preview the hostname mode again and adopt or skip each conflicting record",
+        "Cannot sync generated hostnames in zone '{zone}': {}. Web.Casa never overwrites a record it does not manage, so nothing was changed; preview the hostname mode again and adopt or skip each conflicting record",
         describe_hostname_conflicts(.conflicts)
     )]
     GeneratedHostnameConflicts {
@@ -493,7 +493,7 @@ fn describe_hostname_mode_recovery(saved: HostnameModeSaved) -> &'static str {
 /// Details of a [`DnsError::OwnedByOtherScope`] refusal.
 #[derive(Error, Debug, Clone, PartialEq, Eq)]
 #[error(
-    "DNS record {record_type} '{name}' in zone {zone} is managed by temps for {}, not for the requesting {}; refusing to modify it. Change or remove it through the workflow that owns it",
+    "DNS record {record_type} '{name}' in zone {zone} is managed by Web.Casa for {}, not for the requesting {}; refusing to modify it. Change or remove it through the workflow that owns it",
     describe_ownership_scope(.owner_controller, .owner_project_id, .owner_environment_id),
     describe_ownership_scope(.requester_controller, .requester_project_id, .requester_environment_id)
 )]

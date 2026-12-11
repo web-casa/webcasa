@@ -306,7 +306,7 @@ describe('ingress-setup.ts & WorkerTunnels i18n and single-arg .map safety', () 
       ].map(pickedNodeName)
     ).toEqual(['Control plane', 'worker-a'])
     expect(['offline', 'drained'].map(offlineWorkerReason)).toEqual([
-      'It is offline, so it cannot run a tunnel. Start its agent on that machine: with the systemd service run the command below, otherwise start `temps agent` under its supervisor again. It shows as active here within a minute.',
+      'It is offline, so it cannot run a tunnel. Start its agent on that machine: with the systemd service run the command below, otherwise start `webcasa agent` under its supervisor again. It shows as active here within a minute.',
       'It is drained, so it cannot run a tunnel. Bring it back from its page under Worker nodes.',
     ])
     expect(
@@ -331,7 +331,9 @@ describe('ingress-setup.ts & WorkerTunnels i18n and single-arg .map safety', () 
     expect(
       formatPickedNodeName({ id: CONTROL_PLANE_NODE_ID, name: 'cp' }, zhT)
     ).toBe('控制平面')
-    expect(formatOfflineWorkerReason('offline', zhT)).toContain('`temps agent`')
+    expect(formatOfflineWorkerReason('offline', zhT)).toContain(
+      '`webcasa agent`'
+    )
     expect(formatOfflineWorkerReason('drained', zhT)).toContain('drained')
 
     const nonWorker = formatWorkerEligibility(

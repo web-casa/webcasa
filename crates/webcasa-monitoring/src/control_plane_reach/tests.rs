@@ -142,13 +142,13 @@ fn fixture(base: &str, configured: bool, answer: ContainerConnect) -> Fixture {
     }
 }
 
-const GOOD: &str = "https://temps.example.com";
+const GOOD: &str = "https://panel.example.com";
 
 #[tokio::test]
 async fn before_the_first_pass_a_usable_address_is_unknown() {
     let f = fixture(GOOD, true, ContainerConnect::NoContainer);
     let status = f.reach.status().await.unwrap();
-    assert_eq!(status.api_url, "https://temps.example.com/api");
+    assert_eq!(status.api_url, "https://panel.example.com/api");
     assert_eq!(status.state, ControlPlaneReachState::Unknown);
     assert!(
         status.reason.starts_with("Not checked yet."),
@@ -156,7 +156,7 @@ async fn before_the_first_pass_a_usable_address_is_unknown() {
         status.reason
     );
     assert!(
-        status.reason.contains("temps.example.com:443"),
+        status.reason.contains("panel.example.com:443"),
         "{}",
         status.reason
     );
@@ -269,7 +269,7 @@ async fn an_alarm_about_the_old_address_gives_way_to_what_is_wrong_now() {
     let raised = f.alarm.raised.lock().unwrap().clone();
     assert_eq!(raised.len(), 2, "{raised:?}");
     assert_eq!(raised[1].0, "connection");
-    assert_eq!(raised[1].2["api_url"], "https://temps.example.com/api");
+    assert_eq!(raised[1].2["api_url"], "https://panel.example.com/api");
     assert!(!raised[1].1.contains("localhost"), "{}", raised[1].1);
     let status = f.reach.status().await.unwrap();
     assert_eq!(status.alarm_id, Some(8));
@@ -343,7 +343,7 @@ async fn one_failed_connection_is_not_an_alarm_and_two_in_a_row_are() {
             .fix
             .as_deref()
             .unwrap()
-            .contains("temps.example.com:443"),
+            .contains("panel.example.com:443"),
         "{:?}",
         status.fix
     );
@@ -408,7 +408,7 @@ async fn a_connection_that_opens_clears_the_alarm() {
     assert_eq!(status.cause, None);
     assert_eq!(
         status.reason,
-        "A connection from inside a running container to temps.example.com:443 opened."
+        "A connection from inside a running container to panel.example.com:443 opened."
     );
     assert!(status.checked_at.is_some());
     assert_eq!(status.fix, None);
@@ -445,7 +445,7 @@ async fn a_name_that_does_not_resolve_counts_as_a_failed_connection() {
     assert_eq!(raised.len(), 1, "{raised:?}");
     assert_eq!(
         raised[0].2["error"],
-        "temps.example.com does not resolve: no such host"
+        "panel.example.com does not resolve: no such host"
     );
 }
 
@@ -512,6 +512,6 @@ async fn unreadable_settings_fail_the_status_and_skip_the_pass() {
     let error = f.reach.status().await.unwrap_err();
     assert_eq!(
         error.to_string(),
-        "Could not read the external URL of this Temps instance: connection closed"
+        "Could not read the external URL of this Web.Casa instance: connection closed"
     );
 }

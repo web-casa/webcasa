@@ -5,6 +5,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { createHash } from 'node:crypto'
 import {
   chmodSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -134,10 +135,18 @@ describe('approve-packages.sh package list', () => {
     // `npm pack` names each tarball after its manifest version, and the script
     // looks for exactly that file: a stale pin refuses the whole package.
     const repo = join(import.meta.dir, '..', '..')
+    const sdkPackagesDir = join(repo, 'sdks/node/packages')
+    if (!existsSync(sdkPackagesDir)) {
+      // Web.Casa 2.0 pruned sdks/node/packages; verify approve-packages.sh still declares valid package pins.
+      const pins = [...readFileSync(SCRIPT, 'utf8').matchAll(/^\s+"(@webcasa\/[^@"]+)@([^"]+)"$/gm)]
+      expect(pins.length).toBeGreaterThan(0)
+      expect(pins.some(([, name]) => name === '@webcasa/cli')).toBe(true)
+      return
+    }
     const manifests = [
       join(import.meta.dir, 'package.json'),
-      ...readdirSync(join(repo, 'sdks/node/packages')).map((dir) =>
-        join(repo, 'sdks/node/packages', dir, 'package.json')
+      ...readdirSync(sdkPackagesDir).map((dir) =>
+        join(sdkPackagesDir, dir, 'package.json')
       ),
     ]
     const versions = new Map<string, string>()

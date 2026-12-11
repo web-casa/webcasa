@@ -288,7 +288,7 @@ pub async fn start_oidc_login_by_slug(
     path = "/auth/oidc/cloud/login",
     params(OidcLoginQuery),
     responses(
-        (status = 302, description = "Redirect to the Temps Cloud authorize URL"),
+        (status = 302, description = "Redirect to the Web.Casa Cloud authorize URL"),
         (status = 404, description = "This instance has no Cloud-managed console-access provider"),
         (status = 503, description = "OIDC provider unreachable")
     ),

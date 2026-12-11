@@ -44,9 +44,9 @@ describe('command navigation catalog', () => {
         ?.keywords
     ).toContain('settings Platform')
     expect(
-      serverNavigationItems.find((item) => item.url === '/settings/nodes')
+      serverNavigationItems.find((item) => item.url === '/servers/ssh')
         ?.keywords
-    ).toContain('worker nodes')
+    ).toContain('ssh servers')
   })
 
   test('indexes every page rendered by the settings sidebar', () => {

@@ -139,7 +139,7 @@ describe('CreateServiceForm i18n', () => {
     })
     expect(view.container.textContent).toContain('Advanced configuration')
     expect(view.container.textContent).toContain(
-      'Raw backend docker image description'
+      'Docker image to use (defaults to official PostgreSQL + WAL-G image; supports TimescaleDB and pgvector)'
     )
 
     await act(async () => {
@@ -152,9 +152,7 @@ describe('CreateServiceForm i18n', () => {
       )
     })
     expect(view.container.textContent).toContain('高级配置')
-    expect(view.container.textContent).toContain(
-      'Raw backend docker image description'
-    )
+    expect(view.container.textContent).toContain('使用的 Docker 镜像')
     expect(nameInput.value).toBe('BAD_NAME')
 
     await act(async () => {
@@ -348,7 +346,7 @@ describe('JsonSchemaForm i18n', () => {
     await waitFor(() => {
       expect(view.getByText('Database is required')).toBeTruthy()
     })
-    expect(view.getByText('Backend-supplied schema description')).toBeTruthy()
+    expect(view.getByText('PostgreSQL database name')).toBeTruthy()
 
     const usernameInput = view.getByLabelText(/Username/) as HTMLInputElement
     await act(async () => {
@@ -360,9 +358,9 @@ describe('JsonSchemaForm i18n', () => {
     })
 
     await waitFor(() => {
-      expect(view.getByText('Database 为必填项')).toBeTruthy()
+      expect(view.getByText('数据库名 为必填项')).toBeTruthy()
     })
-    expect(view.getByText('Backend-supplied schema description')).toBeTruthy()
+    expect(view.getByText('PostgreSQL 数据库名称')).toBeTruthy()
     expect(usernameInput.value).toBe('custom_admin')
 
     await act(async () => {

@@ -96,7 +96,7 @@ export async function platformAlertRulesList(options: ListOptions): Promise<void
   console.log(
     colors.muted(
       `  ${rules.length} rule(s). Retune one with: ` +
-        `temps platform alert-rules set <rule-id> --threshold <n>`
+        `webcasa platform alert-rules set <rule-id> --threshold <n>`
     )
   )
   newline()

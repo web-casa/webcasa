@@ -71,10 +71,10 @@ export async function logout(options: LogoutOptions = {}): Promise<void> {
   const remaining = await getActiveContext()
   if (remaining) {
     info(
-      `Active context is now ${colors.bold(remaining.name)} (${colors.muted(remaining.url)}). Use \`temps context list\` to manage.`,
+      `Active context is now ${colors.bold(remaining.name)} (${colors.muted(remaining.url)}). Use \`webcasa context list\` to manage.`,
     )
   } else {
-    info(`Run \`temps login <url>\` to authenticate against another server.`)
+    info(`Run \`webcasa login <url>\` to authenticate against another server.`)
   }
 
   // Reset the legacy apiUrl back to default so subsequent commands don't

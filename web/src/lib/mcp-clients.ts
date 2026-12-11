@@ -2,10 +2,10 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 /**
- * Apps that connect to the Temps MCP endpoint themselves: they run on the
+ * Apps that connect to the Web.Casa MCP endpoint themselves: they run on the
  * user's computer and speak MCP over HTTP, so they need only the endpoint
  * address and a key, no extension. The settings shapes mirror what
- * `temps mcp add <app>` writes (`apps/webcasa-cli/src/commands/mcp/clients`).
+ * `webcasa mcp add <app>` writes (`apps/webcasa-cli/src/commands/mcp/clients`).
  */
 
 import { isLoopbackHost, parseIpv4 } from '@/lib/network-address'
@@ -39,7 +39,7 @@ export function directClientEncrypts(origin: string): boolean {
 export type McpKeyAccess = 'changes' | 'read'
 
 /**
- * The role behind each access level. `user` is the role `temps mcp add
+ * The role behind each access level. `user` is the role `webcasa mcp add
  * --write` gives its keys; a key never exceeds its owner's own role.
  */
 export const MCP_KEY_ROLES: Record<McpKeyAccess, string> = {
@@ -127,18 +127,18 @@ export function mcpAppSnippet(
 ): string {
   const app = mcpApp(id)
   return JSON.stringify(
-    { [app.root]: { temps: app.entry(mcpEndpointUrl(origin), apiKey) } },
+    { [app.root]: { webcasa: app.entry(mcpEndpointUrl(origin), apiKey) } },
     null,
     2
   )
 }
 
 /**
- * The same through the Temps CLI, which writes the file itself instead of
+ * The same through the Web.Casa CLI, which writes the file itself instead of
  * using the key shown here: its `-y` creates a key named for the app
  * (`mcp-<app>-…`), read-only or, with `--write`, one that can make changes,
  * and never installs the CLI's own login. With `deployFolder`, the app
- * runs the Temps bridge on this computer instead, which can also deploy
+ * runs the Web.Casa bridge on this computer instead, which can also deploy
  * project folders from inside that folder (and needs write access).
  */
 export function mcpAddCommand(

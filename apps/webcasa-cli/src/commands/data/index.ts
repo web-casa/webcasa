@@ -88,7 +88,7 @@ export function registerDataCommands(program: Command): void {
     .requiredOption('--path <path>', 'Container path, slash-separated (e.g. mydb/public)')
     .option(
       '--filter <json>',
-      'Backend-specific filter as JSON (SQL: \'{"where":"id > 5"}\'). See: temps data info <service>',
+      'Backend-specific filter as JSON (SQL: \'{"where":"id > 5"}\'). See: webcasa data info <service>',
     )
     .option('--limit <n>', 'Maximum rows to return (default: 20)')
     .option('--offset <n>', 'Rows to skip (default: 0)')
@@ -173,7 +173,7 @@ export function validateFilter(raw: string | undefined, service: string): string
   } catch {
     throw new Error(
       `--filter must be valid JSON. Received: ${sanitizeTerminalText(raw)}. ` +
-        `Run "temps data info ${sanitizeTerminalText(service)}" to see this backend's filter schema.`,
+        `Run "webcasa data info ${sanitizeTerminalText(service)}" to see this backend's filter schema.`,
     )
   }
 }
@@ -240,7 +240,7 @@ async function infoCmd(
     newline()
   }
 
-  info(`Next: temps data containers ${sanitizeTerminalText(service.name)}`)
+  info(`Next: webcasa data containers ${sanitizeTerminalText(service.name)}`)
   newline()
 }
 
@@ -315,9 +315,9 @@ async function containersCmd(
     )
     const safeServiceName = sanitizeTerminalText(service.name)
     if (first.can_contain_entities) {
-      info(`Next: temps data tables ${safeServiceName} --path ${nextPath}`)
+      info(`Next: webcasa data tables ${safeServiceName} --path ${nextPath}`)
     } else if (first.can_contain_containers) {
-      info(`Next: temps data containers ${safeServiceName} --path ${nextPath}`)
+      info(`Next: webcasa data containers ${safeServiceName} --path ${nextPath}`)
     }
   }
   newline()
@@ -359,7 +359,7 @@ async function tablesCmd(
 
   if (entities.length === 0) {
     info(
-      'No entities found. Check the path with: temps data containers ' +
+      'No entities found. Check the path with: webcasa data containers ' +
         sanitizeTerminalText(service.name),
     )
     newline()
@@ -384,7 +384,7 @@ async function tablesCmd(
   const firstEntity = entities[0]
   if (firstEntity) {
     info(
-      `Next: temps data rows ${sanitizeTerminalText(service.name)} ${sanitizeTerminalText(firstEntity.name)} --path ${sanitizeTerminalText(options.path)}`,
+      `Next: webcasa data rows ${sanitizeTerminalText(service.name)} ${sanitizeTerminalText(firstEntity.name)} --path ${sanitizeTerminalText(options.path)}`,
     )
   }
   newline()

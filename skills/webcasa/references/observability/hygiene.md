@@ -1,6 +1,6 @@
 # Telemetry Hygiene and Production Guardrails
 
-Read this file whenever adding or reviewing error tracking, traces, metrics, OTLP logs, analytics, or session replay. Temps stores what applications send; filtering sensitive or unbounded data is primarily the application's responsibility.
+Read this file whenever adding or reviewing error tracking, traces, metrics, OTLP logs, analytics, or session replay. Web.Casa stores what applications send; filtering sensitive or unbounded data is primarily the application's responsibility.
 
 ## Credential and trust boundaries
 
@@ -20,11 +20,11 @@ Build-time availability does not make a server credential browser-safe. Never:
 - Read those values from a client component or bundle.
 - Put them in browser/mobile OTLP exporter configuration.
 
-Browser or mobile OTLP must go through an application backend or collector that adds authentication server-side. Until Temps offers a restricted public OTLP write key and browser CORS support, direct client OTLP is unsupported.
+Browser or mobile OTLP must go through an application backend or collector that adds authentication server-side. Until Web.Casa offers a restricted public OTLP write key and browser CORS support, direct client OTLP is unsupported.
 
 ## Sensitive-data policy
 
-Redact before export. Temps does not provide a universal server-side scrubber for arbitrary telemetry payloads.
+Redact before export. Web.Casa does not provide a universal server-side scrubber for arbitrary telemetry payloads.
 
 Do not send:
 
@@ -86,7 +86,7 @@ Also:
 
 ## Trace propagation and baggage
 
-Distributed traces require the application SDK to extract inbound and inject outbound W3C `traceparent`/`tracestate` headers. Temps configures export destinations; it does not add propagation to application HTTP clients.
+Distributed traces require the application SDK to extract inbound and inject outbound W3C `traceparent`/`tracestate` headers. Web.Casa configures export destinations; it does not add propagation to application HTTP clients.
 
 Verify propagation across project/service boundaries. Logs emitted inside a request should carry the active `trace_id` and `span_id`. Background jobs should start or continue an explicit span rather than assuming request-local context survives queue boundaries.
 
@@ -98,7 +98,7 @@ The public analytics endpoint is intentionally unauthenticated. Treat browser ev
 
 - Do not use them as the source of truth for billing, authorization, entitlements, inventory, or authoritative revenue.
 - Send conversion-critical events from the authenticated backend endpoint after the server has committed the business action.
-- Deduplicate in application business storage or an outbox before posting where retries are possible. Temps analytics ingest does not enforce idempotency from a business-event identifier in `event_data`.
+- Deduplicate in application business storage or an outbox before posting where retries are possible. Web.Casa analytics ingest does not enforce idempotency from a business-event identifier in `event_data`.
 
 ## Hygiene verification
 

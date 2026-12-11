@@ -534,7 +534,7 @@ pub struct MariaDbInputConfig {
     pub container_name: Option<String>,
 
     /// Extra container environment variables, e.g.
-    /// `{"MALLOC_ARENA_MAX": "2"}`. Variables Temps manages are refused:
+    /// `{"MALLOC_ARENA_MAX": "2"}`. Variables Web.Casa manages are refused:
     /// `MARIADB_*` and `MYSQL_*` (credentials, initialization, client
     /// settings), `TZ` (pinned to UTC for point-in-time recovery), loader and
     /// proxy settings, backup storage (`AWS_*`, `WALG_*`) and `TEMPS_*`.
@@ -693,14 +693,23 @@ pub fn validate_immutable_mariadb_image(image: &str) -> std::result::Result<(), 
     Ok(())
 }
 
-/// Enforces the immutable-digest requirement for a stored `docker_image`,
-/// except [`LEGACY_MARIADB_DEFAULT_IMAGE`], which services created before
-/// the default was pinned still run.
+/// Official curated MariaDB version tags allowed alongside immutable
+/// `@sha256:` WAL-G images.
+pub const CURATED_MARIADB_OFFICIAL_IMAGES: &[&str] =
+    &["mariadb:11.4", "mariadb:11.8", "mariadb:12.3"];
+
+/// Validates a MariaDB `docker_image` for creation or update: allows
+/// [`LEGACY_MARIADB_DEFAULT_IMAGE`], the curated official version tags
+/// (`mariadb:11.4`, `mariadb:11.8`, `mariadb:12.3`), managed WAL-G tags under
+/// `ghcr.io/web-casa/mariadb-walg:` / `gotempsh/mariadb-walg:`, or any
+/// immutable `@sha256:` / `sha256:` image digest.
 pub fn validate_mariadb_image(image: &str) -> std::result::Result<(), String> {
-    if image == LEGACY_MARIADB_DEFAULT_IMAGE {
+    let trimmed = image.trim();
+    if trimmed == LEGACY_MARIADB_DEFAULT_IMAGE || CURATED_MARIADB_OFFICIAL_IMAGES.contains(&trimmed)
+    {
         return Ok(());
     }
-    validate_immutable_mariadb_image(image)
+    validate_immutable_mariadb_image(trimmed)
 }
 
 fn example_host() -> &'static str {

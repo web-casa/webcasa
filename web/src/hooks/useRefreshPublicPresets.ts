@@ -37,7 +37,7 @@ export function useRefreshPublicPresets(
     },
     onError: (error) => {
       toast.error(
-        problemDetail(error, 'Temps could not detect this repository again.')
+        problemDetail(error, 'Web.Casa could not detect this repository again.')
       )
     },
   })

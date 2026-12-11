@@ -7,13 +7,6 @@ import {
 } from '@/lib/server-navigation'
 import { WORKER_NODES_URL } from '@/lib/worker-nodes'
 
-/**
- * Console route for managing installed plugins: Settings › Extensions.
- * Distinct from the pages those plugins add, which live under
- * `/plugins/:pluginName` and keep their own sidebar entries.
- */
-export const PLUGINS_MANAGEMENT_URL = '/settings/plugins'
-
 /** The page behind the Settings entry: every settings page, by group. */
 export const SETTINGS_OVERVIEW_URL = '/settings/overview'
 
@@ -45,11 +38,6 @@ export const MCP_SERVER_URL = '/settings/mcp-server'
 
 function isPathOrChild(pathname: string, base: string): boolean {
   return pathname === base || pathname.startsWith(`${base}/`)
-}
-
-/** `/settings/plugins` and any page under it. */
-export function isPluginsManagementRoute(pathname: string): boolean {
-  return isPathOrChild(pathname, PLUGINS_MANAGEMENT_URL)
 }
 
 /**

@@ -39,13 +39,14 @@ export const zhCNOnboarding = {
   'welcome.cfTokenLabel': 'Cloudflare API 令牌',
   'welcome.planWhoTitle': '可访问范围',
   'welcome.planFirstAppTitle': '首个应用访问示例',
+  'welcome.planConsoleUrlTitle': '建议控制台地址',
   'welcome.planDnsHeading': 'DNS 记录',
   'welcome.planYouAddIt': '需手动添加',
   'welcome.planTempsAddsIt': '平台自动添加',
   'welcome.planYouHeading': '你需要完成',
   'welcome.planTempsHeading': '平台自动完成',
   'welcome.saveChoiceErrorFallback': '配置保存失败，请重试。',
-  'welcome.saveAndTunnel': '保存并配置隧道',
+  'welcome.skipPublicDomainNow': '暂不配置公网域名并继续',
   'welcome.doThisLater': '稍后配置',
   'welcome.tokenPermissions': '所需令牌权限',
   'welcome.agentsQuestion': '你正在使用哪种 AI 工具？',
@@ -91,32 +92,39 @@ export const zhCNOnboarding = {
   'getStarted.exploreOtherFeatures': '探索其他功能',
   'getStarted.sectionAria': '开始使用 Web.Casa',
   'getStarted.navAria': '选择起步方式',
-  'getStarted.choiceDeployTitle': '部署应用',
+  'getStarted.choiceDeployTitle': '部署首个应用',
   'getStarted.choiceDeployEstimate': '5–10 分钟',
-  'getStarted.choiceDeployDesc': '从入门模板创建项目并一键上线你的应用。',
-  'getStarted.choiceDeployPrereq': '选择模板即可，部署需要有可用的工作节点。',
+  'getStarted.choiceDeployDesc':
+    '从入门模板创建项目并一键部署上线你的第一个容器应用。',
+  'getStarted.choiceDeployPrereq':
+    '支持部署在本机 Docker、工作节点或已绑定的远程 SSH 服务器。',
   'getStarted.choiceDeployAction': '创建项目',
-  'getStarted.choiceEmailTitle': '发送邮件',
-  'getStarted.choiceEmailEstimate': '5–10 分钟',
-  'getStarted.choiceEmailDesc': '接入邮件服务商并发送第一封测试邮件。',
-  'getStarted.choiceEmailPrereq': '需要服务商凭据以及已验证的发信域名。',
-  'getStarted.choiceEmailAction': '配置邮件',
-  'getStarted.choiceSandboxTitle': '运行沙箱',
-  'getStarted.choiceSandboxEstimate': '3–5 分钟',
-  'getStarted.choiceSandboxDesc': '创建隔离环境，通过终端或 API 直接使用。',
-  'getStarted.choiceSandboxPrereq': '需要可用工作节点，无需配置 AI 服务商。',
-  'getStarted.choiceSandboxAction': '创建沙箱',
-  'getStarted.choiceMonitorTitle': '监控已有应用',
-  'getStarted.choiceMonitorEstimate': '5–15 分钟',
-  'getStarted.choiceMonitorDesc':
-    '接入外部应用，收集错误、流量分析或 OpenTelemetry 遥测。',
-  'getStarted.choiceMonitorPrereq': '需要能配置应用的 SDK 或遥测导出器。',
-  'getStarted.choiceMonitorAction': '接入应用',
+  'getStarted.choiceSshTitle': '接入无 Agent SSH 服务器',
+  'getStarted.choiceSshEstimate': '2–5 分钟',
+  'getStarted.choiceSshDesc':
+    '零 Agent 纳管远程 Linux 主机，支持 TOFU Host Key 指纹固定与远程容器巡检。',
+  'getStarted.choiceSshPrereq':
+    '只需目标 Linux 主机的 SSH 登录凭据，远端无需安装任何 Agent。',
+  'getStarted.choiceSshAction': '添加 SSH 服务器',
+  'getStarted.choiceMcpTitle': '连接 MCP AI 运维助手',
+  'getStarted.choiceMcpEstimate': '2–5 分钟',
+  'getStarted.choiceMcpDesc':
+    '接入 Claude、Cursor 或 Codex，联动内置 Turso 运维记忆库协同管理部署。',
+  'getStarted.choiceMcpPrereq':
+    '开启内置 MCP 服务器并签发按需授权的 API 密钥。',
+  'getStarted.choiceMcpAction': '连接 MCP 助手',
+  'getStarted.choiceDbTitle': '创建托管数据库与 S3 备份',
+  'getStarted.choiceDbEstimate': '3–5 分钟',
+  'getStarted.choiceDbDesc':
+    '一键拉起 PostgreSQL、MariaDB、MongoDB 或 Redis 托管容器并配置定时加密备份。',
+  'getStarted.choiceDbPrereq':
+    '基于 Docker 运行；随时接入兼容 S3 的存储桶即可开启自动定时备份。',
+  'getStarted.choiceDbAction': '创建数据库',
   'getStarted.effortSrPrefix': '预计操作耗时：',
   'getStarted.effortDisclaimer':
     '以上为前置条件就绪后的预计动手耗时，不构成完成时间承诺。不同模板与依赖服务耗时各异，构建、下载、DNS 验证与发布可能增加等待时间。',
-  'getStarted.justExploring': '先随便看看',
-  'getStarted.otherWays': '其他创建项目的方式',
+  'getStarted.justExploring': '查看项目概览',
+  'getStarted.otherWays': '全部部署方式',
   'sampleDeploy.createErrorTitle': '无法创建示例应用',
   'sampleDeploy.deployingToast': '正在将示例应用部署到 {{env}}',
   'sampleDeploy.notStartedFallback': '部署未能启动。',
@@ -397,7 +405,7 @@ export const zhCNOnboarding = {
   'welcome.host.memoryLabel': '内存',
   'welcome.host.memoryValue': '总计 {{total}}，可用 {{available}}',
   'welcome.host.memoryLowNote':
-    '使用外部数据库时 Web.Casa 约需 2 GB 内存；自带数据库时建议 4 GB。',
+    'Web.Casa 2.0 采用单二进制嵌入式 Turso（SQLite）轻量架构，建议至少准备 1 GB–2 GB 内存以留出容器运行空间。',
   'welcome.host.diskLabel': '磁盘',
   'welcome.host.diskValue': '总计 {{total}}，可用 {{free}}（挂载点 {{mount}}）',
   'welcome.host.diskUnknown': '未知',
@@ -412,7 +420,7 @@ export const zhCNOnboarding = {
   'welcome.host.portsJoiner': ' 和 ',
   'welcome.host.portsInUse': '端口 {{ports}} 正被其他程序占用',
   'welcome.host.portsInUseNote':
-    '在释放占用前无法直接开放端口，但仍可使用隧道接入。',
+    '在释放端口占用前无法直接使用内置 80/443 端口直连，请先释放对应端口或由前置反向代理转发流量。',
   'welcome.host.portsServedByTemps': '正由 Web.Casa 监听',
   'welcome.host.portsFree': '本机空闲可用',
   'welcome.host.internetLabel': '公网入口',
@@ -456,13 +464,14 @@ export const zhCNOnboarding = {
   'welcome.reach.directNoteLanSuffix': '至 {{lanIp}}',
   'welcome.reach.directNoteUnchecked':
     '尚未从公网检测：请用未连此局域网的手机访问 http://{{ip}} 验证是否连通。',
-  'welcome.reach.wayTunnelLabel': 'Cloudflare Tunnel',
-  'welcome.reach.wayTunnelDetail':
-    '本机主动出站连接 Cloudflare，无需开放端口，需将域名托管在 Cloudflare。',
-  'welcome.reach.wayTunnelNote': '适用于路由器或防火墙之后：外部无需直连本机。',
-  'welcome.reach.wayDirectLabel': '直接开放 80 和 443 端口',
+  'welcome.reach.wayDirectLabel': '公网直连 HTTPS（开放 80 和 443 端口）',
   'welcome.reach.wayDirectDetail':
-    '添加指向 {{ip}} 的泛解析记录，支持任意 DNS 服务商并由 Let’s Encrypt 自动签发证书。',
+    '通过内置 Pingora 反向代理在 {{ip}} 上提供服务，支持自动 ACME / DNS-01 泛域名证书。',
+  'welcome.reach.modeLocalLabel':
+    '暂不配置公网域名（仅本机/局域网访问，稍后随时可在域名设置中开启）',
+  'welcome.reach.modeLocalDetail':
+    '目前仅通过 localhost 或局域网地址访问应用；稍后随时可在「域名」设置中配置公网域名与 DNS-01 通配符证书。',
+  'welcome.reach.modeLocalLanNote': '当前可在局域网通过 {{lanIp}} 访问。',
   'welcome.reach.wayTailnetDomainLabel': '在私有网络中使用我的域名',
   'welcome.reach.wayTailnetDomainDetail':
     '添加指向本机 {{label}} 地址 {{address}} 的泛解析记录，所有应用共用一张证书。',
@@ -534,7 +543,7 @@ export const zhCNOnboarding = {
   'welcome.reach.planDirectTempsWildcard':
     '在 80 和 443 端口上为 {{name}} 下的所有应用提供服务',
   'welcome.reach.planDirectTempsCert':
-    '在每个应用首次被访问时通过 Let’s Encrypt 自动签发证书',
+    '通过 Let’s Encrypt HTTP-01 或 DNS-01 通配符验证自动签发与续期 HTTPS 证书',
   'welcome.reach.planDirectCaveatCt':
     '每个应用的域名都会出现在公开证书透明度日志中。',
   'welcome.reach.planZonesPerApp': '你的应用域名所在的区域',

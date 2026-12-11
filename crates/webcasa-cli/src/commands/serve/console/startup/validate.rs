@@ -69,7 +69,7 @@ pub(super) async fn validate_deps(
         info!(
             profile = profile.as_str(),
             "Local workloads are disabled: no Docker client is constructed and no daemon is \
-             contacted. Applications run on worker nodes joined with `temps join`; see \
+             contacted. Applications run on worker nodes joined with `webcasa join`; see \
              GET /api/platform/features"
         );
         (

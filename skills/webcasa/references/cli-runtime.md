@@ -2,7 +2,7 @@
 
 Use `bunx @webcasa/cli@beta`; fall back to
 `npx @webcasa/cli@beta` only when Bun is unavailable. Never assume the user
-has a global `temps` command and check runtime help before operations.
+has a global `webcasa` command and check runtime help before operations.
 
 ## Preflight
 

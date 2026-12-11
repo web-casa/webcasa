@@ -109,12 +109,12 @@ describe('the Projects page carries what is seen across every project', () => {
 })
 
 describe('the Server page carries every record of the server', () => {
-  const VIEWS = ['Nodes', 'Databases', 'Domains']
+  const VIEWS = ['Servers', 'Databases', 'Domains']
 
   test('its views are its tabs, each a menu of its pages', async () => {
     for (const [path, current] of [
-      ['/settings/nodes', 'Nodes'],
-      ['/monitoring/server', 'NodesThis server'],
+      ['/servers/ssh', 'ServersSSH Servers'],
+      ['/monitoring/server', 'ServersThis server'],
       ['/storage', 'Databases'],
       ['/backups', 'DatabasesBackups'],
       ['/domains', 'Domains'],

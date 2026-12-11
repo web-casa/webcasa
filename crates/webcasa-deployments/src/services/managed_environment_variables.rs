@@ -194,7 +194,7 @@ pub fn managed_environment_variables(preset: Preset) -> Vec<ManagedEnvironmentVa
             Temps,
             true,
             false,
-            "Deployment-scoped token for authenticated Temps APIs.",
+            "Deployment-scoped token for authenticated Web.Casa APIs.",
         ),
         variable(
             "CRON_SECRET",
@@ -208,7 +208,7 @@ pub fn managed_environment_variables(preset: Preset) -> Vec<ManagedEnvironmentVa
             Temps,
             true,
             false,
-            "Secret Temps presents to this deployment when its service is added as a plugin.",
+            "Secret Web.Casa presents to this deployment when its service is added as a plugin.",
         ),
         variable(
             "HOST",

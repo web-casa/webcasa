@@ -7555,20 +7555,12 @@ mod tests {
     #[test]
     fn external_url_use_in_receiver_crates_is_classified() {
         const RECEIVER_CRATES: &[&str] = &[
-            "temps-ai-agents",
-            "temps-analytics-events",
-            "temps-analytics-performance",
-            "temps-analytics-session-replay",
-            "temps-email",
-            "temps-email-tracking",
-            "temps-error-tracking",
-            "temps-git",
-            "temps-otel",
-            "temps-projects",
+            "webcasa-git",
+            "webcasa-projects",
         ];
         // (file, call sites, why the console URL is right there)
         const OPERATOR_FACING: &[(&str, usize, &str)] = &[(
-            "temps-git/src/handlers/github.rs",
+            "webcasa-git/src/handlers/github.rs",
             3,
             "GitHub redirects the operator's own browser back to the console \
              after creating, authorizing or installing the App",

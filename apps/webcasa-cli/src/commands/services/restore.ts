@@ -615,7 +615,7 @@ export function registerRestoreCommands(services: Command): void {
     .option('--backup-id <id>', 'Backup ID to restore from (see `list-backups`)')
     .option(
       '--backup-location <s3-key>',
-      'Instead of --backup-id: the S3 key of a backup this instance did not record (one found by an S3 scan, made by another Temps instance)',
+      'Instead of --backup-id: the S3 key of a backup this instance did not record (one found by an S3 scan, made by another Web.Casa instance)',
     )
     .option('--backup-engine <engine>', 'With --backup-location: postgres, redis, mongodb or s3')
     .option('--s3-source <id>', 'With --backup-location: the S3 source the backup is in')

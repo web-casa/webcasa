@@ -4,7 +4,7 @@
 import { ServiceTypeRoute } from '@/api/client'
 import { cn } from '@/lib/utils'
 import { Database } from 'lucide-react'
-import { siMariadb } from 'simple-icons'
+import { siMariadb, siMysql, siTurso } from 'simple-icons'
 
 type SvgIcon = (props: React.SVGProps<SVGSVGElement>) => React.ReactElement
 
@@ -98,22 +98,135 @@ const MinioIcon: SvgIcon = (props) => (
   </svg>
 )
 
-const serviceIcons: Partial<
-  Record<ServiceTypeRoute, { Icon: SvgIcon; alt: string }>
-> = {
-  mariadb: { Icon: MariaDbIcon, alt: 'MariaDB logo' },
-  mongodb: { Icon: MongoDbIcon, alt: 'MongoDB logo' },
-  postgres: { Icon: PostgresIcon, alt: 'PostgreSQL logo' },
-  redis: { Icon: RedisIcon, alt: 'Redis logo' },
-  kv: { Icon: RedisIcon, alt: 'Redis logo' },
-  s3: { Icon: RustFsIcon, alt: 'S3 / RustFS logo' },
-  blob: { Icon: RustFsIcon, alt: 'RustFS logo' },
-  rustfs: { Icon: RustFsIcon, alt: 'RustFS logo' },
-  minio: { Icon: MinioIcon, alt: 'MinIO logo' },
+const ValkeyIcon: SvgIcon = (props) => (
+  <svg
+    role="img"
+    viewBox="0 0 24 24"
+    xmlns="http://www.w3.org/2000/svg"
+    {...props}
+  >
+    <title>Valkey</title>
+    <path
+      fill="currentColor"
+      d="M12 1.25L2.69 6.625v10.75L12 22.75l9.31-5.375V6.625L12 1.25zm0 2.54l7.11 4.105v8.21L12 20.21l-7.11-4.105v-8.21L12 3.79zm0 3.21a3.25 3.25 0 00-1.25 6.25V17h2.5v-1.25h1.25v-1.75h-1.25v-.75A3.25 3.25 0 0012 7zm0 2a1.25 1.25 0 110 2.5 1.25 1.25 0 010-2.5z"
+    />
+  </svg>
+)
+
+const MysqlIcon: SvgIcon = (props) => (
+  <svg
+    role="img"
+    viewBox="0 0 24 24"
+    xmlns="http://www.w3.org/2000/svg"
+    {...props}
+  >
+    <title>MySQL</title>
+    <path fill="currentColor" d={siMysql.path} />
+  </svg>
+)
+
+const TursoDbIcon: SvgIcon = (props) => (
+  <svg
+    role="img"
+    viewBox="0 0 24 24"
+    xmlns="http://www.w3.org/2000/svg"
+    {...props}
+  >
+    <title>TursoDB</title>
+    <path fill="currentColor" d={siTurso.path} />
+  </svg>
+)
+
+export type ServiceLogoType =
+  | ServiceTypeRoute
+  | 'valkey'
+  | 'mysql'
+  | 'tursodb'
+
+export interface ServiceLogoMeta {
+  Icon: SvgIcon
+  name: string
+  alt: string
+  color: string
+}
+
+export const SERVICE_LOGOS: Partial<Record<ServiceLogoType, ServiceLogoMeta>> = {
+  mariadb: {
+    Icon: MariaDbIcon,
+    name: 'MariaDB',
+    alt: 'MariaDB logo',
+    color: '#003545',
+  },
+  mysql: {
+    Icon: MysqlIcon,
+    name: 'MySQL',
+    alt: 'MySQL logo',
+    color: '#4479A1',
+  },
+  mongodb: {
+    Icon: MongoDbIcon,
+    name: 'MongoDB',
+    alt: 'MongoDB logo',
+    color: '#47A248',
+  },
+  postgres: {
+    Icon: PostgresIcon,
+    name: 'PostgreSQL',
+    alt: 'PostgreSQL logo',
+    color: '#4169E1',
+  },
+  redis: {
+    Icon: RedisIcon,
+    name: 'Redis',
+    alt: 'Redis logo',
+    color: '#DC382D',
+  },
+  valkey: {
+    Icon: ValkeyIcon,
+    name: 'Valkey',
+    alt: 'Valkey logo',
+    color: '#4F46E5',
+  },
+  tursodb: {
+    Icon: TursoDbIcon,
+    name: 'TursoDB',
+    alt: 'TursoDB logo',
+    color: '#4FF8D2',
+  },
+  kv: {
+    Icon: RedisIcon,
+    name: 'Redis',
+    alt: 'Redis logo',
+    color: '#DC382D',
+  },
+  s3: {
+    Icon: RustFsIcon,
+    name: 'S3 / RustFS',
+    alt: 'S3 / RustFS logo',
+    color: '#EA580C',
+  },
+  blob: {
+    Icon: RustFsIcon,
+    name: 'RustFS',
+    alt: 'RustFS logo',
+    color: '#EA580C',
+  },
+  rustfs: {
+    Icon: RustFsIcon,
+    name: 'RustFS',
+    alt: 'RustFS logo',
+    color: '#EA580C',
+  },
+  minio: {
+    Icon: MinioIcon,
+    name: 'MinIO',
+    alt: 'MinIO logo',
+    color: '#C72E49',
+  },
 }
 
 interface ServiceLogoProps extends React.HTMLAttributes<HTMLSpanElement> {
-  service: ServiceTypeRoute
+  service: ServiceLogoType
   size?: number
   /** No longer used — icons inherit `currentColor`. Kept for API compatibility. */
   invertOnDark?: boolean
@@ -127,7 +240,7 @@ export function ServiceLogo({
   style,
   ...props
 }: ServiceLogoProps) {
-  const entry = serviceIcons[service]
+  const entry = SERVICE_LOGOS[service]
   // Only apply default size when neither a `size` prop nor an explicit
   // width/height className was provided. This lets callers use Tailwind
   // size utilities like `h-8 w-8` without being overridden by inline styles.

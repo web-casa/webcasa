@@ -492,7 +492,7 @@ fn ensure_repository_is_public(
 impl GitHubPublicProvider {
     pub fn new() -> Result<Self, PublicRepoError> {
         let client = reqwest::Client::builder()
-            .user_agent("Temps-Engine/1.0")
+            .user_agent("WebCasa-Engine/2.0")
             .timeout(std::time::Duration::from_secs(30))
             // GitHub API URLs are known-safe origins, but never follow
             // redirects: a compromised or SSRF-susceptible redirect target
@@ -516,7 +516,7 @@ impl GitHubPublicProvider {
     /// Create a provider with an authentication token (increases rate limit from 60 to 5000/hr)
     pub fn with_token(token: String) -> Result<Self, PublicRepoError> {
         let client = reqwest::Client::builder()
-            .user_agent("Temps-Engine/1.0")
+            .user_agent("WebCasa-Engine/2.0")
             .timeout(std::time::Duration::from_secs(30))
             // Same redirect guard as `new()`: the auth token follows the
             // request; never allow a redirect to carry it to a third party.
@@ -1130,7 +1130,7 @@ impl GitLabPublicProvider {
 
     pub fn new() -> Result<Self, PublicRepoError> {
         let client = reqwest::Client::builder()
-            .user_agent("Temps-Engine/1.0")
+            .user_agent("WebCasa-Engine/2.0")
             .timeout(std::time::Duration::from_secs(30))
             // Public repository URLs are user-controlled. Never allow an
             // otherwise safe GitLab origin to redirect requests into an
@@ -1166,7 +1166,7 @@ impl GitLabPublicProvider {
         addresses: &[SocketAddr],
     ) -> Result<Self, PublicRepoError> {
         let client = reqwest::Client::builder()
-            .user_agent("Temps-Engine/1.0")
+            .user_agent("WebCasa-Engine/2.0")
             .timeout(std::time::Duration::from_secs(30))
             .redirect(reqwest::redirect::Policy::none())
             // `resolve_to_addrs` only pins direct connections. A system HTTPS

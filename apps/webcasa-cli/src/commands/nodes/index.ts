@@ -75,7 +75,7 @@ export function capabilityRemedy(capability: NodeCapabilityResponse): string {
   if (!capability.can_manage_nodes) {
     return 'Ask an administrator to add a worker node — this credential cannot manage nodes.'
   }
-  return `Join a worker node with \`temps join\`, or configure one at ${capability.setup_path}`
+  return `Join a worker node with \`webcasa join\`, or configure one at ${capability.setup_path}`
 }
 
 /** A node's mesh connection in words an operator can act on. */
@@ -105,7 +105,7 @@ export function joinCommand(
 ): string {
   const url = mesh.join_url ?? '<control-plane-url>'
   const address = overInternet ? '<worker-public-ip>' : '<worker-private-ip>'
-  return `temps join ${url} <join-token> --private-address ${address}`
+  return `webcasa join ${url} <join-token> --private-address ${address}`
 }
 
 /**
@@ -192,7 +192,7 @@ export function meshDoctorFindings(
       'Mesh',
       'fail',
       mesh.reason ?? "on, but the control plane has not brought its end up",
-      "Check the `temps serve` logs for WireGuard errors, or run `temps doctor mesh` on the control plane."
+      "Check the `webcasa serve` logs for WireGuard errors, or run `webcasa doctor mesh` on the control plane."
     )
   } else {
     const endpoint = mesh.control_plane?.endpoint
@@ -208,7 +208,7 @@ export function meshDoctorFindings(
         'Control plane endpoint',
         'warn',
         `${endpoint} is a private address: nodes on the internet cannot dial it`,
-        'Pair such nodes from here instead (bunx @webcasa/cli nodes pair create --address <ip>), or start `temps serve` with --private-address <public ip>.'
+        'Pair such nodes from here instead (bunx @webcasa/cli nodes pair create --address <ip>), or start `webcasa serve` with --private-address <public ip>.'
       )
     }
   }
@@ -217,7 +217,7 @@ export function meshDoctorFindings(
       'Handshakes',
       'warn',
       `the control plane could not read them: ${mesh.handshake_error}`,
-      'Check that `temps serve` runs as root or with CAP_NET_ADMIN.'
+      'Check that `webcasa serve` runs as root or with CAP_NET_ADMIN.'
     )
   }
   if (mesh.state === 'ready') {
@@ -360,7 +360,7 @@ export function registerNodesCommands(program: Command): void {
     .description(
       'Turn the WireGuard mesh off. Refused, with the reason, while a node is on it, a ' +
         'pairing is in progress or the cluster network runs over it. The control plane stops ' +
-        'tending its end; the interface itself goes away when `temps serve` restarts'
+        'tending its end; the interface itself goes away when `webcasa serve` restarts'
     )
     .option('-y, --yes', 'Skip the confirmation prompt (for automation)')
     .option('--json', 'Output in JSON format')
@@ -397,7 +397,7 @@ export function registerNodesCommands(program: Command): void {
     .description(
       'Check the mesh from the control plane: its end, every node link and every pairing in ' +
         'progress, each failure with what fixes it. Exits 1 when a check fails. For a node\'s ' +
-        'own end, run `temps doctor mesh` on it'
+        'own end, run `webcasa doctor mesh` on it'
     )
     .option('--json', 'Output in JSON format')
     .action(meshDoctorAction)
@@ -817,7 +817,7 @@ async function pairCreateAction(options: {
   )
   console.log(indentCommand(result.join_command, '    '))
   console.log(
-    `  ${colors.muted('It installs the release this control plane runs, pipes the code to `temps join --pair -` (out of the process list and sudo\'s log), then starts the agent service.')}`
+    `  ${colors.muted('It installs the release this control plane runs, pipes the code to `webcasa join --pair -` (out of the process list and sudo\'s log), then starts the agent service.')}`
   )
   newline()
   console.log(
@@ -891,7 +891,7 @@ function printMesh(mesh: WireguardMeshStatusResponse): void {
       `Nodes dial the control plane at ${mesh.control_plane.endpoint}, a private address: ` +
         'nodes joining over the internet cannot reach it. Pair them from here instead ' +
         '(bunx @webcasa/cli nodes pair create --address <node-public-ip>), or start ' +
-        '`temps serve` with `--private-address <public IP>`.'
+        '`webcasa serve` with `--private-address <public IP>`.'
     )
   }
   if (mesh.handshake_error) {

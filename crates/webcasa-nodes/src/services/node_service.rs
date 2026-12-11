@@ -827,7 +827,7 @@ pub(crate) fn overlay_predates_network_id(
     }
     Some(format!(
         "this node's agent predates per-cluster network IDs: it runs the overlay on network \
-         ID {}, this cluster uses {cluster_vni}. Upgrade Temps on it (`sudo temps upgrade`) \
+         ID {}, this cluster uses {cluster_vni}. Upgrade Web.Casa on it (`sudo webcasa upgrade`) \
          and restart its agent.",
         webcasa_network::DEFAULT_VXLAN_VNI
     ))
@@ -4299,7 +4299,7 @@ mod tests {
         let reason = overlay_predates_network_id(None, 5_000_123).unwrap();
         assert!(reason.contains("network ID 42"), "{reason}");
         assert!(reason.contains("uses 5000123"), "{reason}");
-        assert!(reason.contains("sudo temps upgrade"), "{reason}");
+        assert!(reason.contains("sudo webcasa upgrade"), "{reason}");
     }
 
     /// ADR 045: how an agent's advertised Docker socket grant is persisted

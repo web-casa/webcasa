@@ -109,7 +109,6 @@ export const zhCNBase = {
   'auth.signingIn': '正在登录…',
   'auth.orContinueWith': '或使用以下方式登录',
   'auth.continueWith': '使用 {{provider}} 继续',
-  'auth.continueWithCloud': '使用 Web.Casa Cloud 继续',
   'auth.passwordRequired': '请输入密码',
   'auth.passwordLoginDisabled': '密码登录已禁用，请使用上方的单点登录方式。',
   'auth.ssoFailed': 'SSO 登录失败',
@@ -158,18 +157,81 @@ export const zhCNBase = {
   // Setup onboarding
   'setup.title': '初始化引导',
   'setup.subtitle': '按步骤完成 Web.Casa 实例的基础配置。',
+  'setup.continueWelcome': '继续欢迎向导',
+  'setup.heroKicker': '继续初始化 — 下一步',
+  'setup.markCompleted': '标记为已完成',
+  'setup.markCompletedTitle': '在当前浏览器中为你的账号保存此检查项完成状态',
+  'setup.progressCount': '已完成 {{completed}} / {{total}}',
+  'setup.toast.harnessMarked': '已在当前浏览器将 AI 助手连接标记为已完成。',
+  'setup.toast.progressSaveFailed': '无法保存检查清单进度。',
   'setup.upNext': '下一步',
   'setup.done': '已完成',
   'setup.leftForLater': '稍后处理：{{reason}}',
   'setup.recommendations': '建议配置',
-  'setup.rec.aiTitle': '启用内置 AI 能力',
-  'setup.rec.aiBody':
-    '连接模型服务商以启用 Web.Casa 对话、自动排查与 AI 摘要。',
-  'setup.rec.aiCta': '选择模型服务商',
+  'setup.noRecommendations':
+    '当前暂无额外配置建议——你已遵循最佳实践默认项。随着架构演进，新的建议会自动在此显示。',
+  'setup.rec.mcpTitle': '连接 MCP AI 运维助手',
+  'setup.rec.mcpBody':
+    '开启内置 MCP 服务器，让 Claude、Cursor 或 Codex 联动内置 Turso 运维记忆库协同管理部署。',
+  'setup.rec.mcpCta': '配置 MCP',
+  'setup.rec.sshTitle': '接入无 Agent SSH 服务器',
+  'setup.rec.sshBody':
+    '零 Agent 纳管远程 Linux 主机，通过 TOFU Host Key 指纹固定安全巡检与部署容器。',
+  'setup.rec.sshCta': '添加 SSH 服务器',
   'setup.rec.backupsTitle': '保护你的数据库',
   'setup.rec.backupsBody':
     '你已有托管数据库但尚未配置备份计划，单次故障可能导致数据丢失。',
   'setup.rec.backupsCta': '配置备份计划',
+  'setup.rec.externalUrlTitle': '设置外部访问地址',
+  'setup.rec.externalUrlBody':
+    'OAuth 登录回调、Git Webhook 以及容器回调地址均依赖此外部 URL。未配置前生成的回调链接仅能在当前机器本地访问。',
+  'setup.rec.externalUrlCta': '前往配置',
+  'setup.rec.dnsAutoTitle': '自动续期泛域名证书',
+  'setup.rec.dnsAutoBody':
+    '接入 DNS 服务商以通过 DNS-01 自动签发和续期通配符 SSL 证书。',
+  'setup.rec.dnsAutoCta': '接入 DNS',
+  'setup.rec.alertsTitle': '及时接收部署失败通知',
+  'setup.rec.alertsBody':
+    '配置 Slack、邮件或 Webhook 告警通道，在用户感知前第一时间获知异常。',
+  'setup.rec.alertsCta': '配置告警通知',
+  'setup.step.deploy.label': '部署首个应用',
+  'setup.step.deploy.desc':
+    '选择一个入门模板，完成项目配置并跟进首次部署直至上线获得访问地址。',
+  'setup.step.deploy.cta': '部署应用',
+  'setup.step.ai.label': '连接 AI 编程助手',
+  'setup.step.ai.desc':
+    '创建专用管理员密钥、安装 Web.Casa Skill，并在你的编程助手中验证连接。',
+  'setup.step.ai.cta': '连接助手',
+  'setup.step.git.label': '连接 Git 代码托管源',
+  'setup.step.git.desc':
+    '关联 GitHub、GitLab 或 Bitbucket 以开启推送自动部署。',
+  'setup.step.git.cta': '连接 Git',
+  'setup.step.domain.label': '配置应用外部访问域名',
+  'setup.step.domain.desc':
+    '配置指向本服务器的泛解析预览域名，让新部署自动获得带 HTTPS 的访问地址。',
+  'setup.step.domain.cta': '前往配置',
+  'setup.step.externalUrl.label': '设置 Web.Casa 外部访问地址',
+  'setup.step.externalUrl.desc':
+    '配置用于 OAuth 登录回调、Git Webhook 以及容器回调的外部访问地址（请填写域名或局域网地址，勿填 localhost）。',
+  'setup.step.externalUrl.cta': '设置地址',
+  'setup.step.notifications.label': '配置告警通知',
+  'setup.step.notifications.desc':
+    '当部署失败或服务异常时通过 Slack、邮件或 Webhook 接收提醒。',
+  'setup.step.notifications.cta': '前往配置',
+  'setup.step.dns.label': '添加 DNS 服务商',
+  'setup.step.dns.desc':
+    '连接 Cloudflare 或 Route53 以自动签发 DNS-01 通配符 SSL 证书。',
+  'setup.step.dns.cta': '接入服务商',
+  'setup.step.database.label': '添加托管数据库',
+  'setup.step.database.desc':
+    '一键创建托管 PostgreSQL、MariaDB、MongoDB 或 Redis 实例并关联到服务。',
+  'setup.step.database.cta': '创建数据库',
+  'setup.step.backups.label': '配置自动备份',
+  'setup.step.backups.desc': '设置定时加密 S3 备份计划以保护数据库数据安全。',
+  'setup.step.backups.cta': '配置备份',
+  'setup.step.team.label': '邀请团队成员',
+  'setup.step.team.desc': '添加协作成员共同管理服务与部署。',
+  'setup.step.team.cta': '邀请成员',
 
   // Projects list & cards
   'projects.title': '项目',
@@ -740,6 +802,29 @@ export const zhCNBase = {
   'aiOnboarding.step3.verifyProjects': '验证服务读取权限',
   'aiOnboarding.prompts.title': '可尝试的提示词',
   'aiOnboarding.prompts.moreSkills': '更多 Skills',
+  'aiOnboarding.prompts.copyAria': '复制「{{title}}」提示词',
+  'aiOnboarding.prompt1.title': '验证访问权限',
+  'aiOnboarding.prompt1.body':
+    '使用 Web.Casa skill 验证我的连接，并列出当前实例上的全部服务（Web.Casa services）。不要执行任何修改操作。',
+  'aiOnboarding.prompt2.title': '创建服务',
+  'aiOnboarding.prompt2.body':
+    '使用 Web.Casa skill 创建一个名为 api-playground 的手动项目（单可部署服务）。创建前先说明目标并请求我的确认，随后验证它已出现在服务列表中。',
+  'aiOnboarding.prompt3.title': '创建 PostgreSQL 数据库',
+  'aiOnboarding.prompt3.body':
+    '使用 Web.Casa skill 创建一个名为 app-db 的 PostgreSQL 托管数据库服务。创建前先说明目标并请求我的确认，随后验证该服务处于运行状态。',
+  'aiOnboarding.breadcrumbConnect': '连接助手',
+  'aiOnboarding.copyCommandAria': '复制 {{label}}',
+  'aiOnboarding.step1.regionAria': '管理员密钥（可横向滚动）',
+  'aiOnboarding.step1.copyKeyAria': '复制管理员密钥',
+  'aiOnboarding.toast.createFailed': '创建 AI 助手密钥失败',
+  'aiOnboarding.toast.keyCreated': '已创建管理员密钥',
+  'aiOnboarding.toast.removeFailed': '移除待用 AI 助手密钥失败',
+  'aiOnboarding.toast.markFailed': '无法将该步骤标记为已完成',
+  'aiOnboarding.toast.pendingRemoved': '已移除待用密钥',
+  'aiOnboarding.removeDialog.resourceType': 'API 密钥',
+  'aiOnboarding.removeDialog.verb': '移除',
+  'aiOnboarding.removeDialog.consequences':
+    '该未使用的管理员密钥将立即失效，且此初始化步骤会被标记为已完成。已通过其他凭据连接的助手不受影响，本次移除操作将记录在审计日志中。',
   'aiOnboarding.doneSrOnly': '（已完成）',
 
   // Batch 2 UX: Action Center (2A)
@@ -886,4 +971,15 @@ export const zhCNBase = {
   'webcasaConfig.field.healthcheckPath': '健康检查路径',
   'webcasaConfig.field.env': '声明的环境变量（仅键名）',
   'webcasaConfig.envRequired': '必填',
+
+  // SshServersPage - Advanced Compose & port binding
+  'ssh.composeAdvanced.summary': '高级 Compose 与端口绑定（可选）',
+  'ssh.composeAdvanced.publishedBindIpLabel': '私网 / VPN 端口绑定 IP',
+  'ssh.composeAdvanced.publishedBindIpHint':
+    '可选的 RFC 1918 / Tailscale（100.64.0.0/10）/ IPv6 ULA 网卡地址，用于发布 Compose 端口及路由代理流量。默认使用该 SSH 主机的私网 IP。',
+  'ssh.composeAdvanced.rootDirLabel': '远端 Compose 根目录',
+  'ssh.composeAdvanced.rootDirHint':
+    '留空将自动选择 /opt/webcasa-managed/compose（root 用户）或 $HOME/.local/share/webcasa-managed/compose（非 root SSH 用户）。',
+  'ssh.composeAdvanced.allowPublicPortBindLabel':
+    '允许在仅公网可达的 SSH 主机上发布 Compose 端口（需主动开启）。仅在宿主机防火墙已将临时端口限制为仅允许 Web.Casa 控制面访问时启用。',
 } as const satisfies Record<keyof typeof enBase, string>

@@ -20,7 +20,7 @@ interface WhoamiOptions {
 
 export async function whoami(options?: WhoamiOptions): Promise<void> {
   if (!(await credentials.isAuthenticated())) {
-    info('Not logged in. Run "temps login <url>" to authenticate.')
+    info('Not logged in. Run "webcasa login <url>" to authenticate.')
     return
   }
 
@@ -66,11 +66,12 @@ export async function whoami(options?: WhoamiOptions): Promise<void> {
   keyValue('User ID', user.id)
   keyValue('MFA Enabled', user.mfa_enabled ? 'Yes' : 'No')
   keyValue('API URL', config.get('apiUrl'))
-  const envContext = process.env.TEMPS_CONTEXT?.trim() || null
+  const envContextVar = process.env.WEBCASA_CONTEXT?.trim() ? 'WEBCASA_CONTEXT' : 'TEMPS_CONTEXT'
+  const envContext = process.env.WEBCASA_CONTEXT?.trim() || process.env.TEMPS_CONTEXT?.trim() || null
   if (activeContext) {
     const contextLabel =
       envContext === activeContext.name
-        ? `${activeContext.name} ${colors.muted('(env: TEMPS_CONTEXT)')}`
+        ? `${activeContext.name} ${colors.muted(`(env: ${envContextVar})`)}`
         : activeContext.name
     keyValue('Context', contextLabel)
     if (activeContext.keyPrefix) {

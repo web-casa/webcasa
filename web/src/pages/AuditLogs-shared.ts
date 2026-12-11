@@ -360,17 +360,6 @@ export const OPERATION_GROUPS: OperationGroup[] = [
     operations: [{ value: 'VISITOR_ENRICHED', label: 'Visitor enriched' }],
   },
   {
-    label: 'Storage (Blob / KV)',
-    operations: [
-      { value: 'BLOB_SERVICE_ENABLED', label: 'Blob service enabled' },
-      { value: 'BLOB_SERVICE_UPDATED', label: 'Blob service updated' },
-      { value: 'BLOB_SERVICE_DISABLED', label: 'Blob service disabled' },
-      { value: 'KV_SERVICE_ENABLED', label: 'KV service enabled' },
-      { value: 'KV_SERVICE_UPDATED', label: 'KV service updated' },
-      { value: 'KV_SERVICE_DISABLED', label: 'KV service disabled' },
-    ],
-  },
-  {
     label: 'Platform',
     operations: [
       { value: 'SETTINGS_UPDATED', label: 'Settings updated' },

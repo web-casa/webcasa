@@ -63,14 +63,14 @@ export function NodeLabelsCard({
           <div className="space-y-1.5">
             <p className="text-xs text-muted-foreground">
               {t('nodesLifecycle.labels.hintChangePrefix')}{' '}
-              <code className="font-mono">temps agent labels list</code>
+              <code className="font-mono">webcasa agent labels list</code>
               {t('nodesLifecycle.labels.hintChangeSuffix')}
             </p>
             <p className="text-xs text-muted-foreground">
               {t('nodesLifecycle.labels.hintOverridePrefix')}{' '}
               <code className="font-mono">--labels</code>{' '}
               {t('nodesLifecycle.labels.hintOverrideOr')}{' '}
-              <code className="font-mono">TEMPS_NODE_LABELS</code>{' '}
+              <code className="font-mono">WEBCASA_NODE_LABELS</code>{' '}
               {t('nodesLifecycle.labels.hintOverrideSuffix')}
             </p>
             <div className="flex items-center gap-2 rounded-md border bg-muted/40 px-2 py-1">

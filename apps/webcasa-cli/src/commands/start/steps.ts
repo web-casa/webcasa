@@ -126,14 +126,14 @@ export async function readState(paths: LocalPaths): Promise<LocalState | null> {
     throw new StartError(
       'state',
       'bad_state',
-      `Could not read ${paths.state}: ${(error as Error).message}. Run \`temps stop --delete-data\` to start fresh.`,
+      `Could not read ${paths.state}: ${(error as Error).message}. Run \`webcasa stop --delete-data\` to start fresh.`,
     )
   }
   if (!isLocalState(parsed)) {
     throw new StartError(
       'state',
       'bad_state',
-      `${paths.state} is not a valid state file. Run \`temps stop --delete-data\` to start fresh.`,
+      `${paths.state} is not a valid state file. Run \`webcasa stop --delete-data\` to start fresh.`,
     )
   }
   return parsed
@@ -276,7 +276,7 @@ export async function acquireLock(paths: LocalPaths, command: string): Promise<(
       throw new StartError(
         'lock',
         'busy',
-        `\`temps ${holder.command}\` (pid ${holder.pid}) is already working on your local Temps. ` +
+        `\`webcasa ${holder.command}\` (pid ${holder.pid}) is already working on your local Web.Casa. ` +
           'Wait for it to finish, then run this again.',
       )
     }
@@ -303,14 +303,14 @@ export async function dockerVersion(): Promise<string> {
     throw new StartError(
       'preflight',
       'docker_missing',
-      'Docker is not installed. Install Docker Desktop, OrbStack or Colima, start it, and run `temps start` again.',
+      'Docker is not installed. Install Docker Desktop, OrbStack or Colima, start it, and run `webcasa start` again.',
     )
   }
   if (result.code !== 0) {
     throw new StartError(
       'preflight',
       'docker_not_running',
-      `Docker is installed but not running (${lastLines(result.stderr, 2) || 'no response'}). Start Docker Desktop, OrbStack or Colima, then run \`temps start\` again.`,
+      `Docker is installed but not running (${lastLines(result.stderr, 2) || 'no response'}). Start Docker Desktop, OrbStack or Colima, then run \`webcasa start\` again.`,
     )
   }
   return result.stdout.trim()
@@ -343,7 +343,7 @@ export async function pickPort(
 // ── Server binary ────────────────────────────────────────────────────────
 
 async function fetchOk(url: string, timeoutMs: number): Promise<Response> {
-  const headers: Record<string, string> = { 'User-Agent': 'temps-cli' }
+  const headers: Record<string, string> = { 'User-Agent': 'webcasa-cli' }
   if (url.startsWith('https://api.github.com/') && process.env.GITHUB_TOKEN) {
     headers.Authorization = `Bearer ${process.env.GITHUB_TOKEN}`
   }
@@ -379,7 +379,7 @@ export async function resolveVersion(channel: Channel, target: string): Promise<
     throw new StartError(
       'download',
       'no_release',
-      `No ${channel} release of Temps has a ${target} build. Try --channel nightly, or pin one with --version.`,
+      `No ${channel} release of Web.Casa has a ${target} build. Try --channel nightly, or pin one with --version.`,
     )
   }
   return version
@@ -419,13 +419,13 @@ export function originWarning(
   const digest = sha256 ? ` (SHA-256 ${sha256})` : ''
   if (origin?.kind === 'unsigned') {
     return (
-      `Warning: Temps ${version} publishes no Sigstore signature; it was installed${digest} on its checksum alone ` +
+      `Warning: Web.Casa ${version} publishes no Sigstore signature; it was installed${digest} on its checksum alone ` +
       'because --allow-unsigned was passed. Its origin was NOT verified.'
     )
   }
   if (origin?.kind !== 'unverified') return null
   return [
-    `Warning: the origin of Temps ${version} was NOT verified; only its checksum was${digest}. ` +
+    `Warning: the origin of Web.Casa ${version} was NOT verified; only its checksum was${digest}. ` +
       'Neither cosign nor a signed-in gh was available to check its signature.',
     'Verify it yourself; the last command must print the same SHA-256:',
     ...manualVerifyCommands(version, target).map((command) => `  ${command}`),
@@ -467,7 +467,7 @@ export async function fetchSigstoreBundle(url: string, options: BundleFetchOptio
     let response: Response
     try {
       response = await fetch(url, {
-        headers: { 'User-Agent': 'temps-cli' },
+        headers: { 'User-Agent': 'webcasa-cli' },
         signal: AbortSignal.timeout(timeoutMs),
         redirect: 'follow',
       })
@@ -555,7 +555,7 @@ export async function verifyArchiveOrigin(
       'unsigned_release',
       `Release ${version} publishes no Sigstore signature for ${asset} (no ${asset}.sigstore.json asset), ` +
         'so its origin cannot be verified. Nothing was installed. Releases published before signing was ' +
-        `introduced have none; to run one anyway on its checksum alone: temps start --runtime-version ${version} --allow-unsigned`,
+        `introduced have none; to run one anyway on its checksum alone: webcasa start --runtime-version ${version} --allow-unsigned`,
     )
   }
   const bundle = `${archive}.sigstore.json`
@@ -611,9 +611,12 @@ export async function ensureBinary(
   allowUnsigned = false,
 ): Promise<{ path: string; downloaded: boolean; bytes: number; origin?: OriginCheck; sha256?: string }> {
   const bin = binaryPath(paths, version)
-  if (existsSync(bin)) return { path: bin, downloaded: false, bytes: 0 }
-
   const dir = dirname(bin)
+  for (const existingName of ['webcasa', 'temps']) {
+    const candidate = join(dir, existingName)
+    if (existsSync(candidate)) return { path: candidate, downloaded: false, bytes: 0 }
+  }
+
   const staging = `${dir}.partial`
   await rm(staging, { recursive: true, force: true })
   await mkdir(staging, { recursive: true, mode: 0o700 })
@@ -641,13 +644,19 @@ export async function ensureBinary(
       throw new StartError('download', 'extract_failed', `Could not unpack ${archive}: ${lastLines(untar.stderr, 3)}`)
     }
     await rm(archive, { force: true })
-    if (!existsSync(join(staging, 'temps'))) {
-      throw new StartError('download', 'no_binary', `The ${target} archive for ${version} has no \`temps\` binary.`)
+    const extractedName = existsSync(join(staging, 'webcasa'))
+      ? 'webcasa'
+      : existsSync(join(staging, 'temps'))
+        ? 'temps'
+        : null
+    if (!extractedName) {
+      throw new StartError('download', 'no_binary', `The ${target} archive for ${version} has no \`webcasa\` (or \`temps\`) binary.`)
     }
-    await chmod(join(staging, 'temps'), 0o755)
+    await chmod(join(staging, extractedName), 0o755)
     await rm(dir, { recursive: true, force: true })
     await rename(staging, dir)
-    return { path: bin, downloaded: true, bytes: statSync(bin).size, origin, sha256: actual }
+    const installedBin = join(dir, extractedName)
+    return { path: installedBin, downloaded: true, bytes: statSync(installedBin).size, origin, sha256: actual }
   } catch (error) {
     await rm(staging, { recursive: true, force: true })
     throw error
@@ -764,12 +773,12 @@ export async function runSetup(bin: string, state: LocalState, paths: LocalPaths
     throw new StartError(
       'setup',
       'setup_failed',
-      `\`temps setup\` exited with ${result.code}:\n${failureOutput(result, state)}`,
+      `\`webcasa setup\` exited with ${result.code}:\n${failureOutput(result, state)}`,
     )
   }
   const output = parseJsonOutput<{ success?: boolean; message?: string }>(result.stdout, 'setup')
   if (output.success !== true) {
-    throw new StartError('setup', 'setup_failed', `\`temps setup\` reported failure: ${output.message ?? 'no message'}`)
+    throw new StartError('setup', 'setup_failed', `\`webcasa setup\` reported failure: ${output.message ?? 'no message'}`)
   }
 }
 
@@ -790,11 +799,11 @@ export async function mintApiKey(bin: string, state: LocalState, paths: LocalPat
     { env: serverEnv(state, paths), timeoutMs: 60_000 },
   )
   if (result.code !== 0) {
-    throw new StartError('api_key', 'mint_failed', `\`temps api-key\` exited with ${result.code}:\n${failureOutput(result, state)}`)
+    throw new StartError('api_key', 'mint_failed', `\`webcasa api-key\` exited with ${result.code}:\n${failureOutput(result, state)}`)
   }
   const output = parseJsonOutput<{ api_key?: string; key_prefix?: string }>(result.stdout, 'api-key')
   if (!output.api_key) {
-    throw new StartError('api_key', 'mint_failed', '`temps api-key` returned no key.')
+    throw new StartError('api_key', 'mint_failed', '`webcasa api-key` returned no key.')
   }
   return { apiKey: output.api_key, keyPrefix: output.key_prefix ?? output.api_key.slice(0, 8) }
 }
@@ -879,7 +888,7 @@ export async function waitForServer(state: LocalState, paths: LocalPaths, pid: n
       throw new StartError(
         'server',
         'exited',
-        `Temps exited during startup. Last lines of ${paths.log}:\n${tailFile(paths.log)}`,
+        `Web.Casa exited during startup. Last lines of ${paths.log}:\n${tailFile(paths.log)}`,
       )
     }
     await new Promise((resolve) => setTimeout(resolve, 200))
@@ -887,7 +896,7 @@ export async function waitForServer(state: LocalState, paths: LocalPaths, pid: n
   throw new StartError(
     'server',
     'not_ready',
-    `Temps did not become healthy within ${timeoutMs / 1000}s. Last lines of ${paths.log}:\n${tailFile(paths.log)}`,
+    `Web.Casa did not become healthy within ${timeoutMs / 1000}s. Last lines of ${paths.log}:\n${tailFile(paths.log)}`,
   )
 }
 
@@ -1114,18 +1123,30 @@ export async function deleteLocalData(paths: LocalPaths): Promise<void> {
 // ── Skill ────────────────────────────────────────────────────────────────
 
 /**
- * The folder of the Temps skill. It ships inside the npm package
- * (`dist/skills/temps`); from a source checkout it is the repo's
- * `skills/temps`. Null when this build has neither.
+ * The folder of the Web.Casa skill. It ships inside the npm package
+ * (`dist/skills/webcasa`); from a source checkout it is the repo's
+ * `skills/webcasa` (falling back to `skills/temps` for legacy builds).
+ * Null when this build has neither.
  */
 export function findBundledSkill(from: string = fileURLToPath(import.meta.url)): string | null {
+  const ancestors: string[] = []
   let dir = dirname(from)
   for (let i = 0; i < 7; i++) {
-    const candidate = join(dir, 'skills', BUNDLED_SKILL)
-    if (existsSync(join(candidate, 'SKILL.md'))) return candidate
+    ancestors.push(dir)
     const parent = dirname(dir)
     if (parent === dir) break
     dir = parent
+  }
+  for (const rel of [
+    join('dist', 'skills', BUNDLED_SKILL),
+    join('skills', BUNDLED_SKILL),
+    join('dist', 'skills', 'temps'),
+    join('skills', 'temps'),
+  ]) {
+    for (const ancestor of ancestors) {
+      const candidate = join(ancestor, rel)
+      if (existsSync(join(candidate, 'SKILL.md'))) return candidate
+    }
   }
   return null
 }

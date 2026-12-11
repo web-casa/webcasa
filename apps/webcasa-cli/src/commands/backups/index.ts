@@ -376,7 +376,7 @@ async function listSchedules(options: { json?: boolean }): Promise<void> {
 
   if (schedules.length === 0) {
     info('No backup schedules configured')
-    info('Run: temps backups schedules create --name daily-backup --type full --schedule "0 0 2 * * *" --retention 30 --s3-source-id 1 -y')
+    info('Run: webcasa backups schedules create --name daily-backup --type full --schedule "0 0 2 * * *" --retention 30 --s3-source-id 1 -y')
     newline()
     return
   }
@@ -397,7 +397,7 @@ async function listSchedules(options: { json?: boolean }): Promise<void> {
 const SCHEDULE_EXTRA = fieldFlags<CreateBackupScheduleRequest>({
   target_all_services: { kind: 'bool', help: 'Back up every external service (the default when no --service-ids)' },
   service_ids: { kind: 'ints', help: 'Back up only these external services (repeatable)' },
-  include_control_plane: { kind: 'bool', help: "Also back up Temps' own database" },
+  include_control_plane: { kind: 'bool', help: "Also back up Web.Casa's own database" },
   max_runtime_secs: { kind: 'int', help: 'Cancel a run that takes longer than this' },
 })
 
@@ -494,7 +494,7 @@ async function createSchedule(options: CreateScheduleOptions): Promise<void> {
   })
 
   success(`Backup schedule #${schedule.id} created`)
-  info(`Enable/disable with: temps backups schedules enable/disable --id ${schedule.id}`)
+  info(`Enable/disable with: webcasa backups schedules enable/disable --id ${schedule.id}`)
 }
 
 async function showSchedule(options: ShowScheduleOptions): Promise<void> {
@@ -649,7 +649,7 @@ async function listSources(options: { json?: boolean }): Promise<void> {
 
   if (sources.length === 0) {
     info('No S3 sources configured')
-    info('Run: temps backups sources create --name my-s3 --bucket my-bucket --region us-east-1 --access-key AKIA... --secret-key ... -y')
+    info('Run: webcasa backups sources create --name my-s3 --bucket my-bucket --region us-east-1 --access-key AKIA... --secret-key ... -y')
     newline()
     return
   }
@@ -762,7 +762,7 @@ async function createSource(options: CreateSourceOptions): Promise<void> {
   })
 
   success(`S3 source #${source.id} created`)
-  info(`Use with schedules: temps backups schedules create --s3-source-id ${source.id} ...`)
+  info(`Use with schedules: webcasa backups schedules create --s3-source-id ${source.id} ...`)
 }
 
 async function showSource(options: ShowSourceOptions): Promise<void> {

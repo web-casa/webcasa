@@ -24,7 +24,7 @@ confirmation immediately before execution. Name the source artifact, recovery
 point, destination service/volume, overwrite behavior, and expected downtime.
 
 Prove the target service belongs to the intended project and environment; a
-CLI target context identifies only the Temps server. Before an in-place
+CLI target context identifies only the Web.Casa server. Before an in-place
 restore, define maintenance/write fencing, active-connection draining, a fresh
 pre-restore safety backup, rollback criteria, and a downtime estimate based on
 a comparable restore test. Stop if the platform cannot provide those controls.

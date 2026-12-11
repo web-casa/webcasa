@@ -151,7 +151,7 @@ export function registerDomainsCommands(program: Command): void {
     .option('-c, --challenge <type>', 'Challenge type (http-01 or dns-01)', 'http-01')
     .option(
       '--manual-dns',
-      'With dns-01, print the TXT record to add by hand even when a DNS provider in Temps manages the zone',
+      'With dns-01, print the TXT record to add by hand even when a DNS provider in Web.Casa manages the zone',
     )
     .option('-y, --yes', 'Skip confirmation prompts')
     .action(addDomain)
@@ -340,12 +340,12 @@ async function addDomain(options: AddOptions): Promise<void> {
       'Add this DNS record to verify ownership'
     )
     newline()
-    info(`Run "temps domains verify --domain ${domain}" after adding the record`)
-    info('Or add a DNS provider for this zone ("temps dns-providers") and Temps publishes it for you.')
+    info(`Run "webcasa domains verify --domain ${domain}" after adding the record`)
+    info('Or add a DNS provider for this zone ("webcasa dns-providers") and Web.Casa publishes it for you.')
   } else if (options.challenge === 'http-01') {
     newline()
     info('HTTP-01 challenge will be validated automatically when provisioning')
-    info(`Run "temps domains verify --domain ${domain}" to provision SSL certificate`)
+    info(`Run "webcasa domains verify --domain ${domain}" to provision SSL certificate`)
   }
 }
 
@@ -381,7 +381,7 @@ async function issueWithProvider(
   route: Extract<Dns01Route, { mode: 'provider' }>,
 ): Promise<void> {
   newline()
-  info(`${route.providerName} manages ${route.zone}: Temps publishes the challenge record itself.`)
+  info(`${route.providerName} manages ${route.zone}: Web.Casa publishes the challenge record itself.`)
   const setup = await withSpinner(`Publishing the _acme-challenge record through ${route.providerName}...`, async () => {
     const { data, error } = await setupDnsChallengeApi({
       client,
@@ -393,7 +393,7 @@ async function issueWithProvider(
   })
   if (!setup?.success) {
     warning(setup?.message ?? 'The DNS provider did not publish the challenge record.')
-    info(`Retry with "temps domains dns-challenge --domain-id ${domainId} --provider-id ${route.providerId}"`)
+    info(`Retry with "webcasa domains dns-challenge --domain-id ${domainId} --provider-id ${route.providerId}"`)
     return
   }
   const name = `_acme-challenge.${wildcardBaseDomain(domain)}`
@@ -403,7 +403,7 @@ async function issueWithProvider(
   )
   if (!visible) {
     warning(`${name} is not visible yet, so the order was not finalized (Let's Encrypt validates once).`)
-    info(`Once it resolves, run "temps domains orders finalize --domain-id ${domainId}"`)
+    info(`Once it resolves, run "webcasa domains orders finalize --domain-id ${domainId}"`)
     return
   }
   const finalized = await withSpinner('Asking Let\'s Encrypt to validate and issue...', async () => {
@@ -678,7 +678,7 @@ async function listOrders(options: { json?: boolean }): Promise<void> {
 
   if (result.length === 0) {
     info('No ACME orders found')
-    info('Run: temps domains orders create --domain-id <id>')
+    info('Run: webcasa domains orders create --domain-id <id>')
     newline()
     return
   }
@@ -826,11 +826,11 @@ async function createOrder(options: OrderCreateOptions): Promise<void> {
       newline()
     }
     info('After adding DNS records, run:')
-    info(`  temps domains orders finalize --domain-id ${domainId}`)
+    info(`  webcasa domains orders finalize --domain-id ${domainId}`)
   } else {
     newline()
     info('HTTP-01 challenge will be validated automatically')
-    info(`Run: temps domains orders finalize --domain-id ${domainId}`)
+    info(`Run: webcasa domains orders finalize --domain-id ${domainId}`)
   }
 }
 
@@ -974,7 +974,7 @@ async function dnsChallengeSetup(options: DnsChallengeOptions): Promise<void> {
   if (result.success) {
     newline()
     info('DNS records created. You can now finalize the order:')
-    info(`  temps domains orders finalize --domain-id ${domainId}`)
+    info(`  webcasa domains orders finalize --domain-id ${domainId}`)
   }
   newline()
 }
@@ -1041,7 +1041,7 @@ async function httpChallengeDebug(options: HttpDebugOptions): Promise<void> {
   if (!result.challenge_exists) {
     newline()
     info('No active HTTP challenge found for this domain.')
-    info('Create an order first: temps domains orders create --domain-id <id>')
+    info('Create an order first: webcasa domains orders create --domain-id <id>')
   }
 
   newline()

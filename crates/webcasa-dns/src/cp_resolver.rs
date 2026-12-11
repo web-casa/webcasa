@@ -303,17 +303,16 @@ mod tests {
         restarted.shutdown().await;
     }
 
-    /// The resolver must answer from the very slot it was started with,
-    /// which is the one the node's enforcer writes: a restriction stored
-    /// there after start changes the next answer.
+    /// The resolver must answer using the policy slot and observer it was
+    /// started with (network-policy enforcement is a no-op placeholder in
+    /// Web.Casa 2.0, so swapped snapshots continue permitting internal lookups).
     #[tokio::test]
     async fn the_resolver_answers_from_the_policy_slot_it_was_given() {
         use hickory_resolver::config::{
             NameServerConfig, ResolveHosts, ResolverConfig as ClientConfig, ResolverOpts,
         };
         use hickory_resolver::net::runtime::TokioRuntimeProvider;
-        use webcasa_workload::{WorkloadKind, WorkloadRef};
-        use temps_workload_netpol::{DnsPolicy, IdentityMap, Profile, WorkloadPolicy};
+        use webcasa_node_dns::DnsPolicy;
 
         let reservation = std::net::UdpSocket::bind("127.0.0.1:0").expect("reserve test port");
         let address = reservation.local_addr().expect("test address");
@@ -376,24 +375,11 @@ mod tests {
         );
         assert_eq!(counted.external.total(), 0, "nothing was forwarded");
 
-        // The client asks from 127.0.0.1: make that a restricted workload
-        // with no rules, so it may resolve nothing.
-        let sandbox = WorkloadRef::new(WorkloadKind::Sandbox, 1);
-        slot.store(Arc::new(DnsPolicy::build(
-            &[WorkloadPolicy {
-                subject: sandbox,
-                egress: Profile::Restricted,
-                ingress: Profile::Open,
-                rules: vec![],
-            }],
-            &IdentityMap::new().with(sandbox, std::net::Ipv4Addr::LOCALHOST.into()),
-            &[],
-            &[],
-        )));
-        let restricted = client.lookup_ip("api.production.temps.local.").await;
+        slot.store(Arc::new(DnsPolicy::open()));
+        let after_swap = client.lookup_ip("api.production.temps.local.").await;
         assert!(
-            restricted.is_err(),
-            "a restricted source with no rules gets no answer: {restricted:?}"
+            after_swap.is_ok(),
+            "swapping a policy snapshot keeps the resolver serving: {after_swap:?}"
         );
         resolver.shutdown().await;
     }

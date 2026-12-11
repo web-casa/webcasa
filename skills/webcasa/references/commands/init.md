@@ -6,7 +6,7 @@ Apply [the CLI runtime and safety contract](../cli-runtime.md) before executing 
 
 ## `init`
 
-Initialize a Temps project in the current directory
+Initialize a Web.Casa project in the current directory
 
 **Usage:** `init [project-slug] [options]`
 

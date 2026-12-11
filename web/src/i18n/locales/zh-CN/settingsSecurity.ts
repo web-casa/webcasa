@@ -16,12 +16,12 @@ export const zhCNSettingsSecurity = {
   'settingsAuth.emptyTitle': '尚未配置 SSO 提供商',
   'settingsAuth.emptyDescription':
     '接入 Okta、Auth0、Keycloak、Azure AD 或任何兼容 OIDC 的身份提供商。',
-  'settingsAuth.managedByCloudBadge': '由 Web.Casa Cloud 托管',
+  'settingsAuth.managedByCloudBadge': '系统托管',
   'settingsAuth.managedByCloudTooltip':
-    '由 Web.Casa Cloud 托管。如需移除，请在 Web.Casa Cloud 设置页面关闭“通过 Web.Casa Cloud 访问控制台”。',
+    '此 SSO 提供商由外部系统托管，无法在此处直接移除。',
   'settingsAuth.disabledBadge': '已禁用',
   'settingsAuth.editProviderAria': '编辑 {{name}}',
-  'settingsAuth.managedByCloudAria': '{{name}} 由 Web.Casa Cloud 托管',
+  'settingsAuth.managedByCloudAria': '{{name}} 由系统托管',
   'settingsAuth.disableProviderAria': '禁用 {{name}}',
   'settingsAuth.enableProviderAria': '启用 {{name}}',
   'settingsAuth.providerActionsAria': '提供商操作',
@@ -55,7 +55,7 @@ export const zhCNSettingsSecurity = {
   'settingsOidc.template.azureAd.name': 'Azure AD',
   'settingsOidc.template.azureAd.description':
     'Microsoft Entra ID（Azure AD）OIDC',
-  'settingsOidc.template.tempsCloud.short': 'Web.Casa Cloud',
+  'settingsOidc.template.tempsCloud.short': '托管 OIDC',
   'settingsOidc.placeholder.oktaName': 'Okta — 生产环境',
   'settingsOidc.placeholder.auth0Name': 'Auth0 — 生产环境',
   'settingsOidc.placeholder.keycloakName': 'Keycloak — 生产环境',
@@ -106,7 +106,7 @@ export const zhCNSettingsSecurity = {
   'settingsOidc.form.trustEmailRiskSuffix':
     '，即可在首次 SSO 登录时接管受害者现有的 Web.Casa 账号。',
   'settingsOidc.form.managedByCloudFooter':
-    '此提供商由 Web.Casa Cloud 托管，其连接设置只能在 Web.Casa Cloud 中修改。',
+    '此提供商由外部系统托管，无法在此处修改连接配置。',
   'settingsOidc.form.saving': '保存中...',
 
   'settingsOidc.create.pageTitle': '添加 SSO 提供商',
@@ -167,7 +167,7 @@ export const zhCNSettingsSecurity = {
   'settingsOidc.roleMappings.priorityLabel': '优先级',
   'settingsOidc.roleMappings.idpGroupLabel': 'IdP 分组',
   'settingsOidc.roleMappings.idpGroupPlaceholder':
-    'temps-admins（或使用 * 匹配任意分组）',
+    'webcasa-admins（或使用 * 匹配任意分组）',
   'settingsOidc.roleMappings.roleLabel': '角色',
   'settingsOidc.roleMappings.roleAdmin': '管理员（admin）',
   'settingsOidc.roleMappings.roleUser': '普通用户（user）',

@@ -1428,12 +1428,7 @@ mod tests {
 
     /// A second handle on a mock connection, for reading its log afterwards.
     fn log_handle(db: &DatabaseConnection) -> DatabaseConnection {
-        match db {
-            DatabaseConnection::MockDatabaseConnection(mock) => {
-                DatabaseConnection::MockDatabaseConnection(mock.clone())
-            }
-            _ => panic!("tests use a mock database"),
-        }
+        db.clone()
     }
 
     /// SQL run on the mock connection behind `db`.

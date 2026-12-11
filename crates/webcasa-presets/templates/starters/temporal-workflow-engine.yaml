@@ -3,7 +3,7 @@
 slug: temporal-workflow-engine
 name: Temporal Workflow Engine
 kind: starter
-description: Self-hosted Temporal with persistent storage, bounded resources and a password-protected console. Separate from Temps durable workflows; use the upstream SDK and back up its named volumes.
+description: Self-hosted Temporal with persistent storage, bounded resources and a password-protected console. Separate from Web.Casa durable workflows; use the upstream SDK and back up its named volumes.
 git:
   url: https://github.com/gotempsh/temps.git
   ref: 0ae00324222f0e64953023d1d1fafd7ab5c5c187

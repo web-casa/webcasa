@@ -50,10 +50,10 @@ export const zhCNNodesMeshLifecycle = {
   'nodesMesh.turnOff.action': '关闭网格',
   'nodesMesh.turnOff.confirmTitle': '确认关闭 WireGuard 网格？',
   'nodesMesh.turnOff.confirmDescription':
-    '在重新开启前，节点将无法通过互联网加入集群。控制平面的 WireGuard 网卡接口会在 temps 下次重启后移除。',
+    '在重新开启前，节点将无法通过互联网加入集群。控制平面的 WireGuard 网卡接口会在 Web.Casa 下次重启后移除。',
   'nodesMesh.turnOff.toastSuccessTitle': '已关闭 WireGuard 网格',
   'nodesMesh.turnOff.toastSuccessDescription':
-    '控制平面已停止维护网格端；相关网卡接口会在 temps 重启后移除。',
+    '控制平面已停止维护网格端；相关网卡接口会在 Web.Casa 重启后移除。',
   'nodesMesh.turnOff.toastErrorTitle': '无法关闭 WireGuard 网格',
 
   // NetworkIdAction.tsx
@@ -226,9 +226,9 @@ export const zhCNNodesMeshLifecycle = {
   'nodesLifecycle.overviewAlerts.durationDaysOther': '{{count}} 天',
   'nodesLifecycle.overviewAlerts.unreachableTitle': '{{name}} 未上报心跳',
   'nodesLifecycle.overviewAlerts.unreachableSilent':
-    '已 {{duration}} 未收到心跳。该节点上的工作负载可能仍在运行，但不会再调度新负载，且此处显示的状态已过时。请检查机器上的代理是否正在运行（systemctl status temps-agent）。',
+    '已 {{duration}} 未收到心跳。该节点上的工作负载可能仍在运行，但不会再调度新负载，且此处显示的状态已过时。请检查机器上的代理是否正在运行（systemctl status webcasa-agent）。',
   'nodesLifecycle.overviewAlerts.unreachableNever':
-    '该节点的代理从未上报过状态。请检查机器上的代理是否正在运行（systemctl status temps-agent）。',
+    '该节点的代理从未上报过状态。请检查机器上的代理是否正在运行（systemctl status webcasa-agent）。',
   'nodesLifecycle.overviewAlerts.alarmFallback':
     '该节点的一条告警规则正在触发。',
   'nodesLifecycle.overviewAlerts.openMonitoring': '查看监控',

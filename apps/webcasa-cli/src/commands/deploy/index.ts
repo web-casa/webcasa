@@ -72,7 +72,7 @@ export function registerDeployCommands(program: Command): void {
     .alias('deploy-image')
     .description('Deploy a pre-built Docker image')
     .option('--image <image>', 'Docker image reference (e.g., ghcr.io/org/app:v1.0)')
-    .option('--external-image-id <id>', 'Deploy an image already registered with Temps instead of --image')
+    .option('--external-image-id <id>', 'Deploy an image already registered with Web.Casa instead of --image')
     .option('--claim-local', "--image is on the platform host's Docker daemon, not in a registry: claim it")
     .option('-p, --project <project>', 'Project slug or ID')
     .option('-e, --environment <env>', 'Target environment name', 'production')
@@ -217,7 +217,7 @@ export function registerDeployCommands(program: Command): void {
   failureReport
     .command('send')
     .description(
-      'Send a failure report to the Temps team. Reads report text from --text-file, ' +
+      'Send a failure report to the Web.Casa team. Reads report text from --text-file, ' +
         'or stdin if piped, or defaults to the redacted preview.',
     )
     .requiredOption('-p, --project-id <id>', 'Project ID')

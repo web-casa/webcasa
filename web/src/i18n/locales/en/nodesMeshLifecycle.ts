@@ -50,10 +50,10 @@ export const enNodesMeshLifecycle = {
   'nodesMesh.turnOff.action': 'Turn off mesh',
   'nodesMesh.turnOff.confirmTitle': 'Turn off the WireGuard mesh?',
   'nodesMesh.turnOff.confirmDescription':
-    "Nodes can no longer join over the internet until it is turned on again. The control plane's WireGuard interface goes away the next time temps restarts.",
+    "Nodes can no longer join over the internet until it is turned on again. The control plane's WireGuard interface goes away the next time Web.Casa restarts.",
   'nodesMesh.turnOff.toastSuccessTitle': 'WireGuard mesh turned off',
   'nodesMesh.turnOff.toastSuccessDescription':
-    'The control plane stops tending its end; the interface goes away when temps restarts.',
+    'The control plane stops tending its end; the interface goes away when Web.Casa restarts.',
   'nodesMesh.turnOff.toastErrorTitle': 'Could not turn off the WireGuard mesh',
 
   // NetworkIdAction.tsx
@@ -233,9 +233,9 @@ export const enNodesMeshLifecycle = {
   'nodesLifecycle.overviewAlerts.durationDaysOther': '{{count}} days',
   'nodesLifecycle.overviewAlerts.unreachableTitle': '{{name}} is not reporting',
   'nodesLifecycle.overviewAlerts.unreachableSilent':
-    'No heartbeat for {{duration}}. Its workloads may still run, but nothing new is placed on it and its status here is out of date. Check that the agent is running on the machine (systemctl status temps-agent).',
+    'No heartbeat for {{duration}}. Its workloads may still run, but nothing new is placed on it and its status here is out of date. Check that the agent is running on the machine (systemctl status webcasa-agent).',
   'nodesLifecycle.overviewAlerts.unreachableNever':
-    'Its agent has never reported. Check that it is running on the machine (systemctl status temps-agent).',
+    'Its agent has never reported. Check that it is running on the machine (systemctl status webcasa-agent).',
   'nodesLifecycle.overviewAlerts.alarmFallback':
     'An alert rule of this node is firing.',
   'nodesLifecycle.overviewAlerts.openMonitoring': 'Open monitoring',

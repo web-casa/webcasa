@@ -622,7 +622,7 @@ fn remote_app_ports_only_bind_private_interfaces() {
 
     let public = private_remote_bind_address("203.0.113.10")
         .expect_err("public worker address must not expose an app port");
-    assert!(public.to_string().contains("outside the Temps proxy"));
+    assert!(public.to_string().contains("outside the Web.Casa proxy"));
     assert!(private_remote_bind_address("worker.example.com").is_err());
 
     let expected = PortMapping {
@@ -1297,6 +1297,7 @@ async fn retaining_a_failed_container_survives_a_broken_log_writer() {
             host_port: 18080,
             image_name: "checkout:broken".to_string(),
             node_id: None,
+            ssh_server_id: None,
         });
     start_idle_log_stream(&job);
     let context = WorkflowContext::new("run-42".to_string(), 42, 2, 3, Arc::new(BrokenLogWriter));
@@ -1570,6 +1571,7 @@ async fn failed_app_container_is_registered_without_becoming_ready() {
             host_port: 18080,
             image_name: "checkout:broken".to_string(),
             node_id: Some(7),
+            ssh_server_id: None,
         });
     let context = WorkflowContext::new("run-42".to_string(), 42, 2, 3, Arc::new(TestLogWriter));
 
@@ -2680,6 +2682,9 @@ async fn test_node_scheduling_with_target_nodes_filter() {
             }
             crate::services::NodeAssignment::Local => {
                 panic!("explicit target nodes must exclude the control plane")
+            }
+            crate::services::NodeAssignment::SshServer { .. } => {
+                panic!("explicit target nodes must exclude SSH servers")
             }
         }
     }

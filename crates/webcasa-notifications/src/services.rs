@@ -451,7 +451,7 @@ pub enum EmailDeliveryError {
     #[error(
         "SMTP server {smtp_host}:{smtp_port} (TLS mode: {tls_mode}) did not accept the message \
          for any of {attempted} recipient(s): {failures}. Check that {smtp_host}:{smtp_port} is \
-         reachable from the Temps server and that the TLS mode matches what the server expects, \
+         reachable from the Web.Casa server and that the TLS mode matches what the server expects, \
          then retry"
     )]
     AllRecipientsFailed {
@@ -1499,7 +1499,7 @@ impl EmailProvider {
                 <tr><td style="padding: 24px 32px; background: #0f172a; border-radius: 8px 8px 0 0;">
                     <table width="100%" cellpadding="0" cellspacing="0">
                         <tr>
-                            <td style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; font-size: 18px; font-weight: 700; color: #ffffff; letter-spacing: -0.02em;">Temps</td>
+                            <td style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; font-size: 18px; font-weight: 700; color: #ffffff; letter-spacing: -0.02em;">Web.Casa</td>
                             <td align="right" style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; font-size: 12px; color: #94a3b8;">{timestamp}</td>
                         </tr>
                     </table>
@@ -1535,7 +1535,7 @@ impl EmailProvider {
                 <tr><td style="padding: 16px 32px; background: #f9fafb; border-top: 1px solid #e5e7eb; border-radius: 0 0 8px 8px; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;">
                     <table width="100%" cellpadding="0" cellspacing="0">
                         <tr>
-                            <td style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; font-size: 12px; color: #9ca3af;">Sent by Temps &middot; Self-hosted PaaS</td>
+                            <td style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; font-size: 12px; color: #9ca3af;">Sent by Web.Casa &middot; Self-hosted PaaS</td>
                             <td align="right" style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; font-size: 12px; color: #9ca3af;">{priority} priority</td>
                         </tr>
                     </table>
@@ -1606,11 +1606,11 @@ impl EmailProvider {
         )]
         let host = std::env::var("TEMPS_HOSTNAME")
             .or_else(|_| std::env::var("TEMPS_PUBLIC_HOSTNAME"))
-            .unwrap_or_else(|_| "temps instance".to_string());
+            .unwrap_or_else(|_| "webcasa instance".to_string());
 
-        let subject = "[Temps] Notification provider health check";
+        let subject = "[Web.Casa] Notification provider health check";
         let plain_body = format!(
-            "Temps notification provider health check\n\
+            "Web.Casa notification provider health check\n\
              \n\
              This is an automated message confirming that the email notification provider \
              is reachable and authorised to send mail.\n\
@@ -1621,7 +1621,7 @@ impl EmailProvider {
              Timestamp:  {timestamp}\n\
              \n\
              If you didn't expect this email, an operator triggered a health check from \
-             the Temps notifications dashboard. No action is required.\n",
+             the Web.Casa notifications dashboard. No action is required.\n",
             host = host,
             smtp_host = self.smtp_host,
             smtp_port = self.smtp_port,
@@ -1699,7 +1699,7 @@ impl EmailProvider {
                 <tr><td style="padding: 24px 32px; background: #0f172a; border-radius: 8px 8px 0 0;">
                     <table width="100%" cellpadding="0" cellspacing="0">
                         <tr>
-                            <td style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; font-size: 18px; font-weight: 700; color: #ffffff; letter-spacing: -0.02em;">Temps</td>
+                            <td style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; font-size: 18px; font-weight: 700; color: #ffffff; letter-spacing: -0.02em;">Web.Casa</td>
                             <td align="right" style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; font-size: 12px; color: #94a3b8;">{timestamp}</td>
                         </tr>
                     </table>
@@ -1722,7 +1722,7 @@ impl EmailProvider {
                 <!-- Message -->
                 <tr><td style="padding: 16px 32px 8px; background: #ffffff;">
                     <p style="margin: 0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; font-size: 14px; color: #374151; line-height: 1.7;">
-                        Your Temps instance just verified that this email notification provider can authenticate against the SMTP relay and deliver mail to the configured recipients. No action is required &mdash; if you didn&rsquo;t trigger this check from the dashboard, you can safely ignore the message.
+                        Your Web.Casa instance just verified that this email notification provider can authenticate against the SMTP relay and deliver mail to the configured recipients. No action is required &mdash; if you didn&rsquo;t trigger this check from the dashboard, you can safely ignore the message.
                     </p>
                 </td></tr>
 
@@ -1748,7 +1748,7 @@ impl EmailProvider {
                 <tr><td style="padding: 16px 32px; background: #f9fafb; border-top: 1px solid #e5e7eb; border-radius: 0 0 8px 8px;">
                     <table width="100%" cellpadding="0" cellspacing="0">
                         <tr>
-                            <td style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; font-size: 12px; color: #9ca3af;">Sent by Temps &middot; Self-hosted PaaS</td>
+                            <td style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; font-size: 12px; color: #9ca3af;">Sent by Web.Casa &middot; Self-hosted PaaS</td>
                             <td align="right" style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; font-size: 12px; color: #9ca3af;">Automated health check</td>
                         </tr>
                     </table>
@@ -1992,7 +1992,7 @@ impl NotificationProvider for WebhookProvider {
         let test_payload = serde_json::json!({
             "test": true,
             "type": "health_check",
-            "message": "Temps webhook health check",
+            "message": "Web.Casa webhook health check",
             "timestamp": Utc::now().to_rfc3339(),
         });
 
@@ -3148,8 +3148,8 @@ impl NotificationService {
                 }
             };
             let notification = Notification::new(
-                "Temps test notification",
-                "This is a test alert from your Temps notification settings. No action is required.",
+                "Web.Casa test notification",
+                "This is a test alert from your Web.Casa notification settings. No action is required.",
             );
             // A provider test must exercise delivery, not only configuration.
             // Otherwise the UI can report success while credentials, routing,
@@ -3210,8 +3210,8 @@ impl NotificationService {
         let (route, providers) = self.routing_service.route_with_providers(route_id).await?;
         let severity = NotificationRoutingService::parse_severity(&route.min_severity)?;
         let notification = Notification::new(
-            format!("Temps test notification: route \"{}\"", route.name),
-            "This is a test alert sent through a notification route from your Temps notification settings. No action is required.",
+            format!("Web.Casa test notification: route \"{}\"", route.name),
+            "This is a test alert sent through a notification route from your Web.Casa notification settings. No action is required.",
         )
         .with_severity(severity);
 
@@ -5020,9 +5020,9 @@ mod tests {
 
         // Branding: header bar and footer must be present so the message
         // reads as a real Temps email, not a debug ping.
-        assert!(html.contains(">Temps<"), "expected Temps brand header");
+        assert!(html.contains(">Web.Casa<"), "expected Web.Casa brand header");
         assert!(
-            html.contains("Sent by Temps"),
+            html.contains("Sent by Web.Casa"),
             "expected footer attribution"
         );
         assert!(html.contains("Health check"), "expected status badge");

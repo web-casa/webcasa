@@ -1,16 +1,18 @@
 ---
 name: add-error-tracking
 description: |
-  Add Temps error tracking to applications using the Sentry-compatible SDK. Temps exposes a Sentry-compatible DSN that works with the official Sentry SDK for each language/framework — no code changes beyond initialization are required. Use when the user wants to: (1) Add error tracking to any app (React, Next.js, Vue, Svelte, Angular, Node.js, Python, Go, Rust, Ruby, Java, PHP, .NET, React Native, Flutter), (2) Wire up uncaught exception and unhandled promise rejection capture, (3) Configure session replay for errors, (4) Upload source maps for readable stack traces, (5) Report releases and environments, (6) Capture custom errors/messages. Triggers: "add error tracking", "add sentry", "track exceptions", "report errors", "temps error tracking", "wire up error monitoring".
+  Add Sentry-compatible error tracking to applications deployed on Web.Casa. Works with the official Sentry SDK for each language/framework — no code changes beyond initialization are required. Use when the user wants to: (1) Add error tracking to any app (React, Next.js, Vue, Svelte, Angular, Node.js, Python, Go, Rust, Ruby, Java, PHP, .NET, React Native, Flutter), (2) Wire up uncaught exception and unhandled promise rejection capture, (3) Upload source maps for readable stack traces, (4) Report releases and environments, (5) Capture custom errors/messages. Triggers: "add error tracking", "add sentry", "track exceptions", "report errors", "webcasa error tracking", "wire up error monitoring".
 ---
 
 # Add Error Tracking
 
-Integrate Temps error tracking (Sentry-compatible) into an application. The Temps DSN is a drop-in replacement for a Sentry DSN — use the official Sentry SDK for the user's platform and point it at the Temps DSN via an environment variable.
+> **Note (Web.Casa 2.0 compatibility):** Built-in error-tracking ingestion was pruned from the slimmed Web.Casa 2.0 single-binary core; this guide applies to compatible Sentry-protocol ingestion endpoints (self-hosted GlitchTip/Sentry or compatible SDK deployments).
+
+Integrate Sentry-compatible error tracking into an application deployed on Web.Casa. Use the official Sentry SDK for the user's platform and point it at the target DSN via an environment variable.
 
 ## Prefer Sentry's official per-framework skills when available
 
-Temps is Sentry wire-compatible, so every skill Sentry publishes for their SDKs works against a Temps DSN. If the user's CLI already has one of these installed, route them to it and only substitute the DSN:
+Every skill Sentry publishes for their official SDKs works against any Sentry wire-compatible DSN. If the user's CLI already has one of these installed, route them to it and only substitute the DSN:
 
 | User's platform | Sentry skill | Source |
 |---|---|---|
@@ -23,7 +25,7 @@ Temps is Sentry wire-compatible, so every skill Sentry publishes for their SDKs 
 
 For platforms Sentry has no dedicated skill for (Vue, Svelte, Angular, Python, Go, Rust, Ruby, Java, PHP, .NET, Flutter, etc.), follow the setup in this file directly.
 
-**Always set the DSN from an environment variable — never hardcode it.** The user will point the env var at their Temps DSN instead of a Sentry DSN.
+**Always set the DSN from an environment variable — never hardcode it.** The user will point the env var at their error-tracking DSN.
 
 ## Detect the platform
 
@@ -47,16 +49,13 @@ Infer the platform from the codebase:
 
 ## Get the DSN
 
-The user's Temps project exposes a DSN at **Error Tracking → DSN & Setup**. It looks like:
+A Sentry-compatible DSN looks like:
 
 ```
-https://<public_key>@<temps-host>/<project_id>
+https://<public_key>@<ingest-host>/<project_id>
 ```
 
-If the user has not provided a DSN, tell them to:
-1. Open their project in the Temps dashboard
-2. Go to **Error Tracking → DSN & Setup**
-3. Copy the DSN for the target environment
+If the user has not provided a DSN, ask them to copy the DSN for the target environment from their error-tracking dashboard and configure it as an environment variable in Web.Casa (`webcasa environments vars set`).
 
 Always store the DSN in an environment variable. The exact variable name depends on the platform (browser bundlers often require a prefix to expose vars to the client):
 
@@ -70,7 +69,7 @@ Always store the DSN in an environment variable. The exact variable name depends
 
 ```bash
 # .env
-SENTRY_DSN=https://<public_key>@<temps-host>/<project_id>
+SENTRY_DSN=https://<public_key>@<ingest-host>/<project_id>
 ```
 
 ## Browser SDKs: also pass `tunnel`
@@ -86,15 +85,15 @@ Sentry.init({
 });
 ```
 
-Why: without `tunnel`, the SDK POSTs straight to the DSN's host (the Temps
-console), which is a third-party, cross-origin request from the app's own
+Why: without `tunnel`, the SDK POSTs straight to the DSN's host (the ingest
+server), which is a third-party, cross-origin request from the app's own
 domain — ad blockers commonly block it, and it costs a CORS preflight on
 every event. With `tunnel` set to a same-origin path, the browser posts to
-the app's own domain instead; Temps' proxy forwards anything under
-`/api/_temps` to the console regardless of which project domain it arrived
+the app's own domain instead; compatible Web.Casa proxies forward anything under
+`/api/_temps` to the ingest backend regardless of which project domain it arrived
 on, so this works unmodified on custom domains and preview URLs.
 
-The value is a fixed path, not a secret — Temps injects it automatically as
+The value is a fixed path, not a secret — compatible deployments inject it automatically as
 an env var alongside the DSN, under the same bundler-specific public prefix
 (so if the DSN reaches the client bundle, the tunnel path does too):
 
@@ -105,22 +104,21 @@ an env var alongside the DSN, under the same bundler-specific public prefix
 | SvelteKit | `PUBLIC_SENTRY_DSN` | `PUBLIC_SENTRY_TUNNEL` |
 | Angular | `SENTRY_DSN` (via `environment.ts`) | *(none — no public-prefix convention; skip `tunnel`)* |
 
-If deploying outside Temps (or the tunnel var isn't set for some other
+If deploying outside Web.Casa (or the tunnel var isn't set for some other
 reason), you have two options. Omit `tunnel` — the SDK falls back to posting
 straight to the DSN host, which still works, just cross-origin. Or point
-`tunnel` at the **absolute** tunnel URL of the Temps instance, e.g.
-`tunnel: "https://your-temps-instance.example.com/api/_temps/sentry/envelope"`:
+`tunnel` at the **absolute** tunnel URL of the compatible ingest instance, e.g.
+`tunnel: "https://your-webcasa-instance.example.com/api/_temps/sentry/envelope"`:
 the endpoint resolves the project from the DSN the SDK embeds in the envelope,
-so it does not need the app to be served by Temps. That keeps the tunnel's
-ad-blocker resistance for an app Temps does not host, at the cost of the
+so it does not need the app to be served by Web.Casa. That keeps the tunnel's
+ad-blocker resistance for an app Web.Casa does not host, at the cost of the
 cross-origin request the same-origin variant avoids.
 
 Leave out `Sentry.replayIntegration()` and `tracesSampleRate` for browser
-projects unless you specifically want them — Temps doesn't yet ingest Sentry
-session replay or performance transactions, so that traffic would be
-uploaded (through the tunnel, using the visitor's bandwidth) and discarded
-server-side. Use Temps' own session replay and analytics SDKs for those
-instead (see the `add-session-recording` and `add-react-analytics` skills).
+projects unless your error-tracking backend specifically ingests them — compatible
+Sentry-protocol backends without replay/transaction ingestion discard that traffic.
+Use `@webcasa/react-analytics` or OpenTelemetry for analytics/tracing instead
+(see the `add-session-recording` and `add-react-analytics` skills).
 
 ## Platform setup
 
@@ -154,8 +152,8 @@ console.
 
 **Do not** set `tunnelRoute` in `withSentryConfig` — it's a different
 mechanism (forwards through a Next.js server route) and its own docs state
-it doesn't work with self-hosted Sentry, which is what Temps' DSN
-compatibility layer is. Use the `tunnel` option shown above instead.
+it doesn't work with self-hosted Sentry-compatible DSN layers. Use the
+`tunnel` option shown above instead.
 
 ### React (Vite, Remix, CRA)
 
@@ -529,7 +527,7 @@ sentry::capture_message("Something notable happened", sentry::Level::Warning);
 
 ## Source maps (JS/TS only)
 
-Upload source maps during CI so the Temps dashboard shows original source in stack traces.
+Upload source maps during CI so the error-tracking dashboard shows original source in stack traces.
 
 ```bash
 npm install --save-dev @sentry/cli
@@ -543,19 +541,19 @@ sentry-cli sourcemaps upload \
   ./dist
 ```
 
-The Temps dashboard also accepts source map uploads via **Error Tracking → Source Maps** in the UI.
+Compatible dashboards also accept source map uploads via **Error Tracking → Source Maps** in the UI.
 
 ## Verification
 
 After wiring up:
 
 1. Throw a deliberate error from the app:
-   - JS / TS: `throw new Error('Temps error tracking test');`
-   - Python: `raise Exception('Temps error tracking test')`
-   - Go: `sentry.CaptureException(errors.New("Temps test"))`
-   - Rust: `panic!("Temps test")` (inside a handler caught by the Sentry integration)
+   - JS / TS: `throw new Error('Web.Casa error tracking test');`
+   - Python: `raise Exception('Web.Casa error tracking test')`
+   - Go: `sentry.CaptureException(errors.New("Web.Casa test"))`
+   - Rust: `panic!("Web.Casa test")` (inside a handler caught by the Sentry integration)
 2. Run the app and trigger the path that throws.
-3. Open **Error Tracking → Error Groups** in the Temps dashboard — the error should appear within a few seconds.
+3. Open **Error Tracking → Error Groups** in your error-tracking dashboard — the error should appear within a few seconds.
 4. Confirm the stack trace and environment are populated.
 
 ## Common issues
@@ -565,4 +563,4 @@ After wiring up:
 - **Browser apps not reporting**: Make sure the env var uses the bundler's public prefix (`NEXT_PUBLIC_`, `VITE_`, `PUBLIC_`) so it reaches the client bundle.
 - **Events missing in production**: Confirm the deployment environment sets the DSN env var — local `.env` files are not copied automatically.
 - **Tunneled requests get 403**: the tunnel endpoint checks that the request's `Origin` (or `Referer`) matches the domain it arrived on — this rejects a script sending forged events to someone else's project, but also anything proxying/rewriting the request in a way that drops or rewrites `Origin`. Confirm nothing between the browser and the app strips that header.
-- **Tunneled requests get 404**: the tunnel resolves the project from the `Host` header via Temps' routing table — this only works for the domain(s) actually deployed on Temps. A `tunnel` env var used on a domain temps doesn't serve (e.g. testing against a different environment's URL) has nowhere to resolve to.
+- **Tunneled requests get 404**: the tunnel resolves the project from the `Host` header via Web.Casa's routing table — this only works for the domain(s) actually deployed on Web.Casa. A `tunnel` env var used on a domain Web.Casa doesn't serve (e.g. testing against a different environment's URL) has nowhere to resolve to.

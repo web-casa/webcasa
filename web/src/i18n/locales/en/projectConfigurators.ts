@@ -216,21 +216,15 @@ export const enProjectConfigurators = {
   'projectTour.step.overview.title': 'Overview',
   'projectTour.step.overview.body':
     'Your service home — deployments, status and setup all live here.',
-  'projectTour.step.analytics.title': 'Analytics',
-  'projectTour.step.analytics.body':
-    'Pageviews, visitors, funnels and session replays from your app.',
-  'projectTour.step.traces.title': 'Traces',
-  'projectTour.step.traces.body':
-    'Distributed OpenTelemetry traces — every request, span by span.',
-  'projectTour.step.errors.title': 'Error tracking',
-  'projectTour.step.errors.body':
-    'Exceptions with stack traces, grouped and alertable.',
-  'projectTour.step.metrics.title': 'Metrics',
-  'projectTour.step.metrics.body':
-    'Counters, histograms and gauges — with anomaly alerts.',
+  'projectTour.step.deployments.title': 'Deployments',
+  'projectTour.step.deployments.body':
+    'Track builds, roll back releases, and configure environments and build settings.',
   'projectTour.step.logs.title': 'Runtime logs',
   'projectTour.step.logs.body':
-    'Live logs streamed straight from your running containers.',
+    'Live logs streamed straight from your running containers and HTTP requests.',
+  'projectTour.step.variables.title': 'Environment variables',
+  'projectTour.step.variables.body':
+    'Manage secrets, environment variables, and deployment tokens across environments.',
   'projectTour.progress': 'Quick tour · {{current}}/{{total}}',
   'projectTour.closeAria': 'Close tour',
   'projectTour.back': 'Back',
@@ -259,4 +253,23 @@ export const enProjectConfigurators = {
   'projectDeliveryOption.loadError': 'Could not load delivery availability.',
   'projectDeliveryOption.cloudflareChoiceHint':
     'DNS connected. Create the profile above to use it.',
+
+  // ProjectConfigurator - Compose file & service filter
+  'projectConfigurator.compose.servicesInFile': 'Services in this file',
+  'projectConfigurator.compose.databaseTooltip':
+    "This looks like a database container — it won't have Web.Casa backup/restore. Consider excluding it and using a Web.Casa-managed database instead.",
+  'projectConfigurator.compose.uncheckedExcludedHint':
+    'Unchecked services are excluded from deployment entirely.',
+  'projectConfigurator.compose.filePathLabel': 'Compose file path',
+  'projectConfigurator.compose.backToDetected': 'Back to detected files',
+  'projectConfigurator.compose.filePathHint':
+    'Path to your compose file (e.g., docker-compose.yml, compose.yaml).',
+  'projectConfigurator.compose.readingServices':
+    'Reading services from compose file…',
+  'projectConfigurator.compose.fileLabel': 'Compose file',
+  'projectConfigurator.compose.enterCustomPath': 'Enter custom path',
+  'projectConfigurator.compose.filesFoundOne':
+    '{{count}} compose file found. Each service with exposed ports gets a subdomain automatically.',
+  'projectConfigurator.compose.filesFoundOther':
+    '{{count}} compose files found. Each service with exposed ports gets a subdomain automatically.',
 } as const

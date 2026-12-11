@@ -45,24 +45,22 @@ function renderShell(
   )
 }
 
-describe('NewProjectShell 3+1 source convergence', () => {
-  it('maps all 7 legacy ?source= values to converged groups and defaults cleanly', () => {
+describe('NewProjectShell 3-group source convergence', () => {
+  it('maps all 6 ?source= values to converged groups and defaults cleanly', () => {
     expect(projectSourceGroup('browse')).toBe('code')
     expect(projectSourceGroup('git-url')).toBe('code')
     expect(projectSourceGroup('templates')).toBe('templates')
     expect(projectSourceGroup('services')).toBe('templates')
     expect(projectSourceGroup('manual')).toBe('artifact')
     expect(projectSourceGroup('drop')).toBe('artifact')
-    expect(projectSourceGroup('monitor')).toBe('monitor')
     expect(projectSourceGroup(null)).toBe('')
 
     expect(defaultSourceForGroup('code')).toBe('browse')
     expect(defaultSourceForGroup('templates')).toBe('templates')
     expect(defaultSourceForGroup('artifact')).toBe('manual')
-    expect(defaultSourceForGroup('monitor')).toBe('monitor')
   })
 
-  it('renders 3 primary tabs plus 1 secondary monitor action and switches sub-sources', () => {
+  it('renders 3 primary tabs without the removed monitor external button and switches sub-sources', () => {
     const selected: ProjectSource[] = []
     const view = renderShell('browse', (s) => selected.push(s))
 
@@ -73,17 +71,14 @@ describe('NewProjectShell 3+1 source convergence', () => {
       'Image & static',
     ])
 
+    expect(
+      view.queryByRole('button', { name: 'Monitor external app' })
+    ).toBeNull()
+
     // Sub-source switcher for `code` group exposes Connected repos & Public Git URL.
     const publicGitBtn = view.getByRole('button', { name: 'Public Git URL' })
     fireEvent.click(publicGitBtn)
     expect(selected).toEqual(['git-url'])
-
-    // Header secondary button switches to `monitor`.
-    const monitorBtn = view.getByRole('button', {
-      name: 'Monitor external app',
-    })
-    fireEvent.click(monitorBtn)
-    expect(selected).toEqual(['git-url', 'monitor'])
   })
 
   it('keeps sub-source active state accurate for templates/services and manual/drop', () => {

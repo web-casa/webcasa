@@ -57,21 +57,27 @@ const SERVICE_TYPE_LABELS: Record<ServiceTypeRoute, string> = {
   postgres: 'PostgreSQL',
   mongodb: 'MongoDB',
   mariadb: 'MariaDB',
+  mysql: 'MySQL',
   redis: 'Redis',
-  s3: 'MinIO (S3)',
-  kv: 'KV',
-  blob: 'Blob',
-  minio: 'MinIO',
-  rustfs: 'RustFS',
+  valkey: 'Valkey',
+  tursodb: 'TursoDB',
+  s3: 'S3 (Legacy)',
+  kv: 'KV (Legacy)',
+  blob: 'Blob (Legacy)',
+  minio: 'MinIO (Legacy)',
+  rustfs: 'RustFS (Legacy)',
 }
 
 // Default parameters for each service type when using automation mode (-y)
 // These match the backend's required fields + sensible defaults
 const SERVICE_TYPE_DEFAULTS: Record<string, Record<string, unknown>> = {
   postgres: { database: 'myapp', username: 'postgres' },
+  mariadb: { database: 'app', username: 'app' },
+  mysql: { database: 'app', username: 'app' },
   mongodb: { database: 'myapp', username: 'mongoadmin' },
   redis: {},
-  s3: {},
+  valkey: {},
+  tursodb: {},
 }
 
 // JSON Schema → interactive prompt parameters
@@ -380,7 +386,7 @@ export function registerServicesCommands(program: Command): void {
     .option('-s, --set <key=value>', 'Set a parameter (repeatable)', collectSet, [])
     .option(
       '-e, --env <KEY=VALUE>',
-      'Container environment override (repeatable, e.g. TZ=Europe/Madrid). Variables Temps manages (credentials, ports, data paths, proxies, TEMPS_*) are refused with the reason',
+      'Container environment override (repeatable, e.g. TZ=Europe/Madrid). Variables Web.Casa manages (credentials, ports, data paths, proxies, TEMPS_*) are refused with the reason',
       collectSet,
       [],
     )
@@ -717,7 +723,7 @@ async function listServicesAction(options: { json?: boolean }): Promise<void> {
 
   if (services.length === 0) {
     info('No external services configured')
-    info('Run: temps services create --type postgres --name my-db')
+    info('Run: webcasa services create --type postgres --name my-db')
     newline()
     return
   }
@@ -944,7 +950,7 @@ async function createServiceAction(options: CreateOptions): Promise<void> {
 
   success(`${SERVICE_TYPE_LABELS[serviceType] || serviceType} service "${name}" created successfully`)
   info('The service is starting up...')
-  info('Run: temps services list to check the status')
+  info('Run: webcasa services list to check the status')
 }
 
 async function showService(options: ShowOptions): Promise<void> {
@@ -990,7 +996,7 @@ async function showService(options: ShowOptions): Promise<void> {
     if (service.continuous_archive_pinned_at) {
       keyValue('  pinned at', new Date(service.continuous_archive_pinned_at).toLocaleString())
     }
-    info('Change with: temps services repoint-continuous-archive-source --id <id> --s3-source <id>')
+    info('Change with: webcasa services repoint-continuous-archive-source --id <id> --s3-source <id>')
   }
 
   if (details.current_parameters && Object.keys(details.current_parameters).length > 0) {
@@ -1073,7 +1079,7 @@ async function startServiceAction(options: StartStopOptions): Promise<void> {
   })
 
   success('Service started')
-  info(`Run: temps services show --id ${options.id} to check the status`)
+  info(`Run: webcasa services show --id ${options.id} to check the status`)
 }
 
 async function stopServiceAction(options: StartStopOptions): Promise<void> {
@@ -1276,7 +1282,7 @@ async function updateServiceAction(options: UpdateOptions): Promise<void> {
   })
 
   success('Service updated')
-  info(`Run: temps services show --id ${options.id} to check the details`)
+  info(`Run: webcasa services show --id ${options.id} to check the details`)
 }
 
 async function upgradeServiceAction(options: UpgradeOptions): Promise<void> {
@@ -1314,7 +1320,7 @@ async function upgradeServiceAction(options: UpgradeOptions): Promise<void> {
   })
 
   success('Service upgrade initiated')
-  info(`Run: temps services show --id ${options.id} to check the status`)
+  info(`Run: webcasa services show --id ${options.id} to check the status`)
 }
 
 async function repointContinuousArchiveSourceAction(options: RepointContinuousArchiveSourceOptions): Promise<void> {
@@ -1451,7 +1457,7 @@ async function importServiceAction(options: ImportOptions): Promise<void> {
   })
 
   success(`Service "${name}" imported successfully`)
-  info('Run: temps services list to see all services')
+  info('Run: webcasa services list to see all services')
 }
 
 const DATABASE_MODES: DatabaseProvisioningMode[] = ['project', 'project_environment', 'custom']
@@ -1677,7 +1683,7 @@ async function connectAction(name: string, options: { project?: string; json?: b
 
   if (!service) {
     warning(`Service "${name}" not found`)
-    info('Run: temps services list to see available services')
+    info('Run: webcasa services list to see available services')
     return
   }
 
@@ -2101,7 +2107,7 @@ async function serviceEnablePgStatStatementsAction(
   })
 
   success(`pg_stat_statements enabled — service ${id} has been restarted.`)
-  info(`Run "temps services slow-queries --id ${id}" to view query stats.`)
+  info(`Run "webcasa services slow-queries --id ${id}" to view query stats.`)
 }
 
 // ── services metrics ────────────────────────────────────────────────────────
@@ -2160,7 +2166,7 @@ async function serviceMetricsLatestAction(options: ServiceMetricsLatestOptions):
 
   if (entries.length === 0) {
     info('No metrics recorded yet for this service')
-    info(`Run: temps services metrics enable --id ${id} to start collecting metrics`)
+    info(`Run: webcasa services metrics enable --id ${id} to start collecting metrics`)
     newline()
     return
   }
@@ -2256,7 +2262,7 @@ async function serviceMetricsStatusAction(options: ServiceMetricsStatusOptions):
     keyValue('Last received', new Date(status.last_received_at).toLocaleString())
   } else {
     info('No metrics received yet')
-    info(`Run: temps services metrics enable --id ${id} to start collecting metrics`)
+    info(`Run: webcasa services metrics enable --id ${id} to start collecting metrics`)
   }
   newline()
 }
@@ -2337,7 +2343,7 @@ async function toggleServiceMetrics(rawId: string, enabled: boolean): Promise<vo
 
   success(`Metric collection ${enabled ? 'enabled' : 'disabled'} for service ${id}`)
   if (enabled) {
-    info(`Run: temps services metrics latest --id ${id} once data has been collected`)
+    info(`Run: webcasa services metrics latest --id ${id} once data has been collected`)
   }
 }
 
@@ -2373,7 +2379,7 @@ async function serviceMetricsAlertRulesListAction(
 
   if (rules.length === 0) {
     info('No alert rules configured')
-    info(`Run: temps services metrics alert-rules create --id ${id} --name ... to add one`)
+    info(`Run: webcasa services metrics alert-rules create --id ${id} --name ... to add one`)
     newline()
     return
   }

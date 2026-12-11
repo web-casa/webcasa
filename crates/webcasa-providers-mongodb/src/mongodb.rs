@@ -95,7 +95,7 @@ pub struct MongodbInputConfig {
     pub container_name: Option<String>,
 
     /// Extra container environment variables, e.g. `{"TZ": "Europe/Madrid"}`.
-    /// Variables Temps manages are refused: `MONGO_*` (root credentials and
+    /// Variables Web.Casa manages are refused: `MONGO_*` (root credentials and
     /// initialization), loader and proxy settings, backup storage (`AWS_*`,
     /// `WALG_*`) and `TEMPS_*`. Values of secret-like names (passwords,
     /// tokens, keys) are write-only. Applied by recreating the container,

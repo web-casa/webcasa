@@ -108,13 +108,13 @@ export interface ConsoleExtensions {
   /** Compact actions placed top-right in the header (see [`ConsoleHeaderAction`]). */
   headerActions?: ConsoleHeaderAction[]
   /**
-   * Replaces the literal "Temps" wordmark in the sidebar header. Falls
-   * back to "Temps" when unset.
+   * Replaces the literal "Web.Casa" wordmark in the sidebar header. Falls
+   * back to "Web.Casa" when unset.
    *
    * `ReactNode`, not `string` — a product name is typically fetched
    * asynchronously (e.g. from a branding settings endpoint), so the
    * extension supplies a small component that resolves its own data and
-   * falls back to "Temps" itself while loading, the same pattern
+   * falls back to "Web.Casa" itself while loading, the same pattern
    * `headerActions` and `loginPage` already use for slots backed by a query.
    *
    * Exists for white-label branding: an operator-configured product name
@@ -124,7 +124,7 @@ export interface ConsoleExtensions {
    */
   logoText?: ReactNode
   /**
-   * Replaces the fixed `/svg/temps-icon.svg` mark in the sidebar header.
+   * Replaces the fixed Web.Casa mark in the sidebar header.
    * Falls back to the default icon when unset. Same `ReactNode`-not-`string`
    * reasoning as `logoText` — the icon is typically an async-fetched URL, so
    * the extension supplies a component that resolves its own data and falls

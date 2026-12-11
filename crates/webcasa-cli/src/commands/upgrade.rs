@@ -244,7 +244,7 @@ pub struct UpgradeCommand {
     #[arg(long)]
     pub version: Option<String>,
 
-    /// Path to the temps binary to replace. Defaults to the currently running binary.
+    /// Path to the webcasa binary to replace. Defaults to the currently running binary.
     #[arg(long)]
     pub path: Option<PathBuf>,
 
@@ -264,11 +264,11 @@ pub struct UpgradeCommand {
     pub check: bool,
 
     /// Print split-topology (ADR-017) console-restart guidance after the
-    /// upgrade. In split mode the proxy (`temps proxy`, a systemd-managed,
+    /// upgrade. In split mode the proxy (`webcasa proxy`, a systemd-managed,
     /// always-on service binding :80/:443) is untouched by an upgrade — only
-    /// the CONSOLE process you run (`temps serve --role=console`) needs a
+    /// the CONSOLE process you run (`webcasa serve --role=console`) needs a
     /// manual restart to pick up the new binary. This flag ONLY prints the
-    /// steps; temps does NOT restart, manage, or health-check anything for
+    /// steps; webcasa does NOT restart, manage, or health-check anything for
     /// you. Default output (without `--split`) is unchanged.
     #[arg(long)]
     pub split: bool,
@@ -298,8 +298,8 @@ pub struct UpgradeCommand {
     #[arg(long, env = "TEMPS_EE_LICENSE_PATH")]
     pub license_path: Option<PathBuf>,
 
-    /// Base URL of the Temps Cloud EE proxy (`--tier ee` only). Defaults to
-    /// `https://temps.sh`. Override for staging/local testing.
+    /// Base URL of the Web.Casa Cloud EE proxy (`--tier ee` only). Defaults to
+    /// `https://web.casa`. Override for staging/local testing.
     #[arg(long)]
     pub ee_api: Option<String>,
 
@@ -678,10 +678,10 @@ impl UpgradeCommand {
 
         println!();
         println!(
-            "  Successfully upgraded temps {} -> {}",
+            "  Successfully upgraded webcasa {} -> {}",
             current_version, latest_version
         );
-        println!("  Run `temps --version` to verify.");
+        println!("  Run `webcasa --version` to verify.");
 
         // Split topology (ADR-017): the upgrade swapped the on-disk binary but
         // did NOT restart anything. The proxy is systemd-managed and keeps
@@ -881,9 +881,9 @@ impl UpgradeCommand {
         }
 
         println!();
-        println!("  Successfully switched to Temps EE {}", version);
+        println!("  Successfully switched to Web.Casa EE {}", version);
         println!("  Restart the service to activate:");
-        println!("    sudo systemctl restart temps   # or your service manager");
+        println!("    sudo systemctl restart webcasa   # or your service manager");
         println!("  The binary will refuse to start without a valid license.");
 
         Ok(())
@@ -919,18 +919,18 @@ fn restart_guidance(split: bool) -> String {
     out.push('\n');
     out.push_str("  Split topology (ADR-017) — finish the upgrade manually:\n");
     out.push('\n');
-    out.push_str("  The new binary is in place, but temps did NOT restart anything.\n");
-    out.push_str("  • The PROXY (`temps proxy`) is your systemd-managed, always-on\n");
+    out.push_str("  The new binary is in place, but webcasa did NOT restart anything.\n");
+    out.push_str("  • The PROXY (`webcasa proxy`) is your systemd-managed, always-on\n");
     out.push_str("    service that serves :80/:443. It keeps running and serving\n");
     out.push_str("    traffic untouched — you do not restart it for a console upgrade.\n");
-    out.push_str("  • The CONSOLE (`temps serve --role=console`) is NOT managed by\n");
-    out.push_str("    temps. It is whatever YOU run it as — a manual process, a custom\n");
+    out.push_str("  • The CONSOLE (`webcasa serve --role=console`) is NOT managed by\n");
+    out.push_str("    webcasa. It is whatever YOU run it as — a manual process, a custom\n");
     out.push_str("    systemd unit, a supervised job, etc. You must restart it yourself\n");
     out.push_str("    so it loads the new binary.\n");
     out.push('\n');
     out.push_str("  1. Restart however you run the console, for example:\n");
     out.push_str("       # if you run it as a manual/foreground process: stop it, then\n");
-    out.push_str("       temps serve --role=console --console-address <host:port> \\\n");
+    out.push_str("       webcasa serve --role=console --console-address <host:port> \\\n");
     out.push_str(
         "         --proxy-address <proxy-host:port> [--proxy-tls-address <proxy-host:port>]\n",
     );
@@ -939,7 +939,7 @@ fn restart_guidance(split: bool) -> String {
     out.push_str("  2. Confirm the console is ready (expects 'ready' / HTTP 200):\n");
     out.push_str("       curl -fsS http://<console-address>/readyz\n");
     out.push('\n');
-    out.push_str("  temps does NOT restart, manage, or health-check the console for you.\n");
+    out.push_str("  webcasa does NOT restart, manage, or health-check the console for you.\n");
     out
 }
 
@@ -1307,8 +1307,8 @@ pub async fn update_notifier_loop(
                 current_version = %notice.current_version,
                 latest_version = %notice.latest_version,
                 channel = notice.channel.as_str(),
-                "A new temps release is available: {} -> {} ({} channel). \
-                 See {} or run `temps upgrade`.",
+                "A new Web.Casa release is available: {} -> {} ({} channel). \
+                 See {} or run `webcasa upgrade`.",
                 notice.current_version,
                 notice.latest_version,
                 notice.channel.as_str(),
@@ -1423,12 +1423,12 @@ fn no_installable_release_error(
 ) -> anyhow::Error {
     match (channel, channel_has_releases) {
         (UpgradeChannel::Stable, false) => anyhow::anyhow!(
-            "The stable channel has no releases yet: every Temps release so far is a \
-             prerelease. Run `temps upgrade --channel beta` to install the newest beta."
+            "The stable channel has no releases yet: every Web.Casa release so far is a \
+             prerelease. Run `webcasa upgrade --channel beta` to install the newest beta."
         ),
         (UpgradeChannel::Stable, true) => anyhow::anyhow!(
             "No stable release ships a temps-{}.tar.gz archive for this platform. \
-             Run `temps upgrade --channel beta` to include prereleases.",
+             Run `webcasa upgrade --channel beta` to include prereleases.",
             target
         ),
         (UpgradeChannel::Beta, _) => anyhow::anyhow!(
@@ -1811,7 +1811,7 @@ pub(crate) fn find_checksum_source<'a>(
     Err(anyhow::anyhow!(
         "Release {} publishes no SHA-256 checksum for {} (looked for '{}' and '{}'), so the \
          download cannot be verified. Refusing to install an unverified binary. Pick a release \
-         that publishes checksums with `temps upgrade --version <tag>`, or report the broken \
+         that publishes checksums with `webcasa upgrade --version <tag>`, or report the broken \
          release at {}",
         release.tag_name,
         tarball_name,
@@ -2965,7 +2965,7 @@ fn license_location_note(
     };
     (!super::data_dir_discovery::same_path(license_dir, &discovered.dir)).then(|| {
         format!(
-            "The running `temps serve` (pid {pid}) reports {} as its data directory, but the \
+            "The running `webcasa serve` (pid {pid}) reports {} as its data directory, but the \
              license went to {}. If that server is yours, re-run with `--data-dir {}`.",
             discovered.dir.display(),
             license_dir.display(),
@@ -3178,7 +3178,7 @@ mod tests {
         let g = restart_guidance(true);
         assert!(!g.is_empty());
         // Targets the CONSOLE the operator runs, not the proxy.
-        assert!(g.contains("temps serve --role=console"));
+        assert!(g.contains("webcasa serve --role=console"));
         assert!(g.contains("--proxy-address"));
         // Readiness confirmation via /readyz curl line.
         assert!(g.contains("/readyz"));
@@ -5202,7 +5202,7 @@ mod tests {
             "{message}"
         );
         assert!(
-            message.contains("temps upgrade --channel beta"),
+            message.contains("webcasa upgrade --channel beta"),
             "{message}"
         );
         assert!(!message.contains("linux-amd64"), "{message}");
@@ -5279,7 +5279,7 @@ mod tests {
 
         server.abort();
         assert!(
-            error.to_string().contains("temps upgrade --channel beta"),
+            error.to_string().contains("webcasa upgrade --channel beta"),
             "{error}"
         );
         assert_eq!(beta.tag_name, "v0.1.0-beta.3");

@@ -12,7 +12,8 @@
 
 use super::ExternalServiceError;
 use crate::externalsvc::naming::{
-    mariadb_container_name, mongodb_container_name, postgres_container_name, redis_container_name,
+    mariadb_container_name, mongodb_container_name, mysql_container_name, postgres_container_name,
+    redis_container_name, tursodb_container_name, valkey_container_name,
 };
 use crate::externalsvc::{
     managed_instance_name, ManagedS3BackendKind, ManagedS3BackendSelection, ServiceType,
@@ -22,9 +23,12 @@ use crate::externalsvc::{
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum EngineKind {
     Mariadb,
+    Mysql,
     Mongodb,
     Postgres,
     Redis,
+    Valkey,
+    Tursodb,
     Rustfs,
     Minio,
     Garage,
@@ -49,9 +53,12 @@ impl EngineSelection {
     pub(super) fn for_type(name: &str, service_type: ServiceType) -> Self {
         let (kind, instance_name) = match service_type {
             ServiceType::Mariadb => (EngineKind::Mariadb, name.to_string()),
+            ServiceType::Mysql => (EngineKind::Mysql, name.to_string()),
             ServiceType::Mongodb => (EngineKind::Mongodb, name.to_string()),
             ServiceType::Postgres => (EngineKind::Postgres, name.to_string()),
             ServiceType::Redis => (EngineKind::Redis, name.to_string()),
+            ServiceType::Valkey => (EngineKind::Valkey, name.to_string()),
+            ServiceType::Tursodb => (EngineKind::Tursodb, name.to_string()),
             // Temps KV and Blob take their instance name from
             // `managed_instance_name` so it agrees with the kv and blob
             // plugins: see the module docs on `externalsvc::naming` and
@@ -128,9 +135,12 @@ impl EngineSelection {
         let name = &self.instance_name;
         match self.kind {
             EngineKind::Mariadb => mariadb_container_name(name),
+            EngineKind::Mysql => mysql_container_name(name),
             EngineKind::Mongodb => mongodb_container_name(name),
             EngineKind::Postgres => postgres_container_name(name),
             EngineKind::Redis => redis_container_name(name),
+            EngineKind::Valkey => valkey_container_name(name),
+            EngineKind::Tursodb => tursodb_container_name(name),
             EngineKind::Rustfs => format!("rustfs-{name}"),
             EngineKind::Minio => format!("minio-{name}"),
             EngineKind::Garage => format!("garage-{name}"),
@@ -142,9 +152,12 @@ impl EngineSelection {
     pub(super) fn internal_port(&self) -> String {
         match self.kind {
             EngineKind::Mariadb => "3306".to_string(),
+            EngineKind::Mysql => "3306".to_string(),
             EngineKind::Mongodb => "27017".to_string(),
             EngineKind::Postgres => "5432".to_string(),
             EngineKind::Redis => "6379".to_string(),
+            EngineKind::Valkey => "6379".to_string(),
+            EngineKind::Tursodb => "8080".to_string(),
             EngineKind::Rustfs => "9000".to_string(),
             EngineKind::Minio => "9000".to_string(),
             EngineKind::Garage => "3900".to_string(),
@@ -164,9 +177,12 @@ mod tests {
     fn every_service_type() -> [ServiceType; 9] {
         let all = [
             ServiceType::Mariadb,
+            ServiceType::Mysql,
             ServiceType::Mongodb,
             ServiceType::Postgres,
             ServiceType::Redis,
+            ServiceType::Valkey,
+            ServiceType::Tursodb,
             ServiceType::S3,
             ServiceType::Rustfs,
             ServiceType::Kv,
@@ -176,9 +192,12 @@ mod tests {
         for service_type in all {
             match service_type {
                 ServiceType::Mariadb
+                | ServiceType::Mysql
                 | ServiceType::Mongodb
                 | ServiceType::Postgres
                 | ServiceType::Redis
+                | ServiceType::Valkey
+                | ServiceType::Tursodb
                 | ServiceType::S3
                 | ServiceType::Rustfs
                 | ServiceType::Kv

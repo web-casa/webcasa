@@ -40,7 +40,7 @@ describe('capabilityRemedy', () => {
     const remedy = capabilityRemedy(
       makeCapability({ local_workloads: false, schedulable: false })
     )
-    expect(remedy).toContain('temps join')
+    expect(remedy).toContain('webcasa join')
     expect(remedy).toContain('/settings/nodes')
   })
 
@@ -53,7 +53,7 @@ describe('capabilityRemedy', () => {
       })
     )
     expect(remedy).toContain('Ask an administrator')
-    expect(remedy).not.toContain('temps join')
+    expect(remedy).not.toContain('webcasa join')
   })
 })
 
@@ -154,7 +154,7 @@ describe('indentCommand', () => {
 describe('joinCommand', () => {
   test('points a node at the configured external URL', () => {
     expect(joinCommand(makeMesh(), true)).toBe(
-      'temps join https://temps.example.com <join-token> --private-address <worker-public-ip>'
+      'webcasa join https://temps.example.com <join-token> --private-address <worker-public-ip>'
     )
   })
 

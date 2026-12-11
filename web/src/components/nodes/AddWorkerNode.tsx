@@ -628,7 +628,7 @@ const INGRESS_CHOICES: {
 ]
 
 /** Asked before the join command: only the worker can open its ports, so
- * the answer travels as `temps join --ingress` (ADR 058 D7). */
+ * the answer travels as `webcasa join --ingress` (ADR 058 D7). */
 function IngressQuestion({
   value,
   onChange,
@@ -680,7 +680,7 @@ function IngressQuestion({
       </RadioGroup>
       <p className="text-xs text-muted-foreground">
         {t('nodesJoin.addWorker.ingress.changeLaterBefore')}
-        <code>temps agent ingress</code>
+        <code>webcasa agent ingress</code>
         {t('nodesJoin.addWorker.ingress.changeLaterAfter')}
       </p>
     </fieldset>

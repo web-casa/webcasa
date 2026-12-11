@@ -6,7 +6,7 @@ import * as os from 'node:os'
 import * as path from 'node:path'
 // The same bridge the Claude app extension runs (built by the console), so
 // both behave alike: it forwards MCP to `<url>/mcp?write=1` and answers
-// `temps_deploy_folder` itself, with the same rules on where the key may go
+// `webcasa_deploy_folder` itself, with the same rules on where the key may go
 // and which folders may be read. Bundled into the CLI at build time.
 import bridge from '../../../../../web/src/lib/claude-extension/bridge.cjs'
 
@@ -36,7 +36,17 @@ export function resolveFolder(folder: string): string {
  * separately, so a stand-in is enough here.
  */
 export function checkBridgeAddress(url: string): void {
-  bridge.readConfig({ TEMPS_URL: url, TEMPS_API_KEY: 'address-check', TEMPS_BRIDGE_HOST: 'cli' }, [])
+  bridge.readConfig(
+    {
+      WEBCASA_URL: url,
+      TEMPS_URL: url,
+      WEBCASA_API_KEY: 'address-check',
+      TEMPS_API_KEY: 'address-check',
+      WEBCASA_BRIDGE_HOST: 'cli',
+      TEMPS_BRIDGE_HOST: 'cli',
+    },
+    [],
+  )
 }
 
 export interface BridgeOptions {
@@ -56,8 +66,8 @@ const MAX_KEY_FILE_BYTES = 4096
  * key. Throws when the file cannot be read, saying which file.
  */
 export function bridgeApiKey(env: NodeJS.ProcessEnv): string {
-  const file = env.TEMPS_API_KEY_FILE?.trim()
-  if (!file) return env.TEMPS_API_KEY ?? ''
+  const file = env.WEBCASA_API_KEY_FILE?.trim() || env.TEMPS_API_KEY_FILE?.trim()
+  if (!file) return env.WEBCASA_API_KEY ?? env.TEMPS_API_KEY ?? ''
   let handle: number | undefined
   try {
     handle = fs.openSync(file, 'r')
@@ -69,7 +79,8 @@ export function bridgeApiKey(env: NodeJS.ProcessEnv): string {
     return buffer.subarray(0, read).toString('utf8').trim()
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error)
-    throw new Error(`Could not read the Temps API key from ${file} (TEMPS_API_KEY_FILE): ${reason}. Run temps mcp add again.`)
+    const varName = env.WEBCASA_API_KEY_FILE?.trim() ? 'WEBCASA_API_KEY_FILE' : 'TEMPS_API_KEY_FILE'
+    throw new Error(`Could not read the Web.Casa API key from ${file} (${varName}): ${reason}. Run webcasa mcp add again.`)
   } finally {
     if (handle !== undefined) fs.closeSync(handle)
   }
@@ -87,7 +98,7 @@ export function bridgeAction(options: BridgeOptions): void {
     try {
       return [resolveFolder(folder)]
     } catch (error) {
-      process.stderr.write(`temps: ${error instanceof Error ? error.message : String(error)}\n`)
+      process.stderr.write(`webcasa: ${error instanceof Error ? error.message : String(error)}\n`)
       return []
     }
   })
@@ -96,13 +107,17 @@ export function bridgeAction(options: BridgeOptions): void {
     key = bridgeApiKey(process.env)
   } catch (error) {
     // The bridge answers every request with this, like any other setup error.
-    process.stderr.write(`temps: ${error instanceof Error ? error.message : String(error)}\n`)
+    process.stderr.write(`webcasa: ${error instanceof Error ? error.message : String(error)}\n`)
   }
+  const resolvedUrl = options.url ?? process.env.WEBCASA_URL ?? process.env.TEMPS_URL ?? ''
   bridge.main(
     {
-      TEMPS_URL: options.url ?? process.env.TEMPS_URL ?? '',
+      WEBCASA_URL: resolvedUrl,
+      TEMPS_URL: resolvedUrl,
+      WEBCASA_API_KEY: key,
       TEMPS_API_KEY: key,
-      // Messages point at `temps mcp add`, not the Claude extension's settings.
+      // Messages point at `webcasa mcp add`, not the Claude extension's settings.
+      WEBCASA_BRIDGE_HOST: 'cli',
       TEMPS_BRIDGE_HOST: 'cli',
     },
     folders,

@@ -183,7 +183,7 @@ pub struct ProxyCommand {
     pub console_address: Option<String>,
 
     /// Address of the console's public-only listener: the value given to
-    /// `temps serve --role=console --console-ingress-address`.
+    /// `webcasa serve --role=console --console-ingress-address`.
     ///
     /// With it, third-party callbacks (email tracking, provider webhooks)
     /// reach the console's public routes even from clients the admin gate
@@ -274,7 +274,7 @@ impl ProxyCommand {
             anyhow::bail!(
                 "--console-ingress-address must not be the same address as --console-address.\n\n\
                  It has to be the console's public-only listener: the value given to \
-                 `temps serve --role=console --console-ingress-address`. Omit the flag if the \
+                 `webcasa serve --role=console --console-ingress-address`. Omit the flag if the \
                  console was started without one."
             );
         }
@@ -309,7 +309,7 @@ impl ProxyCommand {
         )?);
 
         info!(
-            "Starting Temps proxy on {} and {}",
+            "Starting Web.Casa proxy on {} and {}",
             self.address,
             self.tls_address
                 .as_ref()

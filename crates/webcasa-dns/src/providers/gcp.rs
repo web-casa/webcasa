@@ -813,7 +813,7 @@ impl DnsProvider for GcpProvider {
                     domain: domain.to_string(),
                     name: name.to_string(),
                     record_type: record_type.to_string(),
-                    reason: "GCP Cloud DNS has a record set at this name and type whose values temps cannot read (for example a routing-policy record set), so temps will not manage it".to_string(),
+                    reason: "GCP Cloud DNS has a record set at this name and type whose values Web.Casa cannot read (for example a routing-policy record set), so Web.Casa will not manage it".to_string(),
                 });
             }
             records.extend(converted);

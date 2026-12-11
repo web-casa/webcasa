@@ -1,10 +1,7 @@
 // SPDX-FileCopyrightText: 2024-2026 Temps Contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-import {
-  useConsoleExtensions,
-  type ConsoleNavItem,
-} from '@webcasa/console-kit'
+import { useConsoleExtensions, type ConsoleNavItem } from '@webcasa/console-kit'
 import {
   Sidebar,
   SidebarContent,
@@ -46,7 +43,6 @@ import {
 } from './primary-navigation'
 import { EntityTree } from '@/components/navigation/EntityTree'
 import { cn } from '@/lib/utils'
-import { type LucideIcon } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useLocation } from 'react-router'
 import { Avatar, AvatarFallback, AvatarImage } from '../ui/avatar'
@@ -69,63 +65,6 @@ import {
   type SettingsNavigationIcon,
 } from '@/components/settings/settings-navigation'
 import { useSettingsGroups } from '@/components/settings/use-settings-groups'
-
-function NavPlugins({
-  items,
-}: {
-  items: { title: string; url: string; icon: LucideIcon }[]
-}) {
-  const location = useLocation()
-  const { isMinimal, isMobile, setOpenMobile } = useSidebar()
-  const { t } = useI18n()
-
-  if (items.length === 0) return null
-
-  return (
-    <SidebarGroup
-      className={
-        isMinimal && !isMobile ? '' : 'group-data-[collapsible=icon]:hidden'
-      }
-    >
-      <SidebarGroupLabel className={isMinimal && !isMobile ? 'hidden' : ''}>
-        {t('nav.installedPlugins')}
-      </SidebarGroupLabel>
-      <SidebarMenu>
-        {items.map((item) => {
-          const isActive =
-            location.pathname === item.url ||
-            (location.pathname.startsWith(item.url + '/') &&
-              !items.some(
-                (other) =>
-                  other.url !== item.url &&
-                  other.url.startsWith(item.url + '/') &&
-                  (location.pathname === other.url ||
-                    location.pathname.startsWith(other.url + '/'))
-              ))
-          return (
-            <SidebarMenuItem key={item.title}>
-              <SidebarMenuButton
-                asChild
-                tooltip={isMinimal && !isMobile ? item.title : undefined}
-                className={cn(
-                  'justify-center',
-                  (!isMinimal || isMobile) && 'justify-start',
-                  isActive &&
-                    'wc-nav-active bg-sidebar-accent text-sidebar-accent-foreground'
-                )}
-              >
-                <Link to={item.url} onClick={() => setOpenMobile(false)}>
-                  <item.icon />
-                  {(!isMinimal || isMobile) && <span>{item.title}</span>}
-                </Link>
-              </SidebarMenuButton>
-            </SidebarMenuItem>
-          )
-        })}
-      </SidebarMenu>
-    </SidebarGroup>
-  )
-}
 
 // Command palette trigger pinned at the top of the sidebar.
 // Styled like Vercel's sidebar Find input: bordered, full-width, with a
@@ -188,8 +127,6 @@ export default function AppSidebar() {
   }, [location.pathname, setOpenMobile])
   const { logoBadge, logoText, logoIcon } = useConsoleExtensions()
 
-  const pluginItems: { title: string; url: string; icon: LucideIcon }[] = []
-
   // One menu everywhere: the tree of what the user owns, which opens to the
   // project, service, database, domain or server shown. Only Settings swaps
   // it for its own list of pages (back → the tree).
@@ -249,7 +186,7 @@ export default function AppSidebar() {
       <SidebarContent>
         <NavCommandTrigger />
         {showDefault ? (
-          <DefaultNav pluginItems={pluginItems} />
+          <DefaultNav />
         ) : (
           <SettingsNav onBack={() => setForceDefaultKey(location.key)} />
         )}
@@ -559,12 +496,8 @@ function NavUser() {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Default workspace nav (root /, /sandboxes, /proxy, plugins, …).
+// Default workspace nav (root /, /servers/ssh, /proxy, …).
 // ─────────────────────────────────────────────────────────────────────────────
-
-interface NavProps {
-  pluginItems: { title: string; url: string; icon: LucideIcon }[]
-}
 
 function ExtensionNav({ items }: { items?: ConsoleNavItem[] }) {
   const location = useLocation()
@@ -626,7 +559,7 @@ function ExtensionNav({ items }: { items?: ConsoleNavItem[] }) {
   )
 }
 
-function DefaultNav({ pluginItems }: NavProps) {
+function DefaultNav() {
   const { isMinimal, isMobile, setOpenMobile } = useSidebar()
   const { t } = useI18n()
   const compact = isMinimal && !isMobile
@@ -636,7 +569,6 @@ function DefaultNav({ pluginItems }: NavProps) {
   return (
     <>
       <EntityTree />
-      <NavPlugins items={pluginItems} />
       <ExtensionNav items={extraNavItems} />
       <SidebarGroup className="mt-auto">
         <SidebarMenu>

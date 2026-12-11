@@ -230,21 +230,26 @@ mod tests {
             "App",
             "production",
         );
-        assert!(password.contains("Protected by Temps"));
+        assert!(password.contains("Protected by Web.Casa"));
         let neutral = super::neutralize_access_response(password);
         assert!(!neutral.contains("Temps"));
+        assert!(!neutral.contains("Web.Casa"));
         let preview = crate::handler::preview_wall::generate_preview_form_html_labeled(
             "preview", 3000, "/", false, None,
         );
         let neutral = super::neutralize_access_response(preview);
         assert!(!neutral.contains("Temps"));
+        assert!(!neutral.contains("Web.Casa"));
         assert!(!neutral.contains("through Temps"));
+        assert!(!neutral.contains("through Web.Casa"));
         assert!(neutral.contains("/__temps/preview/login"));
         for message in [
             crate::preview_auth::ip_denied_message("abc", None),
             crate::preview_auth::password_missing_message("abc"),
         ] {
-            assert!(!super::neutralize_access_response(message).contains("Temps"));
+            let neutralized = super::neutralize_access_response(message);
+            assert!(!neutralized.contains("Temps"));
+            assert!(!neutralized.contains("Web.Casa"));
         }
     }
 

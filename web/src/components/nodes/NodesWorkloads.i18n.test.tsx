@@ -1013,7 +1013,7 @@ describe('EdgeCacheCard i18n', () => {
     expect(view.container.textContent).toContain('Open its ports')
     expect(view.container.textContent).toContain('No report yet.')
     expect(view.container.textContent).toContain(
-      'temps agent labels set region=us-east'
+      'webcasa agent labels set region=us-east'
     )
 
     act(() => {
@@ -1029,7 +1029,7 @@ describe('EdgeCacheCard i18n', () => {
     expect(view.container.textContent).toContain('开放端口')
     expect(view.container.textContent).toContain('尚无上报数据。')
     expect(view.container.textContent).toContain(
-      'temps agent labels set region=us-east'
+      'webcasa agent labels set region=us-east'
     )
     expect(view.container.textContent).toContain('ap-east')
   })

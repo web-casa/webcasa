@@ -60,6 +60,7 @@ describe('locateInTree', () => {
     expect(locateInTree('/storage')).toEqual({ branch: 'databases' })
     expect(locateInTree('/backups')).toEqual({ branch: 'databases' })
     expect(locateInTree('/certificates')).toEqual({ branch: 'domains' })
+    expect(locateInTree('/servers/ssh')).toEqual({ branch: 'servers' })
     expect(locateInTree('/settings/nodes')).toEqual({ branch: 'servers' })
     expect(locateInTree('/monitoring/server')).toEqual({ branch: 'servers' })
   })

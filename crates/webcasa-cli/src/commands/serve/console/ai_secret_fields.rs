@@ -391,7 +391,7 @@ fn free_form_fields(spec: &Value, operations: &BTreeSet<String>) -> BTreeSet<Str
 const REVIEWED_FREE_FORM: &[(&str, &str)] = &[
     (
         "create_service:parameters",
-        "service settings; the handler refuses a sensitive parameter from the assistant and Temps generates the credentials",
+        "service settings; the handler refuses a sensitive parameter from the assistant and Web.Casa generates the credentials",
     ),
     ("update_environment_settings:target_labels", "placement labels"),
     (
@@ -404,7 +404,7 @@ const REVIEWED_FREE_FORM: &[(&str, &str)] = &[
     ),
     (
         "create_project:managed_services.[].parameters",
-        "service settings; the handler refuses a sensitive parameter from the assistant, as on create_service, and Temps generates the credentials",
+        "service settings; the handler refuses a sensitive parameter from the assistant, as on create_service, and Web.Casa generates the credentials",
     ),
     (
         "create_project:managed_services.[].env_aliases",

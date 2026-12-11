@@ -5,7 +5,7 @@ Detect the existing environment manager from `pyproject.toml`, lockfiles, or
 
 ## Error tracking
 
-Use the official `sentry-sdk` package against the Temps Sentry-compatible DSN:
+Use the official `sentry-sdk` package against the Web.Casa Sentry-compatible DSN:
 
 ```python
 import os

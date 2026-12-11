@@ -152,7 +152,7 @@ impl Fixture {
     async fn node(&self, name: &str, status: &str) -> i32 {
         let row = self
             .db
-            .query_one(statement(
+            .query_one_raw(statement(
                 "INSERT INTO nodes (name, token_hash, address, private_address, role, status, \
                     labels, capacity, created_at, updated_at) \
                  VALUES ($1, 'hash', '10.0.0.2:3100', '10.0.0.2', 'worker', $2, '{}', '{}', now(), now()) \
@@ -168,7 +168,7 @@ impl Fixture {
     async fn state(&self, deployment_id: i32) -> (String, Option<i32>, Option<String>) {
         let row = self
             .db
-            .query_one(statement(
+            .query_one_raw(statement(
                 "SELECT state, source_build_id, detail FROM identical_builds WHERE deployment_id = $1",
                 vec![deployment_id.into()],
             ))
@@ -525,7 +525,7 @@ async fn a_leader_whose_process_stopped_is_taken_over() {
     let follower = f.ticket(b, IdenticalBuildMode::Share, "fp-1").await;
     // A process that crashed mid-build leaves a building row whose heartbeat
     // no longer moves.
-    f.db.execute(statement(
+    f.db.execute_raw(statement(
         "INSERT INTO identical_builds (deployment_id, project_id, job_id, mode, queue_key, \
             fingerprint, access_boundary, state, repository, commit_sha, heartbeat_at) \
          VALUES ($1, $2, 'build_image', 'share', 'fingerprint:fp-1', 'fp-1', 'unrestricted', \
@@ -635,7 +635,7 @@ async fn an_image_older_than_the_reuse_window_is_built_again() {
         .succeed(Some(&image("a:latest")))
         .await
         .unwrap();
-    f.db.execute(statement(
+    f.db.execute_raw(statement(
         "UPDATE identical_builds SET finished_at = now() - interval '2 hours' WHERE deployment_id = $1",
         vec![leader.deployment_id.into()],
     ))

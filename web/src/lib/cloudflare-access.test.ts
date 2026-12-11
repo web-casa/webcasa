@@ -52,7 +52,7 @@ describe('saved Access tokens', () => {
 
   it('refuses to delete a token in use, and says what to do', () => {
     expect(deleteBlockedReason(0)).toBeNull()
-    expect(deleteBlockedReason(2)).toContain('Temps sign-in')
+    expect(deleteBlockedReason(2)).toContain('Web.Casa sign-in')
   })
 
   it('says when the signing keys were never fetched', () => {

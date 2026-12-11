@@ -218,6 +218,80 @@ impl ExternalServiceManager {
         )
     }
 
+    fn remote_extra_engine_params(
+        service_type: ServiceType,
+        parameters: &HashMap<String, String>,
+    ) -> (String, u16, HashMap<String, String>, String, Option<Vec<String>>) {
+        match service_type {
+            ServiceType::Mysql => {
+                let image = parameters
+                    .get("docker_image")
+                    .cloned()
+                    .unwrap_or_else(|| crate::externalsvc::mysql::DEFAULT_MYSQL_IMAGE.to_string());
+                let root_password = parameters
+                    .get("root_password")
+                    .cloned()
+                    .or_else(|| parameters.get("password").cloned())
+                    .unwrap_or_default();
+                let password = parameters.get("password").cloned().unwrap_or_default();
+                let database = parameters
+                    .get("database")
+                    .cloned()
+                    .unwrap_or_else(|| "app".to_string());
+                let username = parameters
+                    .get("username")
+                    .cloned()
+                    .unwrap_or_else(|| "app".to_string());
+                let env = HashMap::from([
+                    ("MYSQL_ROOT_PASSWORD".to_string(), root_password),
+                    ("MYSQL_DATABASE".to_string(), database),
+                    ("MYSQL_USER".to_string(), username),
+                    ("MYSQL_PASSWORD".to_string(), password),
+                ]);
+                (image, 3306u16, env, "/var/lib/mysql".to_string(), None)
+            }
+            ServiceType::Valkey => {
+                let image = parameters
+                    .get("docker_image")
+                    .cloned()
+                    .unwrap_or_else(|| {
+                        crate::externalsvc::valkey::DEFAULT_VALKEY_IMAGE.to_string()
+                    });
+                let password = parameters.get("password").cloned().unwrap_or_default();
+                let env = HashMap::from([("VALKEY_PASSWORD".to_string(), password.clone())]);
+                let cmd = vec![
+                    "valkey-server".to_string(),
+                    "--appendonly".to_string(),
+                    "yes".to_string(),
+                    "--requirepass".to_string(),
+                    password,
+                ];
+                (image, 6379u16, env, "/data".to_string(), Some(cmd))
+            }
+            _ => {
+                let image = parameters
+                    .get("docker_image")
+                    .cloned()
+                    .unwrap_or_else(|| {
+                        crate::externalsvc::tursodb::DEFAULT_TURSODB_IMAGE.to_string()
+                    });
+                let jwt_public_key = parameters
+                    .get("jwt_public_key")
+                    .cloned()
+                    .unwrap_or_default();
+                let env = HashMap::from([
+                    ("SQLD_NODE".to_string(), "primary".to_string()),
+                    (
+                        "SQLD_HTTP_LISTEN_ADDR".to_string(),
+                        "0.0.0.0:8080".to_string(),
+                    ),
+                    ("SQLD_AUTH_JWT_KEY".to_string(), jwt_public_key),
+                ]);
+                (image, 8080u16, env, "/var/lib/sqld".to_string(), None)
+            }
+        }
+    }
+
     /// The create request a worker's agent receives for a service, built
     /// from the service's stored parameters without any Docker access.
     /// `local_workloads_enabled` only shapes the remedy of a refusal.
@@ -414,6 +488,9 @@ impl ExternalServiceManager {
                 let cmd =
                     crate::externalsvc::redis::redis_container_command(&image, &password, false);
                 (image, 6379u16, env, "/data".to_string(), Some(cmd))
+            }
+            ServiceType::Mysql | ServiceType::Valkey | ServiceType::Tursodb => {
+                Self::remote_extra_engine_params(backend_service_type, parameters)
             }
             #[allow(deprecated)]
             ServiceType::S3 | ServiceType::Rustfs | ServiceType::Blob | ServiceType::Minio => {

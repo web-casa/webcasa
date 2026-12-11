@@ -6,7 +6,7 @@ Apply [the CLI runtime and safety contract](../cli-runtime.md) before executing 
 
 ## `ingress`
 
-How this Temps machine receives traffic for your apps
+How this Web.Casa machine receives traffic for your apps
 
 **Subcommands:**
 

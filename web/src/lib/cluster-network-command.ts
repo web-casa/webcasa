@@ -2,5 +2,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 export function buildMultiNodeSetupCommand(poolCidr: string, prefix: string) {
-  return `temps network setup-multi-node --compute-pool-cidr ${poolCidr} --node-prefix-len ${prefix}`
+  return `webcasa network setup-multi-node --compute-pool-cidr ${poolCidr} --node-prefix-len ${prefix}`
 }

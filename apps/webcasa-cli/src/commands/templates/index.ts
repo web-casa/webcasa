@@ -60,7 +60,7 @@ export function registerTemplatesCommands(program: Command): void {
   cmd
     .command("validate <path>")
     .description(
-      "Validate a Temps-native template YAML file or directory offline",
+      "Validate a Web.Casa-native template YAML file or directory offline",
     )
     .option("--json", "Output in JSON format")
     .action(async (path: string, options: { json?: boolean }) => {

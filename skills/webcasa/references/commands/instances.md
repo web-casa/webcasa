@@ -6,7 +6,7 @@ Apply [the CLI runtime and safety contract](../cli-runtime.md) before executing 
 
 ## `instances` (alias: `instance`)
 
-Manage Temps server instances
+Manage Web.Casa server instances
 
 **Subcommands:**
 

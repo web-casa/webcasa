@@ -2347,7 +2347,7 @@ export const setManagedRecordMutation = (options?: Partial<Options<SetManagedRec
 };
 
 /**
- * Import an existing DNS record into temps management (explicit adoption)
+ * Import an existing DNS record into Web.Casa management (explicit adoption)
  */
 export const importManagedRecordMutation = (options?: Partial<Options<ImportManagedRecordData>>): UseMutationOptions<ImportManagedRecordResponse2, DefaultError, Options<ImportManagedRecordData>> => {
     const mutationOptions: UseMutationOptions<ImportManagedRecordResponse2, DefaultError, Options<ImportManagedRecordData>> = {
@@ -14513,7 +14513,7 @@ export const silenceSystemAlarmMutation = (options?: Partial<Options<SilenceSyst
 export const getControlPlaneReachQueryKey = (options?: Options<GetControlPlaneReachData>) => createQueryKey('getControlPlaneReach', options);
 
 /**
- * Whether deployed containers can reach this Temps instance.
+ * Whether deployed containers can reach this Web.Casa instance.
  *
  * Every deployment is given `TEMPS_API_URL`; its telemetry and error
  * reports go to the same address. `state` is `not_reachable` when that

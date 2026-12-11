@@ -115,10 +115,14 @@ export function ImportService() {
     )
   }, [containers])
 
-  // Fetch available service types
-  const { data: serviceTypes } = useQuery({
+  // Fetch available service types (exclude removed managed object storage/KV types)
+  const { data: rawServiceTypes } = useQuery({
     ...getServiceTypesOptions(),
   })
+  const serviceTypes = useMemo(() => {
+    const blocked = new Set(['s3', 'rustfs', 'blob', 'minio', 'kv'])
+    return (rawServiceTypes ?? []).filter((type) => !blocked.has(type))
+  }, [rawServiceTypes])
 
   // Fetch parameters for the selected service type
   const { data: parametersResponse, isLoading: isLoadingParameters } = useQuery(

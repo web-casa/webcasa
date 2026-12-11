@@ -10,48 +10,29 @@ import { AuthContext } from '@/contexts/AuthContext-shared'
 import { useIsInstanceAdmin } from '@/hooks/useIsInstanceAdmin'
 import { useSettings, useUpdateSettings } from '@/hooks/useSettings'
 import { useI18n, type TranslateFn } from '@/i18n'
-import {
-  buildMcpConnectPrompt,
-  connectsDirectly,
-  type McpAccess,
-  type McpRoute,
-} from '@/lib/agent-mcp-connect'
+import { buildMcpConnectPrompt, type McpAccess } from '@/lib/agent-mcp-connect'
 import { canCreateApiKeys, canGrantProjectWrites } from '@/lib/instance-admin'
 import { TEMPS_CLI_VERSION } from '@/lib/ai-onboarding'
 import { Info, Loader2 } from 'lucide-react'
-import { useContext, useId, useMemo, useState, type ReactNode } from 'react'
+import { useContext, useId, useMemo, useState } from 'react'
 import { Link } from 'react-router'
 import { toast } from 'sonner'
 import { resolveHandoffOrigin } from './handoff-origin'
 
-/** What the choices above lead to, in one line. */
-function routeLine(route: McpRoute, access: McpAccess, t: TranslateFn): string {
-  if (route === 'plugin')
-    return access === 'write'
-      ? t('sharedWidgets.connectAgent.routeLine.pluginWrite')
-      : t('sharedWidgets.connectAgent.routeLine.pluginRead')
+/** What the access choice leads to, in one line. */
+function accessLine(access: McpAccess, t: TranslateFn): string {
   return access === 'write'
     ? t('sharedWidgets.connectAgent.routeLine.tempsWrite')
     : t('sharedWidgets.connectAgent.routeLine.tempsRead')
 }
 
 /**
- * A prompt that connects the agent it is pasted into: to Temps's MCP server,
- * or to one plugin's tools. Needs no configuration of its own; what is
- * missing on the instance is said here, with the action that fixes it.
+ * A prompt that connects the agent it is pasted into to Web.Casa's MCP server.
+ * Needs no configuration of its own; what is missing on the instance is said
+ * here, with the action that fixes it.
  */
-export function ConnectAgentPanel({
-  plugin,
-  aiAccessOff,
-  aiAccessUnread,
-}: {
-  plugin?: string
-  /** Shown when the plugin's tools are not allowed yet: how to allow them. */
-  aiAccessOff?: ReactNode
-  /** Shown when that could not be read: not known is not allowed. */
-  aiAccessUnread?: ReactNode
-}) {
-  const { t } = useI18n()
+export function ConnectAgentPanel() {
+  const { t, locale } = useI18n()
   const promptId = useId()
   const isAdmin = useIsInstanceAdmin()
   const role = useContext(AuthContext)?.user?.role
@@ -59,7 +40,6 @@ export function ConnectAgentPanel({
   const settings = useSettings()
   const updateSettings = useUpdateSettings()
   const [access, setAccess] = useState<McpAccess>('read')
-  const [chosenRoute, setRoute] = useState<McpRoute>('temps')
   const accessOptions = useMemo(
     () =>
       [
@@ -74,22 +54,6 @@ export function ConnectAgentPanel({
       ] as const,
     [t]
   )
-  const routeOptions = useMemo(
-    () =>
-      [
-        {
-          value: 'temps' as const,
-          label: t('sharedWidgets.connectAgent.route.temps'),
-        },
-        {
-          value: 'plugin' as const,
-          label: t('sharedWidgets.connectAgent.route.plugin'),
-        },
-      ] as const,
-    [t]
-  )
-  const direct = plugin !== undefined && connectsDirectly(plugin)
-  const route = direct ? chosenRoute : 'temps'
   const allowed =
     canCreate && (access === 'read' || canGrantProjectWrites(role))
 
@@ -99,32 +63,27 @@ export function ConnectAgentPanel({
     browserOrigin: window.location.origin,
   })
   const prompt = resolved
-    ? buildMcpConnectPrompt({
-        origin: resolved.origin,
-        cliVersion: TEMPS_CLI_VERSION,
-        access,
-        plugin: plugin ? { name: plugin, route } : undefined,
-      })
+    ? buildMcpConnectPrompt(
+        {
+          origin: resolved.origin,
+          cliVersion: TEMPS_CLI_VERSION,
+          access,
+          locale,
+        },
+        locale
+      )
     : null
   // Only administrators can read it; for anyone else the prompt itself
   // checks and says who turns it on.
   const mcpOff =
-    route === 'temps' &&
     settings.data !== undefined &&
-    !settings.data.mcp_server?.enabled
+    (!settings.data.mcp_server?.enabled ||
+      (access === 'write' && !settings.data.mcp_server?.write_enabled))
 
   return (
     <div className="min-w-0 space-y-4">
       <div className="space-y-2">
         <div className="flex flex-wrap gap-2">
-          {direct && (
-            <SegmentedControl
-              label={t('sharedWidgets.connectAgent.connectionLabel')}
-              value={route}
-              onValueChange={setRoute}
-              options={routeOptions}
-            />
-          )}
           <SegmentedControl
             label={t('sharedWidgets.connectAgent.accessLabel')}
             value={access}
@@ -132,12 +91,7 @@ export function ConnectAgentPanel({
             options={accessOptions}
           />
         </div>
-        <p className="text-sm text-muted-foreground">
-          {routeLine(route, access, t)}
-          {plugin !== undefined &&
-            !direct &&
-            ` ${t('sharedWidgets.connectAgent.noDirectPluginNote', { plugin })}`}
-        </p>
+        <p className="text-sm text-muted-foreground">{accessLine(access, t)}</p>
       </div>
 
       {canCreate && !allowed && (
@@ -175,7 +129,7 @@ export function ConnectAgentPanel({
               disabled={updateSettings.isPending}
               onClick={() =>
                 updateSettings.mutate(
-                  { mcp_server: { enabled: true } },
+                  { mcp_server: { enabled: true, write_enabled: true } },
                   {
                     onSuccess: () =>
                       toast.success(
@@ -191,16 +145,6 @@ export function ConnectAgentPanel({
               {t('sharedWidgets.connectAgent.turnOn')}
             </Button>
           </AlertDescription>
-        </Alert>
-      )}
-      {route === 'temps' && aiAccessUnread}
-      {route === 'temps' && aiAccessOff && (
-        <Alert>
-          <Info className="size-4" />
-          <AlertTitle>
-            {t('sharedWidgets.connectAgent.aiAccessOffTitle')}
-          </AlertTitle>
-          <AlertDescription>{aiAccessOff}</AlertDescription>
         </Alert>
       )}
 

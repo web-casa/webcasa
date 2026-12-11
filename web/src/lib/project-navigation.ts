@@ -165,7 +165,6 @@ export const PROJECT_NAV_SECTIONS: ProjectNavSection[] = [
           'build',
           'git',
           'connect-repository',
-          'flags',
         ],
       },
     ],
@@ -469,12 +468,9 @@ export function projectNavSectionsFor(project: {
  * And what is configured once is Settings.
  */
 const HELD_BY: Partial<Record<ProjectSectionId, ProjectSectionId>> = {
-  metrics: 'overview',
   uptime: 'overview',
-  alerts: 'overview',
   domains: 'overview',
   databases: 'overview',
-  traces: 'logs',
   access: 'general',
   automation: 'general',
 }

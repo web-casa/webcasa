@@ -296,7 +296,7 @@ impl LoadBalancer {
                 Some(Bytes::from_static(if !self.expose_platform_identity() {
                     b"Sign in to open this page.\n"
                 } else {
-                    b"Sign in to Temps to open this page.\n"
+                    b"Sign in to Web.Casa to open this page.\n"
                 })),
                 true,
             )

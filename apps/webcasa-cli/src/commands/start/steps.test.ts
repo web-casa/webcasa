@@ -105,34 +105,41 @@ describe('state file', () => {
     const paths = localPaths(tempDir())
     await mkdir(paths.root, { recursive: true })
     await writeFile(paths.state, '{not json')
-    await expect(readState(paths)).rejects.toThrow(/temps stop --delete-data/)
+    await expect(readState(paths)).rejects.toThrow(/webcasa stop --delete-data/)
   })
 })
 
-describe('the Temps skill', () => {
+describe('the Web.Casa skill', () => {
   test('is found from the source tree', () => {
     const found = findBundledSkill()
     expect(found).not.toBeNull()
-    expect((found as string).endsWith(join('skills', 'temps'))).toBe(true)
+    expect((found as string).endsWith(join('skills', 'webcasa'))).toBe(true)
     expect(existsSync(join(found as string, 'SKILL.md'))).toBe(true)
+  })
+
+  test('falls back to legacy skills/temps when skills/webcasa is absent', async () => {
+    const dir = tempDir()
+    await mkdir(join(dir, 'skills', 'temps'), { recursive: true })
+    await writeFile(join(dir, 'skills', 'temps', 'SKILL.md'), '# legacy')
+    expect(findBundledSkill(join(dir, 'index.js'))).toBe(join(dir, 'skills', 'temps'))
   })
 
   test('is not found where there is no skills/webcasa folder', async () => {
     const dir = tempDir()
     // A neighbouring skill is not a substitute for it.
-    await mkdir(join(dir, 'skills', 'deploy-to-temps'), { recursive: true })
-    await writeFile(join(dir, 'skills', 'deploy-to-temps', 'SKILL.md'), '# other')
+    await mkdir(join(dir, 'skills', 'deploy-to-webcasa'), { recursive: true })
+    await writeFile(join(dir, 'skills', 'deploy-to-webcasa', 'SKILL.md'), '# other')
     expect(findBundledSkill(join(dir, 'index.js'))).toBeNull()
   })
 
   test('is copied into each agent folder, replaces its old copy and touches no other skill', async () => {
-    const source = join(tempDir(), 'skills', 'temps')
+    const source = join(tempDir(), 'skills', 'webcasa')
     await mkdir(join(source, 'references'), { recursive: true })
     await writeFile(join(source, 'SKILL.md'), '# new')
     await writeFile(join(source, 'references', 'a.md'), 'ref')
 
     const base = tempDir()
-    const stale = join(base, '.claude', 'skills', 'temps')
+    const stale = join(base, '.claude', 'skills', 'webcasa')
     const neighbour = join(base, '.claude', 'skills', 'my-own-skill')
     await mkdir(stale, { recursive: true })
     await mkdir(neighbour, { recursive: true })
@@ -142,13 +149,13 @@ describe('the Temps skill', () => {
     const targets = await installSkill(source, base)
     expect(targets).toEqual([join(base, '.claude', 'skills'), join(base, '.agents', 'skills')])
     for (const target of targets) {
-      expect(readFileSync(join(target, 'temps', 'SKILL.md'), 'utf-8')).toBe('# new')
-      expect(existsSync(join(target, 'temps', 'references', 'a.md'))).toBe(true)
+      expect(readFileSync(join(target, 'webcasa', 'SKILL.md'), 'utf-8')).toBe('# new')
+      expect(existsSync(join(target, 'webcasa', 'references', 'a.md'))).toBe(true)
     }
     expect(existsSync(join(stale, 'old.md'))).toBe(false)
     expect(readFileSync(join(neighbour, 'SKILL.md'), 'utf-8')).toBe('# mine')
     // Exactly one skill was installed.
-    expect(await readdir(join(base, '.agents', 'skills'))).toEqual(['temps'])
+    expect(await readdir(join(base, '.agents', 'skills'))).toEqual(['webcasa'])
   })
 })
 
@@ -191,9 +198,9 @@ describe('state file validation', () => {
     const paths = localPaths(tempDir())
     await mkdir(paths.root, { recursive: true })
     await writeFile(paths.state, '{ not json')
-    await expect(readState(paths)).rejects.toThrow(/Could not read .*state\.json.*temps stop --delete-data/)
+    await expect(readState(paths)).rejects.toThrow(/Could not read .*state\.json.*webcasa stop --delete-data/)
     await writeFile(paths.state, JSON.stringify({ version: 'v1', pid: 'abc' }))
-    await expect(readState(paths)).rejects.toThrow(/not a valid state file.*temps stop --delete-data/)
+    await expect(readState(paths)).rejects.toThrow(/not a valid state file.*webcasa stop --delete-data/)
   })
 })
 
@@ -209,7 +216,7 @@ describe('start/stop lock', () => {
     const paths = localPaths(tempDir())
     const release = await acquireLock(paths, 'start')
     expect(await claims(paths)).toHaveLength(1)
-    await expect(acquireLock(paths, 'stop')).rejects.toThrow(new RegExp(`temps start.*pid ${process.pid}.*already working`))
+    await expect(acquireLock(paths, 'stop')).rejects.toThrow(new RegExp(`webcasa start.*pid ${process.pid}.*already working`))
     // The loser withdrew its claim and left the holder's alone.
     expect(await claims(paths)).toHaveLength(1)
     await release()
@@ -456,9 +463,9 @@ describe('removeWorkloads', () => {
       const kept = removed.kept.join('\n')
       expect(removed.kept).toHaveLength(5)
       expect(kept).toMatch(new RegExp(`volume ${n('older')}: it existed before this install`))
-      expect(kept).toMatch(new RegExp(`volume ${n('external')}: Temps did not create it \\(it was attached to ${n('app')}\\)`))
-      expect(kept).toMatch(new RegExp(`volume ${n('other-stack-data')}: Temps did not create it`))
-      expect(kept).toMatch(new RegExp(`volume ${n('spoof-data')}: Temps did not create it`))
+      expect(kept).toMatch(new RegExp(`volume ${n('external')}: Web\\.Casa did not create it \\(it was attached to ${n('app')}\\)`))
+      expect(kept).toMatch(new RegExp(`volume ${n('other-stack-data')}: Web\\.Casa did not create it`))
+      expect(kept).toMatch(new RegExp(`volume ${n('spoof-data')}: Web\\.Casa did not create it`))
       expect(kept).toMatch(new RegExp(`volume ${n('shared')}: .*in use`))
 
       const left = docker('ps', '-a', '--filter', `name=${id}`, '--format', '{{.Names}}').stdout.trim()

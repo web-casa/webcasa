@@ -422,4 +422,191 @@ export const enServicesCreate = {
     'Bucket "{{name}}" may only contain lower-case letters, digits and hyphens.',
   'servicePresets.buckets.errorBoundary':
     'Bucket "{{name}}" must start and end with a letter or digit.',
+
+  // CreateServiceForm WAL-G backup warning body
+  'serviceCreate.backupWarning.body':
+    'This custom third-party image does not include WAL-G. Each backup must stage a complete copy of the data (a dump or snapshot) on local disk before uploading to object storage. For large datasets this can exhaust disk space and interrupt backup jobs. Use the official built-in default image for streaming backups with constant disk usage.',
+
+  // Managed service schema field labels (display only; form keys/values stay canonical)
+  'serviceSchema.field.host': 'Host',
+  'serviceSchema.field.port': 'Port',
+  'serviceSchema.field.database': 'Database',
+  'serviceSchema.field.username': 'Username',
+  'serviceSchema.field.password': 'Password',
+  'serviceSchema.field.root_password': 'Root password',
+  'serviceSchema.field.auth_token': 'Auth token',
+  'serviceSchema.field.docker_image': 'Docker image',
+  'serviceSchema.field.max_connections': 'Max Connections',
+  'serviceSchema.field.ssl_mode': 'SSL mode',
+  'serviceSchema.field.size_profile': 'Size profile',
+  'serviceSchema.field.binlog_archive_interval': 'Binlog archive interval',
+  'serviceSchema.field.replica_set': 'Replica set',
+  'serviceSchema.field.env': 'Container environment overrides',
+  'serviceSchema.field.resources': 'Resource limits',
+  'serviceSchema.field.endpoint': 'Endpoint',
+  'serviceSchema.field.region': 'Region',
+  'serviceSchema.field.bucket': 'Bucket',
+  'serviceSchema.field.access_key_id': 'Access key ID',
+  'serviceSchema.field.secret_access_key': 'Secret access key',
+  'serviceSchema.field.access_key': 'Access key',
+  'serviceSchema.field.secret_key': 'Secret key',
+  'serviceSchema.field.force_path_style': 'Force path style',
+  'serviceSchema.field.max_memory': 'Max memory',
+  'serviceSchema.field.max_memory_policy': 'Max memory policy',
+  'serviceSchema.field.auth_source': 'Auth source',
+
+  // Managed service schema field descriptions (generic fallbacks)
+  'serviceSchema.desc.generic.host': 'Service host address',
+  'serviceSchema.desc.generic.port':
+    'Service port (auto-assigned if not provided)',
+  'serviceSchema.desc.generic.database': 'Default database name',
+  'serviceSchema.desc.generic.username': 'Application username',
+  'serviceSchema.desc.generic.password':
+    'Password (auto-generated if not provided or empty)',
+  'serviceSchema.desc.generic.root_password':
+    'Root password (auto-generated if not provided)',
+  'serviceSchema.desc.generic.auth_token':
+    'Bearer JWT auth token for clients (auto-generated EdDSA JWT if not provided)',
+  'serviceSchema.desc.generic.docker_image': 'Full Docker image reference',
+  'serviceSchema.desc.generic.max_connections':
+    'Maximum number of concurrent connections',
+  'serviceSchema.desc.generic.ssl_mode':
+    'SSL mode (disable, allow, prefer, require)',
+  'serviceSchema.desc.generic.size_profile':
+    'Managed service size and tuning profile',
+  'serviceSchema.desc.generic.binlog_archive_interval':
+    'Point-in-time recovery granularity: how often binary logs are shipped to S3. Smaller intervals reduce data loss on restore with more frequent uploads.',
+  'serviceSchema.desc.generic.replica_set':
+    'Optional single-node replica set name for transactions, change streams, and oplog-based CDC. Cannot be changed after creation.',
+  'serviceSchema.desc.generic.env':
+    'Extra container environment variables passed as KEY=VALUE pairs. Platform-managed variables are refused; applied by recreating the container with data preserved.',
+  'serviceSchema.desc.generic.resources':
+    'Optional CPU and memory limits applied to the container',
+
+  // Managed service schema field descriptions (per-engine overrides)
+  'serviceSchema.desc.postgres.host': 'PostgreSQL host address',
+  'serviceSchema.desc.postgres.port':
+    'PostgreSQL port (auto-assigned if not provided)',
+  'serviceSchema.desc.postgres.database': 'PostgreSQL database name',
+  'serviceSchema.desc.postgres.username': 'PostgreSQL username',
+  'serviceSchema.desc.postgres.password':
+    'PostgreSQL password (auto-generated if not provided or empty)',
+  'serviceSchema.desc.postgres.docker_image':
+    'Docker image to use (defaults to official PostgreSQL + WAL-G image; supports TimescaleDB and pgvector)',
+  'serviceSchema.desc.postgres.env':
+    'Extra container environment variables, e.g. TZ=UTC. Platform-managed variables (POSTGRES_*, PG*, AWS_*, WALG_*) are refused. Applied by recreating the container with data kept.',
+
+  'serviceSchema.desc.mariadb.host': 'MariaDB host address',
+  'serviceSchema.desc.mariadb.port':
+    'MariaDB host port (auto-assigned if not provided)',
+  'serviceSchema.desc.mariadb.database': 'Initial application database',
+  'serviceSchema.desc.mariadb.username': 'Initial application user',
+  'serviceSchema.desc.mariadb.password':
+    'Application user password (minimum 8 characters, auto-generated if not provided)',
+  'serviceSchema.desc.mariadb.root_password':
+    'Root password used for administrative provisioning (minimum 8 characters, auto-generated if not provided)',
+  'serviceSchema.desc.mariadb.docker_image':
+    'Full MariaDB Docker image reference',
+  'serviceSchema.desc.mariadb.env':
+    'Extra container environment variables, e.g. MALLOC_ARENA_MAX=2. Platform-managed variables (MARIADB_*, MYSQL_*, TZ, AWS_*, WALG_*) are refused.',
+
+  'serviceSchema.desc.mysql.host': 'MySQL host address',
+  'serviceSchema.desc.mysql.port':
+    'MySQL port (auto-assigned if not provided)',
+  'serviceSchema.desc.mysql.database': 'Default MySQL database name',
+  'serviceSchema.desc.mysql.username': 'Application MySQL username',
+  'serviceSchema.desc.mysql.password':
+    'Application user password (auto-generated if not provided)',
+  'serviceSchema.desc.mysql.root_password':
+    'MySQL root password (auto-generated if not provided)',
+  'serviceSchema.desc.mysql.docker_image':
+    'Full Docker image reference (e.g., mysql:8.4, mysql:9.7)',
+  'serviceSchema.desc.mysql.env':
+    'Extra environment variables passed to the container. Platform-managed variables (MYSQL_*) are refused.',
+
+  'serviceSchema.desc.mongodb.host': 'MongoDB host address',
+  'serviceSchema.desc.mongodb.port':
+    'MongoDB port (auto-assigned if not provided)',
+  'serviceSchema.desc.mongodb.database': 'MongoDB database name',
+  'serviceSchema.desc.mongodb.username': 'MongoDB username',
+  'serviceSchema.desc.mongodb.password':
+    'MongoDB password (auto-generated if not provided or empty)',
+  'serviceSchema.desc.mongodb.docker_image':
+    'Docker image to use for MongoDB (defaults to official MongoDB + WAL-G image)',
+  'serviceSchema.desc.mongodb.env':
+    'Extra container environment variables, e.g. TZ=UTC. Platform-managed variables (MONGO_*, AWS_*, WALG_*) are refused.',
+
+  'serviceSchema.desc.redis.host': 'Redis host address',
+  'serviceSchema.desc.redis.port':
+    'Redis port (auto-assigned if not provided)',
+  'serviceSchema.desc.redis.password':
+    'Redis password (minimum 8 characters, auto-generated if not provided)',
+  'serviceSchema.desc.redis.docker_image':
+    'Full Redis Docker image reference (defaults to official Redis + WAL-G image)',
+  'serviceSchema.desc.redis.env':
+    'Extra container environment variables, e.g. TZ=UTC. Platform-managed variables (REDIS*, AWS_*, WALG_*) are refused.',
+
+  'serviceSchema.desc.valkey.host': 'Valkey host address',
+  'serviceSchema.desc.valkey.port':
+    'Valkey port (auto-assigned if not provided)',
+  'serviceSchema.desc.valkey.password':
+    'Valkey password (minimum 8 characters, auto-generated if not provided)',
+  'serviceSchema.desc.valkey.docker_image':
+    'Full Docker image reference (e.g., valkey/valkey:8.1)',
+  'serviceSchema.desc.valkey.env':
+    'Extra environment variables passed to the container. Platform-managed variables (VALKEY_*, REDIS_*) are refused.',
+
+  'serviceSchema.desc.tursodb.host': 'TursoDB host address',
+  'serviceSchema.desc.tursodb.port':
+    'TursoDB HTTP/libSQL port (auto-assigned if not provided)',
+  'serviceSchema.desc.tursodb.auth_token':
+    'Bearer JWT auth token for clients (auto-generated EdDSA JWT if not provided)',
+  'serviceSchema.desc.tursodb.docker_image':
+    'Full Docker image reference (e.g., ghcr.io/tursodatabase/libsql-server:latest)',
+  'serviceSchema.desc.tursodb.env':
+    'Extra environment variables passed to the container. Platform-managed variables (SQLD_*) are refused.',
+
+  // Managed service schema enum display labels (submitted values remain raw)
+  'serviceSchema.enum.size_profile.small':
+    'Small (512 MB RAM, 0.75 vCPU, 50 max connections)',
+  'serviceSchema.enum.size_profile.standard':
+    'Standard (1 GB RAM, 1.5 vCPU, 100 max connections)',
+  'serviceSchema.enum.size_profile.dedicated':
+    'Dedicated (unbounded host RAM/CPU, 200 max connections)',
+  'serviceSchema.enum.binlog_archive_interval.1m':
+    'Every 1 minute (lowest RPO, most frequent uploads)',
+  'serviceSchema.enum.binlog_archive_interval.5m':
+    'Every 5 minutes (default)',
+  'serviceSchema.enum.binlog_archive_interval.15m': 'Every 15 minutes',
+  'serviceSchema.enum.binlog_archive_interval.60m':
+    'Every 60 minutes (lowest churn, highest RPO)',
+  'serviceSchema.enum.ssl_mode.disable': 'Disable (no SSL)',
+  'serviceSchema.enum.ssl_mode.allow': 'Allow (try non-SSL first)',
+  'serviceSchema.enum.ssl_mode.prefer': 'Prefer (try SSL first, default)',
+  'serviceSchema.enum.ssl_mode.require': 'Require (always encrypt)',
+  'serviceSchema.enum.ssl_mode.verify-ca': 'Verify CA certificate',
+  'serviceSchema.enum.ssl_mode.verify-full': 'Verify CA and hostname',
+
+  // ProviderMetadata descriptions
+  'serviceProvider.description.postgres':
+    'Relational database management system',
+  'serviceProvider.description.mariadb':
+    'Shared MariaDB server with per-project databases',
+  'serviceProvider.description.mysql':
+    'Popular open-source relational SQL database',
+  'serviceProvider.description.mongodb': 'NoSQL document database',
+  'serviceProvider.description.redis': 'In-memory data structure store',
+  'serviceProvider.description.valkey':
+    'High-performance open-source Redis-compatible key-value store',
+  'serviceProvider.description.tursodb':
+    'Self-hosted libSQL / SQLite server over HTTP with JWT auth',
+  'serviceProvider.description.s3': 'S3-compatible object storage (RustFS)',
+  'serviceProvider.description.minio':
+    'S3-compatible object storage (deprecated, use S3/RustFS instead)',
+  'serviceProvider.description.rustfs':
+    'High-performance S3-compatible object storage',
+  'serviceProvider.description.kv':
+    'Managed key-value storage backed by Redis',
+  'serviceProvider.description.blob':
+    'Managed S3-compatible object storage backed by RustFS',
 } as const

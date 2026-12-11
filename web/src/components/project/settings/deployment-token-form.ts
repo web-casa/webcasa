@@ -42,29 +42,29 @@ export const DEPLOYMENT_TOKEN_PERMISSIONS = [
     label: 'Read feature flags',
     description: 'Evaluate service feature flags.',
   },
-  {
-    value: 'blob:read',
-    label: 'Read blobs',
-    description: 'Read Blob storage objects.',
-  },
-  {
-    value: 'blob:write',
-    label: 'Write blobs',
-    description: 'Create and update Blob storage objects.',
-  },
-  {
-    value: 'blob:delete',
-    label: 'Delete blobs',
-    description: 'Delete Blob storage objects.',
-  },
-  { value: 'kv:read', label: 'Read KV', description: 'Read KV entries.' },
-  {
-    value: 'kv:write',
-    label: 'Write KV',
-    description: 'Create and update KV entries.',
-  },
-  { value: 'kv:delete', label: 'Delete KV', description: 'Delete KV entries.' },
 ] as const
+
+/**
+ * Display labels for retired storage permissions so existing tokens created
+ * before Blob/KV removal continue to render cleanly.
+ */
+export const LEGACY_DEPLOYMENT_TOKEN_PERMISSION_LABELS: Record<string, string> =
+  {
+    'blob:read': 'Read blobs (legacy)',
+    'blob:write': 'Write blobs (legacy)',
+    'blob:delete': 'Delete blobs (legacy)',
+    'kv:read': 'Read KV (legacy)',
+    'kv:write': 'Write KV (legacy)',
+    'kv:delete': 'Delete KV (legacy)',
+  }
+
+export function formatDeploymentTokenPermission(permission: string): string {
+  const current = DEPLOYMENT_TOKEN_PERMISSIONS.find(
+    (entry) => entry.value === permission
+  )
+  if (current) return current.label
+  return LEGACY_DEPLOYMENT_TOKEN_PERMISSION_LABELS[permission] ?? permission
+}
 
 export function validateDeploymentTokenInput(
   name: string,

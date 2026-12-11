@@ -75,7 +75,7 @@ interface SetupResult {
  */
 export async function runSetupWizard(options: SetupWizardOptions): Promise<SetupResult | null> {
   newline()
-  console.log(colors.bold(`${icons.sparkles} Welcome to Temps!`))
+  console.log(colors.bold(`${icons.sparkles} Welcome to Web.Casa!`))
   console.log(colors.muted('  Let\'s set up your project for deployment.'))
   console.log(colors.muted('─'.repeat(45)))
   newline()
@@ -184,7 +184,7 @@ export async function runSetupWizard(options: SetupWizardOptions): Promise<Setup
         {
           name: 'Manual (upload Docker images from CLI)',
           value: 'manual',
-          description: 'Build locally, deploy with temps deploy:local-image',
+          description: 'Build locally, deploy with webcasa deploy:local-image',
         },
       ],
       default: 'git',
@@ -262,7 +262,7 @@ export async function runSetupWizard(options: SetupWizardOptions): Promise<Setup
         isGitBased = false
       } else {
         info('Setup cancelled. Set up a git provider first:')
-        info(`  ${colors.muted('temps providers add')}`)
+        info(`  ${colors.muted('webcasa providers add')}`)
         return null
       }
     }
@@ -413,7 +413,7 @@ export async function runSetupWizard(options: SetupWizardOptions): Promise<Setup
     } catch {
       newline()
       warning('Static deploy failed. You can retry with:')
-      info(`  ${colors.muted(`temps deploy:static -p ${project.slug} --path ${staticDir}`)}`)
+      info(`  ${colors.muted(`webcasa deploy:static -p ${project.slug} --path ${staticDir}`)}`)
     }
   } else if (isGitBased) {
     info('Triggering first deployment...')
@@ -431,7 +431,7 @@ export async function runSetupWizard(options: SetupWizardOptions): Promise<Setup
       if (pipelineError || !pipelineData) {
         warning('Could not trigger deployment automatically')
         info('Push to your repository to trigger the first deployment')
-        info(`Or run: ${colors.muted(`temps deploy -p ${project.slug}`)}`)
+        info(`Or run: ${colors.muted(`webcasa deploy -p ${project.slug}`)}`)
       } else {
         success('Deployment triggered!')
         info(pipelineData.message ?? 'Pipeline started')
@@ -467,13 +467,13 @@ export async function runSetupWizard(options: SetupWizardOptions): Promise<Setup
             process.exitCode = 1
           }
         } else {
-          info(`Watch progress: ${colors.muted(`temps logs -p ${project.slug}`)}`)
-          info(`Check status:   ${colors.muted(`temps status`)}`)
+          info(`Watch progress: ${colors.muted(`webcasa logs -p ${project.slug}`)}`)
+          info(`Check status:   ${colors.muted(`webcasa status`)}`)
         }
       }
     } catch {
       warning('Could not trigger deployment')
-      info(`Push to your repository or run: ${colors.muted(`temps deploy -p ${project.slug}`)}`)
+      info(`Push to your repository or run: ${colors.muted(`webcasa deploy -p ${project.slug}`)}`)
     }
   } else {
     // Manual deployment mode — build and deploy immediately
@@ -504,10 +504,10 @@ export async function runSetupWizard(options: SetupWizardOptions): Promise<Setup
         if (dockerfileError || !dockerfileData) {
           warning('Could not generate Dockerfile from preset')
           info('Create a Dockerfile manually or run:')
-          info(`  ${colors.muted(`temps deploy:local-image -p ${project.slug}`)}`)
+          info(`  ${colors.muted(`webcasa deploy:local-image -p ${project.slug}`)}`)
           newline()
           info('For automatic deploys, connect a git repository:')
-          info(`  ${colors.muted('temps providers add')}`)
+          info(`  ${colors.muted('webcasa providers add')}`)
 
           return {
             projectSlug: project.slug,
@@ -592,7 +592,7 @@ async function setupGitConnection(
 
   if (connections.length === 0) {
     warning('No git connections configured')
-    info(`Set up a git provider: ${colors.muted('temps providers add')}`)
+    info(`Set up a git provider: ${colors.muted('webcasa providers add')}`)
     return null
   }
 

@@ -63,10 +63,135 @@ import {
   permissionCeiling,
 } from './api-key-ceiling'
 import { earliestExpiryDate, expiryFromDateInput } from './api-key-expiry'
-import { useI18n, type TranslateFn } from '@/i18n'
+import { useI18n, type TranslateFn, type TranslationKey } from '@/i18n'
+
+const API_KEY_ROLE_LABEL_KEYS = new Map<string, TranslationKey>([
+  ['admin', 'apiKeyCreate.role.admin.label'],
+  ['platform_admin', 'apiKeyCreate.role.platform_admin.label'],
+  ['user', 'apiKeyCreate.role.user.label'],
+  ['reader', 'apiKeyCreate.role.reader.label'],
+  ['api_reader', 'apiKeyCreate.role.api_reader.label'],
+  ['custom', 'apiKeyCreate.role.custom.label'],
+  ['metrics_ingest', 'apiKeyCreate.role.metrics_ingest.label'],
+])
+
+const API_KEY_ROLE_DESC_KEYS = new Map<string, TranslationKey>([
+  ['admin', 'apiKeyCreate.role.admin.desc'],
+  ['platform_admin', 'apiKeyCreate.role.platform_admin.desc'],
+  ['user', 'apiKeyCreate.role.user.desc'],
+  ['reader', 'apiKeyCreate.role.reader.desc'],
+  ['api_reader', 'apiKeyCreate.role.api_reader.desc'],
+  ['custom', 'apiKeyCreate.role.custom.desc'],
+  ['metrics_ingest', 'apiKeyCreate.role.metrics_ingest.desc'],
+])
+
+const API_KEY_CATEGORY_KEYS = new Map<string, TranslationKey>([
+  ['projects', 'apiKeyCreate.category.projects'],
+  ['deployments', 'apiKeyCreate.category.deployments'],
+  ['domains', 'apiKeyCreate.category.domains'],
+  ['environments', 'apiKeyCreate.category.environments'],
+  ['analytics', 'apiKeyCreate.category.analytics'],
+  ['users', 'apiKeyCreate.category.users'],
+  ['system', 'apiKeyCreate.category.system'],
+  ['secrets', 'apiKeyCreate.category.secrets'],
+  ['api_keys', 'apiKeyCreate.category.api_keys'],
+  ['audit', 'apiKeyCreate.category.audit'],
+  ['backups', 'apiKeyCreate.category.backups'],
+  ['cluster', 'apiKeyCreate.category.cluster'],
+  ['services', 'apiKeyCreate.category.services'],
+  ['external_services', 'apiKeyCreate.category.external_services'],
+  ['notifications', 'apiKeyCreate.category.notifications'],
+  ['webhooks', 'apiKeyCreate.category.webhooks'],
+  ['monitoring', 'apiKeyCreate.category.monitoring'],
+  ['logs', 'apiKeyCreate.category.logs'],
+  ['nodes', 'apiKeyCreate.category.nodes'],
+  ['dns', 'apiKeyCreate.category.dns'],
+  ['teams', 'apiKeyCreate.category.teams'],
+  ['general', 'apiKeyCreate.category.general'],
+])
+
+const API_KEY_PERM_DESC_KEYS = new Map<string, TranslationKey>([
+  ['projects:read', 'apiKeyCreate.perm.projects:read'],
+  ['projects:write', 'apiKeyCreate.perm.projects:write'],
+  ['projects:delete', 'apiKeyCreate.perm.projects:delete'],
+  ['projects:create', 'apiKeyCreate.perm.projects:create'],
+  ['deployments:read', 'apiKeyCreate.perm.deployments:read'],
+  ['deployments:write', 'apiKeyCreate.perm.deployments:write'],
+  ['deployments:delete', 'apiKeyCreate.perm.deployments:delete'],
+  ['deployments:create', 'apiKeyCreate.perm.deployments:create'],
+  ['domains:read', 'apiKeyCreate.perm.domains:read'],
+  ['domains:write', 'apiKeyCreate.perm.domains:write'],
+  ['domains:delete', 'apiKeyCreate.perm.domains:delete'],
+  ['domains:create', 'apiKeyCreate.perm.domains:create'],
+  ['environments:read', 'apiKeyCreate.perm.environments:read'],
+  ['environments:write', 'apiKeyCreate.perm.environments:write'],
+  ['environments:delete', 'apiKeyCreate.perm.environments:delete'],
+  ['environments:create', 'apiKeyCreate.perm.environments:create'],
+  ['analytics:read', 'apiKeyCreate.perm.analytics:read'],
+  ['analytics:write', 'apiKeyCreate.perm.analytics:write'],
+  ['users:read', 'apiKeyCreate.perm.users:read'],
+  ['users:write', 'apiKeyCreate.perm.users:write'],
+  ['users:delete', 'apiKeyCreate.perm.users:delete'],
+  ['users:create', 'apiKeyCreate.perm.users:create'],
+  ['system:admin', 'apiKeyCreate.perm.system:admin'],
+  ['system:read', 'apiKeyCreate.perm.system:read'],
+  ['secrets:read', 'apiKeyCreate.perm.secrets:read'],
+  ['api_keys:read', 'apiKeyCreate.perm.api_keys:read'],
+  ['api_keys:write', 'apiKeyCreate.perm.api_keys:write'],
+  ['api_keys:delete', 'apiKeyCreate.perm.api_keys:delete'],
+  ['api_keys:create', 'apiKeyCreate.perm.api_keys:create'],
+  ['audit:read', 'apiKeyCreate.perm.audit:read'],
+  ['backups:read', 'apiKeyCreate.perm.backups:read'],
+  ['backups:write', 'apiKeyCreate.perm.backups:write'],
+  ['backups:delete', 'apiKeyCreate.perm.backups:delete'],
+  ['backups:create', 'apiKeyCreate.perm.backups:create'],
+  ['cluster:ca_rotate', 'apiKeyCreate.perm.cluster:ca_rotate'],
+])
+
+function localizeRoleLabel(
+  name: string,
+  locale: string,
+  t: TranslateFn
+): string {
+  if (locale === 'en') return name
+  const key = API_KEY_ROLE_LABEL_KEYS.get(name.trim().toLowerCase())
+  return key ? t(key) : name
+}
+
+function localizeRoleDescription(
+  name: string,
+  fallback: string,
+  locale: string,
+  t: TranslateFn
+): string {
+  if (locale === 'en' && fallback) return fallback
+  const key = API_KEY_ROLE_DESC_KEYS.get(name.trim().toLowerCase())
+  return key ? t(key) : fallback
+}
+
+function localizePermissionCategory(
+  category: string,
+  locale: string,
+  t: TranslateFn
+): string {
+  if (locale === 'en') return category
+  const key = API_KEY_CATEGORY_KEYS.get(category.trim().toLowerCase())
+  return key ? t(key) : category
+}
+
+function localizePermissionDescription(
+  name: string,
+  fallback: string,
+  locale: string,
+  t: TranslateFn
+): string {
+  if (locale === 'en' && fallback) return fallback
+  const key = API_KEY_PERM_DESC_KEYS.get(name.trim().toLowerCase())
+  return key ? t(key) : fallback
+}
 
 export default function ApiKeyCreate() {
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
   usePageTitle(t('apiKeyCreate.pageTitle'))
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
@@ -617,9 +742,16 @@ export default function ApiKeyCreate() {
                       >
                         <div className="flex items-start justify-between">
                           <div className="space-y-1">
-                            <div className="font-medium">{role.name}</div>
+                            <div className="font-medium">
+                              {localizeRoleLabel(role.name, locale, t)}
+                            </div>
                             <div className="text-sm text-muted-foreground">
-                              {role.description}
+                              {localizeRoleDescription(
+                                role.name,
+                                role.description,
+                                locale,
+                                t
+                              )}
                             </div>
                             {!grantable && (
                               <div className="text-sm text-muted-foreground">
@@ -710,7 +842,13 @@ export default function ApiKeyCreate() {
                             <Checkbox
                               aria-label={t(
                                 'apiKeyCreate.selectAllCategoryAria',
-                                { category }
+                                {
+                                  category: localizePermissionCategory(
+                                    category,
+                                    locale,
+                                    t
+                                  ),
+                                }
                               )}
                               checked={allSelected}
                               ref={(ref) => {
@@ -731,7 +869,11 @@ export default function ApiKeyCreate() {
                               >
                                 <span>
                                   <span className="block text-sm font-medium">
-                                    {category}
+                                    {localizePermissionCategory(
+                                      category,
+                                      locale,
+                                      t
+                                    )}
                                   </span>
                                   <span className="block text-xs text-muted-foreground">
                                     {categoryPermissions.length === 1
@@ -781,7 +923,12 @@ export default function ApiKeyCreate() {
                                       {perm.name}
                                     </label>
                                     <p className="text-xs text-muted-foreground mt-1">
-                                      {perm.description}
+                                      {localizePermissionDescription(
+                                        perm.name,
+                                        perm.description,
+                                        locale,
+                                        t
+                                      )}
                                     </p>
                                   </div>
                                 </div>

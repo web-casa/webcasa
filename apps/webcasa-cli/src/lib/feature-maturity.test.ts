@@ -34,7 +34,7 @@ const registry: FeatureMaturity[] = [
 describe('CLI feature maturity notices', () => {
   test('formats a notice from the server registry', () => {
     const notice = maturityNotice('analytics', registry)
-    expect(notice).toContain('[temps] Beta: analytics')
+    expect(notice).toContain('[webcasa] Beta: analytics')
     expect(notice).toContain('Analytics is still being hardened.')
     expect(notice).toContain('https://temps.sh/docs/feature-maturity')
   })

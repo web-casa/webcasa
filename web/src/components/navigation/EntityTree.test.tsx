@@ -112,7 +112,7 @@ describe('the tree', () => {
     ).toEqual([
       // What a user comes to work on, then one row for the server.
       ['Projects', '/projects'],
-      ['Server', '/settings/nodes'],
+      ['Server', '/servers/ssh'],
     ])
     for (const data of ['/logs', '/errors', '/traces', '/analytics'])
       expect(hrefs(view.container)).not.toContain(data)
@@ -379,7 +379,8 @@ describe('the Server row', () => {
 
   test("is marked on any of the server's pages", async () => {
     for (const [path, current] of [
-      ['/settings/nodes', 'page'],
+      ['/servers/ssh', 'page'],
+      ['/settings/nodes', 'true'],
       ['/monitoring/server', 'true'],
       ['/storage', 'true'],
       ['/backups', 'true'],

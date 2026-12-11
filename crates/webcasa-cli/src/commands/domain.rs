@@ -86,11 +86,11 @@ pub struct AddDomainCommand {
     #[arg(long, short = 'c', value_enum)]
     pub challenge: ChallengeType,
 
-    /// Temps API URL
+    /// Web.Casa API URL
     #[arg(long, env = "TEMPS_API_URL")]
     pub api_url: String,
 
-    /// Temps API token
+    /// Web.Casa API token
     #[arg(long, env = "TEMPS_API_TOKEN")]
     pub api_token: String,
 }
@@ -98,11 +98,11 @@ pub struct AddDomainCommand {
 /// List all domains via API
 #[derive(Args)]
 pub struct ListDomainsApiCommand {
-    /// Temps API URL
+    /// Web.Casa API URL
     #[arg(long, env = "TEMPS_API_URL")]
     pub api_url: String,
 
-    /// Temps API token
+    /// Web.Casa API token
     #[arg(long, env = "TEMPS_API_TOKEN")]
     pub api_token: String,
 
@@ -123,11 +123,11 @@ pub struct CertStatusCommand {
     #[arg(long, short = 'd')]
     pub domain: String,
 
-    /// Temps API URL
+    /// Web.Casa API URL
     #[arg(long, env = "TEMPS_API_URL")]
     pub api_url: String,
 
-    /// Temps API token
+    /// Web.Casa API token
     #[arg(long, env = "TEMPS_API_TOKEN")]
     pub api_token: String,
 
@@ -153,11 +153,11 @@ pub struct ShowDomainCommand {
     #[arg(long, short = 'd')]
     pub domain: Option<String>,
 
-    /// Temps API URL
+    /// Web.Casa API URL
     #[arg(long, env = "TEMPS_API_URL")]
     pub api_url: String,
 
-    /// Temps API token
+    /// Web.Casa API token
     #[arg(long, env = "TEMPS_API_TOKEN")]
     pub api_token: String,
 
@@ -173,11 +173,11 @@ pub struct DeleteDomainCommand {
     #[arg(long, short = 'd')]
     pub domain: String,
 
-    /// Temps API URL
+    /// Web.Casa API URL
     #[arg(long, env = "TEMPS_API_URL")]
     pub api_url: String,
 
-    /// Temps API token
+    /// Web.Casa API token
     #[arg(long, env = "TEMPS_API_TOKEN")]
     pub api_token: String,
 
@@ -193,11 +193,11 @@ pub struct ProvisionDomainCommand {
     #[arg(long, short = 'd')]
     pub domain: String,
 
-    /// Temps API URL
+    /// Web.Casa API URL
     #[arg(long, env = "TEMPS_API_URL")]
     pub api_url: String,
 
-    /// Temps API token
+    /// Web.Casa API token
     #[arg(long, env = "TEMPS_API_TOKEN")]
     pub api_token: String,
 }
@@ -231,11 +231,11 @@ pub struct OrderCreateCommand {
     #[arg(long)]
     pub domain_id: i32,
 
-    /// Temps API URL
+    /// Web.Casa API URL
     #[arg(long, env = "TEMPS_API_URL")]
     pub api_url: String,
 
-    /// Temps API token
+    /// Web.Casa API token
     #[arg(long, env = "TEMPS_API_TOKEN")]
     pub api_token: String,
 }
@@ -247,11 +247,11 @@ pub struct OrderShowCommand {
     #[arg(long)]
     pub domain_id: i32,
 
-    /// Temps API URL
+    /// Web.Casa API URL
     #[arg(long, env = "TEMPS_API_URL")]
     pub api_url: String,
 
-    /// Temps API token
+    /// Web.Casa API token
     #[arg(long, env = "TEMPS_API_TOKEN")]
     pub api_token: String,
 
@@ -267,11 +267,11 @@ pub struct OrderCancelCommand {
     #[arg(long)]
     pub domain_id: i32,
 
-    /// Temps API URL
+    /// Web.Casa API URL
     #[arg(long, env = "TEMPS_API_URL")]
     pub api_url: String,
 
-    /// Temps API token
+    /// Web.Casa API token
     #[arg(long, env = "TEMPS_API_TOKEN")]
     pub api_token: String,
 
@@ -287,11 +287,11 @@ pub struct OrderFinalizeCommand {
     #[arg(long)]
     pub domain_id: i32,
 
-    /// Temps API URL
+    /// Web.Casa API URL
     #[arg(long, env = "TEMPS_API_URL")]
     pub api_url: String,
 
-    /// Temps API token
+    /// Web.Casa API token
     #[arg(long, env = "TEMPS_API_TOKEN")]
     pub api_token: String,
 }
@@ -299,11 +299,11 @@ pub struct OrderFinalizeCommand {
 /// List all ACME orders
 #[derive(Args)]
 pub struct OrderListCommand {
-    /// Temps API URL
+    /// Web.Casa API URL
     #[arg(long, env = "TEMPS_API_URL")]
     pub api_url: String,
 
-    /// Temps API token
+    /// Web.Casa API token
     #[arg(long, env = "TEMPS_API_TOKEN")]
     pub api_token: String,
 
@@ -332,7 +332,7 @@ pub struct ImportCertificateCommand {
     pub private_key: PathBuf,
 
     /// Database URL. Prefer TEMPS_DATABASE_URL (or TEMPS_DATABASE_URL_FILE / the systemd credential temps_database_url): the flag form puts the password in the process command line
-    /// When unset, the installed `temps serve` service's URL is used.
+    /// When unset, the installed `webcasa serve` service's URL is used.
     #[arg(long, env = "TEMPS_DATABASE_URL", hide_env_values = true)]
     pub database_url: Option<String>,
 
@@ -574,7 +574,7 @@ async fn parse_api_response<T: DeserializeOwned>(
 
     serde_json::from_slice(&body).map_err(|error| {
         let hint = if content_type.contains("text/html") {
-            " The server returned HTML instead of JSON; verify that --api-url points to the Temps instance (the CLI adds /api automatically)."
+            " The server returned HTML instead of JSON; verify that --api-url points to the Web.Casa instance (the CLI adds /api automatically)."
         } else {
             ""
         };
@@ -760,7 +760,7 @@ fn print_challenge_instructions(challenge_type: &ChallengeType, domain: &DomainR
             } else {
                 println!("  {} Challenge data not yet available.", "ℹ".bright_blue());
                 println!(
-                    "  {} Use 'temps domain order show --domain-id {}' to check challenge details.",
+                    "  {} Use 'webcasa domain order show --domain-id {}' to check challenge details.",
                     "→".bright_blue(),
                     domain.id
                 );
@@ -782,7 +782,7 @@ fn print_challenge_instructions(challenge_type: &ChallengeType, domain: &DomainR
             );
             println!(
                 "    3. Finalize: {}",
-                format!("temps domain order finalize --domain-id {}", domain.id).bright_white()
+                format!("webcasa domain order finalize --domain-id {}", domain.id).bright_white()
             );
         }
         ChallengeType::Http01 => {
@@ -796,7 +796,7 @@ fn print_challenge_instructions(challenge_type: &ChallengeType, domain: &DomainR
             );
             println!();
             println!("  The HTTP-01 challenge requires port 80 to be publicly accessible.");
-            println!("  Temps will automatically serve the challenge token.");
+            println!("  Web.Casa will automatically serve the challenge token.");
             println!();
             println!(
                 "  {} Ensure your domain {} points to this server.",
@@ -811,12 +811,12 @@ fn print_challenge_instructions(challenge_type: &ChallengeType, domain: &DomainR
             );
             println!(
                 "    2. Provision: {}",
-                format!("temps domain provision -d {}", domain.domain).bright_white()
+                format!("webcasa domain provision -d {}", domain.domain).bright_white()
             );
             println!(
                 "    {} Or finalize via order: {}",
                 "→".bright_blue(),
-                format!("temps domain order finalize --domain-id {}", domain.id).bright_white()
+                format!("webcasa domain order finalize --domain-id {}", domain.id).bright_white()
             );
         }
     }
@@ -1010,7 +1010,7 @@ async fn execute_list_api(cmd: ListDomainsApiCommand) -> anyhow::Result<()> {
         println!(
             "  {} Diagnose a hostname: {}",
             "→".bright_blue(),
-            "temps domain cert-status -d <hostname>".bright_white()
+            "webcasa domain cert-status -d <hostname>".bright_white()
         );
         println!();
         return Ok(());
@@ -1484,7 +1484,7 @@ async fn execute_order_create(cmd: OrderCreateCommand) -> anyhow::Result<()> {
         println!(
             "  {} After DNS propagation, finalize: {}",
             "→".bright_blue(),
-            format!("temps domain order finalize --domain-id {}", cmd.domain_id).bright_white()
+            format!("webcasa domain order finalize --domain-id {}", cmd.domain_id).bright_white()
         );
     }
 
@@ -1740,7 +1740,7 @@ async fn execute_order_finalize(cmd: OrderFinalizeCommand) -> anyhow::Result<()>
             println!(
                 "  {} You can recreate the order: {}",
                 "→".bright_blue(),
-                format!("temps domain order create --domain-id {}", cmd.domain_id).bright_white()
+                format!("webcasa domain order create --domain-id {}", cmd.domain_id).bright_white()
             );
         }
         _ => {

@@ -28,7 +28,7 @@ List alarms, newest first
 
 | Flag | Description | Default | Required |
 |------|-------------|---------|----------|
-| `-p, --project <slug>` | Project slug (auto-detected from .temps/config.json or TEMPS_PROJECT) | - | No |
+| `-p, --project <slug>` | Project slug (auto-detected from .temps/config.json or WEBCASA_PROJECT) | - | No |
 | `--project-id <id>` | Project ID (instead of --project) | - | No |
 | `--system` | Target host-wide system alarms (disk space, worker nodes) instead of a project | - | No |
 | `--status <status>` | Filter by status (firing, acknowledged, resolved) | - | No |
@@ -51,7 +51,7 @@ Show active alarm counts by status, severity, type, and age
 
 | Flag | Description | Default | Required |
 |------|-------------|---------|----------|
-| `-p, --project <slug>` | Project slug (auto-detected from .temps/config.json or TEMPS_PROJECT) | - | No |
+| `-p, --project <slug>` | Project slug (auto-detected from .temps/config.json or WEBCASA_PROJECT) | - | No |
 | `--project-id <id>` | Project ID (instead of --project) | - | No |
 | `--system` | Target host-wide system alarms (disk space, worker nodes) instead of a project | - | No |
 | `--since <duration>` | Only count alarms that fired within this long (e.g. 24h, 7d) | - | No |
@@ -67,7 +67,7 @@ Acknowledge alarms by ID, or every alarm matching the filters with --all
 
 | Flag | Description | Default | Required |
 |------|-------------|---------|----------|
-| `-p, --project <slug>` | Project slug (auto-detected from .temps/config.json or TEMPS_PROJECT) | - | No |
+| `-p, --project <slug>` | Project slug (auto-detected from .temps/config.json or WEBCASA_PROJECT) | - | No |
 | `--project-id <id>` | Project ID (instead of --project) | - | No |
 | `--system` | Target host-wide system alarms (disk space, worker nodes) instead of a project | - | No |
 | `--status <status>` | Filter by status (firing, acknowledged, resolved) | - | No |
@@ -90,7 +90,7 @@ Resolve alarms by ID, or every alarm matching the filters with --all
 
 | Flag | Description | Default | Required |
 |------|-------------|---------|----------|
-| `-p, --project <slug>` | Project slug (auto-detected from .temps/config.json or TEMPS_PROJECT) | - | No |
+| `-p, --project <slug>` | Project slug (auto-detected from .temps/config.json or WEBCASA_PROJECT) | - | No |
 | `--project-id <id>` | Project ID (instead of --project) | - | No |
 | `--system` | Target host-wide system alarms (disk space, worker nodes) instead of a project | - | No |
 | `--status <status>` | Filter by status (firing, acknowledged, resolved) | - | No |

@@ -84,7 +84,7 @@ export function maturityNotice(
       ? 'Its data model or API may change between releases.'
       : "It may change substantially or be removed; don't build critical workflows on it yet."
 
-  return `[temps] ${label}: ${commandGroup}. ${promise}\n${feature.reason}\n${feature.docs_path}\n`
+  return `[webcasa] ${label}: ${commandGroup}. ${promise}\n${feature.reason}\n${feature.docs_path}\n`
 }
 
 async function loadFeatureMaturity(): Promise<FeatureMaturity[] | undefined> {

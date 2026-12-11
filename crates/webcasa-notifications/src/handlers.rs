@@ -2764,8 +2764,7 @@ mod tests {
     use sea_orm::MockDatabase;
     use std::sync::{Arc, Mutex};
     use webcasa_entities::notification_providers;
-    use temps_test_containers::TestContainerExt;
-    use webcasa_test_utils::TestDatabase;
+    use webcasa_test_utils::{TestContainerExt, TestDatabase};
     use testcontainers::{core::ContainerPort, runners::AsyncRunner, ContainerAsync, GenericImage};
 
     use tower::ServiceExt;

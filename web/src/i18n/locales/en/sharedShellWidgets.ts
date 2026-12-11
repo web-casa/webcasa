@@ -17,9 +17,9 @@ export const enSharedShellWidgets = {
   'layoutShell.protected.network.step1':
     'Check your internet connection and VPN, if any.',
   'layoutShell.protected.network.step2':
-    'Verify the Web.Casa service is running: `systemctl status temps` or `docker ps`.',
+    'Verify the Web.Casa service is running: `systemctl status webcasa` or `docker ps`.',
   'layoutShell.protected.network.step3':
-    'If self-hosting, confirm `TEMPS_ADDRESS` is bound to the correct interface.',
+    'If self-hosting, confirm `WEBCASA_ADDRESS` is bound to the correct interface.',
   'layoutShell.protected.network.step4':
     'Inspect browser devtools → Network tab for the failing request details.',
   'layoutShell.protected.timeout.title': 'The server took too long to respond',
@@ -53,7 +53,7 @@ export const enSharedShellWidgets = {
   'layoutShell.protected.server.step1':
     'Retry in a few seconds — many 5xx errors resolve on their own.',
   'layoutShell.protected.server.step2':
-    'Check server logs: `journalctl -u temps -f` or the Web.Casa log output.',
+    'Check server logs: `journalctl -u webcasa -f` or the Web.Casa log output.',
   'layoutShell.protected.server.step3':
     'Confirm the embedded Turso database file under your data directory is writable.',
   'layoutShell.protected.server.step4':
@@ -133,7 +133,7 @@ export const enSharedShellWidgets = {
   'welcomeSetup.claude.tryItBody':
     'In a new chat, ask “What’s running on my Web.Casa server?” or “Deploy ~/code/my-app to Web.Casa”. Changes wait for your approval.',
   'welcomeSetup.claude.coworkNote':
-    'Cowork and Code sessions don’t run extensions. There, the coding-agent prompt signs in with the Web.Casa CLI and deploys with temps drop, if the session can reach Web.Casa over public HTTPS.',
+    'Cowork and Code sessions don’t run extensions. There, the coding-agent prompt signs in with the Web.Casa CLI and deploys with webcasa drop, if the session can reach Web.Casa over public HTTPS.',
   'welcomeSetup.claude.showCodingAgentPrompt': 'Show the coding-agent prompt',
   'welcomeSetup.other.nextCopySettings': 'copy the settings',
   'welcomeSetup.other.whichApp': 'Which app?',
@@ -408,8 +408,10 @@ export const enSharedShellWidgets = {
   'sharedWidgets.signOutApps.other': 'Signed out of {{count}} app sessions.',
   'sharedWidgets.sidebar.toggle': 'Toggle sidebar',
   'sharedWidgets.envDisplay.empty': 'No environment variables available',
-  'sharedWidgets.envDisplay.countOne': '{{count}} environment variable available',
-  'sharedWidgets.envDisplay.countOther': '{{count}} environment variables available',
+  'sharedWidgets.envDisplay.countOne':
+    '{{count}} environment variable available',
+  'sharedWidgets.envDisplay.countOther':
+    '{{count}} environment variables available',
   'sharedWidgets.envDisplay.revealing': 'Revealing…',
   'sharedWidgets.envDisplay.revealValues': 'Reveal values',
   'sharedWidgets.envDisplay.unmask': 'Unmask',

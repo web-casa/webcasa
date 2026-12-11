@@ -155,7 +155,7 @@ pub enum ServeRole {
     All,
     /// Run only the console (API + web + plugins + background workers); do NOT
     /// bind :80/:443 and do NOT start the on-demand wake manager (those belong
-    /// to the proxy process). Pair with a separate `temps proxy`.
+    /// to the proxy process). Pair with a separate `webcasa proxy`.
     Console,
 }
 
@@ -171,7 +171,7 @@ fn effective_proxy_listeners(
         ServeRole::Console => {
             let proxy_address = proxy_address.ok_or_else(|| {
                 anyhow::anyhow!(
-                    "`temps serve --role=console` requires the sibling proxy address.\n\n\
+                    "`webcasa serve --role=console` requires the sibling proxy address.\n\n\
                      Set --proxy-address (or TEMPS_PROXY_ADDRESS), e.g. \
                      `--proxy-address 127.0.0.1:8080`. Managed uptime checks and \
                      plugin callback URLs need a proxy endpoint reachable from the console."
@@ -203,9 +203,9 @@ pub enum ServeProfile {
     Full,
     /// Hosted control plane: console, API, analytics, error tracking, OTel,
     /// monitoring, alerts, domains/ACME, auth, teams, notifications, email,
-    /// webhooks, flags, queue, AI gateway and the proxy — but no local
+    /// webhooks, flags, queue and the proxy — but no local
     /// workloads. Applications run on worker nodes that joined with
-    /// `temps join`. Docker is not required, which is what lets this profile
+    /// `webcasa join`. Docker is not required, which is what lets this profile
     /// run in a container with no Docker socket mounted.
     ControlPlane,
 }
@@ -234,7 +234,7 @@ fn make_process_non_dumpable() {
         // SAFETY: prctl with integer arguments has no memory preconditions.
         if unsafe { libc::prctl(libc::PR_SET_DUMPABLE, 0, 0, 0, 0) } != 0 {
             warn!(
-                "Could not mark the Temps process non-dumpable; other processes of this user \
+                "Could not mark the Web.Casa process non-dumpable; other processes of this user \
                  can still read its environment: {}",
                 std::io::Error::last_os_error()
             );
@@ -285,7 +285,7 @@ pub struct ServeCommand {
     #[arg(long, env = "TEMPS_DATA_DIR")]
     pub data_dir: Option<PathBuf>,
 
-    /// No longer used. A plugin runs only as a Temps service, so Temps starts
+    /// No longer used. A plugin runs only as a Web.Casa service, so Web.Casa starts
     /// no plugin executable and needs no launcher. Still accepted, and
     /// ignored with a warning, so a host that passes it keeps starting.
     #[arg(long, env = "TEMPS_PLUGIN_LAUNCHER", hide = true)]
@@ -307,7 +307,7 @@ pub struct ServeCommand {
     /// access gate, or the TEMPS_ADMIN_ALLOWED_IPS /
     /// TEMPS_ADMIN_ALLOWED_HOSTS environment variables) to add a
     /// defense-in-depth allowlist on top of the network-layer isolation.
-    /// See https://temps.sh/docs/admin-listener#admin-gate.
+    /// See https://docs.web.casa/admin-listener#admin-gate.
     #[arg(long, env = "TEMPS_CONSOLE_ADMIN_ADDRESS")]
     pub console_admin_address: Option<String>,
 
@@ -318,7 +318,7 @@ pub struct ServeCommand {
     /// the console itself stays restricted. The single-binary server picks a
     /// loopback port for this automatically. Set it only in split topology
     /// (`--role=console`), together with the same value on
-    /// `temps proxy --console-ingress-address`. It must be an address of its
+    /// `webcasa proxy --console-ingress-address`. It must be an address of its
     /// own, also when `--console-admin-address` is set: `--console-address`
     /// has no admin routes then, but still serves the authenticated MCP
     /// endpoint.
@@ -350,7 +350,7 @@ pub struct ServeCommand {
     ///
     /// Off by default: an upgrade migrates straight away. A restart with
     /// nothing to migrate never takes the backup, so this can stay in a
-    /// service unit permanently. Also forwarded to the `temps migrate` run
+    /// service unit permanently. Also forwarded to the `webcasa migrate` run
     /// started by the console's "Update now".
     ///
     /// Also settable with `TEMPS_PRE_MIGRATION_BACKUP=true`.
@@ -400,7 +400,7 @@ pub struct ServeCommand {
     /// `all` (default) runs the proxy (:80/:443) and the console together —
     /// the single-binary control plane. `console` runs only the console so it
     /// can be upgraded independently of the proxy; pair it with a separate
-    /// `temps proxy` process (ADR-017 split topology). In `console` mode a
+    /// `webcasa proxy` process (ADR-017 split topology). In `console` mode a
     /// stable `--console-address` / `TEMPS_CONSOLE_ADDRESS` is REQUIRED so the
     /// sibling proxy has a fixed address to forward console traffic to.
     #[arg(long, value_enum, default_value_t = ServeRole::All, env = "TEMPS_ROLE")]
@@ -415,7 +415,7 @@ pub struct ServeCommand {
     ///
     /// `control-plane` runs the console, API, proxy and every observability
     /// subsystem, but no workloads: applications run on worker nodes that
-    /// joined with `temps join`. Docker is optional, so this profile runs in a
+    /// joined with `webcasa join`. Docker is optional, so this profile runs in a
     /// container with no Docker socket mounted. Plugins that only exist to
     /// manage local containers are not constructed at all, and their
     /// background loops never start. `GET /api/platform/features` reports
@@ -549,7 +549,7 @@ impl ServeCommand {
 
         if self.plugin_launcher.is_some() {
             tracing::warn!(
-                "--plugin-launcher (TEMPS_PLUGIN_LAUNCHER) is ignored: a plugin runs only as a Temps service, and Temps starts no plugin executable"
+                "--plugin-launcher (TEMPS_PLUGIN_LAUNCHER) is ignored: a plugin runs only as a Web.Casa service, and Web.Casa starts no plugin executable"
             );
         }
 
@@ -600,7 +600,7 @@ impl ServeCommand {
                  as {clash}.\n\nThat listener serves more than the public callback routes, so \
                  requests the admin gate denies would reach it. Give the public-only listener \
                  a separate loopback port, e.g. `--console-ingress-address 127.0.0.1:8082`, or \
-                 omit the flag to let `temps serve` pick one."
+                 omit the flag to let `webcasa serve` pick one."
             );
         }
 
@@ -813,7 +813,7 @@ impl ServeCommand {
         }
 
         info!(
-            "Starting Temps server on {} and {}",
+            "Starting Web.Casa server on {} and {}",
             self.address,
             self.tls_address
                 .as_ref()
@@ -1061,7 +1061,7 @@ impl ServeCommand {
                 profile = self.profile.as_str(),
                 "Local workloads are disabled: skipping the Docker connection, on-demand \
                  scale-to-zero, the workspace preview gateway and Traefik label discovery. \
-                 Applications run on worker nodes joined with `temps join`"
+                 Applications run on worker nodes joined with `webcasa join`"
             );
             None
         };
@@ -1413,7 +1413,7 @@ impl ServeCommand {
             // is the one in the proxy process, kept fresh over PG NOTIFY.
             info!(
                 "Starting in split mode: console only (proxy runs as a separate \
-                 `temps proxy` process). Health: GET {}/readyz",
+                 `webcasa proxy` process). Health: GET {}/readyz",
                 serve_config.console_address
             );
             // The host's cpu/memory/disk/network series for the Server page.

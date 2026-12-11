@@ -1,9 +1,9 @@
-# Design an embedded Temps interface
+# Design an embedded Web.Casa interface
 
 ## Choose the real design source
 
 Follow root `DESIGN.md`, shared `web/src/components/ui/` primitives and
-`web/src/globals.css` from the Temps revision being targeted. If the user supplies a
+`web/src/globals.css` from the Web.Casa revision being targeted. If the user supplies a
 specific design worktree/version, inspect and use that source instead, documenting its
 revision. Do not substitute a new visual identity or choose a package based on its name.
 
@@ -71,7 +71,7 @@ configuration.
 
 Embed the built UI into the native binary using the SDK's embedded-asset API. Test the
 actual `/api/x/<plugin-name>/ui/` path, relative assets, API base paths and nested navigation.
-Avoid frontend requests accidentally targeting the Temps root instead of the plugin proxy.
+Avoid frontend requests accidentally targeting the Web.Casa root instead of the plugin proxy.
 Do not register two competing UI handlers. Use the current template's sidebar nav and UI
 manifest as the starting point; verify the plugin appears and opens after installation.
 

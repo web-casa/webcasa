@@ -82,7 +82,7 @@ async function authClient(): Promise<AgentApi> {
   await requireAuth()
   const apiKey = await credentials.getApiKey()
   if (!apiKey) {
-    throw new Error('Not authenticated. Run `temps login` first.')
+    throw new Error('Not authenticated. Run `webcasa login` first.')
   }
   const baseUrl = normalizeApiUrl(config.get('apiUrl'))
   return { baseUrl, apiKey }
@@ -439,7 +439,7 @@ async function runAction(slug: string | undefined, options: RunOptions): Promise
 
   if (options.follow === false) {
     info(
-      `Inspect later with: temps workflow inspect ${run.id} --project ${project.slug}`,
+      `Inspect later with: webcasa workflow inspect ${run.id} --project ${project.slug}`,
     )
     return
   }

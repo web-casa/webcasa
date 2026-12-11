@@ -218,7 +218,9 @@ export function UpdateNowDialog({
                   latestVersion={latestVersion}
                   blockedReason={blockedReason}
                   caveat={capability?.caveat ?? null}
-                  manualCommand={capability?.manual_command ?? 'temps upgrade'}
+                  manualCommand={
+                    capability?.manual_command ?? 'webcasa upgrade'
+                  }
                   binaryPath={capability?.binary_path ?? ''}
                   restartMode={capability?.restart_mode}
                   loading={capabilityPending}
@@ -402,9 +404,9 @@ function WatchingBody({
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
           <span>
             {t('updateDialog.watching.waitedTooLongPrefix')}
-            <span className="font-mono">systemctl status temps</span>
+            <span className="font-mono">systemctl status webcasa</span>
             {t('updateDialog.watching.waitedTooLongAnd')}
-            <span className="font-mono">journalctl -u temps</span>
+            <span className="font-mono">journalctl -u webcasa</span>
             {t('updateDialog.watching.waitedTooLongMiddle')}
             <span className="font-mono">.bak</span>
             {t('updateDialog.watching.waitedTooLongSuffix')}

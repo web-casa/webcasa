@@ -68,7 +68,7 @@ impl GitLabProvider {
 
     fn get_client(&self) -> Result<reqwest::Client, GitProviderError> {
         super::git_provider::guarded_client_builder()
-            .user_agent("Temps-Engine/1.0")
+            .user_agent("WebCasa-Engine/2.0")
             .timeout(std::time::Duration::from_secs(30))
             // SSRF defense-in-depth: never follow redirects — a public host
             // could otherwise 302 to an internal address (e.g. cloud metadata)
@@ -89,7 +89,7 @@ impl GitLabProvider {
     /// every phase (connect, response headers, body) — ample for large repos.
     fn get_archive_client(&self) -> Result<reqwest::Client, GitProviderError> {
         super::git_provider::guarded_client_builder()
-            .user_agent("Temps-Engine/1.0")
+            .user_agent("WebCasa-Engine/2.0")
             .timeout(std::time::Duration::from_secs(15 * 60))
             .connect_timeout(std::time::Duration::from_secs(30))
             .read_timeout(std::time::Duration::from_secs(60))

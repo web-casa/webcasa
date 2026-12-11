@@ -21,48 +21,37 @@ import { usePageTitle } from '@/hooks/usePageTitle'
 import { useSettingsPage, useUpdateSettings } from '@/hooks/useSettings'
 import { useI18n, type DateFormatStyle, type TranslateFn } from '@/i18n'
 import type {
-  AnalyticsRetentionSettings,
   ContainerLogSettings,
-  MetricsStoreKind,
   MonitoringSettings,
-  ObservabilityCompressionSettings,
   ObservabilityRetentionSettings,
   PlatformSettings,
 } from '@/api/platformSettings'
 import {
-  type AnalyticsRetentionField,
-  ANALYTICS_RETENTION_DEFAULTS,
-  emptyToNull,
-  getAnalyticsRetentionFields,
-  validateRetentionWindow,
-} from './analytics-retention'
-import {
   AlertCircle,
-  Archive,
-  BarChart2,
   Database,
   Globe,
   HardDrive,
-  Info,
   Loader2,
   Timer,
 } from 'lucide-react'
 import { forwardRef, useEffect, useRef, type ComponentProps } from 'react'
-import {
-  useForm,
-  useWatch,
-  type Path,
-  type UseFormRegister,
-} from 'react-hook-form'
+import { useForm, useWatch, type Path } from 'react-hook-form'
 import { toast } from 'sonner'
 
 interface MonitoringFormData {
   monitoring: MonitoringSettings
-  observability_compression: ObservabilityCompressionSettings
-  observability_retention: ObservabilityRetentionSettings
-  analytics_retention: AnalyticsRetentionSettings
+  observability_retention: Pick<
+    ObservabilityRetentionSettings,
+    'proxy_logs_days' | 'container_logs_days'
+  >
   container_logs: ContainerLogBudgetFormData
   geo: GeoFormData
+}
+
+function emptyToNull(value: unknown): number | null {
+  if (value === '' || value === null || value === undefined) return null
+  const parsed = Number(value)
+  return Number.isFinite(parsed) ? parsed : null
 }
 
 /**
@@ -100,16 +89,11 @@ const DEFAULTS: MonitoringSettings = {
   clickhouse_url: null,
 }
 
-const COMPRESSION_DEFAULTS: ObservabilityCompressionSettings = {
-  proxy_logs_after_hours: 24,
-  otel_spans_after_hours: 24,
-}
-
-const RETENTION_DEFAULTS: ObservabilityRetentionSettings = {
+const RETENTION_DEFAULTS: Pick<
+  ObservabilityRetentionSettings,
+  'proxy_logs_days' | 'container_logs_days'
+> = {
   proxy_logs_days: 30,
-  otel_spans_days: 90,
-  otel_logs_days: 90,
-  otel_metrics_days: 90,
   container_logs_days: 30,
 }
 
@@ -285,60 +269,6 @@ function estimateStorageMbPerDay(
   return Math.round(bytesPerDay / (1024 * 1024))
 }
 
-interface AnalyticsRetentionFieldCardProps {
-  field: AnalyticsRetentionField
-  register: UseFormRegister<MonitoringFormData>
-  error?: string
-}
-
-function AnalyticsRetentionFieldCard({
-  field,
-  register,
-  error,
-}: AnalyticsRetentionFieldCardProps) {
-  const { t } = useI18n()
-  const id = `analytics-retention-${field.name}`
-  const fallback = ANALYTICS_RETENTION_DEFAULTS[field.name]
-  return (
-    <div className="space-y-3 rounded-lg border p-4">
-      <div className="flex items-center justify-between gap-3">
-        <Label htmlFor={id}>{field.label}</Label>
-        <code className="rounded bg-muted px-2 py-0.5 text-[11px] text-muted-foreground">
-          {field.stores}
-        </code>
-      </div>
-      <p className="min-h-10 text-xs leading-5 text-muted-foreground">
-        {field.description}
-      </p>
-      <DurationInput
-        id={id}
-        unit="days"
-        min={1}
-        max={3650}
-        placeholder={
-          field.optional
-            ? t('settingsMonitoring.analytics.keepPlaceholder')
-            : undefined
-        }
-        {...register(`analytics_retention.${field.name}`, {
-          setValueAs: emptyToNull,
-          validate: (value) =>
-            validateRetentionWindow(value, field.optional, t),
-        })}
-      />
-      <p className="text-xs text-muted-foreground">
-        {field.optional
-          ? t('settingsMonitoring.analytics.optionalRangeHelp')
-          : t('settingsMonitoring.analytics.requiredRangeHelp')}{' '}
-        {fallback === null
-          ? t('settingsMonitoring.analytics.defaultKeep')
-          : t('settingsMonitoring.analytics.defaultDays', { days: fallback })}
-      </p>
-      {error && <p className="text-xs text-destructive">{error}</p>}
-    </div>
-  )
-}
-
 export function MonitoringSettingsPage() {
   const { t, tPlural, locale, formatDate } = useI18n()
   const { setBreadcrumbs } = useBreadcrumbs()
@@ -348,9 +278,7 @@ export function MonitoringSettingsPage() {
   const form = useForm<MonitoringFormData>({
     defaultValues: {
       monitoring: DEFAULTS,
-      observability_compression: COMPRESSION_DEFAULTS,
       observability_retention: RETENTION_DEFAULTS,
-      analytics_retention: ANALYTICS_RETENTION_DEFAULTS,
       container_logs: CONTAINER_LOG_BUDGET_DEFAULTS,
       geo: GEO_DEFAULTS,
     },
@@ -378,16 +306,6 @@ export function MonitoringSettingsPage() {
 
   const removeLicenseKey = useUpdateSettings()
   const monitoring = useWatch({ control, name: 'monitoring' })
-  const storeKind: MetricsStoreKind = monitoring?.store ?? DEFAULTS.store
-  // The backend the runtime actually writes to, reconciled server-side with
-  // the TEMPS_CLICKHOUSE_* env vars. Falls back to the configured store if the
-  // server didn't report it (older binaries).
-  const effectiveStore: MetricsStoreKind =
-    settings?.effective_metrics_store ?? storeKind
-  const storeMismatch =
-    storeKind === 'click_house' && effectiveStore !== 'click_house'
-  const effectiveObservabilityStore: MetricsStoreKind =
-    settings?.effective_observability_store ?? 'timescale_db'
 
   useEffect(() => {
     setBreadcrumbs([
@@ -402,12 +320,14 @@ export function MonitoringSettingsPage() {
     if (settings?.monitoring) {
       reset({
         monitoring: settings.monitoring,
-        observability_compression:
-          settings.observability_compression ?? COMPRESSION_DEFAULTS,
-        observability_retention:
-          settings.observability_retention ?? RETENTION_DEFAULTS,
-        analytics_retention:
-          settings.analytics_retention ?? ANALYTICS_RETENTION_DEFAULTS,
+        observability_retention: {
+          proxy_logs_days:
+            settings.observability_retention?.proxy_logs_days ??
+            RETENTION_DEFAULTS.proxy_logs_days,
+          container_logs_days:
+            settings.observability_retention?.container_logs_days ??
+            RETENTION_DEFAULTS.container_logs_days,
+        },
         container_logs: {
           cache_mb:
             settings.container_logs?.cache_mb ??
@@ -437,10 +357,20 @@ export function MonitoringSettingsPage() {
     try {
       const licenseKey = data.geo.maxmind_license_key.trim()
       await updateSettings.mutateAsync({
-        monitoring: data.monitoring,
-        observability_compression: data.observability_compression,
-        observability_retention: data.observability_retention,
-        analytics_retention: data.analytics_retention,
+        monitoring: {
+          ...(settings?.monitoring ?? DEFAULTS),
+          ...data.monitoring,
+        },
+        observability_retention: {
+          ...(settings?.observability_retention ?? {
+            proxy_logs_days: RETENTION_DEFAULTS.proxy_logs_days,
+            otel_spans_days: 90,
+            otel_logs_days: 90,
+            otel_metrics_days: 90,
+            container_logs_days: RETENTION_DEFAULTS.container_logs_days,
+          }),
+          ...data.observability_retention,
+        },
         container_logs: {
           // Keep the Docker rotation fields this page does not edit.
           ...(settings?.container_logs ??
@@ -458,9 +388,6 @@ export function MonitoringSettingsPage() {
           ...(licenseKey ? { maxmind_license_key: licenseKey } : {}),
         },
       })
-      // Clear the key field, not the whole form: a submitted key is now
-      // stored, and leaving it in the input would re-submit it on the next
-      // save (and keep it in memory for as long as the page is open).
       reset({ ...data, geo: { ...data.geo, maxmind_license_key: '' } })
       toast.success(t('settingsMonitoring.savedToast'))
     } catch {
@@ -487,7 +414,6 @@ export function MonitoringSettingsPage() {
 
   const geo = settings?.geo
   const geoStatus = describeGeoStatus(geo, t, formatDate)
-  const analyticsRetentionFields = getAnalyticsRetentionFields(t)
 
   const handleRemoveLicenseKey = async () => {
     try {
@@ -516,205 +442,27 @@ export function MonitoringSettingsPage() {
   return (
     <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
       <PageHeader title={t('settingsMonitoring.title')} />
-      {/* Overview — metrics collection is always on, controlled per-service */}
+      {/* Web.Casa 2.0 Embedded Turso (SQLite) Storage Architecture */}
       <SettingsSection
-        title={t('settingsMonitoring.collection.title')}
-        icon={BarChart2}
-        description={t('settingsMonitoring.collection.desc')}
+        title={t('settingsMonitoring.turso.sectionTitle')}
+        icon={Database}
+        description={t('settingsMonitoring.turso.sectionDesc')}
       >
-        <div className="space-y-3">
-          <div className="flex flex-col gap-3 rounded-lg border border-border bg-muted/30 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex items-center gap-2">
-              <Database className="h-4 w-4 text-muted-foreground" />
-              <div>
-                <p className="text-sm font-medium">
-                  {t('settingsMonitoring.collection.backendTitle')}
-                </p>
-                <p className="text-xs text-muted-foreground">
-                  {t('settingsMonitoring.collection.backendDescBeforeEm')}
-                  <em>{t('settingsMonitoring.collection.backendDescEm')}</em>
-                  {t('settingsMonitoring.collection.backendDescBetween')}
-                  <code className="font-mono">TEMPS_CLICKHOUSE_*</code>
-                  {t('settingsMonitoring.collection.backendDescAfter')}
-                </p>
-              </div>
-            </div>
-            <div className="flex items-center gap-2">
-              <span className="rounded-md bg-background px-2.5 py-1 text-xs font-medium text-foreground ring-1 ring-inset ring-border">
-                {t('settingsMonitoring.collection.activeBadge', {
-                  store:
-                    effectiveStore === 'click_house'
-                      ? 'ClickHouse'
-                      : 'TimescaleDB',
-                })}
-              </span>
-              <Select
-                value={storeKind}
-                onValueChange={(v) =>
-                  setValue('monitoring.store', v as MetricsStoreKind, {
-                    shouldDirty: true,
-                  })
-                }
-              >
-                <SelectTrigger className="w-full sm:w-[160px]">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="timescale_db">TimescaleDB</SelectItem>
-                  <SelectItem value="click_house">ClickHouse</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-          </div>
-
-          {/* The DB toggle says ClickHouse but the runtime fell back to
-              TimescaleDB because the env vars aren't fully configured. Surface
-              the divergence so the badge above isn't silently misleading. */}
-          {storeMismatch && (
-            <Alert variant="destructive">
-              <AlertCircle className="h-4 w-4" />
-              <AlertTitle>
-                {t('settingsMonitoring.collection.mismatchTitle')}
-              </AlertTitle>
-              <AlertDescription>
-                {t('settingsMonitoring.collection.mismatchPart1')}
-                <strong>ClickHouse</strong>
-                {t('settingsMonitoring.collection.mismatchPart2')}
-                <code className="font-mono">TEMPS_CLICKHOUSE_*</code>
-                {t('settingsMonitoring.collection.mismatchPart3')}
-                <strong>TimescaleDB</strong>
-                {t('settingsMonitoring.collection.mismatchPart4')}
-              </AlertDescription>
-            </Alert>
-          )}
-        </div>
-      </SettingsSection>
-
-      {/* Immutable proxy logs and spans share one operational pattern: write
-          once, then compress closed Timescale chunks. ClickHouse compresses
-          parts automatically and therefore has no age-based policy. */}
-      <SettingsSection
-        title={t('settingsMonitoring.compression.title')}
-        icon={Archive}
-        description={t('settingsMonitoring.compression.desc')}
-      >
-        <div className="space-y-4">
-          <span className="inline-flex rounded-md bg-background px-2.5 py-1 text-xs font-medium text-foreground ring-1 ring-inset ring-border">
-            {effectiveObservabilityStore === 'click_house'
-              ? t('settingsMonitoring.compression.badgeClickhouse')
-              : t('settingsMonitoring.compression.badgeTimescale')}
-          </span>
-          {effectiveObservabilityStore === 'click_house' ? (
-            <div className="rounded-lg border border-border bg-muted/30 px-4 py-4">
-              <div className="flex items-start gap-3">
-                <Database className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
-                <div className="space-y-1">
-                  <p className="text-sm font-medium">
-                    {t('settingsMonitoring.compression.autoTitle')}
-                  </p>
-                  <p className="text-sm text-muted-foreground">
-                    {t('settingsMonitoring.compression.autoDesc')}
-                  </p>
-                </div>
-              </div>
-            </div>
-          ) : (
-            <div className="space-y-5">
-              <div className="grid gap-5 sm:grid-cols-2">
-                <div className="space-y-2">
-                  <Label htmlFor="proxy-compression-delay">
-                    {t('settingsMonitoring.compression.proxyLabel')}
-                  </Label>
-                  <DurationInput
-                    id="proxy-compression-delay"
-                    unit="hours"
-                    min={1}
-                    max={720}
-                    {...register(
-                      'observability_compression.proxy_logs_after_hours',
-                      {
-                        valueAsNumber: true,
-                        required: t(
-                          'settingsMonitoring.compression.errRequired'
-                        ),
-                        min: {
-                          value: 1,
-                          message: t(
-                            'settingsMonitoring.compression.errMin1Hour'
-                          ),
-                        },
-                        max: {
-                          value: 720,
-                          message: t(
-                            'settingsMonitoring.compression.errMax720Hours'
-                          ),
-                        },
-                      }
-                    )}
-                  />
-                  <p className="text-xs text-muted-foreground">
-                    {t('settingsMonitoring.compression.proxyHelp')}
-                  </p>
-                  {errors.observability_compression?.proxy_logs_after_hours && (
-                    <p className="text-xs text-destructive">
-                      {
-                        errors.observability_compression.proxy_logs_after_hours
-                          .message
-                      }
-                    </p>
-                  )}
-                </div>
-
-                <div className="space-y-2">
-                  <Label htmlFor="span-compression-delay">
-                    {t('settingsMonitoring.compression.spansLabel')}
-                  </Label>
-                  <DurationInput
-                    id="span-compression-delay"
-                    unit="hours"
-                    min={1}
-                    max={2160}
-                    {...register(
-                      'observability_compression.otel_spans_after_hours',
-                      {
-                        valueAsNumber: true,
-                        required: t(
-                          'settingsMonitoring.compression.errRequired'
-                        ),
-                        min: {
-                          value: 1,
-                          message: t(
-                            'settingsMonitoring.compression.errMin1Hour'
-                          ),
-                        },
-                        max: {
-                          value: 2160,
-                          message: t(
-                            'settingsMonitoring.compression.errMax2160Hours'
-                          ),
-                        },
-                      }
-                    )}
-                  />
-                  <p className="text-xs text-muted-foreground">
-                    {t('settingsMonitoring.compression.spansHelp')}
-                  </p>
-                  {errors.observability_compression?.otel_spans_after_hours && (
-                    <p className="text-xs text-destructive">
-                      {
-                        errors.observability_compression.otel_spans_after_hours
-                          .message
-                      }
-                    </p>
-                  )}
-                </div>
-              </div>
-
-              <p className="border-l-2 border-border pl-3 text-xs leading-5 text-muted-foreground">
-                {t('settingsMonitoring.compression.footerNote')}
+        <div className="flex flex-col gap-3 rounded-lg border border-border bg-muted/30 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-start gap-2.5">
+            <Database className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
+            <div className="space-y-0.5">
+              <p className="text-sm font-medium">
+                {t('settingsMonitoring.turso.cardTitle')}
+              </p>
+              <p className="text-xs leading-5 text-muted-foreground">
+                {t('settingsMonitoring.turso.cardDesc')}
               </p>
             </div>
-          )}
+          </div>
+          <span className="shrink-0 self-start rounded-md bg-background px-2.5 py-1 text-xs font-medium text-foreground ring-1 ring-inset ring-border sm:self-center">
+            {t('settingsMonitoring.turso.activeBadge')}
+          </span>
         </div>
       </SettingsSection>
 
@@ -757,16 +505,13 @@ export function MonitoringSettingsPage() {
         </div>
       </SettingsSection>
 
-      {/* Retention spans every observability signal, not only resource metrics. */}
+      {/* Retention for host/container metrics and proxy/container logs */}
       <SettingsSection
         title={t('settingsMonitoring.retention.title')}
         icon={HardDrive}
-        description={t('settingsMonitoring.retention.desc')}
+        description={t('settingsMonitoring.turso.retentionDesc')}
       >
         <div className="space-y-8">
-          <span className="inline-flex rounded-md bg-background px-2.5 py-1 text-xs font-medium text-foreground ring-1 ring-inset ring-border">
-            {t('settingsMonitoring.retention.allTelemetry')}
-          </span>
           <Alert>
             <AlertCircle className="h-4 w-4" />
             <AlertTitle>
@@ -786,134 +531,117 @@ export function MonitoringSettingsPage() {
                 {t('settingsMonitoring.retention.resourceDesc')}
               </p>
             </div>
-            {effectiveStore === 'click_house' ? (
-              <div className="rounded-lg border bg-muted/30 px-4 py-3">
-                <p className="text-sm font-medium">
-                  {t('settingsMonitoring.retention.clickhouseTtlTitle')}
+            <div className="grid gap-4 lg:grid-cols-3">
+              <div className="space-y-3 rounded-lg border p-4">
+                <Label htmlFor="retention-raw">
+                  {t('settingsMonitoring.retention.rawLabel')}
+                </Label>
+                <p className="min-h-10 text-xs leading-5 text-muted-foreground">
+                  {t('settingsMonitoring.retention.rawDesc')}
                 </p>
-                <p className="mt-1 text-xs text-muted-foreground">
-                  {t('settingsMonitoring.retention.clickhouseTtlDesc')}
+                <DurationInput
+                  id="retention-raw"
+                  unit="days"
+                  min={1}
+                  max={30}
+                  {...register('monitoring.retention_raw_days', {
+                    valueAsNumber: true,
+                    required: true,
+                    min: {
+                      value: 1,
+                      message: t('settingsMonitoring.retention.errMin1Day'),
+                    },
+                    max: {
+                      value: 30,
+                      message: t('settingsMonitoring.retention.errMax30Days'),
+                    },
+                  })}
+                />
+                <p className="text-xs text-muted-foreground">
+                  {t('settingsMonitoring.retention.rawHelp')}
                 </p>
+                {errors.monitoring?.retention_raw_days && (
+                  <p className="text-xs text-destructive">
+                    {errors.monitoring.retention_raw_days.message}
+                  </p>
+                )}
               </div>
-            ) : (
-              <div className="grid gap-4 lg:grid-cols-3">
-                <div className="space-y-3 rounded-lg border p-4">
-                  <Label htmlFor="retention-raw">
-                    {t('settingsMonitoring.retention.rawLabel')}
-                  </Label>
-                  <p className="min-h-10 text-xs leading-5 text-muted-foreground">
-                    {t('settingsMonitoring.retention.rawDesc')}
-                  </p>
-                  <DurationInput
-                    id="retention-raw"
-                    unit="days"
-                    min={1}
-                    max={30}
-                    {...register('monitoring.retention_raw_days', {
-                      valueAsNumber: true,
-                      required: true,
-                      min: {
-                        value: 1,
-                        message: t('settingsMonitoring.retention.errMin1Day'),
-                      },
-                      max: {
-                        value: 30,
-                        message: t('settingsMonitoring.retention.errMax30Days'),
-                      },
-                    })}
-                  />
-                  <p className="text-xs text-muted-foreground">
-                    {t('settingsMonitoring.retention.rawHelp')}
-                  </p>
-                  {errors.monitoring?.retention_raw_days && (
-                    <p className="text-xs text-destructive">
-                      {errors.monitoring.retention_raw_days.message}
-                    </p>
-                  )}
-                </div>
 
-                <div className="space-y-3 rounded-lg border p-4">
-                  <Label htmlFor="retention-hourly">
-                    {t('settingsMonitoring.retention.hourlyLabel')}
-                  </Label>
-                  <p className="min-h-10 text-xs leading-5 text-muted-foreground">
-                    {t('settingsMonitoring.retention.hourlyDesc')}
+              <div className="space-y-3 rounded-lg border p-4">
+                <Label htmlFor="retention-hourly">
+                  {t('settingsMonitoring.retention.hourlyLabel')}
+                </Label>
+                <p className="min-h-10 text-xs leading-5 text-muted-foreground">
+                  {t('settingsMonitoring.retention.hourlyDesc')}
+                </p>
+                <DurationInput
+                  id="retention-hourly"
+                  unit="days"
+                  min={7}
+                  max={365}
+                  {...register('monitoring.retention_hourly_days', {
+                    valueAsNumber: true,
+                    required: true,
+                    min: {
+                      value: 7,
+                      message: t('settingsMonitoring.retention.errMin7Days'),
+                    },
+                    max: {
+                      value: 365,
+                      message: t('settingsMonitoring.retention.errMax365Days'),
+                    },
+                  })}
+                />
+                <p className="text-xs text-muted-foreground">
+                  {t('settingsMonitoring.retention.hourlyHelp')}
+                </p>
+                {errors.monitoring?.retention_hourly_days && (
+                  <p className="text-xs text-destructive">
+                    {errors.monitoring.retention_hourly_days.message}
                   </p>
-                  <DurationInput
-                    id="retention-hourly"
-                    unit="days"
-                    min={7}
-                    max={365}
-                    {...register('monitoring.retention_hourly_days', {
-                      valueAsNumber: true,
-                      required: true,
-                      min: {
-                        value: 7,
-                        message: t('settingsMonitoring.retention.errMin7Days'),
-                      },
-                      max: {
-                        value: 365,
-                        message: t(
-                          'settingsMonitoring.retention.errMax365Days'
-                        ),
-                      },
-                    })}
-                  />
-                  <p className="text-xs text-muted-foreground">
-                    {t('settingsMonitoring.retention.hourlyHelp')}
-                  </p>
-                  {errors.monitoring?.retention_hourly_days && (
-                    <p className="text-xs text-destructive">
-                      {errors.monitoring.retention_hourly_days.message}
-                    </p>
-                  )}
-                </div>
-
-                <div className="space-y-3 rounded-lg border p-4">
-                  <Label htmlFor="retention-daily">
-                    {t('settingsMonitoring.retention.dailyLabel')}
-                  </Label>
-                  <p className="min-h-10 text-xs leading-5 text-muted-foreground">
-                    {t('settingsMonitoring.retention.dailyDesc')}
-                  </p>
-                  <DurationInput
-                    id="retention-daily"
-                    unit="years"
-                    min={1}
-                    max={10}
-                    {...register('monitoring.retention_daily_years', {
-                      valueAsNumber: true,
-                      required: true,
-                      min: {
-                        value: 1,
-                        message: t('settingsMonitoring.retention.errMin1Year'),
-                      },
-                      max: {
-                        value: 10,
-                        message: t(
-                          'settingsMonitoring.retention.errMax10Years'
-                        ),
-                      },
-                    })}
-                  />
-                  <p className="text-xs text-muted-foreground">
-                    {t('settingsMonitoring.retention.dailyHelp')}
-                  </p>
-                  {errors.monitoring?.retention_daily_years && (
-                    <p className="text-xs text-destructive">
-                      {errors.monitoring.retention_daily_years.message}
-                    </p>
-                  )}
-                </div>
+                )}
               </div>
-            )}
+
+              <div className="space-y-3 rounded-lg border p-4">
+                <Label htmlFor="retention-daily">
+                  {t('settingsMonitoring.retention.dailyLabel')}
+                </Label>
+                <p className="min-h-10 text-xs leading-5 text-muted-foreground">
+                  {t('settingsMonitoring.retention.dailyDesc')}
+                </p>
+                <DurationInput
+                  id="retention-daily"
+                  unit="years"
+                  min={1}
+                  max={10}
+                  {...register('monitoring.retention_daily_years', {
+                    valueAsNumber: true,
+                    required: true,
+                    min: {
+                      value: 1,
+                      message: t('settingsMonitoring.retention.errMin1Year'),
+                    },
+                    max: {
+                      value: 10,
+                      message: t('settingsMonitoring.retention.errMax10Years'),
+                    },
+                  })}
+                />
+                <p className="text-xs text-muted-foreground">
+                  {t('settingsMonitoring.retention.dailyHelp')}
+                </p>
+                {errors.monitoring?.retention_daily_years && (
+                  <p className="text-xs text-destructive">
+                    {errors.monitoring.retention_daily_years.message}
+                  </p>
+                )}
+              </div>
+            </div>
 
             <Alert>
               <HardDrive className="h-4 w-4" />
               <AlertTitle>
-                {effectiveStore === 'click_house'
-                  ? t('settingsMonitoring.retention.estimateIngestTitle')
-                  : t('settingsMonitoring.retention.estimateStorageTitle')}
+                {t('settingsMonitoring.retention.estimateStorageTitle')}
               </AlertTitle>
               <AlertDescription>
                 {estimatedMbPerDay == null ? (
@@ -935,13 +663,7 @@ export function MonitoringSettingsPage() {
                         interval: monitoring?.scrape_interval_secs ?? 30,
                       }
                     )}
-                    {effectiveStore === 'click_house'
-                      ? t(
-                          'settingsMonitoring.retention.estimateClickhouseSuffix'
-                        )
-                      : t(
-                          'settingsMonitoring.retention.estimateTimescaleSuffix'
-                        )}
+                    .
                   </>
                 )}
               </AlertDescription>
@@ -953,132 +675,32 @@ export function MonitoringSettingsPage() {
           <section className="space-y-4">
             <div>
               <h3 className="text-sm font-semibold">
-                {t('settingsMonitoring.logsTraces.title')}
+                {t('settingsMonitoring.turso.logsSectionTitle')}
               </h3>
               <p className="text-xs text-muted-foreground">
-                {t('settingsMonitoring.logsTraces.desc')}
+                {t('settingsMonitoring.turso.logsSectionDesc')}
               </p>
             </div>
 
-            {effectiveObservabilityStore === 'click_house' && (
-              <Alert>
-                <Info className="h-4 w-4" />
-                <AlertTitle>
-                  {t('settingsMonitoring.logsTraces.chAlertTitle')}
-                </AlertTitle>
-                <AlertDescription>
-                  {t('settingsMonitoring.logsTraces.chAlertDesc')}
-                </AlertDescription>
-              </Alert>
-            )}
-
             <div className="grid gap-4 md:grid-cols-2">
-              <>
-                <div className="space-y-3 rounded-lg border p-4">
-                  <div className="flex items-center justify-between gap-3">
-                    <Label htmlFor="retention-proxy-logs">
-                      {t('settingsMonitoring.logsTraces.proxyLabel')}
-                    </Label>
-                    <code className="rounded bg-muted px-2 py-0.5 text-[11px] text-muted-foreground">
-                      proxy_logs
-                    </code>
-                  </div>
-                  <p className="min-h-10 text-xs leading-5 text-muted-foreground">
-                    {t('settingsMonitoring.logsTraces.proxyDesc')}
-                  </p>
-                  <DurationInput
-                    id="retention-proxy-logs"
-                    unit="days"
-                    min={1}
-                    max={3650}
-                    {...register('observability_retention.proxy_logs_days', {
-                      valueAsNumber: true,
-                      required: true,
-                      min: {
-                        value: 1,
-                        message: t('settingsMonitoring.retention.errMin1Day'),
-                      },
-                      max: {
-                        value: 3650,
-                        message: t(
-                          'settingsMonitoring.retention.errMax3650Days'
-                        ),
-                      },
-                    })}
-                  />
-                  <p className="text-xs text-muted-foreground">
-                    {t('settingsMonitoring.logsTraces.proxyHelp')}
-                  </p>
-                  {errors.observability_retention?.proxy_logs_days && (
-                    <p className="text-xs text-destructive">
-                      {errors.observability_retention.proxy_logs_days.message}
-                    </p>
-                  )}
-                </div>
-
-                <div className="space-y-3 rounded-lg border p-4">
-                  <div className="flex items-center justify-between gap-3">
-                    <Label htmlFor="retention-otel-spans">
-                      {t('settingsMonitoring.logsTraces.spansLabel')}
-                    </Label>
-                    <code className="rounded bg-muted px-2 py-0.5 text-[11px] text-muted-foreground">
-                      {effectiveObservabilityStore === 'click_house'
-                        ? 'spans'
-                        : 'otel_spans'}
-                    </code>
-                  </div>
-                  <p className="min-h-10 text-xs leading-5 text-muted-foreground">
-                    {t('settingsMonitoring.logsTraces.spansDesc')}
-                  </p>
-                  <DurationInput
-                    id="retention-otel-spans"
-                    unit="days"
-                    min={1}
-                    max={3650}
-                    {...register('observability_retention.otel_spans_days', {
-                      valueAsNumber: true,
-                      required: true,
-                      min: {
-                        value: 1,
-                        message: t('settingsMonitoring.retention.errMin1Day'),
-                      },
-                      max: {
-                        value: 3650,
-                        message: t(
-                          'settingsMonitoring.retention.errMax3650Days'
-                        ),
-                      },
-                    })}
-                  />
-                  <p className="text-xs text-muted-foreground">
-                    {t('settingsMonitoring.logsTraces.spansHelp')}
-                  </p>
-                  {errors.observability_retention?.otel_spans_days && (
-                    <p className="text-xs text-destructive">
-                      {errors.observability_retention.otel_spans_days.message}
-                    </p>
-                  )}
-                </div>
-              </>
-
               <div className="space-y-3 rounded-lg border p-4">
                 <div className="flex items-center justify-between gap-3">
-                  <Label htmlFor="retention-otel-logs">
-                    {t('settingsMonitoring.logsTraces.otelLogsLabel')}
+                  <Label htmlFor="retention-proxy-logs">
+                    {t('settingsMonitoring.logsTraces.proxyLabel')}
                   </Label>
                   <code className="rounded bg-muted px-2 py-0.5 text-[11px] text-muted-foreground">
-                    otel_log_events
+                    proxy_logs
                   </code>
                 </div>
                 <p className="min-h-10 text-xs leading-5 text-muted-foreground">
-                  {t('settingsMonitoring.logsTraces.otelLogsDesc')}
+                  {t('settingsMonitoring.logsTraces.proxyDesc')}
                 </p>
                 <DurationInput
-                  id="retention-otel-logs"
+                  id="retention-proxy-logs"
                   unit="days"
                   min={1}
                   max={3650}
-                  {...register('observability_retention.otel_logs_days', {
+                  {...register('observability_retention.proxy_logs_days', {
                     valueAsNumber: true,
                     required: true,
                     min: {
@@ -1092,11 +714,11 @@ export function MonitoringSettingsPage() {
                   })}
                 />
                 <p className="text-xs text-muted-foreground">
-                  {t('settingsMonitoring.logsTraces.otelLogsHelp')}
+                  {t('settingsMonitoring.logsTraces.proxyHelp')}
                 </p>
-                {errors.observability_retention?.otel_logs_days && (
+                {errors.observability_retention?.proxy_logs_days && (
                   <p className="text-xs text-destructive">
-                    {errors.observability_retention.otel_logs_days.message}
+                    {errors.observability_retention.proxy_logs_days.message}
                   </p>
                 )}
               </div>
@@ -1303,81 +925,12 @@ export function MonitoringSettingsPage() {
                   </p>
                 )}
               </div>
-
-              <div className="space-y-3 rounded-lg border p-4">
-                <div className="flex items-center justify-between gap-3">
-                  <Label htmlFor="retention-otel-metrics">
-                    {t('settingsMonitoring.logsTraces.otelMetricsLabel')}
-                  </Label>
-                  <code className="rounded bg-muted px-2 py-0.5 text-[11px] text-muted-foreground">
-                    {effectiveObservabilityStore === 'click_house'
-                      ? 'metrics'
-                      : 'otel_metrics'}
-                  </code>
-                </div>
-                <p className="min-h-10 text-xs leading-5 text-muted-foreground">
-                  {t('settingsMonitoring.logsTraces.otelMetricsDesc')}
-                </p>
-                <DurationInput
-                  id="retention-otel-metrics"
-                  unit="days"
-                  min={1}
-                  max={3650}
-                  {...register('observability_retention.otel_metrics_days', {
-                    valueAsNumber: true,
-                    required: true,
-                    min: {
-                      value: 1,
-                      message: t('settingsMonitoring.retention.errMin1Day'),
-                    },
-                    max: {
-                      value: 3650,
-                      message: t('settingsMonitoring.retention.errMax3650Days'),
-                    },
-                  })}
-                />
-                <p className="text-xs text-muted-foreground">
-                  {t('settingsMonitoring.logsTraces.otelMetricsHelp')}
-                </p>
-                {errors.observability_retention?.otel_metrics_days && (
-                  <p className="text-xs text-destructive">
-                    {errors.observability_retention.otel_metrics_days.message}
-                  </p>
-                )}
-              </div>
             </div>
           </section>
         </div>
       </SettingsSection>
 
-      {/* Analytics rows carry IP addresses and visitor identifiers, so how
-          long they live is a privacy decision the operator must be able to
-          see and make, not a behaviour buried in a background job. */}
-      <SettingsSection
-        title={t('settingsMonitoring.analytics.title')}
-        icon={BarChart2}
-        description={t('settingsMonitoring.analytics.desc')}
-      >
-        <div className="space-y-4">
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-            {analyticsRetentionFields.map((field) => (
-              <AnalyticsRetentionFieldCard
-                key={field.name}
-                field={field}
-                register={register}
-                error={errors.analytics_retention?.[field.name]?.message}
-              />
-            ))}
-          </div>
-          <p className="text-xs text-muted-foreground">
-            {t('settingsMonitoring.analytics.footerNote')}
-          </p>
-        </div>
-      </SettingsSection>
-
-      {/* Geolocation feeds country/city onto proxy logs, analytics sessions
-          and audit entries, so how fresh its database is decides how correct
-          every one of those reads. */}
+      {/* Geolocation feeds country/city onto proxy logs and audit entries */}
       <SettingsSection
         title={t('settingsMonitoring.geo.sectionTitle')}
         icon={Globe}

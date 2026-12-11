@@ -1952,8 +1952,9 @@ async fn platform_identity_controls_error_and_challenge_responses() {
                 .contains(&format!("x-request-id: {}", ctx.request_id)));
             if !expose {
                 assert!(!response.to_lowercase().contains("temps"), "{response}");
+                assert!(!response.to_lowercase().contains("web.casa"), "{response}");
             } else if failed_upstream {
-                assert!(response.contains("Temps"));
+                assert!(response.contains("Web.Casa"), "{response}");
             }
         }
     }

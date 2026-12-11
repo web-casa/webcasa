@@ -26,7 +26,7 @@ describe('validateFilter', () => {
 
   test('names the service in the error so the fix is one command away', () => {
     expect(() => validateFilter('nonsense', 'cadence-demo-db')).toThrow(
-      /temps data info cadence-demo-db/,
+      /webcasa data info cadence-demo-db/,
     )
   })
 

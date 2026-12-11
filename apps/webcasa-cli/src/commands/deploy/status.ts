@@ -26,7 +26,7 @@ export async function status(options: StatusOptions): Promise<void> {
   }
 
   if (!options.deploymentId) {
-    throw new Error('Deployment ID is required. Use: temps deployments status --deployment-id <id>')
+    throw new Error('Deployment ID is required. Use: webcasa deployments status --deployment-id <id>')
   }
 
   // Get project ID from slug

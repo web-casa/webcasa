@@ -299,7 +299,7 @@ describe('mcp add --plugin', () => {
     const { deleted, printed, exitCode } = await run(add('claude-code', '--write'))
     expect(deleted).toEqual([50])
     expect(exitCode).toBe(1)
-    expect(printed).toContain('temps mcp remove claude-code --plugin reports')
+    expect(printed).toContain('webcasa mcp remove claude-code --plugin reports')
     expect(file('.claude.json')).toBe(before)
     expect(file(kept)).toContain('tk_first')
     // At no point could a reconnecting app have read the refused key.
@@ -318,7 +318,7 @@ describe('mcp add --plugin', () => {
     writeFileSync(join(dir, 'cursor.json'), elsewhere)
     const second = await run(add('cursor'))
     expect(second).toMatchObject({ created: [], exitCode: 1 })
-    expect(second.printed).toContain('temps mcp remove cursor --plugin reports')
+    expect(second.printed).toContain('webcasa mcp remove cursor --plugin reports')
     expect(file('cursor.json')).toBe(elsewhere)
     const none = await run(add('cursor'), { supported: false })
     expect(none).toMatchObject({ created: [], exitCode: 1 })

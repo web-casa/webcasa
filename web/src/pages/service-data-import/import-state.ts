@@ -466,7 +466,7 @@ export function targetDatabaseHint(
   if (serviceType.toLowerCase() === 'redis') {
     return t
       ? t('serviceDataImport.hint.targetRedis')
-      : 'The name a project environment uses for this Redis (usually project_environment). Temps gives each name its own logical database, allocating one if the name has none, exactly as when the environment is linked.'
+      : 'The name a project environment uses for this Redis (usually project_environment). Web.Casa gives each name its own logical database, allocating one if the name has none, exactly as when the environment is linked.'
   }
   return t
     ? t('serviceDataImport.hint.targetDefault')

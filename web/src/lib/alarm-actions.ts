@@ -90,15 +90,15 @@ export function alarmScopeLinks(
       label: name ?? `container #${alarm.container_id}`,
       href:
         projectBase && dockerId && alarm.environment_id != null
-          ? `${projectBase}/environments/containers/${encodeURIComponent(dockerId)}?env=${alarm.environment_id}`
+          ? `${projectBase}/environments/containers/${encodeURIComponent(dockerId)}?environment=${alarm.environment_id}`
           : undefined,
     })
   }
   const groupId = metadataString(alarm, 'group_id')
   if (alarm.alarm_type === 'error_tracking_threshold' && groupId) {
+    // Error tracking detail routes are retired; keep the scope label unlinked.
     links.push({
       label: `error group #${groupId}`,
-      href: projectBase ? `${projectBase}/errors/${groupId}` : undefined,
     })
   }
   return links.length > 0 ? links : [{ label: 'project-wide' }]
@@ -110,7 +110,7 @@ export function alarmScopeLinks(
  */
 export function alarmQuickAction(
   alarm: AlarmResponse,
-  projectSlug: string | undefined
+  _projectSlug: string | undefined
 ): AlarmQuickAction | null {
   if (alarm.status === 'resolved') return null
   if (CONTAINER_RUNTIME_ALARMS.has(alarm.alarm_type)) {
@@ -126,15 +126,6 @@ export function alarmQuickAction(
   if (DEPLOYMENT_ALARMS.has(alarm.alarm_type)) {
     return alarm.deployment_id != null
       ? { kind: 'redeploy', deploymentId: alarm.deployment_id }
-      : null
-  }
-  if (alarm.alarm_type === 'error_tracking_threshold') {
-    const groupId = metadataString(alarm, 'group_id')
-    return groupId && projectSlug
-      ? {
-          kind: 'autofix',
-          href: `/projects/${projectSlug}/errors/${groupId}`,
-        }
       : null
   }
   return null

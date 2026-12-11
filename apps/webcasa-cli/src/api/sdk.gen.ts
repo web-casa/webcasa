@@ -31,7 +31,7 @@ export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends 
  */
 export const getPlatformInfo = <ThrowOnError extends boolean = false>(options?: Options<GetPlatformInfoData, ThrowOnError>): RequestResult<GetPlatformInfoResponses, GetPlatformInfoErrors, ThrowOnError> => (options?.client ?? client).get<GetPlatformInfoResponses, GetPlatformInfoErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/.well-known/temps.json',
+    url: '/.well-known/webcasa.json',
     ...options
 });
 
@@ -1150,7 +1150,7 @@ export const setManagedRecord = <ThrowOnError extends boolean = false>(options: 
 });
 
 /**
- * Import an existing DNS record into temps management (explicit adoption)
+ * Import an existing DNS record into Web.Casa management (explicit adoption)
  */
 export const importManagedRecord = <ThrowOnError extends boolean = false>(options: Options<ImportManagedRecordData, ThrowOnError>): RequestResult<ImportManagedRecordResponses, ImportManagedRecordErrors, ThrowOnError> => (options.client ?? client).post<ImportManagedRecordResponses, ImportManagedRecordErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
@@ -7433,7 +7433,7 @@ export const silenceSystemAlarm = <ThrowOnError extends boolean = false>(options
 });
 
 /**
- * Whether deployed containers can reach this Temps instance.
+ * Whether deployed containers can reach this Web.Casa instance.
  *
  * Every deployment is given `TEMPS_API_URL`; its telemetry and error
  * reports go to the same address. `state` is `not_reachable` when that

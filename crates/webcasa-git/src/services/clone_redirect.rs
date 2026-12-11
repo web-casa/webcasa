@@ -54,7 +54,7 @@ async fn follow(
     let client = reqwest::Client::builder()
         .redirect(reqwest::redirect::Policy::none())
         .timeout(PROBE_TIMEOUT)
-        .user_agent("git/temps")
+        .user_agent("git/webcasa")
         .build()?;
     let mut probe = refs_url(original);
     for hop in 0..=MAX_REDIRECTS {

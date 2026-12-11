@@ -393,14 +393,14 @@ fn validate_unsandboxed_services(
     }
     if cfg.compose_services.is_empty() {
         return Err(ProjectError::InvalidInput(
-            "Cannot disable the Temps sandbox before Compose services have been recognized. Sync the Compose services from the repository first."
+            "Cannot disable the Web.Casa sandbox before Compose services have been recognized. Sync the Compose services from the repository first."
                 .to_string(),
         ));
     }
     for service_name in &cfg.unsandboxed_services {
         if !cfg.compose_services.iter().any(|s| &s.name == service_name) {
             return Err(ProjectError::InvalidInput(format!(
-                "Cannot disable the Temps sandbox for service '{}': it is not a recognized service in this compose file.",
+                "Cannot disable the Web.Casa sandbox for service '{}': it is not a recognized service in this compose file.",
                 service_name
             )));
         }

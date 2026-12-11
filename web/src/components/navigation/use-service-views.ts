@@ -24,13 +24,13 @@ export interface ServiceRef {
 }
 
 /**
- * A service's views as the sidebar lists them under it: Deployments, Logs,
- * Errors, the data it has, then Settings. Each link keeps the environment
- * chosen in the bar.
+ * A service's views as the sidebar lists them under it: Overview, Deployments,
+ * Logs, Variables, then Settings. Each link keeps the environment chosen in
+ * the bar.
  *
- * `listed` are the rows. A view known to hold nothing (no trace received, no
- * domain added) is in `unused` instead, offered under "Add", so what is not
- * set up stays one click away without a row that opens on an empty page.
+ * `listed` are the rows. A view known to hold nothing is in `unused` instead,
+ * offered under "Add", so what is not set up stays one click away without a
+ * row that opens on an empty page.
  */
 export function useServiceViews(service: ServiceRef): {
   listed: EntityView[]

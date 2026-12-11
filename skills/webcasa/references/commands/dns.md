@@ -6,7 +6,7 @@ Apply [the CLI runtime and safety contract](../cli-runtime.md) before executing 
 
 ## `dns`
 
-Manage DNS providers and Temps-managed DNS records
+Manage DNS providers and Web.Casa-managed DNS records
 
 **Subcommands:**
 
@@ -16,7 +16,7 @@ Manage DNS providers and Temps-managed DNS records
 - `remove` (`rm`) - Remove a DNS provider
 - `test` - Test DNS provider connection
 - `zones` - List available zones in a DNS provider
-- `records` (`record`) - Manage A, AAAA and CNAME records on managed domains (ownership-guarded: Temps only changes records it owns)
+- `records` (`record`) - Manage A, AAAA and CNAME records on managed domains (ownership-guarded: Web.Casa only changes records it owns)
 
 ### `dns list` (alias: `ls`)
 
@@ -110,18 +110,18 @@ List available zones in a DNS provider
 
 ### `dns records` (alias: `record`)
 
-Manage A, AAAA and CNAME records on managed domains (ownership-guarded: Temps only changes records it owns)
+Manage A, AAAA and CNAME records on managed domains (ownership-guarded: Web.Casa only changes records it owns)
 
 **Subcommands:**
 
-- `ownership` (`owner`) - Show whether Temps owns a DNS record and may change it
-- `set` (`create`) - Create or update a Temps-owned DNS record
-- `import` (`adopt`) - Adopt an existing DNS record into Temps management
-- `remove` (`rm`, `delete`) - Delete a Temps-owned DNS record
+- `ownership` (`owner`) - Show whether Web.Casa owns a DNS record and may change it
+- `set` (`create`) - Create or update a Web.Casa-owned DNS record
+- `import` (`adopt`) - Adopt an existing DNS record into Web.Casa management
+- `remove` (`rm`, `delete`) - Delete a Web.Casa-owned DNS record
 
 #### `dns records ownership` (alias: `owner`)
 
-Show whether Temps owns a DNS record and may change it
+Show whether Web.Casa owns a DNS record and may change it
 
 **Options:**
 
@@ -134,7 +134,7 @@ Show whether Temps owns a DNS record and may change it
 
 #### `dns records set` (alias: `create`)
 
-Create or update a Temps-owned DNS record
+Create or update a Web.Casa-owned DNS record
 
 **Options:**
 
@@ -153,7 +153,7 @@ Create or update a Temps-owned DNS record
 
 #### `dns records import` (alias: `adopt`)
 
-Adopt an existing DNS record into Temps management
+Adopt an existing DNS record into Web.Casa management
 
 **Options:**
 
@@ -168,7 +168,7 @@ Adopt an existing DNS record into Temps management
 
 #### `dns records remove` (alias: `rm`, `delete`)
 
-Delete a Temps-owned DNS record
+Delete a Web.Casa-owned DNS record
 
 **Options:**
 

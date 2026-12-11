@@ -143,7 +143,7 @@ describe('parseJsonOutput', () => {
   })
 
   test('names the command when there is no JSON', () => {
-    expect(() => parseJsonOutput('done', 'setup')).toThrow(/temps setup/)
+    expect(() => parseJsonOutput('done', 'setup')).toThrow(/webcasa setup/)
   })
 })
 
@@ -237,7 +237,9 @@ describe('isLocalServerCommand', () => {
   const paths = localPaths('/home/me')
   const serve = 'serve --address 127.0.0.1:8080 --console-address 127.0.0.1:8700'
 
-  test('accepts the server temps start launched', () => {
+  test('accepts the server webcasa start launched (both webcasa and legacy temps binaries)', () => {
+    expect(isLocalServerCommand(`/home/me/.temps/local/bin/v2.0.0/webcasa ${serve}\n`, paths)).toBe(true)
+    expect(isLocalServerCommand('/home/me/.temps/local/bin/v2.0.0/webcasa serve', paths)).toBe(true)
     expect(isLocalServerCommand(`/home/me/.temps/local/bin/v0.1.0-beta.56/temps ${serve}\n`, paths)).toBe(true)
     expect(isLocalServerCommand('/home/me/.temps/local/bin/v1.2.3/temps serve', paths)).toBe(true)
   })
@@ -355,7 +357,7 @@ describe('volumeOwnership', () => {
 
   test('being newer than the install is not proof: an app with an unlabelled volume keeps it', () => {
     const verdict = volumeOwnership(volume(), [app], INSTALLED)
-    expect(verdict).toEqual({ owned: false, reason: 'Temps did not create it (it was attached to web-1)' })
+    expect(verdict).toEqual({ owned: false, reason: 'Web.Casa did not create it (it was attached to web-1)' })
     // An `external` Compose volume has no Compose label, or another stack's.
     expect(volumeOwnership(volume(), [stack], INSTALLED).owned).toBe(false)
     expect(volumeOwnership(volume({ 'com.docker.compose.project': 'other' }), [stack], INSTALLED).owned).toBe(false)

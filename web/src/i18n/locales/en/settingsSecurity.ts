@@ -14,12 +14,12 @@ export const enSettingsSecurity = {
   'settingsAuth.emptyTitle': 'No SSO providers configured',
   'settingsAuth.emptyDescription':
     'Connect Okta, Auth0, Keycloak, Azure AD, or any OIDC-compatible IdP.',
-  'settingsAuth.managedByCloudBadge': 'Managed by Web.Casa Cloud',
+  'settingsAuth.managedByCloudBadge': 'System-managed',
   'settingsAuth.managedByCloudTooltip':
-    'Managed by Web.Casa Cloud. Turn off "Console access through Web.Casa Cloud" on the Web.Casa Cloud settings page to remove it.',
+    'This SSO provider is managed externally and cannot be removed here.',
   'settingsAuth.disabledBadge': 'Disabled',
   'settingsAuth.editProviderAria': 'Edit {{name}}',
-  'settingsAuth.managedByCloudAria': '{{name}} is managed by Web.Casa Cloud',
+  'settingsAuth.managedByCloudAria': '{{name}} is system-managed',
   'settingsAuth.disableProviderAria': 'Disable {{name}}',
   'settingsAuth.enableProviderAria': 'Enable {{name}}',
   'settingsAuth.providerActionsAria': 'Provider actions',
@@ -53,7 +53,7 @@ export const enSettingsSecurity = {
   'settingsOidc.template.azureAd.name': 'Azure AD',
   'settingsOidc.template.azureAd.description':
     'Microsoft Entra ID (Azure AD) OIDC',
-  'settingsOidc.template.tempsCloud.short': 'Web.Casa Cloud',
+  'settingsOidc.template.tempsCloud.short': 'Managed OIDC',
   'settingsOidc.placeholder.oktaName': 'Okta — Production',
   'settingsOidc.placeholder.auth0Name': 'Auth0 — Production',
   'settingsOidc.placeholder.keycloakName': 'Keycloak — Production',
@@ -107,7 +107,7 @@ export const enSettingsSecurity = {
   'settingsOidc.form.trustEmailRiskSuffix':
     " at the IdP without verifying it, they can take over the victim's existing Web.Casa account on first SSO login.",
   'settingsOidc.form.managedByCloudFooter':
-    'This provider is managed by Web.Casa Cloud. Its connection settings can only be changed from Web.Casa Cloud.',
+    'This provider is managed externally. Its connection settings cannot be changed here.',
   'settingsOidc.form.saving': 'Saving...',
 
   'settingsOidc.create.pageTitle': 'Add SSO provider',
@@ -170,7 +170,7 @@ export const enSettingsSecurity = {
   'settingsOidc.roleMappings.priorityLabel': 'Priority',
   'settingsOidc.roleMappings.idpGroupLabel': 'IdP group',
   'settingsOidc.roleMappings.idpGroupPlaceholder':
-    'temps-admins (or * for any)',
+    'webcasa-admins (or * for any)',
   'settingsOidc.roleMappings.roleLabel': 'Role',
   'settingsOidc.roleMappings.roleAdmin': 'admin',
   'settingsOidc.roleMappings.roleUser': 'user',

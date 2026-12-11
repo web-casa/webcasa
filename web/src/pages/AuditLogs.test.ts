@@ -86,3 +86,16 @@ test('Vault operations are selectable in the shared audit table', () => {
       ?.label
   ).toBe('Service access revoked')
 })
+
+test('omits the retired Storage (Blob / KV) filter group', () => {
+  const options = buildOperationOptions()
+  expect(
+    options.some((entry) => entry.group === 'Storage (Blob / KV)')
+  ).toBe(false)
+  expect(options.some((entry) => entry.value === 'BLOB_SERVICE_ENABLED')).toBe(
+    false
+  )
+  expect(options.some((entry) => entry.value === 'KV_SERVICE_ENABLED')).toBe(
+    false
+  )
+})
