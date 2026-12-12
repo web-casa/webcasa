@@ -38,9 +38,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: oven-sh/setup-bun@735343b667d3e6f658f44d0eca948eb6282f2b76 # v2
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: "1.4.5"
 
@@ -72,7 +72,7 @@ jobs:
         run: python3 scripts/source_attribution.py check
 
       - name: Upload web-dist artifact
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: web-dist-v2-${{ github.run_id }}
           path: crates/webcasa-cli/dist
@@ -96,7 +96,7 @@ jobs:
             /usr/local/.ghcup
           df -h /
 
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - uses: dtolnay/rust-toolchain@4cda84d5c5c54efe2404f9d843567869ab1699d4
         with:
@@ -117,7 +117,7 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/v2' }}
 
       - name: Cache OpenSSL 4.1.1 static library
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: /tmp/webcasa-openssl-4.1.1-linux-x86_64
           key: webcasa-openssl-4.1.1-linux-x86_64-${{ hashFiles('scripts/build-openssl.sh') }}
@@ -126,7 +126,7 @@ jobs:
         run: bash scripts/build-openssl.sh /tmp/webcasa-openssl-4.1.1-linux-x86_64
 
       - name: Download web-dist artifact
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: web-dist-v2-${{ github.run_id }}
           path: crates/webcasa-cli/dist
@@ -157,7 +157,7 @@ jobs:
           cat webcasa-linux-x86_64.tar.gz.sha256
 
       - name: Upload webcasa binary artifact
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: webcasa-v2-linux-x86_64
           path: |
@@ -180,7 +180,7 @@ jobs:
             /usr/share/swift \
             /usr/local/.ghcup
 
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - uses: dtolnay/rust-toolchain@4cda84d5c5c54efe2404f9d843567869ab1699d4
         with:

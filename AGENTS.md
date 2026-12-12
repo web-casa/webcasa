@@ -307,6 +307,17 @@ regenerate with `bun run scripts/generate-docs.ts --output docs/CLI.md` and
 
 ## Build, lint and CI
 
+### GitHub Actions runtime policy (Node.js 24)
+
+- **Never pin JavaScript GitHub Actions that still target `using: node20`.** GitHub-hosted runners deprecated Node.js 20 and emit deprecation annotations on every job that still references Node 20 actions.
+- Whenever adding or updating a workflow under `.github/workflows/`, pin every JavaScript action to a full 40-character commit SHA whose `action.yml` declares `using: node24` (or a non-Node composite/Docker runtime), with the release tag in an inline comment:
+  - `actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1`
+  - `actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2`
+  - `actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2`
+  - `actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0`
+  - `oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0`
+- Before introducing any new third-party action, verify its `action.yml` (`using:` field) at the pinned commit SHA so CI stays free of Node.js runtime deprecation warnings.
+
 ### Minimize CI runner allocations
 
 - Add related checks as steps in an existing compatible job; reuse its checkout,
