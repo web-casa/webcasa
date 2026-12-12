@@ -403,8 +403,19 @@ fn evaluate_certificate_findings(
         if idx == leaf_index {
             continue;
         }
+        let cert_nb = timestamp_to_utc(cert.validity().not_before.timestamp());
         let cert_na = timestamp_to_utc(cert.validity().not_after.timestamp());
-        if now >= cert_na {
+        if now < cert_nb {
+            findings.push(CertAuditFinding {
+                code: "intermediate_certificate_not_yet_valid".to_string(),
+                severity: CertFindingSeverity::ActionRequired,
+                detail: format!(
+                    "Chain certificate #{} is not valid until {}",
+                    idx + 1,
+                    cert_nb.format("%Y-%m-%d %H:%M:%S UTC")
+                ),
+            });
+        } else if now >= cert_na {
             findings.push(CertAuditFinding {
                 code: "intermediate_certificate_expired".to_string(),
                 severity: CertFindingSeverity::ActionRequired,
@@ -868,5 +879,44 @@ mod tests {
             .findings
             .iter()
             .any(|f| f.code == "pem_size_exceeded"));
+    }
+
+    #[test]
+    fn not_yet_valid_intermediate_flags_action_required() {
+        let now = Utc.with_ymd_and_hms(2026, 12, 12, 0, 0, 0).unwrap();
+
+        let mut ca_params = CertificateParams::default();
+        let mut ca_dn = DistinguishedName::new();
+        ca_dn.push(DnType::CommonName, "Future Intermediate CA");
+        ca_params.distinguished_name = ca_dn;
+        ca_params.is_ca = IsCa::Ca(BasicConstraints::Unconstrained);
+        ca_params.not_before =
+            time::OffsetDateTime::from_unix_timestamp((now + chrono::Duration::days(10)).timestamp())
+                .unwrap();
+        ca_params.not_after =
+            time::OffsetDateTime::from_unix_timestamp((now + chrono::Duration::days(365)).timestamp())
+                .unwrap();
+        let ca_key = KeyPair::generate_for(&rcgen::PKCS_ECDSA_P384_SHA384).unwrap();
+        let ca_cert = ca_params.self_signed(&ca_key).unwrap();
+        let issuer = Issuer::from_params(&ca_params, &ca_key);
+
+        let mut leaf_params = CertificateParams::new(vec!["future-ca.test".to_string()]).unwrap();
+        leaf_params.not_before =
+            time::OffsetDateTime::from_unix_timestamp((now - chrono::Duration::days(1)).timestamp())
+                .unwrap();
+        leaf_params.not_after =
+            time::OffsetDateTime::from_unix_timestamp((now + chrono::Duration::days(30)).timestamp())
+                .unwrap();
+        leaf_params.extended_key_usages = vec![ExtendedKeyUsagePurpose::ServerAuth];
+        let leaf_key = KeyPair::generate_for(&rcgen::PKCS_ECDSA_P384_SHA384).unwrap();
+        let leaf_cert = leaf_params.signed_by(&leaf_key, &issuer).unwrap();
+
+        let pem = format!("{}\n{}", leaf_cert.pem(), ca_cert.pem());
+        let audit = audit_domain_certificate(18, "future-ca.test", "active", Some(&pem), now);
+        assert_eq!(audit.audit_status, CertAuditStatus::ActionRequired);
+        assert!(audit
+            .findings
+            .iter()
+            .any(|f| f.code == "intermediate_certificate_not_yet_valid"));
     }
 }

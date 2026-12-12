@@ -1606,6 +1606,15 @@ async fn get_pqc_runtime(
     State(state): State<Arc<SettingsState>>,
 ) -> Result<impl IntoResponse, Problem> {
     permission_guard!(auth, SettingsRead);
+    if auth.project_id().is_some() {
+        return Err(ErrorBuilder::new(StatusCode::FORBIDDEN)
+            .title("Instance-Scoped Credential Required")
+            .detail(
+                "Project-scoped API keys and deployment tokens cannot access instance-wide \
+                 TLS PQC runtime diagnostics",
+            )
+            .build());
+    }
 
     let settings = state
         .config_service
@@ -3848,6 +3857,17 @@ async fn update_settings(
     // Capture presence before omitted fields are filled from the cached GET.
     let trusted_private_networks_sent = body.get("trusted_private_networks").is_some();
     let trusted_proxy_cidrs_sent = body.get("trusted_proxy_cidrs").is_some();
+    let tls_pqc_policy_sent = body
+        .get("tls_pqc_policy")
+        .is_some_and(|v| !v.is_null());
+    let acme_key_algorithm_sent = body
+        .get("letsencrypt")
+        .and_then(|le| le.get("key_algorithm"))
+        .is_some_and(|v| !v.is_null());
+    let acme_profile_sent = body
+        .get("letsencrypt")
+        .and_then(|le| le.get("profile"))
+        .is_some_and(|v| !v.is_null());
     let cloud_fields_sent = CloudFieldsSent::from_settings_body(&body);
     let node_failover_sent =
         SettingsWritePresence::from_settings_body(&body).node_failover_after_secs_sent();
@@ -4173,6 +4193,19 @@ async fn update_settings(
     };
 
     let body_proxy_cidrs = settings.trusted_proxy_cidrs.clone();
+    // Clear omitted TLS PQC / ACME policy fields back to `None` so the database
+    // write-lock merges them against the authoritative locked row rather than
+    // the pre-lock snapshot (prevents concurrent PUTs without expected_revision
+    // from silently reverting newly saved security policies).
+    if !tls_pqc_policy_sent {
+        settings.tls_pqc_policy = None;
+    }
+    if !acme_key_algorithm_sent {
+        settings.letsencrypt.key_algorithm = None;
+    }
+    if !acme_profile_sent {
+        settings.letsencrypt.profile = None;
+    }
     match app_state
         .config_service
         .update_settings_checked(

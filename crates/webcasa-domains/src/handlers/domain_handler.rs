@@ -4074,6 +4074,22 @@ fn default_audit_page_size() -> u64 {
     20
 }
 
+/// Reject project-scoped credentials (deployment tokens and project-scoped API
+/// keys) on instance-wide certificate audit and loopback PQC probe endpoints so
+/// they cannot enumerate other projects' domains or certificate metadata.
+fn require_instance_scoped_credential(auth: &webcasa_auth::AuthContext) -> Result<(), Problem> {
+    if auth.project_id().is_some() {
+        return Err(ErrorBuilder::new(StatusCode::FORBIDDEN)
+            .title("Instance-Scoped Credential Required")
+            .detail(
+                "Project-scoped API keys and deployment tokens cannot access instance-wide \
+                 certificate audit or PQC diagnostic endpoints",
+            )
+            .build());
+    }
+    Ok(())
+}
+
 /// Audit stored domain certificates offline for 2027-03 readiness
 ///
 /// Inspects only public X.509 PEM chains stored in the database (never reads
@@ -4101,6 +4117,7 @@ async fn list_certificate_audits(
     Query(params): Query<CertificateAuditQueryParams>,
 ) -> Result<impl IntoResponse, Problem> {
     permission_guard!(auth, DomainsRead);
+    require_instance_scoped_credential(&auth)?;
 
     let page = params.page.max(1);
     let page_size = params.page_size.clamp(1, 100);
@@ -4181,6 +4198,7 @@ async fn probe_domain_pqc(
 ) -> Result<impl IntoResponse, Problem> {
     permission_guard!(auth, DomainsRead);
     permission_guard!(auth, SettingsRead);
+    require_instance_scoped_credential(&auth)?;
 
     let Some((domain_name, domain_status, has_cert, expiration_time)) = app_state
         .domain_service
@@ -6530,5 +6548,65 @@ mod tests {
         let err = pick_acme_contact_email(None, "   ")
             .expect_err("both empty must return 400 Email Required");
         assert_eq!(err.status_code, StatusCode::BAD_REQUEST);
+    }
+
+    #[test]
+    fn instance_scoped_guard_blocks_project_scoped_api_keys_and_deployment_tokens() {
+        let user = webcasa_entities::users::Model {
+            id: 1,
+            name: "Admin".to_string(),
+            email: "admin@example.test".to_string(),
+            password_hash: None,
+            email_verified: true,
+            email_verification_token: None,
+            email_verification_expires: None,
+            password_reset_token: None,
+            password_reset_expires: None,
+            deleted_at: None,
+            mfa_secret: None,
+            mfa_enabled: false,
+            mfa_recovery_codes: None,
+            must_change_password: false,
+            oidc_provider_id: None,
+            oidc_subject: None,
+            created_at: chrono::Utc::now(),
+            updated_at: chrono::Utc::now(),
+        };
+
+        let project_key = webcasa_auth::AuthContext::new_api_key(
+            user.clone(),
+            Some(webcasa_auth::Role::User),
+            Some(vec![webcasa_auth::Permission::DomainsRead]),
+            "project-key".to_string(),
+            10,
+        )
+        .with_api_key_scope(Some(webcasa_auth::ApiKeyScope {
+            project_id: 42,
+            environment_id: None,
+        }));
+        let err = super::require_instance_scoped_credential(&project_key)
+            .expect_err("project-scoped API key must be rejected");
+        assert_eq!(err.status_code, StatusCode::FORBIDDEN);
+
+        let deploy_token = webcasa_auth::AuthContext::new_deployment_token(
+            42,
+            None,
+            None,
+            99,
+            "deploy-token".to_string(),
+            vec![],
+        );
+        let err = super::require_instance_scoped_credential(&deploy_token)
+            .expect_err("deployment token must be rejected");
+        assert_eq!(err.status_code, StatusCode::FORBIDDEN);
+
+        let unscoped_key = webcasa_auth::AuthContext::new_api_key(
+            user,
+            Some(webcasa_auth::Role::Admin),
+            Some(vec![webcasa_auth::Permission::DomainsRead]),
+            "unscoped-key".to_string(),
+            11,
+        );
+        assert!(super::require_instance_scoped_credential(&unscoped_key).is_ok());
     }
 }

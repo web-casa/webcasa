@@ -794,12 +794,18 @@ impl LetsEncryptProvider {
         // generates its own key+CSR — we build our own above, so use `finalize_csr`).
         order.finalize_csr(csr.der()).await?;
 
-        // Wait for certificate with an explicit deadline so renewal workers
-        // cannot hang indefinitely if the CA stalls.
+        // Wait for certificate with an enforced hard deadline (including the
+        // network round-trip itself) so renewal workers cannot hang past 120s.
         let poll_deadline =
             tokio::time::Instant::now() + std::time::Duration::from_secs(ACME_CERTIFICATE_POLL_TIMEOUT_SECS);
         let cert_chain_pem = loop {
-            match order.certificate().await? {
+            let poll_res = tokio::time::timeout_at(poll_deadline, order.certificate())
+                .await
+                .map_err(|_| ProviderError::CertificateWaitTimeout {
+                    domain: domain.to_string(),
+                    timeout_secs: ACME_CERTIFICATE_POLL_TIMEOUT_SECS,
+                })?;
+            match poll_res? {
                 Some(cert) => break cert,
                 None => {
                     if tokio::time::Instant::now() >= poll_deadline {
@@ -808,7 +814,10 @@ impl LetsEncryptProvider {
                             timeout_secs: ACME_CERTIFICATE_POLL_TIMEOUT_SECS,
                         });
                     }
-                    tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+                    let sleep_until = (tokio::time::Instant::now()
+                        + std::time::Duration::from_secs(1))
+                    .min(poll_deadline);
+                    tokio::time::sleep_until(sleep_until).await;
                 }
             }
         };

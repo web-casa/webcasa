@@ -2110,6 +2110,18 @@ WHERE proc_name IN ('policy_compression', 'policy_retention')
         if settings.mcp_server.write_enabled.is_none() {
             settings.mcp_server.write_enabled = locked_settings.mcp_server.write_enabled;
         }
+        // Preserve TLS PQC & ACME issuance policies against the authoritative
+        // locked row when omitted by a concurrent or legacy PUT without
+        // `expected_revision`.
+        if settings.tls_pqc_policy.is_none() {
+            settings.tls_pqc_policy = locked_settings.tls_pqc_policy;
+        }
+        if settings.letsencrypt.key_algorithm.is_none() {
+            settings.letsencrypt.key_algorithm = locked_settings.letsencrypt.key_algorithm;
+        }
+        if settings.letsencrypt.profile.is_none() {
+            settings.letsencrypt.profile = locked_settings.letsencrypt.profile;
+        }
         // CA lifecycle and join tokens have dedicated, locked write paths. Generic
         // settings saves must neither erase them nor revert a concurrent rotation.
         settings.multi_node.cluster_ca_cert_pem =
