@@ -1241,7 +1241,9 @@ impl TlsService {
 
     /// Start the certificate renewal scheduler
     ///
-    /// This runs continuously, checking for expiring certificates once per day at 3:00 AM.
+    /// Runs an initial check on startup and then checks every 4 hours (with a
+    /// small deterministic jitter) so both standard 90-day and short-lived
+    /// (~160-hour) ACME certificates have ample renewal retry headroom.
     /// - HTTP-01 certificates: Auto-renewed
     /// - DNS-01 certificates: Notification sent for manual renewal
     ///
@@ -1251,10 +1253,9 @@ impl TlsService {
         cancellation_token: tokio_util::sync::CancellationToken,
         telemetry: Arc<dyn webcasa_core::telemetry::TelemetryReporter>,
     ) -> Result<(), TlsError> {
-        use chrono::Timelike;
         use tokio::time;
 
-        info!("Starting certificate renewal scheduler");
+        info!("Starting certificate renewal scheduler (4h interval)");
 
         // Run initial check on startup
         match self.check_and_renew_certificates(30).await {
@@ -1277,27 +1278,20 @@ impl TlsService {
             }
         }
 
+        const RENEWAL_CHECK_INTERVAL_SECS: u64 = 4 * 60 * 60;
+        const RENEWAL_JITTER_MAX_SECS: u64 = 300;
+        let mut cycle: u64 = 0;
+
         loop {
-            let now = chrono::Utc::now();
-
-            // Calculate time until next 3:00 AM UTC
-            let today_3am = now.date_naive().and_time(chrono::NaiveTime::MIN).and_utc()
-                + chrono::Duration::hours(3);
-            let next_run = if now.hour() >= 3 {
-                // Next 3 AM is tomorrow
-                today_3am + chrono::Duration::days(1)
-            } else {
-                // Next 3 AM is today
-                today_3am
-            };
-
-            let sleep_duration = next_run - now;
-            let sleep_secs = sleep_duration.num_seconds().max(0) as u64;
+            cycle = cycle.wrapping_add(1);
+            let jitter_secs = (cycle.wrapping_mul(97)) % RENEWAL_JITTER_MAX_SECS;
+            let sleep_secs = RENEWAL_CHECK_INTERVAL_SECS + jitter_secs;
+            let next_run = chrono::Utc::now() + chrono::Duration::seconds(sleep_secs as i64);
 
             info!(
-                "Next certificate renewal check scheduled for {} (in {} hours)",
+                "Next certificate renewal check scheduled for {} (in {} minutes)",
                 next_run.format("%Y-%m-%d %H:%M:%S UTC"),
-                sleep_duration.num_hours()
+                sleep_secs / 60
             );
 
             tokio::select! {
@@ -3870,6 +3864,7 @@ mod tests {
                 letsencrypt: webcasa_config::LetsEncryptSettings {
                     email: Some("ops@example.com".to_string()),
                     environment: "production".to_string(),
+                    ..Default::default()
                 },
                 ..Default::default()
             })

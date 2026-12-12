@@ -7,9 +7,15 @@ import { isStaleRevision, STALE_REVISION_MESSAGE } from '@/lib/stale-revision'
 import type {
   AppSettings,
   AppSettingsResponse,
-  LetsEncryptSettings,
+  LetsEncryptSettings as GeneratedLetsEncryptSettings,
   ScreenshotSettings,
 } from '@/api/client/types.gen'
+import type { AcmeKeyAlgorithm, AcmeProfile } from '@/api/pqc'
+
+export type LetsEncryptSettings = GeneratedLetsEncryptSettings & {
+  key_algorithm?: AcmeKeyAlgorithm | null
+  profile?: AcmeProfile | null
+}
 
 /**
  * Platform Settings API Service

@@ -66,6 +66,9 @@ pub struct SettingsState {
     /// update endpoints then report the feature as unsupported here rather
     /// than pretending it is merely misconfigured.
     pub self_updater: Option<Arc<dyn webcasa_core::SelfUpdater>>,
+    /// Runtime snapshot of the local Pingora HTTPS listener's OpenSSL & PQC
+    /// configuration, registered by `webcasa-cli` at startup.
+    pub proxy_tls_runtime: Option<Arc<webcasa_core::tls::ProxyTlsRuntimeSlot>>,
 }
 
 #[derive(Debug, Clone, serde::Serialize)]
@@ -1454,6 +1457,7 @@ impl AppSettingsResponse {
         check_for_update,
         get_disk_status,
         get_feature_maturity,
+        get_pqc_runtime,
         update_settings,
         generate_join_token,
         revoke_join_token,
@@ -1469,6 +1473,8 @@ impl AppSettingsResponse {
         AppSettings,
         AppSettingsResponse,
         webcasa_config::TlsPqcPolicy,
+        webcasa_config::AcmeKeyAlgorithm,
+        webcasa_config::AcmeProfile,
         webcasa_config::disk_status::DiskInfo,
         webcasa_config::disk_status::DiskSpaceAlert,
         webcasa_config::disk_status::DiskSpaceCheckResult,
@@ -1522,6 +1528,9 @@ impl AppSettingsResponse {
         webcasa_core::worker_install::WorkerInstall,
         webcasa_core::feature_maturity::FeatureMaturity,
         webcasa_core::feature_maturity::Maturity,
+        PqcRuntimeResponse,
+        webcasa_core::tls::ProxyTlsRuntimeSnapshot,
+        webcasa_core::tls::ProxyTlsRuntimeStatus,
     )),
     info(
         title = "Settings API",
@@ -1558,6 +1567,76 @@ pub fn configure_routes() -> Router<Arc<SettingsState>> {
         .route("/settings/cluster-ca/rotate", post(rotate_cluster_ca))
         .route("/settings/routes/refresh", post(refresh_route_table))
         .route("/settings/public-ingress", get(get_public_ingress_status))
+        .route("/security/pqc-runtime", get(get_pqc_runtime))
+}
+
+/// Persisted PQC/ACME settings paired with the observed proxy TLS runtime
+/// snapshot and outbound Rustls provider capability.
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema, PartialEq, Eq)]
+pub struct PqcRuntimeResponse {
+    /// Persisted TLS key-exchange policy in the database (`pqc_preferred` or `classical_only`).
+    pub configured_policy: webcasa_config::TlsPqcPolicy,
+    /// Persisted ACME CSR key algorithm (`ecdsa_p384`, `ecdsa_p256`, or `rsa_2048`).
+    pub acme_key_algorithm: webcasa_config::AcmeKeyAlgorithm,
+    /// Persisted ACME profile (`default`, `tlsserver`, or `shortlived`).
+    pub acme_profile: webcasa_config::AcmeProfile,
+    /// Observed runtime state of the Pingora HTTPS listener (separated from persisted config).
+    pub proxy_runtime: webcasa_core::tls::ProxyTlsRuntimeSnapshot,
+    /// Whether this process's outbound Rustls `CryptoProvider` (`aws-lc-rs`) advertises
+    /// hybrid post-quantum key exchange (`X25519MLKEM768`).
+    pub outbound_rustls_pqc_capable: bool,
+}
+
+/// Return the instance's TLS PQC policy, ACME issuance settings, observed proxy
+/// OpenSSL runtime posture, and outbound Rustls PQC capability.
+#[utoipa::path(
+    tag = "Settings",
+    get,
+    path = "/security/pqc-runtime",
+    responses(
+        (status = 200, description = "TLS PQC runtime and ACME configuration summary", body = PqcRuntimeResponse),
+        (status = 401, description = "Unauthorized"),
+        (status = 403, description = "Insufficient permissions"),
+        (status = 500, description = "Internal server error")
+    ),
+    security(("bearer_auth" = []))
+)]
+async fn get_pqc_runtime(
+    RequireAuth(auth): RequireAuth,
+    State(state): State<Arc<SettingsState>>,
+) -> Result<impl IntoResponse, Problem> {
+    permission_guard!(auth, SettingsRead);
+
+    let settings = state
+        .config_service
+        .get_settings()
+        .await
+        .map_err(|e| {
+            error!("Failed to load settings for PQC runtime summary: {}", e);
+            webcasa_core::error_builder::internal_server_error()
+                .detail(format!("Failed to load settings: {}", e))
+                .build()
+        })?;
+
+    let proxy_runtime = state
+        .proxy_tls_runtime
+        .as_ref()
+        .map(|slot| slot.get())
+        .unwrap_or_default();
+
+    let outbound_rustls_pqc_capable =
+        webcasa_core::tls::provider_supports_pqc_kex(&webcasa_core::tls::default_crypto_provider());
+
+    Ok((
+        StatusCode::OK,
+        Json(PqcRuntimeResponse {
+            configured_policy: settings.tls_pqc_policy(),
+            acme_key_algorithm: settings.letsencrypt.key_algorithm(),
+            acme_profile: settings.letsencrypt.profile(),
+            proxy_runtime,
+            outbound_rustls_pqc_capable,
+        }),
+    ))
 }
 
 /// Return the build-time compatibility promise for every user-facing feature.
@@ -2579,6 +2658,12 @@ fn preserve_omitted_security_fields(incoming: &mut AppSettings, current: &AppSet
     }
     if incoming.tls_pqc_policy.is_none() {
         incoming.tls_pqc_policy = current.tls_pqc_policy;
+    }
+    if incoming.letsencrypt.key_algorithm.is_none() {
+        incoming.letsencrypt.key_algorithm = current.letsencrypt.key_algorithm;
+    }
+    if incoming.letsencrypt.profile.is_none() {
+        incoming.letsencrypt.profile = current.letsencrypt.profile;
     }
 }
 
@@ -7698,6 +7783,7 @@ mod tests {
             ),
             update_status: None,
             self_updater: None,
+            proxy_tls_runtime: None,
         })
     }
 
@@ -8189,5 +8275,52 @@ mod tests {
             webcasa_config::TlsPqcPolicy::PqcPreferred,
         )
         .is_ok());
+    }
+
+    #[test]
+    fn letsencrypt_key_algorithm_and_profile_are_preserved_when_omitted() {
+        let mut stored = AppSettings::default();
+        stored.letsencrypt.key_algorithm = Some(webcasa_config::AcmeKeyAlgorithm::EcdsaP256);
+        stored.letsencrypt.profile = Some(webcasa_config::AcmeProfile::Shortlived);
+
+        let mut incoming_omitted = AppSettings::default();
+        incoming_omitted.letsencrypt.key_algorithm = None;
+        incoming_omitted.letsencrypt.profile = None;
+        preserve_omitted_security_fields(&mut incoming_omitted, &stored);
+
+        assert_eq!(
+            incoming_omitted.letsencrypt.key_algorithm(),
+            webcasa_config::AcmeKeyAlgorithm::EcdsaP256
+        );
+        assert_eq!(
+            incoming_omitted.letsencrypt.profile(),
+            webcasa_config::AcmeProfile::Shortlived
+        );
+
+        let mut incoming_explicit = AppSettings::default();
+        incoming_explicit.letsencrypt.key_algorithm = Some(webcasa_config::AcmeKeyAlgorithm::Rsa2048);
+        incoming_explicit.letsencrypt.profile = Some(webcasa_config::AcmeProfile::Default);
+        preserve_omitted_security_fields(&mut incoming_explicit, &stored);
+
+        assert_eq!(
+            incoming_explicit.letsencrypt.key_algorithm(),
+            webcasa_config::AcmeKeyAlgorithm::Rsa2048
+        );
+        assert_eq!(
+            incoming_explicit.letsencrypt.profile(),
+            webcasa_config::AcmeProfile::Default
+        );
+
+        // Verify wire JSON names match frontend Select values verbatim.
+        for (alg, wire) in [
+            (webcasa_config::AcmeKeyAlgorithm::EcdsaP384, "\"ecdsa_p384\""),
+            (webcasa_config::AcmeKeyAlgorithm::EcdsaP256, "\"ecdsa_p256\""),
+            (webcasa_config::AcmeKeyAlgorithm::Rsa2048, "\"rsa_2048\""),
+        ] {
+            let encoded = serde_json::to_string(&alg).unwrap();
+            assert_eq!(encoded, wire);
+            let decoded: webcasa_config::AcmeKeyAlgorithm = serde_json::from_str(wire).unwrap();
+            assert_eq!(decoded, alg);
+        }
     }
 }

@@ -19,7 +19,7 @@ mod service;
 
 pub use app_settings::{
     decide_env_setting_migration, decide_secret_env_migration, normalize_loopback_ja4_header,
-    record_env_setting_persisted, AgentSandboxSettings, AiChatLimitsSettings, AiConfigSettings,
+    record_env_setting_persisted, AcmeKeyAlgorithm, AcmeProfile, AgentSandboxSettings, AiChatLimitsSettings, AiConfigSettings,
     AiWorkspaceFileLimitsSettings, AnalyticsRetentionSettings, AppSettings, BackupExecutorSettings,
     BlobSettings, BuildLimitsSettings, CeilingEnforcement, ClickHouseSettings, CloudSettings,
     ClusterDnsSettings, ConnectionLimitSettings, ContainerLogSettings,

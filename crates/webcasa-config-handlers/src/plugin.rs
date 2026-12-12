@@ -107,6 +107,7 @@ impl TempsPlugin for ConfigPlugin {
         // Same optionality as the slot above, for the same reason: only a host
         // that owns the binary and the process lifecycle registers an updater.
         let self_updater = context.get_service::<dyn webcasa_core::SelfUpdater>();
+        let proxy_tls_runtime = context.get_service::<webcasa_core::tls::ProxyTlsRuntimeSlot>();
 
         let onboarding_state = Arc::new(crate::onboarding::OnboardingHandlerState {
             onboarding_service: Arc::new(webcasa_config::onboarding::OnboardingService::new(
@@ -138,6 +139,7 @@ impl TempsPlugin for ConfigPlugin {
             enrollment_token_service,
             update_status,
             self_updater,
+            proxy_tls_runtime,
         });
 
         // Configure routes with the state

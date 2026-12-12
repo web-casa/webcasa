@@ -197,6 +197,7 @@ impl TempsPlugin for DomainsPlugin {
         let domain_app_state = Arc::new(DomainAppState {
             sensitive_action_authorizer: context
                 .require_service::<dyn webcasa_core::SensitiveActionAuthorizer>(),
+            tls_prober: context.get_service::<dyn webcasa_core::tls::LocalTlsProber>(),
             ..(*domain_app_state).clone()
         });
 

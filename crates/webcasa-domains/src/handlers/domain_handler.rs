@@ -2,8 +2,9 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 use super::types::{
-    AcmeOrderResponse, CertStatusResponse, ChallengeError, ChallengeValidationStatus,
-    CreateDomainRequest, DnsChallengeRecordResult, DnsCompletionResponse, DomainAppState,
+    AcmeOrderResponse, CertStatusResponse, CertificateAuditSummary, ChallengeError,
+    ChallengeValidationStatus, CreateDomainRequest, DnsChallengeRecordResult,
+    DnsCompletionResponse, DomainAppState, DomainCertificateAuditListResponse,
     DomainChallengeResponse, DomainError, DomainOrderResponse, DomainResponse,
     HttpChallengeDebugResponse, ListDomainsResponse, ListOnDemandCertsResponse, ListOrdersResponse,
     ListRenewalAttemptsResponse, OnDemandCertAttemptResponse, OnDemandCertRow, ProvisionResponse,
@@ -474,6 +475,25 @@ impl From<ProviderError> for Problem {
                 .title("Unsupported Challenge Type")
                 .detail(msg)
                 .build(),
+            ProviderError::AcmeProfileUnsupported { profile, supported } => {
+                ErrorBuilder::new(StatusCode::BAD_REQUEST)
+                    .title("Unsupported ACME Profile")
+                    .detail(format!(
+                        "ACME CA does not advertise requested profile '{}' (supported: {:?})",
+                        profile, supported
+                    ))
+                    .build()
+            }
+            ProviderError::CertificateWaitTimeout {
+                domain,
+                timeout_secs,
+            } => ErrorBuilder::new(StatusCode::GATEWAY_TIMEOUT)
+                .title("ACME Issuance Timeout")
+                .detail(format!(
+                    "Timed out after {}s waiting for ACME certificate issuance for {}",
+                    timeout_secs, domain
+                ))
+                .build(),
             ProviderError::Network(msg) => ErrorBuilder::new(StatusCode::BAD_GATEWAY)
                 .title("Network Error")
                 .detail(msg)
@@ -612,7 +632,9 @@ impl From<DomainServiceError> for Problem {
         get_http_challenge_debug,
         setup_dns_challenge,
         list_on_demand_certs,
-        get_on_demand_cert_status
+        get_on_demand_cert_status,
+        list_certificate_audits,
+        probe_domain_pqc
     ),
     components(
         schemas(
@@ -643,7 +665,18 @@ impl From<DomainServiceError> for Problem {
             OnDemandCertAttemptResponse,
             CertStatusResponse,
             ListRenewalAttemptsResponse,
-            RenewalAttemptResponse
+            RenewalAttemptResponse,
+            CertificateAuditSummary,
+            DomainCertificateAuditListResponse,
+            crate::tls::DomainCertificateAudit,
+            crate::tls::CertAuditStatus,
+            crate::tls::CertAuditFinding,
+            crate::tls::CertFindingSeverity,
+            crate::tls::CertChainEntrySummary,
+            crate::tls::CertAuditLimitations,
+            webcasa_core::tls::LocalTlsProbeOutcome,
+            webcasa_core::tls::LocalTlsProbeStatus,
+            webcasa_core::tls::PqcNegotiationState
         )
     ),
     info(
@@ -3994,6 +4027,228 @@ async fn update_certificate_settings(
     Ok(Json(saved))
 }
 
+#[derive(Debug, Clone, serde::Serialize)]
+struct DomainPqcProbeAudit {
+    context: AuditContext,
+    domain_id: i32,
+    domain: String,
+    probe_status: String,
+    pqc_status: String,
+}
+
+impl AuditOperation for DomainPqcProbeAudit {
+    fn operation_type(&self) -> String {
+        "DOMAIN_PQC_PROBE_EXECUTED".to_string()
+    }
+
+    fn user_id(&self) -> Option<i32> {
+        Some(self.context.user_id)
+    }
+
+    fn ip_address(&self) -> Option<String> {
+        self.context.ip_address.clone()
+    }
+
+    fn user_agent(&self) -> &str {
+        &self.context.user_agent
+    }
+
+    fn serialize(&self) -> webcasa_core::AuditResult<String> {
+        webcasa_core::serialize_audit_operation(self)
+    }
+}
+
+#[derive(Debug, serde::Deserialize, utoipa::IntoParams)]
+struct CertificateAuditQueryParams {
+    #[serde(default = "default_audit_page")]
+    page: u64,
+    #[serde(default = "default_audit_page_size")]
+    page_size: u64,
+}
+
+fn default_audit_page() -> u64 {
+    1
+}
+
+fn default_audit_page_size() -> u64 {
+    20
+}
+
+/// Audit stored domain certificates offline for 2027-03 readiness
+///
+/// Inspects only public X.509 PEM chains stored in the database (never reads
+/// private keys or performs outbound network calls). Reports key/signature
+/// algorithms, CA/B Forum phased validity limits, and Chrome 2027-03-15
+/// `serverAuth`-only EKU readiness.
+#[utoipa::path(
+    get,
+    path = "/domains/certificate-audit",
+    params(CertificateAuditQueryParams),
+    responses(
+        (status = 200, description = "Offline certificate audit results", body = DomainCertificateAuditListResponse),
+        (status = 401, description = "Unauthorized", body = ProblemDetails),
+        (status = 403, description = "Insufficient permissions", body = ProblemDetails),
+        (status = 500, description = "Internal server error", body = ProblemDetails)
+    ),
+    tag = "Domains",
+    security(
+        ("bearer_auth" = [])
+    )
+)]
+async fn list_certificate_audits(
+    RequireAuth(auth): RequireAuth,
+    State(app_state): State<Arc<DomainAppState>>,
+    Query(params): Query<CertificateAuditQueryParams>,
+) -> Result<impl IntoResponse, Problem> {
+    permission_guard!(auth, DomainsRead);
+
+    let page = params.page.max(1);
+    let page_size = params.page_size.clamp(1, 100);
+
+    let (items, total) = app_state
+        .domain_service
+        .list_domain_cert_audits(page, page_size)
+        .await
+        .map_err(|e| {
+            error!("Failed to audit domain certificates: {}", e);
+            Problem::from(e)
+        })?;
+
+    use crate::tls::CertAuditStatus;
+    let mut no_findings_count = 0usize;
+    let mut attention_count = 0usize;
+    let mut action_required_count = 0usize;
+    let mut unknown_count = 0usize;
+    let mut unissued_count = 0usize;
+    for item in &items {
+        match item.audit_status {
+            CertAuditStatus::NoFindings => no_findings_count += 1,
+            CertAuditStatus::Attention => attention_count += 1,
+            CertAuditStatus::ActionRequired => action_required_count += 1,
+            CertAuditStatus::Unknown => unknown_count += 1,
+            CertAuditStatus::Unissued => unissued_count += 1,
+        }
+    }
+
+    Ok((
+        StatusCode::OK,
+        Json(DomainCertificateAuditListResponse {
+            summary: CertificateAuditSummary {
+                total_domains: total,
+                no_findings_count,
+                attention_count,
+                action_required_count,
+                unknown_count,
+                unissued_count,
+            },
+            items,
+            total,
+            page,
+            page_size,
+        }),
+    ))
+}
+
+/// Probe the local Pingora HTTPS listener for TLS 1.3 hybrid PQC negotiation
+///
+/// Connects ONLY to the instance's own trusted local TLS listener with SNI set
+/// to the registered domain (never accepts user-supplied hosts or URLs). Skips
+/// handshake whenever the domain has no active, unexpired certificate stored so
+/// the probe can never trigger on-demand ACME issuance.
+#[utoipa::path(
+    post,
+    path = "/domains/{domain_id}/pqc-probe",
+    params(
+        ("domain_id" = i32, Path, description = "Registered domain ID")
+    ),
+    responses(
+        (status = 200, description = "Loopback TLS 1.3 PQC probe outcome", body = webcasa_core::tls::LocalTlsProbeOutcome),
+        (status = 401, description = "Unauthorized", body = ProblemDetails),
+        (status = 403, description = "Insufficient permissions", body = ProblemDetails),
+        (status = 404, description = "Domain not found", body = ProblemDetails),
+        (status = 500, description = "Internal server error", body = ProblemDetails)
+    ),
+    tag = "Domains",
+    security(
+        ("bearer_auth" = [])
+    )
+)]
+async fn probe_domain_pqc(
+    RequireAuth(auth): RequireAuth,
+    State(app_state): State<Arc<DomainAppState>>,
+    Extension(metadata): Extension<RequestMetadata>,
+    Path(domain_id): Path<i32>,
+) -> Result<impl IntoResponse, Problem> {
+    permission_guard!(auth, DomainsRead);
+    permission_guard!(auth, SettingsRead);
+
+    let Some((domain_name, domain_status, has_cert, expiration_time)) = app_state
+        .domain_service
+        .get_domain_probe_target(domain_id)
+        .await
+        .map_err(Problem::from)?
+    else {
+        return Err(ErrorBuilder::new(StatusCode::NOT_FOUND)
+            .title("Domain Not Found")
+            .detail(format!("Domain with ID {} was not found", domain_id))
+            .build());
+    };
+
+    let now = chrono::Utc::now();
+    let is_serving = webcasa_entities::domains::CERT_SERVING_STATUSES
+        .contains(&domain_status.as_str());
+    let is_unexpired = expiration_time.is_some_and(|exp| exp > now);
+
+    let outcome = if !has_cert || !is_serving || !is_unexpired {
+        webcasa_core::tls::LocalTlsProbeOutcome {
+            domain: domain_name.clone(),
+            status: webcasa_core::tls::LocalTlsProbeStatus::CertificateUnavailable,
+            pqc_status: webcasa_core::tls::PqcNegotiationState::Unknown,
+            protocol: None,
+            cipher: None,
+            negotiated_group: None,
+            peer_trust_verified: false,
+            detail: Some(
+                "Domain does not have an active, unexpired certificate; skipped handshake to avoid triggering on-demand issuance".to_string(),
+            ),
+            probed_at: now,
+        }
+    } else if let Some(prober) = &app_state.tls_prober {
+        prober.probe_domain(&domain_name).await
+    } else {
+        webcasa_core::tls::LocalTlsProbeOutcome {
+            domain: domain_name.clone(),
+            status: webcasa_core::tls::LocalTlsProbeStatus::ListenerDisabled,
+            pqc_status: webcasa_core::tls::PqcNegotiationState::Unknown,
+            protocol: None,
+            cipher: None,
+            negotiated_group: None,
+            peer_trust_verified: false,
+            detail: Some(
+                "No local Pingora TLS listener is available in this process".to_string(),
+            ),
+            probed_at: now,
+        }
+    };
+
+    let audit = DomainPqcProbeAudit {
+        context: AuditContext {
+            user_id: auth.user_id(),
+            ip_address: Some(metadata.ip_address.clone()),
+            user_agent: metadata.user_agent.clone(),
+        },
+        domain_id,
+        domain: domain_name,
+        probe_status: format!("{:?}", outcome.status),
+        pqc_status: format!("{:?}", outcome.pqc_status),
+    };
+    if let Err(e) = app_state.audit_service.create_audit_log(&audit).await {
+        warn!(domain_id, error = %e, "Failed to record diagnostic PQC probe audit log");
+    }
+
+    Ok((StatusCode::OK, Json(outcome)))
+}
+
 pub fn configure_routes() -> Router<Arc<DomainAppState>> {
     Router::new()
         .route(
@@ -4002,6 +4257,11 @@ pub fn configure_routes() -> Router<Arc<DomainAppState>> {
         )
         .route("/domains", post(create_domain))
         .route("/domains", get(list_domains))
+        // Offline 2027-03 certificate audit & loopback PQC probe. Declared
+        // before `/domains/{domain}` so `certificate-audit` is not captured as
+        // a `{domain}` path parameter.
+        .route("/domains/certificate-audit", get(list_certificate_audits))
+        .route("/domains/{domain_id}/pqc-probe", post(probe_domain_pqc))
         // On-demand cert observability (ADR-018 §5). NOTE: declared before the
         // `/domains/{domain}` catch-all so `on-demand-certs` is not captured as
         // a `{domain}` path parameter.

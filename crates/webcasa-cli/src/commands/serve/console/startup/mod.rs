@@ -71,6 +71,7 @@ pub async fn start_console_api(params: ConsoleApiParams) -> anyhow::Result<()> {
         traefik_discovery,
         profile,
         startup_state,
+        is_split_topology,
     } = params;
 
     // Count panics for the anonymous `error_summary` telemetry event. Only
@@ -127,6 +128,7 @@ pub async fn start_console_api(params: ConsoleApiParams) -> anyhow::Result<()> {
             on_demand_waker,
             activator,
             local_drivers,
+            is_split_topology,
         },
     )
     .await?;

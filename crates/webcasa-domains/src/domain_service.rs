@@ -1491,6 +1491,95 @@ impl DomainService {
         Ok((domains, total))
     }
 
+    /// List domains with ONLY public certificate columns (never selecting `private_key`)
+    /// and run the offline 2027-03 certificate audit on each entry.
+    pub async fn list_domain_cert_audits(
+        &self,
+        page: u64,
+        page_size: u64,
+    ) -> Result<(Vec<crate::tls::DomainCertificateAudit>, u64), DomainServiceError> {
+        use sea_orm::{FromQueryResult, QueryOrder, QuerySelect};
+
+        #[derive(Debug, FromQueryResult)]
+        struct DomainCertPublicRow {
+            id: i32,
+            domain: String,
+            status: String,
+            certificate: Option<String>,
+        }
+
+        let page = page.max(1);
+        let page_size = page_size.clamp(1, 100);
+
+        let paginator = domains::Entity::find()
+            .select_only()
+            .column(domains::Column::Id)
+            .column(domains::Column::Domain)
+            .column(domains::Column::Status)
+            .column(domains::Column::Certificate)
+            .order_by_desc(domains::Column::CreatedAt)
+            .into_model::<DomainCertPublicRow>()
+            .paginate(self.db.as_ref(), page_size);
+
+        let total = paginator.num_items().await?;
+        let rows = paginator
+            .fetch_page(webcasa_core::config::page_index(page))
+            .await?;
+
+        let now = Utc::now();
+        let audits = rows
+            .into_iter()
+            .map(|row| {
+                crate::tls::audit_domain_certificate(
+                    row.id,
+                    &row.domain,
+                    &row.status,
+                    row.certificate.as_deref(),
+                    now,
+                )
+            })
+            .collect();
+
+        Ok((audits, total))
+    }
+
+    /// Fetch public metadata for a single domain (never selecting `private_key`)
+    /// to validate whether a certificate is currently active and unexpired before
+    /// performing a loopback TLS handshake probe.
+    pub async fn get_domain_probe_target(
+        &self,
+        domain_id: i32,
+    ) -> Result<Option<(String, String, bool, Option<DateTime<Utc>>)>, DomainServiceError> {
+        use sea_orm::{FromQueryResult, QuerySelect};
+
+        #[derive(Debug, FromQueryResult)]
+        struct DomainProbeRow {
+            domain: String,
+            status: String,
+            certificate: Option<String>,
+            expiration_time: Option<webcasa_core::DBDateTime>,
+        }
+
+        let row = domains::Entity::find_by_id(domain_id)
+            .select_only()
+            .column(domains::Column::Domain)
+            .column(domains::Column::Status)
+            .column(domains::Column::Certificate)
+            .column(domains::Column::ExpirationTime)
+            .into_model::<DomainProbeRow>()
+            .one(self.db.as_ref())
+            .await?;
+
+        Ok(row.map(|r| {
+            let has_cert = r
+                .certificate
+                .as_deref()
+                .map(str::trim)
+                .is_some_and(|s| !s.is_empty());
+            (r.domain, r.status, has_cert, r.expiration_time)
+        }))
+    }
+
     /// Get challenge status for a domain
     pub async fn get_challenge_status(
         &self,

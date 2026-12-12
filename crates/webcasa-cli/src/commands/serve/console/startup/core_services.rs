@@ -28,6 +28,7 @@ pub(super) struct CoreServices {
     pub(super) on_demand_waker: Option<Arc<dyn webcasa_core::OnDemandWaker>>,
     pub(super) activator: Arc<webcasa_workload_activator::Activator>,
     pub(super) local_drivers: Arc<webcasa_workload_plane::LocalDrivers>,
+    pub(super) is_split_topology: bool,
 }
 
 /// The core services later steps use directly (the agent-facing routes and
@@ -64,6 +65,7 @@ pub(super) async fn register_core_services(
         on_demand_waker,
         activator,
         local_drivers,
+        is_split_topology,
     } = services;
 
     // Register core services that plugins can access
@@ -129,6 +131,76 @@ pub(super) async fn register_core_services(
             as Arc<dyn webcasa_core::telemetry::TelemetryReporter>,
     );
     service_context.register_service(Arc::new(webcasa_core::UpdateStatusSlot::new()));
+    // Register the observed Pingora TLS PQC runtime snapshot and the bounded
+    // loopback-only TLS 1.3 PQC prober. Split-process consoles honestly report
+    // `UnknownSplitTopology` / `UnsupportedTopology` rather than claiming the
+    // console process's OpenSSL state belongs to the sibling proxy process.
+    let (proxy_tls_runtime_snapshot, local_tls_prober): (
+        webcasa_core::tls::ProxyTlsRuntimeSnapshot,
+        Arc<dyn webcasa_core::tls::LocalTlsProber>,
+    ) = if is_split_topology {
+        (
+            webcasa_core::tls::ProxyTlsRuntimeSnapshot {
+                status: webcasa_core::tls::ProxyTlsRuntimeStatus::UnknownSplitTopology,
+                openssl_version: None,
+                openssl_supports_mlkem: None,
+                effective_policy: None,
+                effective_groups: None,
+                tls_listener_enabled: config.tls_address.is_some(),
+                observed_at: None,
+            },
+            Arc::new(webcasa_proxy::pqc_probe::OpenSslLocalTlsProber::for_split_topology()),
+        )
+    } else if let Some(ref tls_addr) = config.tls_address {
+        let (openssl_version, openssl_num) = webcasa_proxy::server::linked_openssl_version();
+        let openssl_supports_mlkem = openssl_num >= 0x3050_0000;
+        let configured_policy = webcasa_config::ConfigService::new(config.clone(), db.clone())
+            .get_settings()
+            .await
+            .map(|s| s.tls_pqc_policy())
+            .unwrap_or_default();
+        let effective_policy = if configured_policy == webcasa_config::TlsPqcPolicy::PqcPreferred
+            && !openssl_supports_mlkem
+        {
+            webcasa_config::TlsPqcPolicy::ClassicalOnly
+        } else {
+            configured_policy
+        };
+        (
+            webcasa_core::tls::ProxyTlsRuntimeSnapshot {
+                status: webcasa_core::tls::ProxyTlsRuntimeStatus::ObservedInProcess,
+                openssl_version: Some(openssl_version.to_string()),
+                openssl_supports_mlkem: Some(openssl_supports_mlkem),
+                effective_policy: Some(effective_policy.to_string()),
+                effective_groups: Some(effective_policy.openssl_groups_list().to_string()),
+                tls_listener_enabled: true,
+                observed_at: Some(chrono::Utc::now()),
+            },
+            Arc::new(
+                webcasa_proxy::pqc_probe::OpenSslLocalTlsProber::for_local_listener(Some(
+                    tls_addr.as_str(),
+                )),
+            ),
+        )
+    } else {
+        let (openssl_version, openssl_num) = webcasa_proxy::server::linked_openssl_version();
+        (
+            webcasa_core::tls::ProxyTlsRuntimeSnapshot {
+                status: webcasa_core::tls::ProxyTlsRuntimeStatus::TlsListenerDisabled,
+                openssl_version: Some(openssl_version.to_string()),
+                openssl_supports_mlkem: Some(openssl_num >= 0x3050_0000),
+                effective_policy: None,
+                effective_groups: None,
+                tls_listener_enabled: false,
+                observed_at: Some(chrono::Utc::now()),
+            },
+            Arc::new(webcasa_proxy::pqc_probe::OpenSslLocalTlsProber::for_local_listener(None)),
+        )
+    };
+    service_context.register_service(Arc::new(webcasa_core::tls::ProxyTlsRuntimeSlot::new(
+        proxy_tls_runtime_snapshot,
+    )));
+    service_context.register_service(local_tls_prober);
     // Register MCP virtual CLI handles directly (previously registered by removed AiChatPlugin).
     service_context.register_service(Arc::new(webcasa_ai_api_tools::ApiToolsHandle::new()));
     service_context.register_service(Arc::new(webcasa_ai_api_tools::WriteApiToolsHandle::new()));

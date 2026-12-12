@@ -20,8 +20,132 @@
 //! deployments and only applies to *server-side* clients that read this
 //! cache. CLI binaries do not consult it.
 
+use chrono::{DateTime, Utc};
+use serde::{Deserialize, Serialize};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Once;
+use std::sync::{Once, RwLock};
+use utoipa::ToSchema;
+
+/// Observation status for the Pingora HTTPS proxy listener's runtime TLS state.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, ToSchema, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum ProxyTlsRuntimeStatus {
+    /// Observed directly in the same process as the console.
+    ObservedInProcess,
+    /// Console is running in split-process mode; proxy TLS runtime cannot be
+    /// assumed to match this process's linked OpenSSL library.
+    UnknownSplitTopology,
+    /// No HTTPS/TLS listener is configured on this instance.
+    TlsListenerDisabled,
+}
+
+/// Runtime snapshot of the Pingora HTTPS listener's OpenSSL & PQC posture.
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema, PartialEq, Eq)]
+pub struct ProxyTlsRuntimeSnapshot {
+    pub status: ProxyTlsRuntimeStatus,
+    pub openssl_version: Option<String>,
+    pub openssl_supports_mlkem: Option<bool>,
+    pub effective_policy: Option<String>,
+    pub effective_groups: Option<String>,
+    pub tls_listener_enabled: bool,
+    pub observed_at: Option<DateTime<Utc>>,
+}
+
+impl Default for ProxyTlsRuntimeSnapshot {
+    fn default() -> Self {
+        Self {
+            status: ProxyTlsRuntimeStatus::TlsListenerDisabled,
+            openssl_version: None,
+            openssl_supports_mlkem: None,
+            effective_policy: None,
+            effective_groups: None,
+            tls_listener_enabled: false,
+            observed_at: None,
+        }
+    }
+}
+
+/// Shared slot registered in the plugin DI container so `webcasa-config-handlers`
+/// can read the proxy TLS runtime snapshot without depending on `webcasa-proxy`.
+#[derive(Debug, Default)]
+pub struct ProxyTlsRuntimeSlot {
+    inner: RwLock<ProxyTlsRuntimeSnapshot>,
+}
+
+impl ProxyTlsRuntimeSlot {
+    pub fn new(initial: ProxyTlsRuntimeSnapshot) -> Self {
+        Self {
+            inner: RwLock::new(initial),
+        }
+    }
+
+    pub fn get(&self) -> ProxyTlsRuntimeSnapshot {
+        self.inner
+            .read()
+            .map(|guard| guard.clone())
+            .unwrap_or_default()
+    }
+
+    pub fn set(&self, snapshot: ProxyTlsRuntimeSnapshot) {
+        if let Ok(mut guard) = self.inner.write() {
+            *guard = snapshot;
+        }
+    }
+}
+
+/// Outcome category for an on-demand loopback TLS 1.3 PQC handshake probe.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, ToSchema, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum LocalTlsProbeStatus {
+    /// Completed a TLS handshake against the local Pingora listener.
+    Ok,
+    /// Domain has no active, unexpired certificate stored; probe was skipped so
+    /// it never triggers on-demand ACME issuance.
+    CertificateUnavailable,
+    /// Instance has no local TLS listener enabled.
+    ListenerDisabled,
+    /// Console is running in split-process topology without a local proxy listener.
+    UnsupportedTopology,
+    /// Handshake failed before completion (e.g. SNI rejected, protocol mismatch).
+    HandshakeFailed,
+    /// Handshake did not finish within the hard deadline.
+    Timeout,
+    /// Too many concurrent probes are already in flight.
+    RateLimited,
+}
+
+/// Three-state classification of the negotiated TLS key-exchange group.
+/// Never collapses an unreadable/unknown group into `classical_only`.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, ToSchema, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum PqcNegotiationState {
+    HybridPqc,
+    ClassicalOnly,
+    Unknown,
+}
+
+/// Typed result returned by a loopback TLS 1.3 PQC handshake probe.
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema, PartialEq, Eq)]
+pub struct LocalTlsProbeOutcome {
+    pub domain: String,
+    pub status: LocalTlsProbeStatus,
+    pub pqc_status: PqcNegotiationState,
+    pub protocol: Option<String>,
+    pub cipher: Option<String>,
+    pub negotiated_group: Option<String>,
+    /// Always `false` for loopback probes that bypass public PKI verification;
+    /// confirms only that this listener negotiated the reported protocol/group.
+    pub peer_trust_verified: bool,
+    pub detail: Option<String>,
+    pub probed_at: DateTime<Utc>,
+}
+
+/// Narrow diagnostic port implemented by `webcasa-proxy` (using its linked
+/// OpenSSL 4.1.1 library) and injected into `webcasa-domains` by `webcasa-cli`.
+#[async_trait::async_trait]
+pub trait LocalTlsProber: Send + Sync {
+    async fn probe_domain(&self, domain: &str) -> LocalTlsProbeOutcome;
+}
 
 static INSECURE_TLS: AtomicBool = AtomicBool::new(false);
 static WARN_ONCE: Once = Once::new();

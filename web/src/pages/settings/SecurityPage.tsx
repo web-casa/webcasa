@@ -31,6 +31,7 @@ import { useI18n } from '@/i18n'
 import { AlertCircle, LockKeyhole, Network, Shield } from 'lucide-react'
 import { useEffect, useRef } from 'react'
 import { useForm, useWatch } from 'react-hook-form'
+import { Link } from 'react-router'
 import { toast } from 'sonner'
 function parseNetworkLines(text: string): string[] {
   return text
@@ -290,6 +291,14 @@ export function SecurityPage() {
             <p className="text-sm text-muted-foreground">
               {t('settingsSecurity.tlsPqcHelp')}
             </p>
+            <div>
+              <Link
+                to="/settings/pqc"
+                className="text-sm font-medium text-primary hover:underline"
+              >
+                {t('settings.pqc.openOverview')} →
+              </Link>
+            </div>
           </div>
         </SettingsSection>
         <SettingsSection

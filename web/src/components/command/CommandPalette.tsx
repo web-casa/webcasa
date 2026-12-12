@@ -630,6 +630,12 @@ const settingsNavItems: NavigationItem[] = [
     keywords: ['security', 'headers', 'csp', 'cors', 'protection'],
   },
   {
+    title: 'Post-Quantum Security (PQC)',
+    url: '/settings/pqc',
+    icon: ShieldCheck,
+    keywords: ['pqc', 'post-quantum', 'ml-kem', 'tls', '2027', 'certificate', 'acme'],
+  },
+  {
     title: 'Shield proposals',
     url: '/settings/shield-proposals',
     icon: ShieldCheck,

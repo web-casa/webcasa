@@ -947,7 +947,10 @@ pub struct ConsoleApiParams {
     /// listeners start; the caller records the failure if this function
     /// returns an error, so the proxy can explain it on the console URL.
     pub startup_state: Arc<webcasa_core::console_startup::ConsoleStartupState>,
-        }
+    /// `true` when running in `--role=console` split-process mode (the Pingora
+    /// HTTPS listener lives in a separate `webcasa proxy` process).
+    pub is_split_topology: bool,
+}
 
 /// The backlog `TcpListener::bind` uses, so a reserved port behaves the same.
 const RESERVED_LISTENER_BACKLOG: u32 = 1024;

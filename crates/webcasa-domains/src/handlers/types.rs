@@ -22,6 +22,8 @@ pub struct DomainAppState {
     /// domain) — challenges with MFA step-up when the acting user has one
     /// enrolled. See [`temps_core::SensitiveActionAuthorizer`].
     pub sensitive_action_authorizer: Arc<dyn webcasa_core::SensitiveActionAuthorizer>,
+    /// Optional loopback TLS 1.3 PQC prober injected by the application root.
+    pub tls_prober: Option<Arc<dyn webcasa_core::tls::LocalTlsProber>>,
 }
 
 pub fn create_domain_app_state(
@@ -40,6 +42,7 @@ pub fn create_domain_app_state(
         audit_service,
         telemetry,
         sensitive_action_authorizer,
+        tls_prober: None,
     })
 }
 
@@ -60,7 +63,28 @@ pub fn create_domain_app_state_with_dns(
         audit_service,
         telemetry,
         sensitive_action_authorizer,
+        tls_prober: None,
     })
+}
+
+/// Summary counts across the audited domains on this page / total domain count.
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema, PartialEq, Eq)]
+pub struct CertificateAuditSummary {
+    pub total_domains: u64,
+    pub no_findings_count: usize,
+    pub attention_count: usize,
+    pub action_required_count: usize,
+    pub unknown_count: usize,
+    pub unissued_count: usize,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema, PartialEq, Eq)]
+pub struct DomainCertificateAuditListResponse {
+    pub summary: CertificateAuditSummary,
+    pub items: Vec<crate::tls::DomainCertificateAudit>,
+    pub total: u64,
+    pub page: u64,
+    pub page_size: u64,
 }
 
 #[derive(Serialize, Deserialize, ToSchema)]

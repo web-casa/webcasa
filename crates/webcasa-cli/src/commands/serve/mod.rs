@@ -1396,6 +1396,7 @@ impl ServeCommand {
             traefik_discovery: traefik_discovery_handle,
             profile: self.profile,
             startup_state: console_startup_state.clone(),
+            is_split_topology: self.role == ServeRole::Console,
         };
 
         if self.role == ServeRole::Console {

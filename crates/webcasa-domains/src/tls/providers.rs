@@ -443,6 +443,49 @@ pub(crate) async fn migrate_letsencrypt_mode(
     }
 }
 
+/// Maximum wall-clock time to poll an ACME order for the finalized certificate
+/// before failing with a typed timeout error.
+const ACME_CERTIFICATE_POLL_TIMEOUT_SECS: u64 = 120;
+
+/// Generate a leaf CSR private key matching the configured ACME key algorithm.
+pub(crate) fn generate_acme_key_pair(
+    algorithm: webcasa_config::AcmeKeyAlgorithm,
+) -> Result<KeyPair, ProviderError> {
+    let sig_alg = match algorithm {
+        webcasa_config::AcmeKeyAlgorithm::EcdsaP384 => &rcgen::PKCS_ECDSA_P384_SHA384,
+        webcasa_config::AcmeKeyAlgorithm::EcdsaP256 => &rcgen::PKCS_ECDSA_P256_SHA256,
+        webcasa_config::AcmeKeyAlgorithm::Rsa2048 => &rcgen::PKCS_RSA_SHA256,
+    };
+    KeyPair::generate_for(sig_alg).map_err(|e| {
+        ProviderError::CertificateGeneration(format!(
+            "Failed to generate {} key pair: {}",
+            algorithm.as_str(),
+            e
+        ))
+    })
+}
+
+/// Validate the configured ACME profile against the profiles advertised by the
+/// ACME directory. Returns `Ok(None)` when `AcmeProfile::Default` is selected.
+/// When an explicit profile is requested and not advertised by the CA, returns
+/// a typed error instead of silently falling back to a different profile.
+pub(crate) fn resolve_order_profile(
+    requested: webcasa_config::AcmeProfile,
+    advertised: &[&str],
+) -> Result<Option<&'static str>, ProviderError> {
+    let Some(profile_name) = requested.as_acme_profile_name() else {
+        return Ok(None);
+    };
+    if advertised.contains(&profile_name) {
+        Ok(Some(profile_name))
+    } else {
+        Err(ProviderError::AcmeProfileUnsupported {
+            profile: profile_name.to_string(),
+            supported: advertised.iter().map(|s| (*s).to_string()).collect(),
+        })
+    }
+}
+
 pub struct LetsEncryptProvider {
     repository: Arc<dyn CertificateRepository>,
     environment: AcmeEnvironmentSource,
@@ -540,6 +583,42 @@ impl LetsEncryptProvider {
                         LETSENCRYPT_PRODUCTION.to_string()
                     }
                 }
+            }
+        }
+    }
+
+    /// Read the configured ACME CSR key algorithm (defaults to ECDSA P-384).
+    /// Propagates settings-read errors instead of silently falling back to a
+    /// different algorithm than the administrator configured.
+    async fn acme_key_algorithm(&self) -> Result<webcasa_config::AcmeKeyAlgorithm, ProviderError> {
+        match &self.environment {
+            AcmeEnvironmentSource::Fixed(_) => Ok(webcasa_config::AcmeKeyAlgorithm::default()),
+            AcmeEnvironmentSource::Settings(config_service) => {
+                let settings = config_service.get_settings().await.map_err(|e| {
+                    ProviderError::Configuration(format!(
+                        "Failed to read letsencrypt.key_algorithm from settings: {}",
+                        e
+                    ))
+                })?;
+                Ok(settings.letsencrypt.key_algorithm())
+            }
+        }
+    }
+
+    /// Read the configured ACME profile (defaults to CA default).
+    /// Propagates settings-read errors instead of silently falling back to a
+    /// different profile than the administrator configured.
+    async fn acme_profile(&self) -> Result<webcasa_config::AcmeProfile, ProviderError> {
+        match &self.environment {
+            AcmeEnvironmentSource::Fixed(_) => Ok(webcasa_config::AcmeProfile::default()),
+            AcmeEnvironmentSource::Settings(config_service) => {
+                let settings = config_service.get_settings().await.map_err(|e| {
+                    ProviderError::Configuration(format!(
+                        "Failed to read letsencrypt.profile from settings: {}",
+                        e
+                    ))
+                })?;
+                Ok(settings.letsencrypt.profile())
             }
         }
     }
@@ -706,7 +785,8 @@ impl LetsEncryptProvider {
         let mut params = CertificateParams::new(names)?;
         params.distinguished_name = DistinguishedName::new();
 
-        let private_key = KeyPair::generate()?;
+        let key_algorithm = self.acme_key_algorithm().await?;
+        let private_key = generate_acme_key_pair(key_algorithm)?;
         let csr = params.serialize_request(&private_key)?;
 
         // Finalize order. In instant-acme 0.8.5 the CSR-based finalize is
@@ -714,11 +794,22 @@ impl LetsEncryptProvider {
         // generates its own key+CSR — we build our own above, so use `finalize_csr`).
         order.finalize_csr(csr.der()).await?;
 
-        // Wait for certificate
+        // Wait for certificate with an explicit deadline so renewal workers
+        // cannot hang indefinitely if the CA stalls.
+        let poll_deadline =
+            tokio::time::Instant::now() + std::time::Duration::from_secs(ACME_CERTIFICATE_POLL_TIMEOUT_SECS);
         let cert_chain_pem = loop {
             match order.certificate().await? {
                 Some(cert) => break cert,
-                None => tokio::time::sleep(std::time::Duration::from_secs(1)).await,
+                None => {
+                    if tokio::time::Instant::now() >= poll_deadline {
+                        return Err(ProviderError::CertificateWaitTimeout {
+                            domain: domain.to_string(),
+                            timeout_secs: ACME_CERTIFICATE_POLL_TIMEOUT_SECS,
+                        });
+                    }
+                    tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+                }
             }
         };
 
@@ -1079,8 +1170,25 @@ impl CertificateProvider for LetsEncryptProvider {
 
         let (acme_account, _) = self.get_or_create_acme_account(email).await?;
 
+        let requested_profile = self.acme_profile().await?;
+        let advertised_profiles: Vec<String> = acme_account
+            .profiles()
+            .map(|p| p.name.to_string())
+            .collect();
+        let advertised_refs: Vec<&str> = advertised_profiles.iter().map(String::as_str).collect();
+        let resolved_profile = resolve_order_profile(requested_profile, &advertised_refs)?;
+
         // 0.8.5: `NewOrder` fields are private — use the constructor.
-        let mut order = acme_account.new_order(&NewOrder::new(&identifiers)).await?;
+        let mut new_order = NewOrder::new(&identifiers);
+        if let Some(profile_name) = resolved_profile {
+            info!(
+                domain = %domain,
+                acme_profile = %profile_name,
+                "Requesting ACME order with explicit profile"
+            );
+            new_order = new_order.profile(profile_name);
+        }
+        let mut order = acme_account.new_order(&new_order).await?;
 
         // Canonical challenge-type string for stamping on the certificate (ADR-041 §7a b).
         let challenge_type_str = match challenge {
@@ -1612,6 +1720,68 @@ mod tests {
                 "the audit row never carries the value: {}",
                 audit_row.data
             );
+        }
+    }
+
+    #[test]
+    fn generate_acme_key_pair_supports_p384_p256_and_rsa2048_csrs() {
+        use webcasa_config::AcmeKeyAlgorithm;
+        use x509_parser::prelude::{FromDer, X509CertificationRequest};
+
+        for (alg, expected_oid_suffix) in [
+            (AcmeKeyAlgorithm::EcdsaP384, "1.3.132.0.34"), // secp384r1
+            (AcmeKeyAlgorithm::EcdsaP256, "1.2.840.10045.3.1.7"), // prime256v1
+            (AcmeKeyAlgorithm::Rsa2048, "1.2.840.113549.1.1.1"), // rsaEncryption
+        ] {
+            let key = generate_acme_key_pair(alg).expect("key pair generation must succeed");
+            let mut params = CertificateParams::new(vec!["example.test".to_string()]).unwrap();
+            params.distinguished_name = DistinguishedName::new();
+            let csr = params.serialize_request(&key).unwrap();
+            let (_, parsed) = X509CertificationRequest::from_der(csr.der()).unwrap();
+            let spki = &parsed.certification_request_info.subject_pki;
+            let alg_oid = spki.algorithm.algorithm.to_id_string();
+            if alg == AcmeKeyAlgorithm::Rsa2048 {
+                assert_eq!(alg_oid, expected_oid_suffix);
+            } else {
+                // EC public key OID (1.2.840.10045.2.1) with named curve parameter.
+                assert_eq!(alg_oid, "1.2.840.10045.2.1");
+                let curve_oid = spki
+                    .algorithm
+                    .parameters
+                    .as_ref()
+                    .and_then(|p| p.as_oid().ok())
+                    .map(|o| o.to_id_string())
+                    .expect("EC key must carry named curve OID");
+                assert_eq!(curve_oid, expected_oid_suffix);
+            }
+        }
+    }
+
+    #[test]
+    fn resolve_order_profile_enforces_advertised_profiles_without_silent_fallback() {
+        use webcasa_config::AcmeProfile;
+
+        assert_eq!(
+            resolve_order_profile(AcmeProfile::Default, &[]).unwrap(),
+            None
+        );
+        assert_eq!(
+            resolve_order_profile(AcmeProfile::Tlsserver, &["classic", "tlsserver"]).unwrap(),
+            Some("tlsserver")
+        );
+        assert_eq!(
+            resolve_order_profile(AcmeProfile::Shortlived, &["classic", "shortlived"]).unwrap(),
+            Some("shortlived")
+        );
+
+        let err = resolve_order_profile(AcmeProfile::Shortlived, &["classic", "tlsserver"])
+            .unwrap_err();
+        match err {
+            ProviderError::AcmeProfileUnsupported { profile, supported } => {
+                assert_eq!(profile, "shortlived");
+                assert_eq!(supported, vec!["classic", "tlsserver"]);
+            }
+            other => panic!("expected AcmeProfileUnsupported, got {other:?}"),
         }
     }
 }

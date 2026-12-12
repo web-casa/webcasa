@@ -159,6 +159,15 @@ export const settingsNavigationGroups: SettingsNavigationGroup[] = [
         descriptionKey: 'settings.desc.security',
       },
       {
+        title: 'Post-Quantum (PQC)',
+        url: '/settings/pqc',
+        icon: ShieldCheckSolarIcon,
+        description:
+          'Post-quantum TLS readiness, 2027-03 certificate audit, ACME profiles, and SSH KEX posture.',
+        descriptionKey: 'settings.desc.pqc',
+        keywords: ['pqc', 'post-quantum', 'ml-kem', 'tls', 'acme', '2027', 'certificate'],
+      },
+      {
         title: 'Shield proposals',
         url: '/settings/shield-proposals',
         icon: ShieldCheckSolarIcon,

@@ -327,6 +327,11 @@ const SecurityPage = lazy(() =>
     default: m.SecurityPage,
   }))
 )
+const PqcOverviewPage = lazy(() =>
+  import('./pages/settings/PqcOverviewPage').then((m) => ({
+    default: m.PqcOverviewPage,
+  }))
+)
 const ShieldProposalsPage = lazy(() =>
   import('./pages/settings/ShieldProposalsPage').then((m) => ({
     default: m.ShieldProposalsPage,
@@ -709,6 +714,7 @@ const FullAppRoutes = () => {
                           {/* Security */}
                           <Route path="version" element={<VersionPage />} />
                           <Route path="security" element={<SecurityPage />} />
+                          <Route path="pqc" element={<PqcOverviewPage />} />
                           <Route
                             path="shield-proposals"
                             element={<ShieldProposalsPage />}

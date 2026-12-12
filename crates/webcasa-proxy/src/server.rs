@@ -1835,7 +1835,7 @@ mod preflight_bind_tests {
 ///
 /// Referencing `OpenSSL_version` also ensures the static linker retains
 /// OpenSSL's version object in release binaries for build verification.
-fn linked_openssl_version() -> (&'static str, u64) {
+pub fn linked_openssl_version() -> (&'static str, u64) {
     // SAFETY: `OpenSSL_version` returns a static NUL-terminated string owned by
     // libcrypto, and `OpenSSL_version_num` has no preconditions.
     unsafe {

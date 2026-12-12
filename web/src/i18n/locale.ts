@@ -182,6 +182,8 @@ const ZH_REGISTRY_LABEL_ENTRIES: ReadonlyArray<readonly [string, string]> = [
   ['MCP Server', 'MCP 服务'],
   ['AI Gateway', 'AI 网关'],
   ['Shield proposals', '安全防护提案'],
+  ['Post-Quantum (PQC)', '后量子安全 (PQC)'],
+  ['Post-Quantum Security (PQC)', '后量子密码安全总览 (PQC)'],
   ['Rate Limits', '限流策略'],
   ['Rate limiting', '限流策略'],
   ['On-demand TLS', '按需 TLS'],

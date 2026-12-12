@@ -1563,11 +1563,77 @@ pub struct ScreenshotSettings {
     pub url: String,
 }
 
+/// Private key algorithm used when generating ACME Certificate Signing Requests (CSRs).
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, ToSchema, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum AcmeKeyAlgorithm {
+    /// ECDSA P-384 (matches the historical `rcgen 0.14` default).
+    #[default]
+    #[serde(rename = "ecdsa_p384")]
+    EcdsaP384,
+    /// ECDSA P-256 (widely supported, compact signatures).
+    #[serde(rename = "ecdsa_p256")]
+    EcdsaP256,
+    /// RSA-2048 (legacy compatibility for clients requiring RSA leaf keys).
+    #[serde(rename = "rsa_2048")]
+    Rsa2048,
+}
+
+impl AcmeKeyAlgorithm {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Self::EcdsaP384 => "ecdsa_p384",
+            Self::EcdsaP256 => "ecdsa_p256",
+            Self::Rsa2048 => "rsa_2048",
+        }
+    }
+}
+
+/// ACME certificate profile selection (`draft-ietf-acme-profiles`, e.g. Let's Encrypt profiles).
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, ToSchema, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum AcmeProfile {
+    /// Do not send a `profile` field; let the ACME CA select its default (e.g. `classic`).
+    #[default]
+    Default,
+    /// Modern TLS server certificate profile (`tlsserver`).
+    Tlsserver,
+    /// Short-lived certificate profile (`shortlived`, ~160 hours on Let's Encrypt).
+    Shortlived,
+}
+
+impl AcmeProfile {
+    /// Returns the wire-level ACME profile name, or `None` when the CA default should be used.
+    pub fn as_acme_profile_name(&self) -> Option<&'static str> {
+        match self {
+            Self::Default => None,
+            Self::Tlsserver => Some("tlsserver"),
+            Self::Shortlived => Some("shortlived"),
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 #[serde(default)]
 pub struct LetsEncryptSettings {
     pub email: Option<String>,
     pub environment: String,
+    /// Optional CSR key algorithm override (`None` preserves the stored value on PUT and defaults to `ecdsa_p384`).
+    #[serde(default)]
+    pub key_algorithm: Option<AcmeKeyAlgorithm>,
+    /// Optional ACME profile override (`None` preserves the stored value on PUT and defaults to `default`).
+    #[serde(default)]
+    pub profile: Option<AcmeProfile>,
+}
+
+impl LetsEncryptSettings {
+    pub fn key_algorithm(&self) -> AcmeKeyAlgorithm {
+        self.key_algorithm.unwrap_or_default()
+    }
+
+    pub fn profile(&self) -> AcmeProfile {
+        self.profile.unwrap_or_default()
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
@@ -2762,6 +2828,8 @@ impl Default for LetsEncryptSettings {
         Self {
             email: None,
             environment: "production".to_string(),
+            key_algorithm: None,
+            profile: None,
         }
     }
 }

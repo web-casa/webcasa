@@ -98,6 +98,15 @@ pub enum ProviderError {
     #[error("Unsupported challenge type: {0}")]
     UnsupportedChallenge(String),
 
+    #[error("ACME CA does not advertise requested profile '{profile}' (supported: {supported:?})")]
+    AcmeProfileUnsupported {
+        profile: String,
+        supported: Vec<String>,
+    },
+
+    #[error("Timed out after {timeout_secs}s waiting for ACME certificate issuance for {domain}")]
+    CertificateWaitTimeout { domain: String, timeout_secs: u64 },
+
     #[error("Network error: {0}")]
     Network(String),
 
