@@ -3538,26 +3538,27 @@ fn authorize_tls_pqc_policy_change(
     auth: &webcasa_auth::AuthContext,
     previous: webcasa_config::TlsPqcPolicy,
     next: webcasa_config::TlsPqcPolicy,
+    explicitly_sent: bool,
 ) -> Result<(), Problem> {
-    let is_downgrade = matches!(
-        (previous, next),
-        (
-            webcasa_config::TlsPqcPolicy::PqcPreferred,
-            webcasa_config::TlsPqcPolicy::ClassicalOnly
-        )
-    );
-    if !is_downgrade || auth.is_instance_admin() {
+    // Omitted fields are preserved inside the DB write lock and cannot weaken
+    // the active policy. Any explicit request to write `classical_only` is
+    // restricted to an instance administrator regardless of the pre-lock
+    // snapshot so concurrent saves without `expected_revision` cannot bypass
+    // the downgrade guard via TOCTOU.
+    let requires_admin =
+        explicitly_sent && next == webcasa_config::TlsPqcPolicy::ClassicalOnly;
+    if !requires_admin || auth.is_instance_admin() {
         return Ok(());
     }
     Err(ErrorBuilder::new(StatusCode::FORBIDDEN)
         .type_("https://temps.sh/probs/insufficient-permissions")
         .title("Instance Administrator Required")
         .detail(format!(
-            "Downgrading tls_pqc_policy from '{}' to '{}' disables hybrid post-quantum \
+            "Setting tls_pqc_policy to '{}' disables hybrid post-quantum \
              key exchange (X25519MLKEM768) on the built-in HTTPS listener and requires an \
-             instance administrator. Enabling hybrid post-quantum key exchange, or leaving \
-             the policy unchanged, requires only settings:write.",
-            previous, next
+             instance administrator. Enabling hybrid post-quantum key exchange, or omitting \
+             the field to leave the policy unchanged, requires only settings:write.",
+            next
         ))
         .value("required_role", webcasa_auth::Role::PlatformAdmin.to_string())
         .value("user_role", auth.effective_role.to_string())
@@ -3981,7 +3982,12 @@ async fn update_settings(
     let previous_trust_loopback_forwarded_ip = stored_settings.trust_loopback_forwarded_ip();
     let previous_tls_pqc_policy = stored_settings.tls_pqc_policy();
     let requested_tls_pqc_policy = settings.tls_pqc_policy.unwrap_or(previous_tls_pqc_policy);
-    authorize_tls_pqc_policy_change(&auth, previous_tls_pqc_policy, requested_tls_pqc_policy)?;
+    authorize_tls_pqc_policy_change(
+        &auth,
+        previous_tls_pqc_policy,
+        requested_tls_pqc_policy,
+        tls_pqc_policy_sent,
+    )?;
     let previous_public_ingress_url = stored_settings.public_ingress_url.clone();
 
     // Whether this request asked to store, rotate, or clear the MaxMind
@@ -8286,26 +8292,49 @@ mod tests {
             &non_admin,
             webcasa_config::TlsPqcPolicy::PqcPreferred,
             webcasa_config::TlsPqcPolicy::ClassicalOnly,
+            true,
         );
         assert!(
             downgrade.is_err(),
-            "non-admin must not downgrade tls_pqc_policy"
+            "non-admin must not explicitly write classical_only"
         );
         assert_eq!(
             downgrade.unwrap_err().status_code,
             StatusCode::FORBIDDEN
         );
 
+        // Even when the pre-lock snapshot reads `classical_only`, a non-admin
+        // explicitly submitting `classical_only` must be rejected (prevents
+        // TOCTOU downgrade race during concurrent admin upgrades).
+        let toctou_write = authorize_tls_pqc_policy_change(
+            &non_admin,
+            webcasa_config::TlsPqcPolicy::ClassicalOnly,
+            webcasa_config::TlsPqcPolicy::ClassicalOnly,
+            true,
+        );
+        assert_eq!(toctou_write.unwrap_err().status_code, StatusCode::FORBIDDEN);
+
+        // Omitting the field is always allowed for non-admins (preserved in DB lock).
+        assert!(authorize_tls_pqc_policy_change(
+            &non_admin,
+            webcasa_config::TlsPqcPolicy::ClassicalOnly,
+            webcasa_config::TlsPqcPolicy::ClassicalOnly,
+            false,
+        )
+        .is_ok());
+
         assert!(authorize_tls_pqc_policy_change(
             &admin,
             webcasa_config::TlsPqcPolicy::PqcPreferred,
             webcasa_config::TlsPqcPolicy::ClassicalOnly,
+            true,
         )
         .is_ok());
         assert!(authorize_tls_pqc_policy_change(
             &non_admin,
             webcasa_config::TlsPqcPolicy::ClassicalOnly,
             webcasa_config::TlsPqcPolicy::PqcPreferred,
+            true,
         )
         .is_ok());
     }
