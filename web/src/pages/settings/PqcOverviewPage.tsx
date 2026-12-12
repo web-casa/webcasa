@@ -249,7 +249,8 @@ export function PqcOverviewPage() {
   const sshServers = sshQuery.data ?? []
   const sshHybridCount = sshServers.filter((s) =>
     isHybridSshKex(
-      (s as { ssh_kex_algorithm?: string | null }).ssh_kex_algorithm
+      (s.inspection as { ssh_kex_algorithm?: string | null } | null | undefined)
+        ?.ssh_kex_algorithm
     )
   ).length
 
@@ -709,8 +710,12 @@ export function PqcOverviewPage() {
             ) : (
               <div className="divide-y text-sm">
                 {sshServers.slice(0, 10).map((srv) => {
-                  const kex = (srv as { ssh_kex_algorithm?: string | null })
-                    .ssh_kex_algorithm
+                  const kex = (
+                    srv.inspection as
+                      | { ssh_kex_algorithm?: string | null }
+                      | null
+                      | undefined
+                  )?.ssh_kex_algorithm
                   return (
                     <div
                       key={srv.id}
