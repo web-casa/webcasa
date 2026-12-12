@@ -30,7 +30,7 @@ bytes = { workspace = true }
 # Replays a request body the NUL check read past its buffering limit (`json_body_guard`).
 futures-util = { workspace = true }
 axum = { workspace = true }
-utoipa = { workspace = true }
+utoipa = { workspace = true, features = ["chrono"] }
 tower-http = { workspace = true }
 aes-gcm = { workspace = true }
 zeroize = { workspace = true }
