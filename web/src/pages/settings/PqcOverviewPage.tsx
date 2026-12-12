@@ -73,9 +73,8 @@ export function PqcOverviewPage() {
     baseRevision: settings?.revision,
   })
 
-  const [selectedKeyAlg, setSelectedKeyAlg] =
-    useState<AcmeKeyAlgorithm>('ecdsa_p384')
-  const [selectedProfile, setSelectedProfile] = useState<AcmeProfile>('default')
+  const [draftKeyAlg, setDraftKeyAlg] = useState<AcmeKeyAlgorithm | null>(null)
+  const [draftProfile, setDraftProfile] = useState<AcmeProfile | null>(null)
 
   usePageTitle(t('settings.pqc.title'))
 
@@ -130,12 +129,10 @@ export function PqcOverviewPage() {
     retry: false,
   })
 
-  useEffect(() => {
-    if (runtimeQuery.data) {
-      setSelectedKeyAlg(runtimeQuery.data.acme_key_algorithm)
-      setSelectedProfile(runtimeQuery.data.acme_profile)
-    }
-  }, [runtimeQuery.data])
+  const selectedKeyAlg: AcmeKeyAlgorithm =
+    draftKeyAlg ?? runtimeQuery.data?.acme_key_algorithm ?? 'ecdsa_p384'
+  const selectedProfile: AcmeProfile =
+    draftProfile ?? runtimeQuery.data?.acme_profile ?? 'default'
 
   const handleSaveAcmePolicy = async () => {
     if (!settings) return
@@ -147,6 +144,8 @@ export function PqcOverviewPage() {
           profile: selectedProfile,
         },
       })
+      setDraftKeyAlg(null)
+      setDraftProfile(null)
       await queryClient.invalidateQueries({ queryKey: ['pqc-runtime'] })
       toast.success(t('settings.pqc.acme.saved'))
     } catch {
@@ -473,7 +472,7 @@ export function PqcOverviewPage() {
                 <Select
                   value={selectedKeyAlg}
                   onValueChange={(val) =>
-                    setSelectedKeyAlg(val as AcmeKeyAlgorithm)
+                    setDraftKeyAlg(val as AcmeKeyAlgorithm)
                   }
                 >
                   <SelectTrigger id="acme-key-algorithm">
@@ -498,7 +497,7 @@ export function PqcOverviewPage() {
                 </Label>
                 <Select
                   value={selectedProfile}
-                  onValueChange={(val) => setSelectedProfile(val as AcmeProfile)}
+                  onValueChange={(val) => setDraftProfile(val as AcmeProfile)}
                 >
                   <SelectTrigger id="acme-profile">
                     <SelectValue />
