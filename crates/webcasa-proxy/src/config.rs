@@ -27,6 +27,8 @@ pub struct ProxyConfig {
     /// When true, HTTP requests are served directly without redirecting to HTTPS.
     /// Useful for local development without TLS certificates.
     pub disable_https_redirect: bool,
+    /// Key-exchange group policy for the built-in Pingora HTTPS listener.
+    pub tls_pqc_policy: webcasa_config::TlsPqcPolicy,
     /// On-demand HTTP-01 TLS certificate manager (ADR-018). `None` (default)
     /// disables on-demand issuance entirely — the proxy's TLS callback behaves
     /// exactly as before, returning `Ok(None)` with no side effect when no cert
@@ -68,6 +70,7 @@ impl Default for ProxyConfig {
             tls_address: None,
             preview_domain: Some("localhost".to_string()), // Default for local development
             disable_https_redirect: false,
+            tls_pqc_policy: webcasa_config::TlsPqcPolicy::default(),
             on_demand_cert_manager: None,
             console_startup: None,
             host_metrics: false,

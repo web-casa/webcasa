@@ -125,6 +125,7 @@ export interface ServerInspection {
   containers: RemoteContainerSummary[]
   listening_tcp_ports?: ListeningPortSummary[]
   listening_ports_status?: ListeningPortsStatus
+  ssh_kex_algorithm?: string | null
 }
 
 export interface SshServerView {
@@ -1002,6 +1003,45 @@ export function SshServersPage({ apiBase = '/api' }: SshServersPageProps) {
                               ? '未安装'
                               : 'Not installed'}
                         </span>
+                      </div>
+                      <div className="col-span-2 flex flex-wrap items-center gap-1.5">
+                        <span className="text-muted-foreground">
+                          {t('ssh.kexLabel')}
+                        </span>
+                        {(() => {
+                          const kex = server.inspection.ssh_kex_algorithm
+                          if (!kex) {
+                            return (
+                              <Badge
+                                variant="secondary"
+                                className="px-1.5 py-0 text-[10px]"
+                              >
+                                {t('ssh.kexPending')}
+                              </Badge>
+                            )
+                          }
+                          const isHybridPqc =
+                            kex.includes('mlkem') || kex.includes('sntrup')
+                          return (
+                            <>
+                              <Badge
+                                variant={isHybridPqc ? 'default' : 'outline'}
+                                className={
+                                  isHybridPqc
+                                    ? 'bg-emerald-600 px-1.5 py-0 text-[10px] text-white hover:bg-emerald-600'
+                                    : 'px-1.5 py-0 text-[10px]'
+                                }
+                              >
+                                {isHybridPqc
+                                  ? t('ssh.kexHybrid')
+                                  : t('ssh.kexClassical')}
+                              </Badge>
+                              <code className="rounded bg-muted px-1 py-0.5 font-mono text-[10px] text-foreground">
+                                {kex}
+                              </code>
+                            </>
+                          )
+                        })()}
                       </div>
                       <div className="col-span-2 border-t border-border/60 pt-2">
                         {server.inspection.listening_ports_status ===

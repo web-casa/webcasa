@@ -261,6 +261,7 @@ impl ProxyCommand {
         ip_gate_builder: Option<FallibleProjectIpGateBuilder>,
         request_policy_gate_builder: Option<RequestPolicyGateBuilder>,
     ) -> anyhow::Result<()> {
+        crate::install_crypto_provider();
         // The public-only listener is where requests the admin gate denies
         // are sent. Pointing it at the console listener would send them to
         // the full console instead (in dual-listener mode: to the
@@ -528,6 +529,11 @@ impl ProxyCommand {
             None => None,
         };
 
+        let tls_pqc_policy = settings
+            .as_ref()
+            .map(|s| s.tls_pqc_policy())
+            .unwrap_or_default();
+
         let proxy_config = webcasa_proxy::ProxyConfig {
             address,
             console_address,
@@ -539,6 +545,7 @@ impl ProxyCommand {
             tls_address,
             preview_domain,
             disable_https_redirect: self.disable_https_redirect,
+            tls_pqc_policy,
             on_demand_cert_manager,
             // The console is a separate process in split topology; this
             // proxy cannot observe its startup, so console-bound failures

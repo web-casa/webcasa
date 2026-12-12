@@ -432,7 +432,7 @@ mod tests {
             }
         };
         // Tests don't run the CLI bootstrap that installs the crypto provider.
-        let _ = rustls::crypto::ring::default_provider().install_default();
+        webcasa_core::tls::install_default_crypto_provider();
 
         let cert_pem = std::fs::read(&cert).expect("read client cert");
         let key_pem = std::fs::read(&key).expect("read client key");

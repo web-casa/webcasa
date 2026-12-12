@@ -1054,7 +1054,7 @@ mod tests {
     /// Install the ring CryptoProvider for tests. Idempotent — safe to call
     /// from multiple tests.
     fn install_ring_for_tests() {
-        let _ = rustls::crypto::ring::default_provider().install_default();
+        webcasa_core::tls::install_default_crypto_provider();
     }
 
     // ── ADR-041 verification table: SEC1 and PKCS#1 key encoding coverage ───

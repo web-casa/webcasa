@@ -1621,7 +1621,7 @@ async fn test_available_tls_accepts_verified_tls_and_plaintext() {
         }
         let tls = tokio_postgres_rustls::MakeRustlsConnect::new(
             rustls::ClientConfig::builder_with_provider(Arc::new(
-                rustls::crypto::ring::default_provider(),
+                webcasa_core::tls::default_crypto_provider(),
             ))
             .with_safe_default_protocol_versions()
             .unwrap()

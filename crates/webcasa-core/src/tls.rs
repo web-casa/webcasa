@@ -52,3 +52,67 @@ pub fn insecure_tls_enabled() -> bool {
 pub fn set_insecure_tls(enabled: bool) {
     INSECURE_TLS.store(enabled, Ordering::Relaxed);
 }
+
+/// Returns the workspace-standard rustls `CryptoProvider` backed by `aws-lc-rs`,
+/// which supports hybrid post-quantum TLS 1.3 key exchange (`X25519MLKEM768`)
+/// by default while seamlessly falling back to classical curves (`X25519`,
+/// `secp256r1`, `secp384r1`).
+pub fn default_crypto_provider() -> rustls::crypto::CryptoProvider {
+    rustls::crypto::aws_lc_rs::default_provider()
+}
+
+/// Returns `true` when the given `CryptoProvider` advertises hybrid
+/// post-quantum key exchange (`X25519MLKEM768`).
+pub fn provider_supports_pqc_kex(provider: &rustls::crypto::CryptoProvider) -> bool {
+    provider
+        .kx_groups
+        .iter()
+        .any(|group| group.name() == rustls::NamedGroup::X25519MLKEM768)
+}
+
+/// Install the `aws-lc-rs` `CryptoProvider` as the process-wide rustls default.
+///
+/// Safe to call multiple times: if another caller already installed a default
+/// provider, this verifies whether the installed provider supports
+/// `X25519MLKEM768` and logs an `error!` if a non-PQC provider won the race.
+pub fn install_default_crypto_provider() {
+    if rustls::crypto::CryptoProvider::install_default(default_crypto_provider()).is_err() {
+        if let Some(existing) = rustls::crypto::CryptoProvider::get_default() {
+            if !provider_supports_pqc_kex(existing) {
+                tracing::error!(
+                    "Process-default rustls CryptoProvider was already installed without \
+                     X25519MLKEM768 hybrid post-quantum key exchange support; explicit \
+                     TLS builders still use aws-lc-rs"
+                );
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn default_crypto_provider_prefers_x25519_mlkem768() {
+        let provider = default_crypto_provider();
+        assert!(
+            provider_supports_pqc_kex(&provider),
+            "aws-lc-rs provider must advertise X25519MLKEM768"
+        );
+        assert_eq!(
+            provider.kx_groups.first().map(|g| g.name()),
+            Some(rustls::NamedGroup::X25519MLKEM768),
+            "X25519MLKEM768 should be the highest-priority key exchange group"
+        );
+    }
+
+    #[test]
+    fn install_default_crypto_provider_is_idempotent() {
+        install_default_crypto_provider();
+        install_default_crypto_provider();
+        let active = rustls::crypto::CryptoProvider::get_default()
+            .expect("default crypto provider must be installed");
+        assert!(provider_supports_pqc_kex(active));
+    }
+}

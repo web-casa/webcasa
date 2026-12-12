@@ -23,7 +23,7 @@ bollard = { workspace = true }
 bson = { workspace = true }
 chrono = { workspace = true }
 futures = { workspace = true }
-mongodb = { workspace = true, features = ["default", "bson-3", "compat-3-3-0", "rustls-tls", "dns-resolver"] }
+mongodb = { workspace = true, features = ["bson-3", "compat-3-3-0", "dns-resolver", "rustls-tls-aws-lc"] }
 rand = { workspace = true }
 schemars = { workspace = true }
 sea-orm = { workspace = true }

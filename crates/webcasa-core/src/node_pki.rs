@@ -143,7 +143,7 @@ fn client_config_for_roots(
     // Named rather than taken from the process default, which only some
     // binaries install and which rustls cannot infer with two providers
     // compiled in.
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let provider = Arc::new(crate::tls::default_crypto_provider());
     let inner = rustls::client::WebPkiServerVerifier::builder_with_provider(
         Arc::new(roots),
         provider.clone(),
@@ -311,7 +311,7 @@ pub fn node_agent_client_config(
 
     // Named rather than taken from the process default, as in
     // `client_config_for_roots`.
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let provider = Arc::new(crate::tls::default_crypto_provider());
     let inner = rustls::client::WebPkiServerVerifier::builder_with_provider(
         Arc::new(roots),
         provider.clone(),
@@ -823,7 +823,7 @@ mod tests {
             .unwrap();
         let key = PrivateKeyDer::from_pem_slice(key_pem.as_bytes()).unwrap();
         let server_config = rustls::ServerConfig::builder_with_provider(Arc::new(
-            rustls::crypto::ring::default_provider(),
+            crate::tls::default_crypto_provider(),
         ))
         .with_safe_default_protocol_versions()
         .unwrap()
@@ -963,7 +963,7 @@ mod tests {
         use rustls::pki_types::pem::PemObject;
         use rustls::pki_types::{CertificateDer, PrivateKeyDer, ServerName};
 
-        let provider = Arc::new(rustls::crypto::ring::default_provider());
+        let provider = Arc::new(crate::tls::default_crypto_provider());
         let chain: Vec<CertificateDer<'static>> = [cert_pem, ca.cert_pem.as_str()]
             .iter()
             .flat_map(|pem| CertificateDer::pem_slice_iter(pem.as_bytes()))

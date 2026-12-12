@@ -718,6 +718,10 @@ export const enBase = {
   'ssh.portsUnavailable':
     'TCP listening ports unavailable (ss/netstat missing or insufficient permissions).',
   'ssh.portsEmpty': 'No listening TCP ports reported.',
+  'ssh.kexLabel': 'SSH KEX (last inspection): ',
+  'ssh.kexPending': 'Pending inspection',
+  'ssh.kexHybrid': 'Hybrid PQC KEX',
+  'ssh.kexClassical': 'Classical KEX',
   'ssh.deletePreviewLoading': 'Checking bound workloads and references…',
   'ssh.deletePreviewError':
     'Could not load deletion impact preview. Server-side validation still runs on delete.',

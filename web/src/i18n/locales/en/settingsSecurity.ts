@@ -228,6 +228,13 @@ export const enSettingsSecurity = {
   'settingsSecurity.exposeBrandingLabel': 'Show Web.Casa branding in responses',
   'settingsSecurity.exposeBrandingHelp':
     'When off, omits proxy-added branding, keeping required protocol names and license notices. Existing policies for application headers still apply.',
+  'settingsSecurity.tlsPqcTitle': 'Post-Quantum TLS Key Exchange (Hybrid PQC)',
+  'settingsSecurity.tlsPqcDesc':
+    'Configure the TLS 1.3 key-exchange group policy for the built-in HTTPS listener (saved policy; takes effect after proxy restart)',
+  'settingsSecurity.tlsPqcPreferredLabel':
+    'Prefer hybrid post-quantum key exchange (X25519MLKEM768 with classical fallback)',
+  'settingsSecurity.tlsPqcHelp':
+    'When enabled, the built-in HTTPS listener prefers X25519MLKEM768 / SecP256r1MLKEM768 for modern browsers and clients while seamlessly falling back to X25519 / P-256 / P-384 for older clients. Disabling it (downgrading to classical curves only) requires an instance administrator and should only be used to troubleshoot legacy middleboxes. Restart the proxy process for changes to take effect; if an external proxy terminates TLS, this applies only to Web.Casa’s built-in HTTPS listener.',
   'settingsSecurity.proxyClientIpTitle': 'Proxy client IP',
   'settingsSecurity.proxyClientIpDesc':
     'Choose when Web.Casa trusts forwarding headers from a local reverse proxy',

@@ -998,6 +998,7 @@ export type AppSettings = {
      * Opt in to platform identity in proxy responses. Missing values preserve the stored choice.
      */
     expose_platform_identity?: boolean | null;
+    tls_pqc_policy?: 'pqc_preferred' | 'classical_only' | null;
     external_url?: string | null;
     /**
      * Geolocation database refresh policy, MaxMind credential (encrypted at
@@ -1277,6 +1278,7 @@ export type AppSettingsResponse = {
      * Opt in to proxy-added platform branding in public application responses.
      */
     expose_platform_identity: boolean;
+    tls_pqc_policy?: 'pqc_preferred' | 'classical_only';
     external_url?: string | null;
     /**
      * Geolocation refresh policy and freshness, with the MaxMind license key
@@ -23550,6 +23552,7 @@ export type AppSettingsWritable = {
      * Opt in to platform identity in proxy responses. Missing values preserve the stored choice.
      */
     expose_platform_identity?: boolean | null;
+    tls_pqc_policy?: 'pqc_preferred' | 'classical_only' | null;
     external_url?: string | null;
     /**
      * Geolocation database refresh policy, MaxMind credential (encrypted at

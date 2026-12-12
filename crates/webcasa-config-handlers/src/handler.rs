@@ -242,6 +242,36 @@ impl AuditOperation for PlatformIdentityExposureUpdatedAudit {
     }
 }
 
+/// `TLS_PQC_POLICY_UPDATED` — a change to the built-in HTTPS listener's
+/// hybrid post-quantum key-exchange policy (`pqc_preferred` ↔ `classical_only`).
+///
+/// Recorded separately from `SETTINGS_UPDATED` so any downgrade away from
+/// hybrid post-quantum key exchange is explicitly auditable.
+#[derive(Debug, Clone, serde::Serialize)]
+struct TlsPqcPolicyUpdatedAudit {
+    context: AuditContext,
+    previous_policy: webcasa_config::TlsPqcPolicy,
+    new_policy: webcasa_config::TlsPqcPolicy,
+}
+
+impl AuditOperation for TlsPqcPolicyUpdatedAudit {
+    fn operation_type(&self) -> String {
+        "TLS_PQC_POLICY_UPDATED".to_string()
+    }
+    fn user_id(&self) -> Option<i32> {
+        Some(self.context.user_id)
+    }
+    fn ip_address(&self) -> Option<String> {
+        self.context.ip_address.clone()
+    }
+    fn user_agent(&self) -> &str {
+        &self.context.user_agent
+    }
+    fn serialize(&self) -> webcasa_core::AuditResult<String> {
+        webcasa_core::serialize_audit_operation(self)
+    }
+}
+
 /// `FORWARDED_IP_TRUST_UPDATED` — a change to whether Temps trusts
 /// `X-Forwarded-For`/`X-Real-IP` from a loopback reverse proxy.
 ///
@@ -563,6 +593,8 @@ pub struct AppSettingsResponse {
     pub trusted_proxy_cidrs: Vec<String>,
     /// Opt in to proxy-added platform branding in public application responses.
     pub expose_platform_identity: bool,
+    /// Key-exchange group policy for the built-in Pingora HTTPS listener.
+    pub tls_pqc_policy: webcasa_config::TlsPqcPolicy,
     /// The header a trusted loopback proxy sends the visitor's JA4 in.
     /// `None` records no JA4 behind such a proxy.
     #[schema(example = "x-ja4")]
@@ -1161,6 +1193,7 @@ impl From<AppSettings> for AppSettingsResponse {
         let self_update = settings.self_update();
         let expose_platform_identity = settings.expose_platform_identity();
         let trust_loopback_forwarded_ip = settings.trust_loopback_forwarded_ip();
+        let tls_pqc_policy = settings.tls_pqc_policy();
         Self {
             plugin_installation_reporting_enabled: settings.plugin_installation_reporting_enabled,
             external_url: settings.external_url,
@@ -1193,6 +1226,7 @@ impl From<AppSettings> for AppSettingsResponse {
             trust_loopback_forwarded_ip,
             trusted_proxy_cidrs: settings.trusted_proxy_cidrs,
             expose_platform_identity,
+            tls_pqc_policy,
             loopback_ja4_header: settings.loopback_ja4_header,
             docker_registry: DockerRegistrySettingsMasked {
                 enabled: settings.docker_registry.enabled,
@@ -1434,6 +1468,7 @@ impl AppSettingsResponse {
     components(schemas(
         AppSettings,
         AppSettingsResponse,
+        webcasa_config::TlsPqcPolicy,
         webcasa_config::disk_status::DiskInfo,
         webcasa_config::disk_status::DiskSpaceAlert,
         webcasa_config::disk_status::DiskSpaceCheckResult,
@@ -2542,6 +2577,9 @@ fn preserve_omitted_security_fields(incoming: &mut AppSettings, current: &AppSet
     if incoming.trust_loopback_forwarded_ip.is_none() {
         incoming.trust_loopback_forwarded_ip = current.trust_loopback_forwarded_ip;
     }
+    if incoming.tls_pqc_policy.is_none() {
+        incoming.tls_pqc_policy = current.tls_pqc_policy;
+    }
 }
 
 /// Restore every value the GET response masks or elides, so a client that
@@ -3402,6 +3440,38 @@ fn authorize_bulk_activation_guard_change(
         .build())
 }
 
+fn authorize_tls_pqc_policy_change(
+    auth: &webcasa_auth::AuthContext,
+    previous: webcasa_config::TlsPqcPolicy,
+    next: webcasa_config::TlsPqcPolicy,
+) -> Result<(), Problem> {
+    let is_downgrade = matches!(
+        (previous, next),
+        (
+            webcasa_config::TlsPqcPolicy::PqcPreferred,
+            webcasa_config::TlsPqcPolicy::ClassicalOnly
+        )
+    );
+    if !is_downgrade || auth.is_instance_admin() {
+        return Ok(());
+    }
+    Err(ErrorBuilder::new(StatusCode::FORBIDDEN)
+        .type_("https://temps.sh/probs/insufficient-permissions")
+        .title("Instance Administrator Required")
+        .detail(format!(
+            "Downgrading tls_pqc_policy from '{}' to '{}' disables hybrid post-quantum \
+             key exchange (X25519MLKEM768) on the built-in HTTPS listener and requires an \
+             instance administrator. Enabling hybrid post-quantum key exchange, or leaving \
+             the policy unchanged, requires only settings:write.",
+            previous, next
+        ))
+        .value("required_role", webcasa_auth::Role::PlatformAdmin.to_string())
+        .value("user_role", auth.effective_role.to_string())
+        .value("current_tls_pqc_policy", previous.as_str())
+        .value("requested_tls_pqc_policy", next.as_str())
+        .build())
+}
+
 fn validate_analytics_retention(
     retention: &webcasa_config::AnalyticsRetentionSettings,
 ) -> Result<(), Problem> {
@@ -3804,6 +3874,9 @@ async fn update_settings(
 
     let previous_expose_platform_identity = stored_settings.expose_platform_identity();
     let previous_trust_loopback_forwarded_ip = stored_settings.trust_loopback_forwarded_ip();
+    let previous_tls_pqc_policy = stored_settings.tls_pqc_policy();
+    let requested_tls_pqc_policy = settings.tls_pqc_policy.unwrap_or(previous_tls_pqc_policy);
+    authorize_tls_pqc_policy_change(&auth, previous_tls_pqc_policy, requested_tls_pqc_policy)?;
     let previous_public_ingress_url = stored_settings.public_ingress_url.clone();
 
     // Whether this request asked to store, rotate, or clear the MaxMind
@@ -4005,6 +4078,7 @@ async fn update_settings(
 
     let next_expose_platform_identity = settings.expose_platform_identity();
     let next_trust_loopback_forwarded_ip = settings.trust_loopback_forwarded_ip();
+    let next_tls_pqc_policy = settings.tls_pqc_policy();
     let previous_clickhouse_compression = stored_settings.clickhouse.compression;
     let next_clickhouse_compression = settings.clickhouse.compression;
     let trusted_private_networks_intent = if trusted_private_networks_sent {
@@ -4194,6 +4268,33 @@ async fn update_settings(
                 {
                     error!(
                         "Failed to create the loopback forwarded-IP trust audit log: {}",
+                        e
+                    );
+                }
+            }
+
+            if next_tls_pqc_policy != previous_tls_pqc_policy {
+                info!(
+                    previous_policy = %previous_tls_pqc_policy,
+                    new_policy = %next_tls_pqc_policy,
+                    "TLS PQC key-exchange policy setting changed"
+                );
+                let pqc_audit = TlsPqcPolicyUpdatedAudit {
+                    context: AuditContext {
+                        user_id: auth.user_id(),
+                        ip_address: Some(metadata.ip_address.clone()),
+                        user_agent: metadata.user_agent.clone(),
+                    },
+                    previous_policy: previous_tls_pqc_policy,
+                    new_policy: next_tls_pqc_policy,
+                };
+                if let Err(e) = app_state
+                    .audit_service
+                    .create_audit_log(&pqc_audit)
+                    .await
+                {
+                    error!(
+                        "Failed to create the TLS PQC policy audit log: {}",
                         e
                     );
                 }
@@ -8040,5 +8141,53 @@ mod tests {
                 "{method} {uri}"
             );
         }
+    }
+
+    #[test]
+    fn tls_pqc_policy_is_preserved_when_omitted_and_downgrade_requires_admin() {
+        let mut stored = AppSettings::default();
+        stored.tls_pqc_policy = Some(webcasa_config::TlsPqcPolicy::ClassicalOnly);
+
+        let mut incoming_omitted = AppSettings::default();
+        incoming_omitted.tls_pqc_policy = None;
+        preserve_omitted_security_fields(&mut incoming_omitted, &stored);
+        assert_eq!(
+            incoming_omitted.tls_pqc_policy(),
+            webcasa_config::TlsPqcPolicy::ClassicalOnly
+        );
+        assert_eq!(
+            AppSettingsResponse::from(incoming_omitted).tls_pqc_policy,
+            webcasa_config::TlsPqcPolicy::ClassicalOnly
+        );
+
+        let non_admin = guard_principal(webcasa_auth::Role::User);
+        let admin = guard_principal(webcasa_auth::Role::Admin);
+
+        let downgrade = authorize_tls_pqc_policy_change(
+            &non_admin,
+            webcasa_config::TlsPqcPolicy::PqcPreferred,
+            webcasa_config::TlsPqcPolicy::ClassicalOnly,
+        );
+        assert!(
+            downgrade.is_err(),
+            "non-admin must not downgrade tls_pqc_policy"
+        );
+        assert_eq!(
+            downgrade.unwrap_err().status_code,
+            StatusCode::FORBIDDEN
+        );
+
+        assert!(authorize_tls_pqc_policy_change(
+            &admin,
+            webcasa_config::TlsPqcPolicy::PqcPreferred,
+            webcasa_config::TlsPqcPolicy::ClassicalOnly,
+        )
+        .is_ok());
+        assert!(authorize_tls_pqc_policy_change(
+            &non_admin,
+            webcasa_config::TlsPqcPolicy::ClassicalOnly,
+            webcasa_config::TlsPqcPolicy::PqcPreferred,
+        )
+        .is_ok());
     }
 }

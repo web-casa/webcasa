@@ -110,6 +110,7 @@ export interface SecuritySettingsFormData {
   security_headers: SecurityHeadersSettings
   rate_limiting: RateLimitSettings
   expose_platform_identity: boolean
+  tls_pqc_policy: 'pqc_preferred' | 'classical_only'
   trust_loopback_forwarded_ip: boolean
   /** Edited by SecurityPage itself, like the networks below. */
   loopback_ja4_header: string

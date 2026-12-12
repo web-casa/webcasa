@@ -150,7 +150,7 @@ tracing-subscriber = { version = "0.3.18", features = ["env-filter", "std", "fmt
 # with opentelemetry 0.33.
 opentelemetry = { version = "0.33.1", default-features = false, features = ["trace"] }
 opentelemetry_sdk = { version = "0.33.1", default-features = false, features = ["trace"] }
-opentelemetry-otlp = { version = "0.33.1", default-features = false, features = ["trace", "grpc-tonic", "http-proto", "reqwest-blocking-client", "tls-ring", "tls-webpki-roots"] }
+opentelemetry-otlp = { version = "0.33.1", default-features = false, features = ["trace", "grpc-tonic", "http-proto", "reqwest-blocking-client", "tls-aws-lc", "tls-webpki-roots"] }
 tracing-opentelemetry = { version = "0.34.0", default-features = false }
 
 # ============================================================================
@@ -268,10 +268,10 @@ rustls = { version = "0.23.48", default-features = false, features = [
 ] }
 rustls-pemfile = "2.0"
 rustls-platform-verifier = "0.5"
-# Async TLS for the agent's mTLS listener (ADR-020 WS-2.1). `ring` matches the
-# process-default CryptoProvider installed by the CLI.
+# Async TLS for the agent's mTLS listener (ADR-020 WS-2.1). Uses `aws_lc_rs`
+# for hybrid post-quantum key exchange (X25519MLKEM768) matching the process-default provider.
 tokio-rustls = { version = "0.26", default-features = false, features = [
-    "ring",
+    "aws_lc_rs",
     "tls12",
     "logging",
 ] }
@@ -416,7 +416,7 @@ hickory-server = { version = "0.26", default-features = false }
 hmac = "0.13"
 htmd = "0.6"
 httparse = "1.10"
-hyper-rustls = { version = "0.27", default-features = false, features = ["http1", "http2", "tls12", "ring"] }
+hyper-rustls = { version = "0.27", default-features = false, features = ["http1", "http2", "tls12", "aws-lc-rs"] }
 hyper-util = { version = "0.1", default-features = false, features = ["tokio"] }
 if-addrs = "0.15"
 image = { version = "0.25.6", default-features = false }

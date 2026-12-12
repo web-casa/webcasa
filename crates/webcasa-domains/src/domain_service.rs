@@ -5171,7 +5171,7 @@ mod tests {
         // single default-feature crate provides one automatically. `ring` is used
         // by hyper-rustls here; install it idempotently so parallel test runs
         // don't fail with "CryptoProvider already installed".
-        let _ = rustls::crypto::ring::default_provider().install_default();
+        webcasa_core::tls::install_default_crypto_provider();
 
         // ── 0. Guard: skip gracefully when Docker is not available ────────────
         let docker = match docker_available().await {
@@ -5645,7 +5645,7 @@ mod tests {
         // See the HTTP-01 test for the full rationale: with both `ring` and
         // `aws-lc-rs` compiled into rustls 0.23, the process-level CryptoProvider
         // must be installed explicitly or `ClientConfig::builder()` panics.
-        let _ = rustls::crypto::ring::default_provider().install_default();
+        webcasa_core::tls::install_default_crypto_provider();
 
         // ── 0. Guard: skip gracefully when Docker is not available ────────────
         let docker = match docker_available().await {

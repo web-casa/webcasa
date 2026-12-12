@@ -4,6 +4,7 @@
 //! Agentless `russh 0.65` client for two-phase host-key probing, read-only host
 //! inspection, and administrator-approved remote Docker / Compose actions.
 
+use std::borrow::Cow;
 use std::collections::HashMap;
 use std::net::SocketAddr;
 use std::sync::{Arc, Mutex};
@@ -11,8 +12,8 @@ use std::time::Duration;
 
 use bytes::Bytes;
 use russh::client;
-use russh::keys::{HashAlg, PrivateKeyWithHashAlg, PublicKeyOrCertificate};
-use russh::ChannelMsg;
+use russh::keys::{Algorithm, EcdsaCurve, HashAlg, PrivateKeyWithHashAlg, PublicKeyOrCertificate};
+use russh::{ChannelMsg, Preferred};
 use serde::{Deserialize, Serialize};
 use tokio::sync::Semaphore;
 use utoipa::ToSchema;
@@ -180,6 +181,11 @@ pub struct ServerInspection {
     pub listening_tcp_ports: Vec<ListeningPortSummary>,
     #[serde(default)]
     pub listening_ports_status: ListeningPortsStatus,
+    /// SSH key-exchange algorithm negotiated during the inspection connection
+    /// (e.g. `mlkem768x25519-sha256` or `curve25519-sha256`). `None` for legacy
+    /// snapshots recorded before KEX reporting was added.
+    #[serde(default)]
+    pub ssh_kex_algorithm: Option<String>,
 }
 
 /// Minimal host summary returned by [`SshClientPool::test_draft_connection`].
@@ -243,6 +249,7 @@ impl RemoteDockerAction {
 struct PinningHandler {
     expected_fingerprint: Option<String>,
     presented: Arc<Mutex<Option<ProbedHostKey>>>,
+    negotiated_kex: Arc<Mutex<Option<String>>>,
 }
 
 impl client::Handler for PinningHandler {
@@ -265,6 +272,51 @@ impl client::Handler for PinningHandler {
             *guard = Some(probed);
         }
         Ok(accepted)
+    }
+
+    async fn kex_done(
+        &mut self,
+        _shared_secret: Option<&[u8]>,
+        names: &russh::Names,
+        _session: &mut client::Session,
+    ) -> Result<(), Self::Error> {
+        // Record only the initial KEX algorithm name for pinned connections.
+        // Never inspect, log, or persist `_shared_secret`.
+        if self.expected_fingerprint.is_some() {
+            if let Ok(mut guard) = self.negotiated_kex.lock() {
+                if guard.is_none() {
+                    *guard = Some(names.kex.as_ref().to_string());
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
+/// Hardened SSH algorithm preferences: preserves russh's default PQC-first
+/// key-exchange order (`mlkem768x25519-sha256` ahead of `curve25519-sha256`)
+/// while dropping legacy SHA-1 `ssh-rsa` host-key signatures.
+fn hardened_preferred() -> Preferred {
+    Preferred {
+        key: Cow::Borrowed(&[
+            Algorithm::Ed25519,
+            Algorithm::Ecdsa {
+                curve: EcdsaCurve::NistP256,
+            },
+            Algorithm::Ecdsa {
+                curve: EcdsaCurve::NistP384,
+            },
+            Algorithm::Ecdsa {
+                curve: EcdsaCurve::NistP521,
+            },
+            Algorithm::Rsa {
+                hash: Some(HashAlg::Sha512),
+            },
+            Algorithm::Rsa {
+                hash: Some(HashAlg::Sha256),
+            },
+        ]),
+        ..Preferred::DEFAULT
     }
 }
 
@@ -384,6 +436,7 @@ impl SshClientPool {
         Arc::new(client::Config {
             inactivity_timeout: Some(Duration::from_secs(120)),
             keepalive_interval: Some(Duration::from_secs(15)),
+            preferred: hardened_preferred(),
             ..Default::default()
         })
     }
@@ -392,6 +445,7 @@ impl SshClientPool {
         Arc::new(client::Config {
             inactivity_timeout: Some(Duration::from_secs(180)),
             keepalive_interval: Some(Duration::from_secs(15)),
+            preferred: hardened_preferred(),
             ..Default::default()
         })
     }
@@ -400,6 +454,7 @@ impl SshClientPool {
         Arc::new(client::Config {
             inactivity_timeout: Some(Duration::from_secs(16 * 60)),
             keepalive_interval: Some(Duration::from_secs(30)),
+            preferred: hardened_preferred(),
             ..Default::default()
         })
     }
@@ -468,12 +523,15 @@ impl SshClientPool {
         server_id: Option<i32>,
         expected_fingerprint: Option<&str>,
         config: Arc<client::Config>,
-    ) -> Result<(client::Handle<PinningHandler>, ProbedHostKey), SshServerError> {
+    ) -> Result<(client::Handle<PinningHandler>, ProbedHostKey, Option<String>), SshServerError>
+    {
         let presented = Arc::new(Mutex::new(None));
+        let negotiated_kex = Arc::new(Mutex::new(None));
         let normalized_expected = expected_fingerprint.map(normalize_fingerprint);
         let handler = PinningHandler {
             expected_fingerprint: normalized_expected.clone(),
             presented: presented.clone(),
+            negotiated_kex: negotiated_kex.clone(),
         };
         let target = address.to_string();
         let connected =
@@ -486,8 +544,9 @@ impl SshClientPool {
                 })?;
 
         let seen = presented.lock().ok().and_then(|g| g.clone());
+        let kex = negotiated_kex.lock().ok().and_then(|g| g.clone());
         match (connected, seen, normalized_expected.as_deref()) {
-            (Ok(handle), Some(key), _) => Ok((handle, key)),
+            (Ok(handle), Some(key), _) => Ok((handle, key, kex)),
             (Err(_), Some(key), Some(expected)) if key.fingerprint != expected => {
                 Err(SshServerError::HostKeyMismatch {
                     server_id: server_id.unwrap_or(0),
@@ -513,11 +572,19 @@ impl SshClientPool {
         server_id: Option<i32>,
         expected_fingerprint: Option<&str>,
         config: Arc<client::Config>,
-    ) -> Result<(client::Handle<PinningHandler>, SocketAddr, ProbedHostKey), SshServerError> {
+    ) -> Result<
+        (
+            client::Handle<PinningHandler>,
+            SocketAddr,
+            ProbedHostKey,
+            Option<String>,
+        ),
+        SshServerError,
+    > {
         let mut last_err: Option<SshServerError> = None;
         for &addr in addresses {
             match Self::connect_raw(addr, server_id, expected_fingerprint, config.clone()).await {
-                Ok((handle, key)) => return Ok((handle, addr, key)),
+                Ok((handle, key, kex)) => return Ok((handle, addr, key, kex)),
                 Err(err @ SshServerError::HostKeyMismatch { .. }) => return Err(err),
                 Err(err) => {
                     last_err = Some(err);
@@ -533,7 +600,8 @@ impl SshClientPool {
     /// Phase 1: Probe host key without transmitting any login credentials.
     pub async fn probe_host_key(&self, address: SocketAddr) -> Result<ProbedHostKey, SshServerError> {
         let _permit = self.acquire_short_slot().await?;
-        let (handle, key) = Self::connect_raw(address, None, None, Self::client_config()).await?;
+        let (handle, key, _) =
+            Self::connect_raw(address, None, None, Self::client_config()).await?;
         let _ = handle
             .disconnect(russh::Disconnect::ByApplication, "", "en")
             .await;
@@ -777,9 +845,40 @@ impl SshClientPool {
         max_output_bytes: usize,
         redactor: &SecretRedactor,
     ) -> Result<RemoteCommandResult, SshServerError> {
+        let (result, _) = self
+            .run_short_command_with_output_limit_and_kex(
+                server_id,
+                addresses,
+                expected_fingerprint,
+                username,
+                credentials,
+                command,
+                stdin_payload,
+                timeout,
+                max_output_bytes,
+                redactor,
+            )
+            .await?;
+        Ok(result)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    async fn run_short_command_with_output_limit_and_kex(
+        &self,
+        server_id: i32,
+        addresses: &[SocketAddr],
+        expected_fingerprint: &str,
+        username: &str,
+        credentials: &SshCredentials,
+        command: &str,
+        stdin_payload: Option<&[u8]>,
+        timeout: Duration,
+        max_output_bytes: usize,
+        redactor: &SecretRedactor,
+    ) -> Result<(RemoteCommandResult, Option<String>), SshServerError> {
         let capped_limit = max_output_bytes.clamp(1024, 512 * 1024);
         let _permit = self.acquire_short_slot().await?;
-        let (mut handle, addr, _) = Self::connect_any(
+        let (mut handle, addr, _, negotiated_kex) = Self::connect_any(
             addresses,
             Some(server_id),
             Some(expected_fingerprint),
@@ -802,7 +901,7 @@ impl SshClientPool {
         let _ = handle
             .disconnect(russh::Disconnect::ByApplication, "", "en")
             .await;
-        result
+        result.map(|out| (out, negotiated_kex))
     }
 
     /// Execute a longer remote command (e.g. `docker pull` / `docker run`) using
@@ -821,7 +920,7 @@ impl SshClientPool {
         redactor: &SecretRedactor,
     ) -> Result<RemoteCommandResult, SshServerError> {
         let _permit = self.acquire_transfer_slot().await?;
-        let (mut handle, addr, _) = Self::connect_any(
+        let (mut handle, addr, _, _) = Self::connect_any(
             addresses,
             Some(server_id),
             Some(expected_fingerprint),
@@ -862,7 +961,7 @@ impl SshClientPool {
         redactor: &SecretRedactor,
     ) -> Result<RemoteCommandResult, SshServerError> {
         let _permit = self.acquire_transfer_slot().await?;
-        let (mut handle, addr, _) = Self::connect_any(
+        let (mut handle, addr, _, _) = Self::connect_any(
             addresses,
             Some(server_id),
             Some(expected_fingerprint),
@@ -1069,7 +1168,7 @@ impl SshClientPool {
         redactor: SecretRedactor,
     ) -> Result<tokio::sync::mpsc::Receiver<String>, SshServerError> {
         let permit = self.acquire_short_slot().await?;
-        let (mut handle, addr, _) = Self::connect_any(
+        let (mut handle, addr, _, _) = Self::connect_any(
             addresses,
             Some(server_id),
             Some(expected_fingerprint),
@@ -1180,7 +1279,7 @@ impl SshClientPool {
         let validated_container = validate_container_ref(container_id)?;
         let (permit, user_guard) = self.acquire_pty_slots(user_key).await?;
 
-        let (mut handle, addr, _) = Self::connect_any(
+        let (mut handle, addr, _, _) = Self::connect_any(
             addresses,
             Some(server_id),
             Some(expected_fingerprint),
@@ -1451,8 +1550,8 @@ impl SshClientPool {
         credentials: &SshCredentials,
         redactor: &SecretRedactor,
     ) -> Result<ServerInspection, SshServerError> {
-        let output = self
-            .run_short_command(
+        let (output, negotiated_kex) = self
+            .run_short_command_with_output_limit_and_kex(
                 server_id,
                 &[address],
                 expected_fingerprint,
@@ -1461,10 +1560,13 @@ impl SshClientPool {
                 READ_ONLY_INSPECT_SCRIPT,
                 None,
                 INSPECT_TIMEOUT,
+                MAX_COMMAND_OUTPUT_BYTES,
                 redactor,
             )
             .await?;
-        Ok(parse_inspection_output(&output.stdout))
+        let mut inspection = parse_inspection_output(&output.stdout);
+        inspection.ssh_kex_algorithm = negotiated_kex;
+        Ok(inspection)
     }
 
     /// Execute a minimal read-only connection test against pre-resolved,
@@ -1784,6 +1886,7 @@ pub fn parse_inspection_output(stdout: &str) -> ServerInspection {
         containers,
         listening_tcp_ports: listening_ports_set.into_iter().collect(),
         listening_ports_status,
+        ssh_kex_algorithm: None,
     }
 }
 
@@ -1940,5 +2043,53 @@ WEBCASA_PORTS_END
             ListeningPortsStatus::Truncated
         );
         assert_eq!(dup_parsed.listening_tcp_ports.len(), 1);
+    }
+
+    #[test]
+    fn hardened_preferred_prefers_mlkem_and_excludes_sha1_ssh_rsa() {
+        let preferred = hardened_preferred();
+        assert_eq!(
+            preferred.kex.first().map(|k| k.as_ref()),
+            Some("mlkem768x25519-sha256"),
+            "hybrid ML-KEM-768 + X25519 should be the top-priority SSH KEX"
+        );
+        assert!(
+            !preferred
+                .key
+                .iter()
+                .any(|alg| matches!(alg, Algorithm::Rsa { hash: None })),
+            "legacy SHA-1 ssh-rsa host key signature must not be advertised"
+        );
+        assert!(
+            preferred
+                .key
+                .iter()
+                .any(|alg| matches!(alg, Algorithm::Ed25519)),
+            "Ed25519 host key signature must remain enabled"
+        );
+    }
+
+    #[test]
+    fn legacy_inspection_json_deserializes_with_none_ssh_kex() {
+        let legacy = serde_json::json!({
+            "hostname": "alma10",
+            "os": "AlmaLinux 10.3",
+            "kernel": "Linux 6.12",
+            "arch": "x86_64",
+            "cpu_cores": 2,
+            "uptime_seconds": 100,
+            "load_average": "0.10 0.10 0.10",
+            "memory_total_bytes": 1024,
+            "memory_used_bytes": 512,
+            "memory_available_bytes": 512,
+            "disk_total_bytes": 4096,
+            "disk_used_bytes": 1024,
+            "disk_available_bytes": 3072,
+            "docker_version": "27.0.0",
+            "containers": []
+        });
+        let parsed: ServerInspection =
+            serde_json::from_value(legacy).expect("legacy snapshot without ssh_kex_algorithm");
+        assert_eq!(parsed.ssh_kex_algorithm, None);
     }
 }

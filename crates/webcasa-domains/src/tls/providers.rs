@@ -55,7 +55,7 @@ pub fn build_http_client_for_test(ca_pem: &[u8]) -> Result<Box<dyn HttpClient>, 
 /// installed; that is fine — we ignore it (idempotent), mirroring the lazy
 /// install pattern in `temps-providers-postgres` and `temps-cli`.
 fn ensure_crypto_provider_installed() {
-    let _ = rustls::crypto::ring::default_provider().install_default();
+    let _ = webcasa_core::tls::default_crypto_provider().install_default();
 }
 
 fn build_http_client_with_ca(ca_pem: &[u8]) -> Result<Box<dyn HttpClient>, ProviderError> {
@@ -202,7 +202,7 @@ fn build_insecure_http_client() -> Result<Box<dyn HttpClient>, ProviderError> {
     // Pull the supported signature schemes from the default (ring) crypto
     // provider so the no-verify verifier still advertises a correct scheme
     // list during the handshake.
-    let supported_schemes = rustls::crypto::ring::default_provider()
+    let supported_schemes = webcasa_core::tls::default_crypto_provider()
         .signature_verification_algorithms
         .supported_schemes();
 

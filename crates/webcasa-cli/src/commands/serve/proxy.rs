@@ -693,6 +693,11 @@ pub fn start_proxy_server(
         log_pre_provision(&summary, "for existing routes at startup");
     }
 
+    let tls_pqc_policy = settings
+        .as_ref()
+        .map(|s| s.tls_pqc_policy())
+        .unwrap_or_default();
+
     let proxy_config = webcasa_proxy::ProxyConfig {
         address,
         console_address,
@@ -701,6 +706,7 @@ pub fn start_proxy_server(
         tls_address,
         preview_domain,
         disable_https_redirect,
+        tls_pqc_policy,
         on_demand_cert_manager,
         console_startup: Some(console_startup),
         // Console and proxy share this process, so it samples the host too.

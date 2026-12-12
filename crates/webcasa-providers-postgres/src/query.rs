@@ -226,7 +226,7 @@ impl rustls::client::danger::ServerCertVerifier for AcceptAllVerifier {
     }
 
     fn supported_verify_schemes(&self) -> Vec<rustls::SignatureScheme> {
-        rustls::crypto::ring::default_provider()
+        webcasa_core::tls::default_crypto_provider()
             .signature_verification_algorithms
             .supported_schemes()
     }
@@ -979,7 +979,7 @@ async fn connect_with_verified_tls(
     config: &tokio_postgres::Config,
 ) -> std::result::Result<Client, tokio_postgres::Error> {
     let _ =
-        rustls::crypto::CryptoProvider::install_default(rustls::crypto::ring::default_provider());
+        rustls::crypto::CryptoProvider::install_default(webcasa_core::tls::default_crypto_provider());
 
     let roots = rustls::RootCertStore {
         roots: webpki_roots::TLS_SERVER_ROOTS.to_vec(),
@@ -1011,7 +1011,7 @@ pub async fn connect_with_self_signed_tls_config(
     // would crash. Install lazily here — `install_default` returns Err if
     // a provider is already installed, which we deliberately ignore.
     let _ =
-        rustls::crypto::CryptoProvider::install_default(rustls::crypto::ring::default_provider());
+        rustls::crypto::CryptoProvider::install_default(webcasa_core::tls::default_crypto_provider());
 
     let rustls_config = rustls::ClientConfig::builder()
         .dangerous()

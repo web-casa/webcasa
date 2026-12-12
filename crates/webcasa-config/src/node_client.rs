@@ -109,12 +109,18 @@ pub async fn cp_ws_client_config(
         })?;
     }
 
-    rustls::ClientConfig::builder()
-        .with_root_certificates(roots)
-        .with_client_auth_cert(cert_chain, key)
-        .map_err(|e| ClusterCaError::Client {
-            reason: format!("build WS client config: {e}"),
-        })
+    rustls::ClientConfig::builder_with_provider(std::sync::Arc::new(
+        webcasa_core::tls::default_crypto_provider(),
+    ))
+    .with_safe_default_protocol_versions()
+    .map_err(|e| ClusterCaError::Client {
+        reason: format!("configure WS client TLS protocol versions: {e}"),
+    })?
+    .with_root_certificates(roots)
+    .with_client_auth_cert(cert_chain, key)
+    .map_err(|e| ClusterCaError::Client {
+        reason: format!("build WS client config: {e}"),
+    })
 }
 
 /// Where the control plane reaches `node`'s agent: its registered address, or
@@ -395,7 +401,7 @@ mod tests {
     /// With a provisioned CA both `https://` shapes build a client.
     #[tokio::test]
     async fn https_node_client_builds_with_a_cluster_ca() {
-        let _ = rustls::crypto::ring::default_provider().install_default();
+        webcasa_core::tls::install_default_crypto_provider();
         let ca = generated_ca();
         for server_name in [None, Some("203.0.113.10")] {
             let client = build_node_http_client(
@@ -417,7 +423,7 @@ mod tests {
     /// speaks HTTP/1.1 upgrades.
     #[tokio::test]
     async fn websocket_config_presents_an_identity_and_offers_no_alpn() {
-        let _ = rustls::crypto::ring::default_provider().install_default();
+        webcasa_core::tls::install_default_crypto_provider();
         let ca = generated_ca();
         for server_name in [None, Some("203.0.113.10")] {
             let config = cp_ws_client_config(

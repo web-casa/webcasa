@@ -375,7 +375,7 @@ fn server_config(
     // Name the provider rather than rely on a process-wide default, which
     // only `temps serve` installs and which rustls cannot infer when more
     // than one provider is compiled in.
-    let provider = std::sync::Arc::new(rustls::crypto::ring::default_provider());
+    let provider = std::sync::Arc::new(webcasa_core::tls::default_crypto_provider());
     let mut config = rustls::ServerConfig::builder_with_provider(provider)
         .with_safe_default_protocol_versions()
         .map_err(|error| error.to_string())?
@@ -712,7 +712,7 @@ mod tests {
 
         // `temps` installs this at startup; a test process has to do it itself,
         // since rustls cannot pick one when both ring and aws-lc-rs are linked.
-        let _ = rustls::crypto::ring::default_provider().install_default();
+        let _ = webcasa_core::tls::default_crypto_provider().install_default();
         let ca = webcasa_core::node_pki::generate_cluster_ca().unwrap();
         let address: IpAddr = "127.0.0.1".parse().unwrap();
         let config = server_config(&ca.cert_pem, &ca.key_pem, address).unwrap();
@@ -731,7 +731,7 @@ mod tests {
         let mut roots = rustls::RootCertStore::empty();
         roots.add(ca_der.clone()).unwrap();
         let client = rustls::ClientConfig::builder_with_provider(Arc::new(
-            rustls::crypto::ring::default_provider(),
+            webcasa_core::tls::default_crypto_provider(),
         ))
         .with_safe_default_protocol_versions()
         .unwrap()
@@ -776,7 +776,7 @@ mod tests {
     async fn nodes_verify_the_node_api_by_the_reserved_name() {
         use rustls::pki_types::ServerName;
 
-        let _ = rustls::crypto::ring::default_provider().install_default();
+        let _ = webcasa_core::tls::default_crypto_provider().install_default();
         let ca = webcasa_core::node_pki::generate_cluster_ca().unwrap();
         let address: IpAddr = "127.0.0.1".parse().unwrap();
         let config = server_config(&ca.cert_pem, &ca.key_pem, address).unwrap();

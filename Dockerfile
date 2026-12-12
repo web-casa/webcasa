@@ -61,17 +61,23 @@ RUN set -eux; \
 FROM toolchain AS builder
 
 WORKDIR /build
+COPY scripts/build-openssl.sh /tmp/build-openssl.sh
+RUN bash /tmp/build-openssl.sh /opt/openssl-4.1.1 && rm -f /tmp/build-openssl.sh
+
 COPY . .
 
 RUN cd /build/web && \
     bun install --frozen-lockfile && \
-    RSBUILD_OUTPUT_PATH=/build/crates/temps-cli/dist \
+    RSBUILD_OUTPUT_PATH=/build/crates/webcasa-cli/dist \
     bun run build && \
-    echo "Web UI build completed at /build/crates/temps-cli/dist"
+    echo "Web UI build completed at /build/crates/webcasa-cli/dist"
 
 ARG WEBCASA_BUILD_PROFILE=release
 RUN --mount=type=cache,target=/build/target \
-    cargo build --profile "$WEBCASA_BUILD_PROFILE" --bin webcasa --package temps-cli && \
+    OPENSSL_NO_VENDOR=1 \
+    OPENSSL_STATIC=1 \
+    OPENSSL_DIR=/opt/openssl-4.1.1 \
+    cargo build --profile "$WEBCASA_BUILD_PROFILE" --bin webcasa --package webcasa-cli && \
     mkdir -p /app && \
     cp "/build/target/$WEBCASA_BUILD_PROFILE/webcasa" /app/webcasa && \
     chmod +x /app/webcasa

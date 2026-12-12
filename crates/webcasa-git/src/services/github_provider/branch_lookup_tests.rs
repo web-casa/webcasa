@@ -4,7 +4,7 @@
 use super::*;
 
 fn install_test_crypto_provider() {
-    let _ = rustls::crypto::ring::default_provider().install_default();
+    webcasa_core::tls::install_default_crypto_provider();
 }
 
 fn provider(api_url: String) -> GitHubProvider {

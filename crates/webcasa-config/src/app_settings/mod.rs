@@ -122,6 +122,12 @@ pub struct AppSettings {
     /// Opt in to platform identity in proxy responses. Missing values preserve the stored choice.
     #[serde(default)]
     pub expose_platform_identity: Option<bool>,
+    /// Key-exchange group policy for the built-in Pingora HTTPS listener.
+    /// `None` means an older client did not send the field; the settings
+    /// handler preserves the stored choice on PUT and readers default to
+    /// `TlsPqcPolicy::PqcPreferred`.
+    #[serde(default)]
+    pub tls_pqc_policy: Option<TlsPqcPolicy>,
     /// The header a trusted loopback proxy puts the visitor's JA4 TLS
     /// fingerprint in (ADR 066, D4), e.g. `x-ja4`. Read only from a peer
     /// `trust_loopback_forwarded_ip` trusts, and removed from every request
@@ -2572,6 +2578,7 @@ impl Default for AppSettings {
             trust_loopback_forwarded_ip: None,
             trusted_proxy_cidrs: Vec::new(),
             expose_platform_identity: None,
+            tls_pqc_policy: None,
             loopback_ja4_header: None,
             docker_registry: DockerRegistrySettings::default(),
             registry_mirror_prefix: None,
@@ -2634,11 +2641,58 @@ impl AppSettings {
         self.trust_loopback_forwarded_ip.unwrap_or(false)
     }
 
+    /// Effective TLS key-exchange policy for the built-in HTTPS listener,
+    /// defaulting to hybrid post-quantum preferred (`PqcPreferred`).
+    pub fn tls_pqc_policy(&self) -> TlsPqcPolicy {
+        self.tls_pqc_policy.unwrap_or_default()
+    }
+
     /// Effective self-update settings, treating "never configured" as the
     /// default. Use this everywhere instead of touching the `Option` directly,
     /// so absence and an explicit default behave identically at read time.
     pub fn self_update(&self) -> SelfUpdateSettings {
         self.self_update.clone().unwrap_or_default()
+    }
+}
+
+/// Key-exchange group policy for the built-in Pingora HTTPS listener.
+///
+/// Applied when the HTTPS listener binds on startup; changing this setting
+/// requires restarting the proxy process to take effect.
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, ToSchema, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum TlsPqcPolicy {
+    /// Prefer hybrid post-quantum key exchange (`X25519MLKEM768`,
+    /// `SecP256r1MLKEM768`) with seamless fallback to classical groups
+    /// (`X25519`, `P-256`, `P-384`) for older clients.
+    #[default]
+    PqcPreferred,
+    /// Restrict key exchange to classical elliptic curves (`X25519`, `P-256`,
+    /// `P-384`) for troubleshooting middleboxes incompatible with larger
+    /// hybrid ClientHello messages.
+    ClassicalOnly,
+}
+
+impl TlsPqcPolicy {
+    /// OpenSSL `SSL_CTX_set1_groups_list` specification for this policy.
+    pub fn openssl_groups_list(self) -> &'static str {
+        match self {
+            Self::PqcPreferred => "X25519MLKEM768:SecP256r1MLKEM768:X25519:P-256:P-384:P-521",
+            Self::ClassicalOnly => "X25519:P-256:P-384:P-521",
+        }
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::PqcPreferred => "pqc_preferred",
+            Self::ClassicalOnly => "classical_only",
+        }
+    }
+}
+
+impl std::fmt::Display for TlsPqcPolicy {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.as_str())
     }
 }
 

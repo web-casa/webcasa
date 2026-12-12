@@ -977,15 +977,53 @@ pub fn setup_proxy_server(
         let mut tls_settings = TlsSettings::with_callbacks(tls_callbacks)
             .map_err(|e| anyhow::anyhow!("Failed to create TLS settings: {}", e))?;
 
+        // Apply the configured TLS key-exchange group list (hybrid PQC preferred
+        // by default, with classical fallback). On OpenSSL >= 3.5.0 (including
+        // the statically linked OpenSSL 4.1.1 in official releases), fail closed
+        // if OpenSSL rejects the group list. On self-compiled builds linked
+        // against older host OpenSSL (< 3.5.0, which lack ML-KEM groups), warn
+        // loudly and fall back to classical curves so HTTPS still starts.
+        let (openssl_version, openssl_num) = linked_openssl_version();
+        let openssl_supports_mlkem = openssl_num >= 0x3050_0000;
+        let effective_policy = if proxy_config.tls_pqc_policy
+            == webcasa_config::TlsPqcPolicy::PqcPreferred
+            && !openssl_supports_mlkem
+        {
+            tracing::warn!(
+                tls_address = %tls_address,
+                openssl_version = %openssl_version,
+                "Linked OpenSSL (< 3.5.0) does not support ML-KEM hybrid PQC groups; \
+                 falling back to classical_only curves for the HTTPS listener"
+            );
+            webcasa_config::TlsPqcPolicy::ClassicalOnly
+        } else {
+            proxy_config.tls_pqc_policy
+        };
+        let tls_groups = effective_policy.openssl_groups_list();
+        if let Err(e) = tls_settings.set_groups_list(tls_groups) {
+            tracing::error!(
+                tls_address = %tls_address,
+                tls_pqc_policy = %effective_policy,
+                tls_groups = %tls_groups,
+                openssl_version = %openssl_version,
+                error = %e,
+                "Failed to configure TLS key exchange groups on HTTPS listener"
+            );
+            return Err(e.into());
+        }
+
         // Enable HTTP/2 via ALPN (Application-Layer Protocol Negotiation)
         tls_settings.enable_h2();
 
         proxy_service.add_tls_with_settings(tls_address, None, tls_settings);
         // Runs only on TLS endpoints: Pingora calls it before the handshake.
         proxy_service.endpoints().set_pre_tls_callback(ja4_hook);
-        debug!(
-            "TLS listener configured on {} with HTTP/2 support",
-            tls_address
+        info!(
+            tls_address = %tls_address,
+            tls_pqc_policy = %effective_policy,
+            tls_groups = %tls_groups,
+            openssl_version = %openssl_version,
+            "TLS listener configured with HTTP/2 and key-exchange policy"
         );
     }
 
@@ -1793,6 +1831,28 @@ mod preflight_bind_tests {
     }
 }
 
+/// Return the linked OpenSSL version string and packed numeric version.
+///
+/// Referencing `OpenSSL_version` also ensures the static linker retains
+/// OpenSSL's version object in release binaries for build verification.
+fn linked_openssl_version() -> (&'static str, u64) {
+    // SAFETY: `OpenSSL_version` returns a static NUL-terminated string owned by
+    // libcrypto, and `OpenSSL_version_num` has no preconditions.
+    unsafe {
+        let ptr = pingora_openssl::ssl_sys::OpenSSL_version(
+            pingora_openssl::ssl_sys::OPENSSL_VERSION,
+        );
+        let text = if ptr.is_null() {
+            "unknown"
+        } else {
+            std::ffi::CStr::from_ptr(ptr)
+                .to_str()
+                .unwrap_or("unknown")
+        };
+        (text, pingora_openssl::ssl_sys::OpenSSL_version_num() as u64)
+    }
+}
+
 #[cfg(test)]
 mod sni_cert_policy_tests {
     use super::*;
@@ -1818,5 +1878,31 @@ mod sni_cert_policy_tests {
             sni_cert_policy(&table, "app.example.com"),
             SniCertPolicy::Default
         );
+    }
+
+    #[test]
+    fn openssl_accepts_both_tls_pqc_policy_group_lists() {
+        use pingora_openssl::ssl::{SslAcceptor, SslMethod};
+
+        let mut classical = SslAcceptor::mozilla_intermediate_v5(SslMethod::tls())
+            .expect("build mozilla_intermediate_v5 acceptor");
+        classical
+            .set_groups_list(webcasa_config::TlsPqcPolicy::ClassicalOnly.openssl_groups_list())
+            .expect("classical_only groups must always be accepted");
+
+        let (openssl_version, openssl_num) = linked_openssl_version();
+        if openssl_num >= 0x3050_0000 {
+            let mut pqc = SslAcceptor::mozilla_intermediate_v5(SslMethod::tls())
+                .expect("build mozilla_intermediate_v5 acceptor");
+            pqc.set_groups_list(webcasa_config::TlsPqcPolicy::PqcPreferred.openssl_groups_list())
+                .unwrap_or_else(|e| {
+                    panic!(
+                        "OpenSSL {} (>= 3.5.0) rejected pqc_preferred groups '{}': {}",
+                        openssl_version,
+                        webcasa_config::TlsPqcPolicy::PqcPreferred.openssl_groups_list(),
+                        e
+                    )
+                });
+        }
     }
 }

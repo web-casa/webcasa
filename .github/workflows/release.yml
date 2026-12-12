@@ -94,6 +94,15 @@ jobs:
           sudo apt-get install -y --no-install-recommends \
             build-essential clang cmake libclang-dev libssl-dev mold perl pkg-config protobuf-compiler zlib1g-dev
 
+      - name: Cache OpenSSL 4.1.1 static library
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: /tmp/webcasa-openssl-4.1.1-${{ matrix.asset_arch }}
+          key: webcasa-openssl-4.1.1-${{ matrix.asset_arch }}-${{ hashFiles('scripts/build-openssl.sh') }}
+
+      - name: Build OpenSSL 4.1.1 static library
+        run: bash scripts/build-openssl.sh "/tmp/webcasa-openssl-4.1.1-${{ matrix.asset_arch }}"
+
       - name: Download web-dist artifact
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
@@ -105,6 +114,9 @@ jobs:
         env:
           SKIP_WEB_BUILD: 1
           CARGO_INCREMENTAL: 0
+          OPENSSL_NO_VENDOR: 1
+          OPENSSL_STATIC: 1
+          OPENSSL_DIR: /tmp/webcasa-openssl-4.1.1-${{ matrix.asset_arch }}
           RUSTFLAGS: "-C linker=clang -C link-arg=-fuse-ld=mold"
           TEMPS_VERSION: ${{ github.ref_name }}
 
@@ -115,6 +127,11 @@ jobs:
           chmod +x dist/webcasa
           ./dist/webcasa --version
           ldd dist/webcasa
+          if ldd dist/webcasa | grep -qiE 'libssl|libcrypto'; then
+            echo "ERROR: release binary must statically link OpenSSL 4.1.1" >&2
+            exit 1
+          fi
+          grep -aoE 'OpenSSL 4\.1\.1' dist/webcasa | head -n 1 | grep -qx 'OpenSSL 4.1.1'
           MAX_GLIBC="$(readelf -V dist/webcasa | grep -oE 'GLIBC_[0-9]+\.[0-9]+' | sort -uV | tail -n 1)"
           echo "Max GLIBC symbol required: ${MAX_GLIBC}"
           dpkg --compare-versions "${MAX_GLIBC#GLIBC_}" le "2.39"

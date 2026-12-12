@@ -239,6 +239,9 @@ export interface GeoSettings {
 /** Per-managed-domain hostname layout (configured under DNS providers, not here). */
 export type PublicHostnameStrategy = 'standard' | 'flat'
 
+/** Key-exchange group policy for the built-in Pingora HTTPS listener. */
+export type TlsPqcPolicy = 'pqc_preferred' | 'classical_only'
+
 // Re-export the types from the API for consistency
 export interface PlatformSettings extends AppSettingsResponse {
   external_url: string | null
@@ -256,6 +259,8 @@ export interface PlatformSettings extends AppSettingsResponse {
   rate_limiting: RateLimitSettings
   /** Omit platform branding from proxy responses. */
   expose_platform_identity: boolean
+  /** Key-exchange group policy for the built-in HTTPS listener. */
+  tls_pqc_policy?: TlsPqcPolicy
   /** Database-backed proxy forwarded-IP trust opt-in. */
   trust_loopback_forwarded_ip: boolean
   trusted_proxy_cidrs: string[]
@@ -404,6 +409,9 @@ export function buildPlatformSettingsUpdateBody(
       security_headers: updated.security_headers,
       rate_limiting: updated.rate_limiting,
       expose_platform_identity: updated.expose_platform_identity,
+      ...(updated.tls_pqc_policy !== undefined
+        ? { tls_pqc_policy: updated.tls_pqc_policy }
+        : {}),
       trust_loopback_forwarded_ip: updated.trust_loopback_forwarded_ip,
       trusted_proxy_cidrs: changed.trusted_proxy_cidrs,
       loopback_ja4_header: updated.loopback_ja4_header ?? null,

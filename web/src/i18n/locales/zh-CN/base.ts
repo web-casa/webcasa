@@ -684,6 +684,10 @@ export const zhCNBase = {
   'ssh.portsUnavailable':
     'TCP 监听端口暂不可用（远端缺少 ss/netstat 或权限不足）。',
   'ssh.portsEmpty': '未检测到监听中的 TCP 端口。',
+  'ssh.kexLabel': 'SSH 密钥交换（上次巡检）：',
+  'ssh.kexPending': '待巡检确认',
+  'ssh.kexHybrid': '混合后量子 KEX',
+  'ssh.kexClassical': '传统 KEX',
   'ssh.deletePreviewLoading': '正在检查关联容器与配置引用…',
   'ssh.deletePreviewError':
     '无法加载删除影响面预览；提交删除时服务端仍会执行完整引用校验。',

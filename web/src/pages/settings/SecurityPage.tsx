@@ -68,6 +68,7 @@ export function SecurityPage() {
       },
       rate_limiting: DEFAULT_RATE_LIMITING,
       expose_platform_identity: false,
+      tls_pqc_policy: 'pqc_preferred',
       trust_loopback_forwarded_ip: false,
       loopback_ja4_header: '',
       trusted_private_networks_text: '',
@@ -92,6 +93,10 @@ export function SecurityPage() {
   const exposePlatformIdentity = useWatch({
     control,
     name: 'expose_platform_identity',
+  })
+  const tlsPqcPolicy = useWatch({
+    control,
+    name: 'tls_pqc_policy',
   })
   const securityHeaders = useWatch({ control, name: 'security_headers' })
   const rateLimiting = useWatch({ control, name: 'rate_limiting' })
@@ -148,6 +153,7 @@ export function SecurityPage() {
           },
           rate_limiting: settings.rate_limiting || DEFAULT_RATE_LIMITING,
           expose_platform_identity: settings.expose_platform_identity,
+          tls_pqc_policy: settings.tls_pqc_policy ?? 'pqc_preferred',
           trust_loopback_forwarded_ip: settings.trust_loopback_forwarded_ip,
           loopback_ja4_header: settings.loopback_ja4_header ?? '',
           trusted_proxy_cidrs_text: (settings.trusted_proxy_cidrs ?? []).join(
@@ -258,6 +264,33 @@ export function SecurityPage() {
           <p className="text-sm text-muted-foreground">
             {t('settingsSecurity.exposeBrandingHelp')}
           </p>
+        </SettingsSection>
+        <SettingsSection
+          title={t('settingsSecurity.tlsPqcTitle')}
+          description={t('settingsSecurity.tlsPqcDesc')}
+          icon={Shield}
+        >
+          <div className="space-y-3">
+            <div className="flex items-center justify-between gap-4">
+              <Label htmlFor="tls-pqc-policy-switch">
+                {t('settingsSecurity.tlsPqcPreferredLabel')}
+              </Label>
+              <Switch
+                id="tls-pqc-policy-switch"
+                checked={tlsPqcPolicy !== 'classical_only'}
+                onCheckedChange={(checked) =>
+                  setValue(
+                    'tls_pqc_policy',
+                    checked ? 'pqc_preferred' : 'classical_only',
+                    { shouldDirty: true }
+                  )
+                }
+              />
+            </div>
+            <p className="text-sm text-muted-foreground">
+              {t('settingsSecurity.tlsPqcHelp')}
+            </p>
+          </div>
         </SettingsSection>
         <SettingsSection
           title={t('settingsSecurity.proxyClientIpTitle')}

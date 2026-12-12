@@ -327,7 +327,7 @@ pub fn dispatch_with_request_policy_gate(
 /// the second and later calls — so the error is intentionally ignored,
 /// giving the same idempotent behaviour the old library helper provided.
 pub fn install_crypto_provider() {
-    let _ = rustls::crypto::ring::default_provider().install_default();
+    webcasa_core::tls::install_default_crypto_provider();
 }
 
 /// Scrub sensitive flag values from the process argv so they don't appear in

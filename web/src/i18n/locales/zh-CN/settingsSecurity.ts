@@ -223,6 +223,13 @@ export const zhCNSettingsSecurity = {
   'settingsSecurity.exposeBrandingLabel': '在响应中显示 Web.Casa 标识',
   'settingsSecurity.exposeBrandingHelp':
     '关闭后将移除代理附加的品牌标识，同时保留必需的协议名称与许可证声明。应用原有响应头策略不受影响。',
+  'settingsSecurity.tlsPqcTitle': '后量子 TLS 密钥交换（Hybrid PQC）',
+  'settingsSecurity.tlsPqcDesc':
+    '控制 Web.Casa 内置 HTTPS 监听器的 TLS 1.3 密钥交换组策略（已保存策略，重启代理后生效）',
+  'settingsSecurity.tlsPqcPreferredLabel':
+    '优先启用混合后量子密钥交换（X25519MLKEM768，自动兼容经典回退）',
+  'settingsSecurity.tlsPqcHelp':
+    '开启后，内置 HTTPS 监听器优先与现代浏览器/客户端协商 X25519MLKEM768 / SecP256r1MLKEM768 混合后量子密钥交换，老旧客户端自动回退至 X25519 / P-256 / P-384。关闭（降级为仅经典曲线）需要实例管理员权限，并仅用于排查极老旧中间盒兼容问题。修改后需重启代理进程生效；若前置外部反向代理终止 TLS，本项仅作用于 Web.Casa 内置 HTTPS 监听器。',
   'settingsSecurity.proxyClientIpTitle': '代理客户端 IP',
   'settingsSecurity.proxyClientIpDesc':
     '配置 Web.Casa 何时信任来自本地反向代理的转发请求头',

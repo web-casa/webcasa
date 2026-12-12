@@ -32,6 +32,7 @@ pub use app_settings::{
     OtelIngestSettingsError, OtelS3ArchiveSettings, OtelS3Credentials, PreviewGatewaySettings,
     ProviderConfig, RateLimitSettings, RequestTimeoutSettings, ScreenshotSettings,
     SecurityHeadersSettings, SelfUpdateSettings, ShieldSettings, TenantResourceCeilings,
+    TlsPqcPolicy,
     DEFAULT_ANALYTICS_EVENTS_RETENTION_DAYS, DEFAULT_BACKUP_EXECUTOR_MAX_CONCURRENT,
     DEFAULT_CLOUD_TELEMETRY_BULK_ANOMALY_FACTOR, DEFAULT_CLOUD_TELEMETRY_OUTBOX_MAX_BYTES,
     DEFAULT_GEO_REFRESH_INTERVAL_HOURS, DEFAULT_GEO_STALE_LOOKUP_DAYS,
