@@ -757,4 +757,27 @@ export const enSettings = {
   'apiKeys.presets.closeBtn': 'Done',
   'apiKeys.presets.selectProjectFirst': 'Please choose a target project first.',
   'apiKeys.presets.mintFailed': 'Failed to mint short-lived AI pass.',
+
+  // Phase 2: AI Minimalist Deployment (Intent Card & Redacted Diagnostic Bundle)
+  'projects.quickIntent.title': 'Zero-Clone Deploy Intent Planner',
+  'projects.quickIntent.subtitle':
+    'Paste a public GitHub/GitLab URL, Compose YAML, or image to preview runtime, port, and database needs before creating anything.',
+  'projects.quickIntent.modeRepo': 'Public Git Repo',
+  'projects.quickIntent.modeCompose': 'Compose YAML',
+  'projects.quickIntent.modeImage': 'Docker Image',
+  'projects.quickIntent.planBtn': 'Generate Intent Card',
+  'projects.quickIntent.planning': 'Analyzing…',
+  'projects.quickIntent.proceedBtn': 'Confirm & Configure Project',
+  'projects.quickIntent.detectedDbs': 'Detected Database Dependencies',
+  'projects.quickIntent.reusableCount': '{{count}} reusable on this host',
+  'projects.quickIntent.planFailed': 'Failed to generate deployment intent plan.',
+  'projects.diagnosticBundle.triggerBtn': 'Copy for AI Diagnosis',
+  'projects.diagnosticBundle.loading': 'Collecting…',
+  'projects.diagnosticBundle.dialogTitle': 'AI Diagnostic Bundle · {{name}}',
+  'projects.diagnosticBundle.disclaimer':
+    'Best-effort double-layer redaction applied (env secrets, PEM keys, cookies, JWTs, API tokens). Please review the preview before copying to an external AI assistant.',
+  'projects.diagnosticBundle.copyBtn': 'Copy Markdown Bundle',
+  'projects.diagnosticBundle.copied': 'Redacted diagnostic bundle copied.',
+  'projects.diagnosticBundle.closeBtn': 'Close',
+  'projects.diagnosticBundle.loadFailed': 'Failed to build diagnostic bundle.',
 } as const

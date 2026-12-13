@@ -12,6 +12,7 @@ import { markReadFailureHandled } from '@/lib/route-query-failures'
 import { ProjectCard } from '@/components/dashboard/ProjectCard'
 import { PROJECT_GRID_CLASS } from '@/components/dashboard/project-grid'
 import { WorkerNodeRequiredBanner } from '@/components/nodes/WorkerNodeRequiredBanner'
+import { QuickDeployIntentCard } from '@/components/projects/QuickDeployIntentCard'
 import { ProjectCardSkeleton } from '@/components/skeletons/ProjectCardSkeleton'
 import { Button } from '@/components/ui/button'
 import { CreateActionButton } from '@/components/ui/create-action-button'
@@ -395,6 +396,7 @@ export function Projects() {
 
       {/* Nothing here can be built or deployed until something can run it. */}
       <WorkerNodeRequiredBanner />
+      <QuickDeployIntentCard />
 
       {groupsQuery.isError && (
         <div

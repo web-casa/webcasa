@@ -12,6 +12,7 @@ import {
 import { ProjectEnvironmentProvider } from './ProjectEnvironmentProvider'
 import { projectEnvironmentScope } from '@/lib/project-navigation'
 import { ProjectSectionTabs } from './ProjectSectionTabs'
+import { DiagnosticBundleDialog } from '@/components/projects/DiagnosticBundleDialog'
 
 /**
  * Shares the environment chosen in the bar with every project page. The bar
@@ -61,7 +62,17 @@ export function ProjectSectionChrome({
   const width = useProjectPageWidth(project)
   return (
     <>
-      <ProjectSectionTabs project={project} location={location} />
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="min-w-0 flex-1">
+          <ProjectSectionTabs project={project} location={location} />
+        </div>
+        <div className="shrink-0">
+          <DiagnosticBundleDialog
+            projectId={project.id}
+            projectName={project.name}
+          />
+        </div>
+      </div>
       <PageNamedByChromeContext.Provider value={tabNamesPage}>
         <div
           data-page-body={width}

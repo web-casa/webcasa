@@ -710,4 +710,27 @@ export const zhCNSettings = {
   'apiKeys.presets.closeBtn': '完成',
   'apiKeys.presets.selectProjectFirst': '请先选择要绑定的目标项目。',
   'apiKeys.presets.mintFailed': '签发短时 AI 通行证失败。',
+
+  // Phase 2：AI 极简部署（零克隆意图确认卡与双层脱敏诊断包）
+  'projects.quickIntent.title': '零克隆 AI 部署意图规划',
+  'projects.quickIntent.subtitle':
+    '粘贴公开 GitHub/GitLab 仓库、Compose YAML 或容器镜像，无需克隆即可预览运行时、端口与所需托管数据库。',
+  'projects.quickIntent.modeRepo': '公开 Git 仓库',
+  'projects.quickIntent.modeCompose': 'Compose YAML',
+  'projects.quickIntent.modeImage': '容器镜像',
+  'projects.quickIntent.planBtn': '生成意图确认卡',
+  'projects.quickIntent.planning': '分析中…',
+  'projects.quickIntent.proceedBtn': '确认并创建项目',
+  'projects.quickIntent.detectedDbs': '识别到的数据库依赖',
+  'projects.quickIntent.reusableCount': '本机可复用 {{count}} 个',
+  'projects.quickIntent.planFailed': '生成部署意图规划失败。',
+  'projects.diagnosticBundle.triggerBtn': '复制给 AI 诊断',
+  'projects.diagnosticBundle.loading': '采集中…',
+  'projects.diagnosticBundle.dialogTitle': 'AI 诊断上下文包 · {{name}}',
+  'projects.diagnosticBundle.disclaimer':
+    '已施加双层尽力脱敏（项目环境变量密文、PEM 私钥、Cookie、JWT 与 API 令牌）。复制发往外部 AI 助手前请再次核对下方预览内容。',
+  'projects.diagnosticBundle.copyBtn': '复制脱敏诊断包',
+  'projects.diagnosticBundle.copied': '已复制脱敏诊断包到剪贴板。',
+  'projects.diagnosticBundle.closeBtn': '关闭',
+  'projects.diagnosticBundle.loadFailed': '生成项目诊断包失败。',
 } satisfies Record<keyof typeof enSettings, string>

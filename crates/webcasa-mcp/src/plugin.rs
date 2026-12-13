@@ -25,6 +25,9 @@ use utoipa::OpenApi as OpenApiTrait;
 use webcasa_ssh::service::SshServerService;
 
 use crate::advisor::OpsAdvisorService;
+use crate::deploy_intent::{
+    get_project_diagnostic_bundle, plan_deployment_intent, DeployIntentApiDoc, DeployIntentState,
+};
 use crate::extension::WebcasaMcpExtension;
 use crate::handlers::{configure_routes, OpsMemoryApiDoc, OpsMemoryAppState};
 use crate::memory::OpsMemoryService;
@@ -108,21 +111,55 @@ impl TempsPlugin for WebcasaMcpPlugin {
     }
 
     fn configure_routes(&self, context: &PluginContext) -> Option<PluginRoutes> {
+        let db = context.require_service::<DatabaseConnection>();
+        let encryption = context.require_service::<EncryptionService>();
+        let log_service = context.require_service::<LogService>();
+        let ssh_service = context.require_service::<SshServerService>();
         let memory_service = context.require_service::<OpsMemoryService>();
         let audit_service = context.require_service::<dyn AuditLogger>();
         let project_access_checker = context.get_service::<dyn ProjectAccessChecker>();
+        let config_service = context.require_service::<ConfigService>();
+        let local_proxy_addr = config_service.get_server_config().address.clone();
 
-        let state = Arc::new(OpsMemoryAppState {
+        let advisor_service = Arc::new(OpsAdvisorService::new(
+            db.clone(),
+            encryption,
+            log_service,
+            memory_service.clone(),
+            ssh_service,
+            local_proxy_addr,
+        ));
+
+        let memory_state = Arc::new(OpsMemoryAppState {
             memory_service,
             audit_service,
+            project_access_checker: project_access_checker.clone(),
+        });
+        let deploy_intent_state = Arc::new(DeployIntentState {
+            db,
+            advisor_service,
             project_access_checker,
         });
-        let router = configure_routes().with_state(state);
+
+        let intent_router = axum::Router::new()
+            .route(
+                "/projects/{project_id}/diagnostic-bundle",
+                axum::routing::get(get_project_diagnostic_bundle),
+            )
+            .route(
+                "/deployments/plan",
+                axum::routing::post(plan_deployment_intent),
+            )
+            .with_state(deploy_intent_state);
+
+        let router = configure_routes().with_state(memory_state).merge(intent_router);
         Some(PluginRoutes::new(router))
     }
 
     fn openapi_schema(&self) -> Option<OpenApi> {
-        Some(<OpsMemoryApiDoc as OpenApiTrait>::openapi())
+        let mut doc = <OpsMemoryApiDoc as OpenApiTrait>::openapi();
+        doc.merge(<DeployIntentApiDoc as OpenApiTrait>::openapi());
+        Some(doc)
     }
 }
 

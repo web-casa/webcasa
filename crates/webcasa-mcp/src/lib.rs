@@ -4,6 +4,7 @@
 //! Web.Casa AI-native MCP ops tools and Turso `F32_BLOB(384)` vector memory.
 
 pub mod advisor;
+pub mod deploy_intent;
 pub mod embedding;
 pub mod error;
 pub mod extension;
