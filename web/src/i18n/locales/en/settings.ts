@@ -780,4 +780,19 @@ export const enSettings = {
   'projects.diagnosticBundle.copied': 'Redacted diagnostic bundle copied.',
   'projects.diagnosticBundle.closeBtn': 'Close',
   'projects.diagnosticBundle.loadFailed': 'Failed to build diagnostic bundle.',
+
+  // Phase 3: Invisible Secure-by-Default Baseline
+  'securityBaseline.title': 'Secure-by-Default Posture Baseline',
+  'securityBaseline.subtitle':
+    'Zero-downtime baseline checks keep transport, PQC, rate limits, and AI write controls hardened out of the box.',
+  'securityBaseline.passed': 'Protected',
+  'securityBaseline.fixBtn': 'Harden (Zero-Downtime)',
+  'securityBaseline.reviewBtn': 'Review Policy',
+  'securityBaseline.toast.fixed': 'Security baseline hardened with zero downtime.',
+  'securityBaseline.toast.fixFailed': 'Failed to harden security baseline item.',
+  'securityBaseline.check.headers': 'HTTP Security Headers (HSTS / XFO / Nosniff)',
+  'securityBaseline.check.pqc': 'TLS 1.3 Hybrid Post-Quantum Key Exchange',
+  'securityBaseline.check.identity': 'Hide Platform Fingerprint Headers',
+  'securityBaseline.check.rateLimit': 'Global Request Rate Limiting',
+  'securityBaseline.check.mcpGuard': 'MCP Write Surface & AI Approval Guard',
 } as const

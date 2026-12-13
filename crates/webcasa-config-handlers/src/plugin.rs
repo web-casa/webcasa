@@ -129,6 +129,13 @@ impl TempsPlugin for ConfigPlugin {
             audit_service: audit_service.clone(),
         });
 
+        let security_baseline_state = Arc::new(crate::security_baseline::SecurityBaselineState {
+            config_service: config_service.clone(),
+            db: db.clone(),
+            audit_service: audit_service.clone(),
+            project_access_checker: context.get_service::<dyn webcasa_core::ProjectAccessChecker>(),
+        });
+
         // Create SettingsState
         let settings_state = Arc::new(SettingsState {
             config_service,
@@ -149,6 +156,10 @@ impl TempsPlugin for ConfigPlugin {
             .merge(
                 crate::private_ingress::configure_private_ingress_routes()
                     .with_state(private_ingress_state),
+            )
+            .merge(
+                crate::security_baseline::configure_security_baseline_routes()
+                    .with_state(security_baseline_state),
             );
 
         Some(PluginRoutes::new(routes))
@@ -158,6 +169,7 @@ impl TempsPlugin for ConfigPlugin {
         let mut doc = SettingsApiDoc::openapi();
         doc.merge(crate::onboarding::OnboardingApiDoc::openapi());
         doc.merge(crate::private_ingress::PrivateIngressApiDoc::openapi());
+        doc.merge(crate::security_baseline::SecurityBaselineApiDoc::openapi());
         Some(doc)
     }
 }

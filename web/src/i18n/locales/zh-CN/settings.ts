@@ -733,4 +733,19 @@ export const zhCNSettings = {
   'projects.diagnosticBundle.copied': '已复制脱敏诊断包到剪贴板。',
   'projects.diagnosticBundle.closeBtn': '关闭',
   'projects.diagnosticBundle.loadFailed': '生成项目诊断包失败。',
+
+  // Phase 3：无感默认安全基线
+  'securityBaseline.title': '无感默认安全基线',
+  'securityBaseline.subtitle':
+    '自动巡检传输安全、后量子 TLS、全局限流与 AI 写保护状态；零停机安全项支持一键加固。',
+  'securityBaseline.passed': '已防护',
+  'securityBaseline.fixBtn': '一键零停机加固',
+  'securityBaseline.reviewBtn': '查看策略',
+  'securityBaseline.toast.fixed': '已完成零停机安全加固。',
+  'securityBaseline.toast.fixFailed': '安全基线加固失败。',
+  'securityBaseline.check.headers': 'HTTP 安全响应头（HSTS / XFO / Nosniff）',
+  'securityBaseline.check.pqc': 'TLS 1.3 混合后量子密钥交换（PQC）',
+  'securityBaseline.check.identity': '隐藏平台指纹响应头',
+  'securityBaseline.check.rateLimit': '全局请求限流防护',
+  'securityBaseline.check.mcpGuard': 'MCP 写模式与 AI 审批队列防护',
 } satisfies Record<keyof typeof enSettings, string>

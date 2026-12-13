@@ -314,11 +314,49 @@ impl ProjectService {
         Ok(true)
     }
 
+    /// Fail-closed deletion protection lock check. Must be called BEFORE any
+    /// destructive teardown (fencing, cancelling deployments, removing containers).
+    pub async fn ensure_not_deletion_locked(
+        &self,
+        project_id: i32,
+        project_name: &str,
+    ) -> Result<(), ProjectError> {
+        match self
+            .db
+            .query_one_raw(sea_orm::Statement::from_sql_and_values(
+                sea_orm::DbBackend::Sqlite,
+                "SELECT 1 FROM resource_deletion_locks WHERE resource_type = 'project' AND resource_id = ?1",
+                [project_id.into()],
+            ))
+            .await
+        {
+            Ok(Some(_)) => Err(ProjectError::Other(format!(
+                "Project {project_id} ('{project_name}') is protected by a deletion lock; disable deletion protection before deleting."
+            ))),
+            Ok(None) => Ok(()),
+            Err(err) => {
+                let msg = err.to_string().to_ascii_lowercase();
+                if msg.contains("no such table") && msg.contains("resource_deletion_locks") {
+                    Ok(())
+                } else {
+                    Err(ProjectError::DatabaseError {
+                        reason: format!(
+                            "Failed to verify deletion protection lock for project {project_id}: {err}"
+                        ),
+                    })
+                }
+            }
+        }
+    }
+
     pub async fn delete_project(
         &self,
         project_id: i32,
         project_name: &str,
     ) -> Result<(), ProjectError> {
+        self.ensure_not_deletion_locked(project_id, project_name)
+            .await?;
+
         self.ensure_no_delivery_bindings(project_id).await?;
         self.ensure_telemetry_detached(project_id).await?;
 

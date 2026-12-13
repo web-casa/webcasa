@@ -1236,6 +1236,39 @@ impl ExternalServiceManager {
             }
         })?;
 
+        // Phase 3 fail-closed deletion protection lock check.
+        match sea_orm::ConnectionTrait::query_one_raw(
+            self.db.as_ref(),
+            sea_orm::Statement::from_sql_and_values(
+                sea_orm::DbBackend::Sqlite,
+                "SELECT 1 FROM resource_deletion_locks WHERE resource_type = 'external_service' AND resource_id = ?1",
+                [service_id.into()],
+            ),
+        )
+        .await
+        {
+            Ok(Some(_)) => {
+                return Err(ExternalServiceError::ParameterValidationFailed {
+                    service_id,
+                    reason: format!(
+                        "Managed service {service_id} ('{}') is protected by a deletion lock; disable deletion protection before deleting.",
+                        service.name
+                    ),
+                });
+            }
+            Ok(None) => {}
+            Err(err) => {
+                let msg = err.to_string().to_ascii_lowercase();
+                if !(msg.contains("no such table") && msg.contains("resource_deletion_locks")) {
+                    return Err(ExternalServiceError::DatabaseError {
+                        reason: format!(
+                            "Failed to verify deletion protection lock for service {service_id}: {err}"
+                        ),
+                    });
+                }
+            }
+        }
+
         // Safety check: Verify no projects are linked to this service
         let linked_projects = project_services::Entity::find()
             .filter(project_services::Column::ServiceId.eq(service_id))

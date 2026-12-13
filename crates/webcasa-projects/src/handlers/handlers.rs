@@ -2235,6 +2235,12 @@ pub async fn delete_project(
     // left marked deleted is still found here, so deleting it again finishes.
     let project = state.project_service.get_project_for_deletion(id).await?;
 
+    // Check deletion protection lock BEFORE fencing or tearing down any containers/archives.
+    state
+        .project_service
+        .ensure_not_deletion_locked(id, &project.name)
+        .await?;
+
     let audit_context = AuditContext {
         user_id: auth.user_id(),
         ip_address: Some(metadata.ip_address.to_string()),

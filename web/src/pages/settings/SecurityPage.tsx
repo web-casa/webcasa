@@ -17,6 +17,7 @@ import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
 import { Label } from '@/components/ui/label'
 import { AdminGateCard } from '@/components/settings/AdminGateCard'
+import { SecurityBaselineCard } from '@/components/settings/SecurityBaselineCard'
 import {
   SecuritySettings,
   type SecuritySettingsFormData as SecurityFormData,
@@ -221,6 +222,7 @@ export function SecurityPage() {
   return (
     <div className="space-y-6">
       <PageHeader title={t('settingsSecurity.pageTitle')} />
+      <SecurityBaselineCard />
       <SettingsSection
         title={t('settingsSecurity.adminGateTitle')}
         description={t('settingsSecurity.adminGateDesc')}

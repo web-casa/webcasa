@@ -5,6 +5,7 @@ mod handler;
 pub mod onboarding;
 pub mod plugin;
 pub mod private_ingress;
+pub mod security_baseline;
 
 pub use handler::{configure_routes, SettingsApiDoc, SettingsState};
 pub use plugin::ConfigPlugin;
