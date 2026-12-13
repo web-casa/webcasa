@@ -272,14 +272,29 @@ export default function RequestLogDetail({
                   <div className="p-3 bg-muted rounded-md">
                     <p className="text-sm break-all flex items-center gap-2">
                       {logDetail.referrer}
-                      <a
-                        href={logDetail.referrer}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        aria-label={t('requestLogs.detail.openReferrerAria')}
-                      >
-                        <ExternalLink className="h-3 w-3" />
-                      </a>
+                      {(() => {
+                        try {
+                          const parsed = new URL(logDetail.referrer)
+                          if (
+                            parsed.protocol !== 'http:' &&
+                            parsed.protocol !== 'https:'
+                          ) {
+                            return null
+                          }
+                        } catch {
+                          return null
+                        }
+                        return (
+                          <a
+                            href={logDetail.referrer}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            aria-label={t('requestLogs.detail.openReferrerAria')}
+                          >
+                            <ExternalLink className="h-3 w-3" />
+                          </a>
+                        )
+                      })()}
                     </p>
                   </div>
                 </div>

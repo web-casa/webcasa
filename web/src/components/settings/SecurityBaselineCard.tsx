@@ -6,6 +6,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { CheckCircle2, ShieldAlert, ShieldCheck, Wrench } from 'lucide-react'
 import { Link } from 'react-router'
 import { toast } from 'sonner'
+import { getSettingsOptions } from '@/api/client/@tanstack/react-query.gen'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
@@ -98,6 +99,13 @@ export function SecurityBaselineCard() {
         toast.success(t('securityBaseline.toast.fixed'))
       }
       void queryClient.invalidateQueries({ queryKey: ['security-baseline'] })
+      void queryClient.invalidateQueries({
+        queryKey: ['dashboard-security-baseline'],
+      })
+      void queryClient.invalidateQueries({ queryKey: ['platform-settings'] })
+      void queryClient.invalidateQueries({
+        queryKey: getSettingsOptions().queryKey,
+      })
     },
     onError: (err: Error) => {
       toast.error(err.message || t('securityBaseline.toast.fixFailed'))

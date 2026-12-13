@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 import { dockerfileCreationConfig } from '@/lib/container-runtime-overrides'
-import { useEffect, useState, useCallback } from 'react'
-import { useNavigate, useSearchParams } from 'react-router'
+import { useEffect, useMemo, useState, useCallback } from 'react'
+import { useLocation, useNavigate, useSearchParams } from 'react-router'
 import { useQuery, useMutation } from '@tanstack/react-query'
 import {
   listConnectionsOptions,
@@ -107,9 +107,37 @@ export function GitImportClone({
   // inside the onboarding flow) keeps the source in plain React state since
   // it doesn't own the URL.
   const navigate = useNavigate()
+  const location = useLocation()
   const { t } = useI18n()
   const [searchParams, setSearchParams] = useSearchParams()
   const [localSource, setLocalSource] = useState<ProjectSource | null>(null)
+
+  const intentNavigationState = (location.state ?? null) as {
+    intentPlan?: {
+      suggested_name?: string
+      exposed_port?: number
+    }
+    sourceMode?: 'repo' | 'compose' | 'image'
+    dockerImage?: string
+  } | null
+
+  const manualIntentDefaultValues = useMemo(() => {
+    const plan = intentNavigationState?.intentPlan
+    if (!plan && !intentNavigationState?.dockerImage) return undefined
+    return {
+      ...(plan?.suggested_name ? { name: plan.suggested_name } : {}),
+      ...(typeof plan?.exposed_port === 'number' && plan.exposed_port > 0
+        ? { port: plan.exposed_port }
+        : {}),
+      ...(intentNavigationState?.sourceMode === 'image' &&
+      intentNavigationState?.dockerImage
+        ? {
+            sourceType: 'docker_image' as const,
+            imageUrl: intentNavigationState.dockerImage,
+          }
+        : {}),
+    }
+  }, [intentNavigationState])
 
   const selectedSource: ProjectSource | null =
     mode === 'navigation'
@@ -921,6 +949,7 @@ export function GitImportClone({
         <Card>
           <CardContent className="pt-6">
             <ManualProjectConfigurator
+              defaultValues={manualIntentDefaultValues}
               onCancel={() => setSelectedSource(null)}
             />
           </CardContent>

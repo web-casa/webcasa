@@ -136,15 +136,11 @@ export function AiApprovalsPage() {
 
   const sshApprovalsQuery = useQuery({
     queryKey: ['ssh-approvals-pending'],
-    queryFn: async () => {
-      try {
-        return await fetchJson<SshApprovalListResponse>(
-          '/api/ssh-servers/approvals?status=pending&page=1&page_size=50'
-        )
-      } catch {
-        return { items: [] }
-      }
-    },
+    queryFn: () =>
+      fetchJson<SshApprovalListResponse>(
+        '/api/ssh-servers/approvals?status=pending&page=1&page_size=50'
+      ),
+    retry: false,
   })
 
   const aiApproveMutation = useMutation({
@@ -156,6 +152,9 @@ export function AiApprovalsPage() {
     onSuccess: () => {
       toast.success(t('settings.aiApprovals.toast.approved'))
       void queryClient.invalidateQueries({ queryKey: ['ai-approvals'] })
+      void queryClient.invalidateQueries({
+        queryKey: ['dashboard-ai-approvals-pending'],
+      })
     },
     onError: (err: Error) => {
       toast.error(err.message || t('settings.aiApprovals.toast.failed'))
@@ -171,6 +170,9 @@ export function AiApprovalsPage() {
     onSuccess: () => {
       toast.success(t('settings.aiApprovals.toast.rejected'))
       void queryClient.invalidateQueries({ queryKey: ['ai-approvals'] })
+      void queryClient.invalidateQueries({
+        queryKey: ['dashboard-ai-approvals-pending'],
+      })
     },
     onError: (err: Error) => {
       toast.error(err.message || t('settings.aiApprovals.toast.failed'))
@@ -197,6 +199,9 @@ export function AiApprovalsPage() {
       )
       void queryClient.invalidateQueries({
         queryKey: ['ssh-approvals-pending'],
+      })
+      void queryClient.invalidateQueries({
+        queryKey: ['dashboard-ai-approvals-pending'],
       })
     },
     onError: (err: Error) => {
@@ -348,7 +353,13 @@ export function AiApprovalsPage() {
           </div>
         </CardHeader>
         <CardContent className="space-y-3">
-          {aiRows.length === 0 ? (
+          {aiApprovalsQuery.isError ? (
+            <div className="rounded-md border border-destructive/40 bg-destructive/10 px-3.5 py-3 text-sm text-destructive">
+              {aiApprovalsQuery.error instanceof Error
+                ? aiApprovalsQuery.error.message
+                : t('settings.aiApprovals.toast.failed')}
+            </div>
+          ) : aiRows.length === 0 ? (
             <p className="py-6 text-center text-sm text-muted-foreground">
               {t('settings.aiApprovals.emptyAi')}
             </p>
@@ -474,7 +485,13 @@ export function AiApprovalsPage() {
           <CardDescription>{t('settings.desc.aiApprovals')}</CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">
-          {sshRows.length === 0 ? (
+          {sshApprovalsQuery.isError ? (
+            <div className="rounded-md border border-destructive/40 bg-destructive/10 px-3.5 py-3 text-sm text-destructive">
+              {sshApprovalsQuery.error instanceof Error
+                ? sshApprovalsQuery.error.message
+                : t('settings.aiApprovals.toast.failed')}
+            </div>
+          ) : sshRows.length === 0 ? (
             <p className="py-4 text-center text-sm text-muted-foreground">
               {t('settings.aiApprovals.emptySsh')}
             </p>

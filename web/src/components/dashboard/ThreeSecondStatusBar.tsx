@@ -6,6 +6,7 @@ import { Database, Lock, ShieldAlert, ShieldCheck } from 'lucide-react'
 import { Link } from 'react-router'
 import { fetchDomainCertificateAudits } from '@/api/pqc'
 import { Badge } from '@/components/ui/badge'
+import { useIsInstanceAdmin } from '@/hooks/useIsInstanceAdmin'
 import { useI18n } from '@/i18n'
 
 interface BaselineSummary {
@@ -20,6 +21,7 @@ interface AiApprovalsSummary {
 
 export function ThreeSecondStatusBar() {
   const { t } = useI18n()
+  const isAdmin = useIsInstanceAdmin()
 
   const baselineQuery = useQuery({
     queryKey: ['dashboard-security-baseline'],
@@ -30,6 +32,7 @@ export function ThreeSecondStatusBar() {
       if (!res.ok) return null
       return (await res.json()) as BaselineSummary
     },
+    enabled: isAdmin,
     staleTime: 60_000,
     retry: false,
   })
@@ -44,6 +47,7 @@ export function ThreeSecondStatusBar() {
       if (!res.ok) return null
       return (await res.json()) as AiApprovalsSummary
     },
+    enabled: isAdmin,
     staleTime: 30_000,
     retry: false,
   })

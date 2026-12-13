@@ -37,6 +37,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { usePageSubject } from '@/components/agent-handoff/page-subject'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import AnsiToHtml from 'ansi-to-html'
+import { highlightAnsiHtml } from '@/lib/highlight-ansi-html'
 import {
   AlertCircle,
   ChevronDown,
@@ -200,12 +201,7 @@ const LiveLogRow = memo(function LiveLogRow({
   // done in plain text so it doesn't mangle ANSI span boundaries.
   const messageHtml = useMemo(() => {
     const html = ansiConverter.toHtml(parsed.message)
-    if (!searchTerm) return html
-    const escaped = searchTerm.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-    return html.replace(
-      new RegExp(`(${escaped})`, 'gi'),
-      '<mark class="bg-yellow-200 dark:bg-yellow-800 rounded px-1">$1</mark>'
-    )
+    return highlightAnsiHtml(html, searchTerm)
   }, [parsed.message, searchTerm])
 
   return (

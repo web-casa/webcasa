@@ -53,6 +53,7 @@ import { useQuery } from '@tanstack/react-query'
 import { usePageSubject } from '@/components/agent-handoff/page-subject'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import AnsiToHtml from 'ansi-to-html'
+import { highlightAnsiHtml } from '@/lib/highlight-ansi-html'
 import { RuntimeLogRowLayout } from './runtime-log-row-layout'
 import { StalledSearchState } from './stalled-search-state'
 import {
@@ -85,12 +86,7 @@ const ansiConverter = new AnsiToHtml({
 // the already-escaped HTML, in plain text, so it can't mangle ANSI span markup.
 function renderMessageHtml(message: string, searchTerm?: string): string {
   const html = ansiConverter.toHtml(message)
-  if (!searchTerm) return html
-  const escaped = searchTerm.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-  return html.replace(
-    new RegExp(`(${escaped})`, 'gi'),
-    '<mark class="bg-yellow-200 dark:bg-yellow-800 rounded px-1">$1</mark>'
-  )
+  return highlightAnsiHtml(html, searchTerm)
 }
 
 const LOG_LEVEL_OPTIONS: LogLevel[] = [

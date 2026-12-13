@@ -24,6 +24,7 @@ import {
 import { cn } from '@/lib/utils'
 import { useI18n } from '@/i18n'
 import AnsiToHtml from 'ansi-to-html'
+import { highlightAnsiHtml } from '@/lib/highlight-ansi-html'
 import {
   AlertCircle,
   ArrowDown,
@@ -130,12 +131,7 @@ const LiveLogRow = memo(function LiveLogRow({
   // text so we don't mangle ANSI-converted spans.
   const messageHtml = useMemo(() => {
     const html = ansiConverter.toHtml(line.message)
-    if (!searchTerm) return html
-    const escaped = searchTerm.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-    return html.replace(
-      new RegExp(`(${escaped})`, 'gi'),
-      '<mark class="bg-yellow-200 dark:bg-yellow-800 rounded px-1">$1</mark>'
-    )
+    return highlightAnsiHtml(html, searchTerm)
   }, [line.message, searchTerm])
 
   return (

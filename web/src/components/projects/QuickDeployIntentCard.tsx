@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2024-2026 Temps Contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useMutation } from '@tanstack/react-query'
 import { useNavigate } from 'react-router'
 import {
@@ -77,24 +77,49 @@ export function QuickDeployIntentCard() {
   const [composeYaml, setComposeYaml] = useState('')
   const [dockerImage, setDockerImage] = useState('')
   const [plan, setPlan] = useState<DeployIntentPlanResponse | null>(null)
+  const requestSeqRef = useRef(0)
+
+  const invalidatePendingPlan = () => {
+    requestSeqRef.current += 1
+    setPlan(null)
+  }
 
   const planMutation = useMutation({
-    mutationFn: requestDeployPlan,
-    onSuccess: (data) => {
+    mutationFn: async ({
+      seq,
+      payload,
+    }: {
+      seq: number
+      payload: {
+        repo_url?: string
+        compose_yaml?: string
+        docker_image?: string
+      }
+    }) => {
+      const data = await requestDeployPlan(payload)
+      return { seq, data }
+    },
+    onSuccess: ({ seq, data }) => {
+      if (seq !== requestSeqRef.current) return
       setPlan(data)
     },
-    onError: (err: Error) => {
+    onError: (err: Error, vars) => {
+      if (vars.seq !== requestSeqRef.current) return
       toast.error(err.message || t('projects.quickIntent.planFailed'))
     },
   })
 
   const handleGenerate = () => {
+    const seq = ++requestSeqRef.current
     if (mode === 'repo') {
-      planMutation.mutate({ repo_url: repoUrl.trim() })
+      planMutation.mutate({ seq, payload: { repo_url: repoUrl.trim() } })
     } else if (mode === 'compose') {
-      planMutation.mutate({ compose_yaml: composeYaml })
+      planMutation.mutate({ seq, payload: { compose_yaml: composeYaml } })
     } else {
-      planMutation.mutate({ docker_image: dockerImage.trim() })
+      planMutation.mutate({
+        seq,
+        payload: { docker_image: dockerImage.trim() },
+      })
     }
   }
 
@@ -152,7 +177,7 @@ export function QuickDeployIntentCard() {
                 variant={mode === 'repo' ? 'default' : 'outline'}
                 onClick={() => {
                   setMode('repo')
-                  setPlan(null)
+                  invalidatePendingPlan()
                 }}
               >
                 {t('projects.quickIntent.modeRepo')}
@@ -162,7 +187,7 @@ export function QuickDeployIntentCard() {
                 variant={mode === 'compose' ? 'default' : 'outline'}
                 onClick={() => {
                   setMode('compose')
-                  setPlan(null)
+                  invalidatePendingPlan()
                 }}
               >
                 {t('projects.quickIntent.modeCompose')}
@@ -172,7 +197,7 @@ export function QuickDeployIntentCard() {
                 variant={mode === 'image' ? 'default' : 'outline'}
                 onClick={() => {
                   setMode('image')
-                  setPlan(null)
+                  invalidatePendingPlan()
                 }}
               >
                 {t('projects.quickIntent.modeImage')}
@@ -184,7 +209,7 @@ export function QuickDeployIntentCard() {
                 value={repoUrl}
                 onChange={(e) => {
                   setRepoUrl(e.target.value)
-                  setPlan(null)
+                  invalidatePendingPlan()
                 }}
                 placeholder="https://github.com/owner/repo"
               />
@@ -195,7 +220,7 @@ export function QuickDeployIntentCard() {
                 value={composeYaml}
                 onChange={(e) => {
                   setComposeYaml(e.target.value)
-                  setPlan(null)
+                  invalidatePendingPlan()
                 }}
                 placeholder="services:\n  web:\n    image: node:22\n    ports:\n      - '3000:3000'"
                 className="font-mono text-xs"
@@ -206,7 +231,7 @@ export function QuickDeployIntentCard() {
                 value={dockerImage}
                 onChange={(e) => {
                   setDockerImage(e.target.value)
-                  setPlan(null)
+                  invalidatePendingPlan()
                 }}
                 placeholder="ghcr.io/org/app:latest"
               />
