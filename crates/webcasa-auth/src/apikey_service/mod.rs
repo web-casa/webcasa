@@ -213,6 +213,12 @@ pub enum ApiKeyServiceError {
          future expires_at to extend it"
     )]
     ExpiryRequired { api_key_id: i32 },
+
+    #[error(
+        "ephemeral API key {api_key_id} (lifetime <= 24h) cannot have its expiry extended; \
+         create a new short-lived pass instead"
+    )]
+    EphemeralExpiryImmutable { api_key_id: i32 },
 }
 
 impl ApiKeyServiceError {
@@ -282,6 +288,14 @@ impl ApiKeyServiceError {
                 .detail(self.to_string())
                 .value("error_code", "API_KEY_EXPIRY_REQUIRED")
                 .build(),
+            ApiKeyServiceError::EphemeralExpiryImmutable { .. } => {
+                ErrorBuilder::new(StatusCode::BAD_REQUEST)
+                    .type_("https://temps.sh/probs/ephemeral-api-key-expiry-immutable")
+                    .title("Ephemeral API Key Expiry Cannot Be Extended")
+                    .detail(self.to_string())
+                    .value("error_code", "EPHEMERAL_API_KEY_EXPIRY_IMMUTABLE")
+                    .build()
+            }
         }
     }
 }
@@ -575,6 +589,15 @@ impl ApiKeyService {
             // must not require extending it. Only a new expiry must be future.
             Some(Some(expires_at)) if api_key.expires_at == Some(expires_at) => {}
             Some(Some(expires_at)) => {
+                // Short-lived passes (initial TTL <= 24h) cannot have their
+                // expiry extended after minting. Shortening or keeping the same
+                // timestamp remains permitted.
+                if let Some(existing_expiry) = api_key.expires_at {
+                    let initial_ttl = existing_expiry - api_key.created_at;
+                    if initial_ttl <= chrono::Duration::hours(24) && expires_at > existing_expiry {
+                        return Err(ApiKeyServiceError::EphemeralExpiryImmutable { api_key_id });
+                    }
+                }
                 require_future_expiry(name.as_deref().unwrap_or(&api_key.name), expires_at)?
             }
             // Removing an expiry would make the key never expire, which

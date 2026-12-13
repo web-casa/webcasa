@@ -72,6 +72,12 @@ impl ApiKeyScope {
         if path == "user/me" {
             return true;
         }
+        // Scoped API keys may call the MCP JSON-RPC endpoint directly; the MCP
+        // handler enforces `ApiKeyScope` and `ProjectSelectorScope` on every
+        // dispatched virtual-CLI and extension tool call. Subpaths are refused.
+        if path == "mcp" {
+            return true;
+        }
         let mut segments = path.split('/');
         if segments.next() != Some("projects")
             || segments.next().and_then(|id| id.parse::<i32>().ok()) != Some(self.project_id)
@@ -412,5 +418,26 @@ mod tests {
         assert!(scope.allows_environment(7, 9));
         assert!(!scope.allows_environment(7, 8));
         assert!(!scope.allows_environment(8, 9));
+    }
+
+    #[test]
+    fn scoped_keys_can_access_exact_mcp_endpoint_only() {
+        for environment_id in [None, Some(9)] {
+            let scope = ApiKeyScope {
+                project_id: 7,
+                environment_id,
+            };
+            assert!(scope.allows_path("/api/mcp"));
+            assert!(scope.allows_path("/mcp"));
+            assert!(scope.allows_path("mcp"));
+            for path in [
+                "/api/mcp/",
+                "/api/mcp/tools",
+                "/mcp/extra",
+                "/api/mcp-server",
+            ] {
+                assert!(!scope.allows_path(path), "{path}");
+            }
+        }
     }
 }

@@ -18,6 +18,7 @@ import {
 import { listApiKeysOptions } from '@/api/client/@tanstack/react-query.gen'
 import { invalidateApiKeyQueries } from '@/lib/api-key-queries'
 import { ApiKeyTable } from '@/components/api-keys'
+import { AiPresetPassCards } from '@/components/api-keys/AiPresetPassCards'
 import { ConfirmDeleteDialog } from '@/components/ui/confirm-delete-dialog'
 import { useI18n } from '@/i18n'
 import { usePageTitle } from '@/hooks/usePageTitle'
@@ -108,6 +109,8 @@ export default function ApiKeys() {
           />
         }
       />
+
+      <AiPresetPassCards />
 
       {/* Statistics Cards */}
       {apiKeys && apiKeys.length > 0 && (

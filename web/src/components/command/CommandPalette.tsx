@@ -636,6 +636,12 @@ const settingsNavItems: NavigationItem[] = [
     keywords: ['pqc', 'post-quantum', 'ml-kem', 'tls', '2027', 'certificate', 'acme'],
   },
   {
+    title: 'AI Approvals',
+    url: '/settings/ai-approvals',
+    icon: ShieldCheck,
+    keywords: ['ai', 'approvals', 'mcp', 'guarded', 'ssh', 'safety'],
+  },
+  {
     title: 'Shield proposals',
     url: '/settings/shield-proposals',
     icon: ShieldCheck,

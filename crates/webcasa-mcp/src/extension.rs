@@ -120,6 +120,22 @@ impl WebcasaMcpExtension {
 
 #[async_trait]
 impl McpToolExtension for WebcasaMcpExtension {
+    fn tool_risk_tier(&self, name: &str) -> webcasa_mcp_server::AiActionRiskTier {
+        match name {
+            TOOL_SSH_LIST_SERVERS
+            | TOOL_SSH_INSPECT_SERVER
+            | TOOL_MEMORY_SEARCH
+            | TOOL_PROJECT_DIAGNOSE
+            | TOOL_VERIFY_PRODUCTION
+            | TOOL_DEPLOY_PLAN => webcasa_mcp_server::AiActionRiskTier::Read,
+            TOOL_MEMORY_RECORD => webcasa_mcp_server::AiActionRiskTier::SafeWrite,
+            // `webcasa_ssh_request_action` creates a pending row in `ssh_action_approvals`
+            // (its own authoritative human-approval table) and never executes directly.
+            TOOL_SSH_REQUEST_ACTION => webcasa_mcp_server::AiActionRiskTier::GuardedWrite,
+            _ => webcasa_mcp_server::AiActionRiskTier::Forbidden,
+        }
+    }
+
     fn tools(&self, write_enabled: bool) -> Vec<McpTool> {
         let mut list = vec![
             McpTool {

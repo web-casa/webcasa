@@ -1080,6 +1080,63 @@ pub const AI_READ_SAFE_POSTS: &[&str] = &[
     "resolve_dns_name",
 ];
 
+/// Authoritative four-tier risk classification for AI-triggered operations.
+///
+/// Classification is **fail-closed**:
+/// - Anything outside [`AI_READ_ALLOWLIST`], [`AI_READ_SAFE_POSTS`], and
+///   [`AI_WRITE_ALLOWLIST`] is [`AiActionRiskTier::Forbidden`].
+/// - Only the explicitly audited reversible operations in
+///   [`AI_SAFE_WRITE_ALLOWLIST`] qualify for [`AiActionRiskTier::SafeWrite`].
+/// - Every other entry in [`AI_WRITE_ALLOWLIST`] defaults to
+///   [`AiActionRiskTier::GuardedWrite`] and requires out-of-band human
+///   approval via the persistent `ai_action_approvals` queue.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AiActionRiskTier {
+    Read,
+    SafeWrite,
+    GuardedWrite,
+    Forbidden,
+}
+
+impl AiActionRiskTier {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Read => "read",
+            Self::SafeWrite => "safe_write",
+            Self::GuardedWrite => "guarded_write",
+            Self::Forbidden => "forbidden",
+        }
+    }
+}
+
+/// Strictly audited reversible write operations that AI sessions may execute
+/// directly with full audit logging (without pausing for an out-of-band
+/// approval card). Every entry MUST also be present in [`AI_WRITE_ALLOWLIST`].
+pub const AI_SAFE_WRITE_ALLOWLIST: &[&str] = &[
+    "trigger_project_pipeline",
+    "restart_container",
+    "wake_environment",
+    "sleep_environment",
+    "acknowledgeAlarm",
+];
+
+/// Classifies an OpenAPI `operation_id` into its authoritative
+/// [`AiActionRiskTier`]. Unknown operations always return
+/// [`AiActionRiskTier::Forbidden`].
+pub fn classify_operation_risk(operation_id: &str) -> AiActionRiskTier {
+    if AI_READ_ALLOWLIST.contains(&operation_id) || AI_READ_SAFE_POSTS.contains(&operation_id) {
+        return AiActionRiskTier::Read;
+    }
+    if AI_WRITE_ALLOWLIST.contains(&operation_id) {
+        if AI_SAFE_WRITE_ALLOWLIST.contains(&operation_id) {
+            return AiActionRiskTier::SafeWrite;
+        }
+        return AiActionRiskTier::GuardedWrite;
+    }
+    AiActionRiskTier::Forbidden
+}
+
 /// [`AI_READ_SAFE_POSTS`] as owned strings, the shape [`crate::InternalApiCaller`] takes.
 pub fn ai_read_safe_posts() -> Vec<String> {
     AI_READ_SAFE_POSTS.iter().map(|s| s.to_string()).collect()
@@ -1369,5 +1426,61 @@ mod tests {
                 "duplicate allowlist entry: {entry}"
             );
         }
+    }
+
+    #[test]
+    fn four_tier_risk_classification_is_fail_closed_and_consistent() {
+        // Every SafeWrite entry must be in AI_WRITE_ALLOWLIST and classify as SafeWrite.
+        for op in AI_SAFE_WRITE_ALLOWLIST {
+            assert!(
+                AI_WRITE_ALLOWLIST.contains(op),
+                "SafeWrite operation `{op}` must also exist in AI_WRITE_ALLOWLIST"
+            );
+            assert_eq!(classify_operation_risk(op), AiActionRiskTier::SafeWrite);
+        }
+
+        // Security-sensitive / destructive writes in AI_WRITE_ALLOWLIST must stay GuardedWrite.
+        for op in [
+            "update_certificate_settings",
+            "update_service_tls",
+            "update_container_security",
+            "delete_service",
+            "stop_service",
+            "create_custom_domain",
+            "update_project",
+        ] {
+            assert_eq!(
+                classify_operation_risk(op),
+                AiActionRiskTier::GuardedWrite,
+                "`{op}` must require human approval"
+            );
+        }
+
+        // High-risk global / destructive / credential-minting ops must stay Forbidden.
+        for op in [
+            "delete_project",
+            "update_settings",
+            "create_oidc_provider",
+            "create_api_key",
+            "create_deployment_token",
+            "delete_backup",
+            "unknown_future_operation",
+        ] {
+            assert_eq!(
+                classify_operation_risk(op),
+                AiActionRiskTier::Forbidden,
+                "`{op}` must be forbidden"
+            );
+        }
+
+        // Read operations (GET and safe POST) classify as Read.
+        assert_eq!(
+            classify_operation_risk("get_projects"),
+            AiActionRiskTier::Read
+        );
+        assert_eq!(
+            classify_operation_risk("resolve_dns_name"),
+            AiActionRiskTier::Read
+        );
     }
 }

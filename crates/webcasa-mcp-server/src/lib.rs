@@ -27,6 +27,7 @@
 //! (default: `false`).  `GET /mcp/tools` returns `404` when the flag is off,
 //! signalling the wizard that MCP is not yet configured on this instance.
 
+pub mod approval;
 pub mod audit;
 pub mod error;
 pub mod handlers;
@@ -50,6 +51,7 @@ use webcasa_config::ConfigService;
 use webcasa_core::RequestMetadata;
 
 pub use plugin::McpServerPlugin;
+pub use webcasa_ai_api_tools::AiActionRiskTier;
 
 use error::McpError;
 use proposal::ProposalStore;
@@ -62,6 +64,21 @@ pub trait McpToolExtension: Send + Sync {
     /// Read-only tools are always returned; write-capable tools are only returned when
     /// `write_enabled` is `true`.
     fn tools(&self, write_enabled: bool) -> Vec<McpTool>;
+
+    /// Authoritative risk tier for a tool owned by this extension.
+    /// Defaults to fail-closed [`webcasa_ai_api_tools::AiActionRiskTier::GuardedWrite`].
+    fn tool_risk_tier(&self, _name: &str) -> webcasa_ai_api_tools::AiActionRiskTier {
+        webcasa_ai_api_tools::AiActionRiskTier::GuardedWrite
+    }
+
+    /// Optional target project ID extracted from tool arguments, used by
+    /// `McpHandlerState` to enforce `ApiKeyScope` confinement uniformly across
+    /// all extensions.
+    fn target_project_id(&self, _name: &str, args: &serde_json::Value) -> Option<i32> {
+        args.get("project_id")
+            .and_then(serde_json::Value::as_i64)
+            .and_then(|v| i32::try_from(v).ok())
+    }
 
     /// Execute a tool owned by this extension.
     async fn call_tool(
@@ -92,6 +109,8 @@ pub struct McpHandlerState {
     pub proposals: Arc<ProposalStore>,
     /// Audit sink for confirmed virtual CLI writes.
     pub audit_service: Arc<dyn webcasa_core::AuditLogger>,
+    /// Persistent out-of-band human approval service for guarded AI writes.
+    pub approval_service: Option<Arc<approval::AiApprovalService>>,
     /// Dynamically registered MCP tool extensions (thread-safe, test-isolated).
     pub(crate) extensions: ArcSwap<Vec<Arc<dyn McpToolExtension>>>,
 }

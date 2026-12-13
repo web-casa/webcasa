@@ -168,6 +168,15 @@ export const settingsNavigationGroups: SettingsNavigationGroup[] = [
         keywords: ['pqc', 'post-quantum', 'ml-kem', 'tls', 'acme', '2027', 'certificate'],
       },
       {
+        title: 'AI Approvals',
+        url: '/settings/ai-approvals',
+        icon: ShieldCheckSolarIcon,
+        description:
+          'Review and approve guarded AI write requests and remote SSH actions out of band.',
+        descriptionKey: 'settings.desc.aiApprovals',
+        keywords: ['ai', 'approval', 'mcp', 'guarded', 'ssh', 'safety'],
+      },
+      {
         title: 'Shield proposals',
         url: '/settings/shield-proposals',
         icon: ShieldCheckSolarIcon,

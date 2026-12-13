@@ -4,6 +4,7 @@
 pub mod acme_accounts;
 pub mod acme_orders;
 pub mod address_tailnet_principals;
+pub mod ai_action_approvals;
 pub mod ai_pending_actions;
 pub mod ai_provider_keys;
 pub mod ai_provider_models;

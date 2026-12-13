@@ -10,8 +10,9 @@ use crate::{
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use webcasa_ai_api_tools::{
+    classify_operation_risk,
     redaction::{redact_api_proposal, redact_api_result, redact_json_string, redact_value},
-    ApiCallScope, ProjectSelectorScope, WritePrepareOutcome,
+    AiActionRiskTier, ApiCallScope, ProjectSelectorScope, WriteApproval, WritePrepareOutcome,
 };
 use webcasa_authz::AuthContext;
 
@@ -20,6 +21,7 @@ pub(crate) struct VirtualCli {
     pub write_api_tools: std::sync::Arc<webcasa_ai_api_tools::WriteApiToolsHandle>,
     pub proposals: std::sync::Arc<crate::proposal::ProposalStore>,
     pub audit_service: std::sync::Arc<dyn webcasa_core::AuditLogger>,
+    pub approval_service: Option<std::sync::Arc<crate::approval::AiApprovalService>>,
 }
 
 /// Describe the read tool and, when enabled, the proposal/confirmation tools.
@@ -44,11 +46,16 @@ pub(crate) fn tools(write: bool) -> Vec<McpTool> {
     tools
 }
 
-/// Preserve the authenticated actor and request origin during REST replay.
+/// Preserve the authenticated actor, immutable API key scope, and request
+/// origin during REST replay.
 fn scope(auth: &AuthContext, metadata: &webcasa_core::RequestMetadata) -> ApiCallScope {
+    let project_scope = match auth.api_key_scope() {
+        Some(api_scope) => ProjectSelectorScope::Allowed(vec![api_scope.project_id]),
+        None => ProjectSelectorScope::Unrestricted,
+    };
     ApiCallScope {
         auth: auth.clone(),
-        project_scope: ProjectSelectorScope::Unrestricted,
+        project_scope,
         origin: Some(webcasa_core::ai_tool_call::AiToolOrigin {
             chat_id: None,
             agent_name: None,
@@ -176,21 +183,138 @@ pub(crate) async fn execute(
             },
         }),
         WritePrepareOutcome::Prepared(prepared) => {
-            let review = json!({"operation": prepared.operation_id, "description": safe(&prepared.summary),
-                "parameters": redact_api_proposal(&prepared.operation_id, &prepared.params)});
-            let pending = PendingWrite {
-                user_id: auth.user_id(),
-                key_id: key_id(auth)?,
-                operation_id: prepared.operation_id,
-                method: prepared.method,
-                path: prepared.path,
-                params: prepared.params,
-                plugin_revision: prepared.plugin_revision,
+            let risk_tier = if prepared.plugin_revision.is_some() {
+                // Dynamic plugin write tools always default to fail-closed GuardedWrite.
+                AiActionRiskTier::GuardedWrite
+            } else {
+                classify_operation_risk(&prepared.operation_id)
             };
-            let token = state
-                .proposals
-                .create("webcasa_write".into(), serde_json::to_value(pending)?);
-            Ok(McpToolResult::text_with_proposal_token(format!("{}\nAsk the human to approve, then call confirm_action. Token expires in 5 minutes.", cap_output(review.to_string())), token))
+            match risk_tier {
+                AiActionRiskTier::Forbidden if state.approval_service.is_some() => {
+                    return Err(McpError::PermissionDenied {
+                        tool: prepared.operation_id,
+                        reason: "operation is forbidden for AI sessions".to_string(),
+                    });
+                }
+                AiActionRiskTier::SafeWrite => {
+                    let result = caller
+                        .execute_approved_write(
+                            &prepared.operation_id,
+                            prepared.params,
+                            &scope(auth, metadata),
+                            prepared.plugin_revision.as_deref(),
+                            WriteApproval::ProposalToken,
+                        )
+                        .await;
+                    let event = McpCliWriteAudit {
+                        context: AuditContext {
+                            user_id: auth.user_id(),
+                            ip_address: Some(metadata.ip_address.clone()),
+                            user_agent: metadata.user_agent.clone(),
+                        },
+                        operation_id: prepared.operation_id.clone(),
+                        method: prepared.method,
+                        path: prepared.path,
+                        succeeded: result.is_ok(),
+                    };
+                    if let Err(error) = state.audit_service.create_audit_log(&event).await {
+                        tracing::error!(
+                            operation_id = %event.operation_id,
+                            %error,
+                            "Failed to audit MCP safe_write execution"
+                        );
+                    }
+                    return result
+                        .map(|response| {
+                            McpToolResult::text(cap_output(
+                                json!({
+                                    "risk_tier": "safe_write",
+                                    "operation": event.operation_id,
+                                    "status": response.status,
+                                    "data": redact_api_result(&event.operation_id, &response.body),
+                                    "truncated": response.truncated
+                                })
+                                .to_string(),
+                            ))
+                        })
+                        .map_err(safe_error);
+                }
+                AiActionRiskTier::GuardedWrite
+                | AiActionRiskTier::Read
+                | AiActionRiskTier::Forbidden => {
+                    let review = json!({
+                        "operation": prepared.operation_id,
+                        "risk_tier": risk_tier.as_str(),
+                        "method": prepared.method,
+                        "path": prepared.path,
+                        "description": safe(&prepared.summary),
+                        "parameters": redact_api_proposal(&prepared.operation_id, &prepared.params),
+                    });
+                    if let Some(approval_service) = state.approval_service.as_ref() {
+                        let project_id = prepared
+                            .params
+                            .get("project_id")
+                            .and_then(Value::as_i64)
+                            .and_then(|v| i32::try_from(v).ok())
+                            .or_else(|| auth.api_key_scope().map(|s| s.project_id));
+                        let queued = approval_service
+                            .enqueue_guarded_write(
+                                crate::approval::EnqueueApprovalInput {
+                                    action_kind: "mcp_virtual_cli".to_string(),
+                                    tool_name: prepared.operation_id.clone(),
+                                    project_id,
+                                    requested_by_user_id: auth.user_id(),
+                                    requested_by_key_id: auth.api_key_info().map(|(_, id)| id),
+                                    redacted_preview: review,
+                                    payload: crate::approval::StoredApprovalPayload {
+                                        operation_id: prepared.operation_id,
+                                        method: prepared.method,
+                                        path: prepared.path,
+                                        params: prepared.params,
+                                        plugin_revision: prepared.plugin_revision,
+                                    },
+                                    target_state_fingerprint: None,
+                                },
+                                metadata,
+                            )
+                            .await
+                            .map_err(|e| McpError::ExtensionFailure {
+                                tool: name.to_string(),
+                                reason: e.to_string(),
+                            })?;
+                        return Ok(McpToolResult::text(cap_output(
+                            json!({
+                                "status": "pending_human_approval",
+                                "risk_tier": "guarded_write",
+                                "approval_id": queued.id,
+                                "expires_at": queued.expires_at,
+                                "console_path": crate::approval::APPROVAL_CONSOLE_PATH,
+                                "message": "This guarded write cannot be self-confirmed over MCP. Ask a human operator to review and approve it in the Web.Casa console."
+                            })
+                            .to_string(),
+                        )));
+                    }
+                    let pending = PendingWrite {
+                        user_id: auth.user_id(),
+                        key_id: key_id(auth)?,
+                        operation_id: prepared.operation_id,
+                        method: prepared.method,
+                        path: prepared.path,
+                        params: prepared.params,
+                        plugin_revision: prepared.plugin_revision,
+                    };
+                    let token = state
+                        .proposals
+                        .create("webcasa_write".into(), serde_json::to_value(pending)?);
+                    Ok(McpToolResult::text_with_proposal_token(
+                        format!(
+                            "{}\nAsk the human to approve, then call confirm_action. Token expires in 5 minutes.",
+                            cap_output(review.to_string())
+                        ),
+                        token,
+                    ))
+                }
+            }
         }
     }
 }
@@ -390,6 +514,7 @@ mod tests {
                 write_api_tools: write,
                 proposals: Arc::new(crate::proposal::ProposalStore::new()),
                 audit_service: audit.clone(),
+                approval_service: None,
             },
             writes,
             audit,

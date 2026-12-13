@@ -453,7 +453,8 @@ fn classify_api_key_lookup<T>(
             | E::ExpiryInPast { .. }
             | E::PermissionsNeedCustomRole { .. }
             | E::PermissionsImmutable { .. }
-            | E::ExpiryRequired { .. },
+            | E::ExpiryRequired { .. }
+            | E::EphemeralExpiryImmutable { .. },
         )) => CredentialLookup::Rejected,
         Err(LookupTimedOut) => CredentialLookup::Unavailable(timed_out_reason()),
     }

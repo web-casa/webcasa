@@ -37,6 +37,7 @@
 //! See ADR-024 for the full design rationale and phased plan.
 
 pub mod allowlists;
+pub use allowlists::{classify_operation_risk, AiActionRiskTier, AI_SAFE_WRITE_ALLOWLIST};
 mod caller;
 mod cli;
 mod error;

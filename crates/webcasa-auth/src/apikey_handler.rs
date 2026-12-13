@@ -3,10 +3,11 @@
 
 use axum::{
     extract::{Path, Query, State},
-    http::StatusCode,
+    http::{header, HeaderMap, StatusCode},
     response::{IntoResponse, Json},
     Extension,
 };
+use chrono::Utc;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use webcasa_core::problemdetails::Problem;
@@ -198,7 +199,242 @@ pub async fn create_api_key(
         webcasa_core::TelemetryEventKind::ApiKeyCreated,
     ));
 
-    Ok((StatusCode::CREATED, Json(api_key)))
+    Ok((
+        StatusCode::CREATED,
+        [(header::CACHE_CONTROL, "no-store")],
+        Json(api_key),
+    ))
+}
+
+/// Server-enforced short-lived AI pass presets.
+///
+/// Permissions and TTL ceilings are fixed on the server so clients cannot widen
+/// grants or mint long-lived credentials through the preset endpoint.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum AiTokenPreset {
+    /// 2h read-only troubleshooting pass (unscoped).
+    ReadonlyTroubleshoot,
+    /// 2h project-scoped deployment pass (requires `project_id`).
+    ProjectDeploy,
+    /// 4h read-only security & certificate/SSH audit pass (unscoped).
+    SecurityAudit,
+}
+
+impl AiTokenPreset {
+    pub fn default_ttl_hours(self) -> i64 {
+        match self {
+            Self::ReadonlyTroubleshoot => 2,
+            Self::ProjectDeploy => 2,
+            Self::SecurityAudit => 4,
+        }
+    }
+
+    pub fn default_name_prefix(self) -> &'static str {
+        match self {
+            Self::ReadonlyTroubleshoot => "ai-pass-readonly",
+            Self::ProjectDeploy => "ai-pass-deploy",
+            Self::SecurityAudit => "ai-pass-security-audit",
+        }
+    }
+
+    pub fn permissions(self) -> Vec<String> {
+        match self {
+            Self::ReadonlyTroubleshoot => vec![
+                "projects:read",
+                "deployments:read",
+                "environments:read",
+                "logs:read",
+                "metrics:read",
+                "domains:read",
+                "external_services:read",
+                "error_tracking:read",
+                "pipelines:read",
+            ],
+            Self::ProjectDeploy => vec![
+                "projects:read",
+                "deployments:read",
+                "deployments:create",
+                "environments:read",
+                "logs:read",
+                "pipelines:read",
+                "pipelines:execute",
+            ],
+            Self::SecurityAudit => vec![
+                "domains:read",
+                "settings:read",
+                "system:read",
+                "audit:read",
+                "vulnerability_scans:read",
+                "projects:read",
+            ],
+        }
+        .into_iter()
+        .map(String::from)
+        .collect()
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct CreateAiPresetApiKeyRequest {
+    pub preset: AiTokenPreset,
+    /// Optional custom label; defaults to a timestamped preset name.
+    pub name: Option<String>,
+    /// Required when `preset == "project_deploy"`; ignored/rejected for unscoped presets.
+    pub project_id: Option<i32>,
+    /// Optional environment confinement for `project_deploy`.
+    pub environment_id: Option<i32>,
+    /// Optional lifetime in hours (must be in `1..=24`; defaults to the preset's TTL).
+    pub ttl_hours: Option<i64>,
+}
+
+#[utoipa::path(
+    post,
+    path = "/api-keys/presets",
+    request_body = CreateAiPresetApiKeyRequest,
+    responses(
+        (status = 201, description = "Short-lived AI preset pass created", body = CreateApiKeyResponse),
+        (status = 400, description = "Bad request: missing project_id for project_deploy or invalid ttl_hours"),
+        (status = 401, description = "Unauthorized"),
+        (status = 403, description = "Forbidden: requires interactive human browser session and same-origin request"),
+        (status = 428, description = "Recent MFA verification required"),
+        (status = 409, description = "Conflict - API key name already exists"),
+        (status = 500, description = "Internal server error")
+    ),
+    tag = "API Keys",
+    security(
+        ("bearer_auth" = [])
+    )
+)]
+pub async fn create_ai_preset_api_key(
+    RequireAuth(auth): RequireAuth,
+    State(state): State<Arc<ApiKeyState>>,
+    Extension(metadata): Extension<RequestMetadata>,
+    headers: HeaderMap,
+    Json(request): Json<CreateAiPresetApiKeyRequest>,
+) -> Result<impl IntoResponse, Problem> {
+    if !auth.is_session() || auth.session_id().is_none() {
+        return Err(webcasa_core::error_builder::ErrorBuilder::new(StatusCode::FORBIDDEN)
+            .type_("https://temps.sh/probs/browser-session-required")
+            .title("Browser Session Required")
+            .detail(
+                "Minting a short-lived AI pass requires an interactive human browser session; \
+                 API keys, CLI tokens, and deployment tokens cannot mint preset passes.",
+            )
+            .build());
+    }
+    crate::verify_same_origin_csrf(&headers)?;
+
+    permission_guard!(auth, ApiKeysCreate);
+
+    let ttl_hours = request
+        .ttl_hours
+        .unwrap_or_else(|| request.preset.default_ttl_hours());
+    if !(1..=24).contains(&ttl_hours) {
+        return Err(webcasa_core::error_builder::ErrorBuilder::new(StatusCode::BAD_REQUEST)
+            .type_("https://temps.sh/probs/invalid-ttl")
+            .title("Invalid Short-Lived Pass TTL")
+            .detail(format!(
+                "ttl_hours must be between 1 and 24 hours for short-lived AI passes (got {ttl_hours})."
+            ))
+            .build());
+    }
+
+    let (project_id, environment_id) = match request.preset {
+        AiTokenPreset::ProjectDeploy => {
+            let pid = request.project_id.filter(|id| *id > 0).ok_or_else(|| {
+                webcasa_core::error_builder::ErrorBuilder::new(StatusCode::BAD_REQUEST)
+                    .type_("https://temps.sh/probs/project-id-required")
+                    .title("Project Scope Required")
+                    .detail(
+                        "The project_deploy preset requires a positive project_id so the pass is \
+                         strictly confined to a single project.",
+                    )
+                    .build()
+            })?;
+            (Some(pid), request.environment_id)
+        }
+        AiTokenPreset::ReadonlyTroubleshoot | AiTokenPreset::SecurityAudit => {
+            if request.project_id.is_some() || request.environment_id.is_some() {
+                return Err(webcasa_core::error_builder::ErrorBuilder::new(StatusCode::BAD_REQUEST)
+                    .type_("https://temps.sh/probs/unexpected-scope")
+                    .title("Preset Does Not Accept Project Scope")
+                    .detail(
+                        "Only the project_deploy preset accepts project_id/environment_id.",
+                    )
+                    .build());
+            }
+            (None, None)
+        }
+    };
+
+    let permissions = request.preset.permissions();
+    let default_name = format!(
+        "{}-{}",
+        request.preset.default_name_prefix(),
+        Utc::now().format("%Y%m%d-%H%M%S")
+    );
+    let name = request
+        .name
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(String::from)
+        .unwrap_or(default_name);
+
+    let create_req = CreateApiKeyRequest {
+        name,
+        role_type: "custom".to_string(),
+        permissions: Some(permissions.clone()),
+        expires_at: Some(Utc::now() + chrono::Duration::hours(ttl_hours)),
+        project_id,
+        environment_id,
+    };
+
+    enforce_permission_ceiling(&auth, &create_req)?;
+
+    crate::require_sensitive_action(
+        state.sensitive_action_authorizer.as_ref(),
+        &auth,
+        webcasa_core::SensitiveAction::CreateApiKey,
+    )
+    .await?;
+
+    let api_key = state
+        .api_key_service
+        .create_api_key(auth.user_id(), create_req.into())
+        .await
+        .map_err(|e| e.to_problem())?;
+
+    let audit = ApiKeyCreatedAudit {
+        context: AuditContext {
+            user_id: auth.user_id(),
+            ip_address: Some(metadata.ip_address.clone()),
+            user_agent: metadata.user_agent.clone(),
+        },
+        api_key_id: api_key.id,
+        api_key_name: api_key.name.clone(),
+        project_id: api_key.project_id,
+        environment_id: api_key.environment_id,
+        role_type: "custom".to_string(),
+        permissions: Some(permissions),
+    };
+    if let Err(e) = state.audit_service.create_audit_log(&audit).await {
+        error!(
+            "Failed to create audit log for AI preset API key {} creation: {}",
+            api_key.id, e
+        );
+    }
+
+    state.telemetry.report(webcasa_core::TelemetryEvent::new(
+        webcasa_core::TelemetryEventKind::ApiKeyCreated,
+    ));
+
+    Ok((
+        StatusCode::CREATED,
+        [(header::CACHE_CONTROL, "no-store")],
+        Json(api_key),
+    ))
 }
 
 #[utoipa::path(
@@ -601,6 +837,7 @@ pub async fn get_ai_harness_status(
 #[openapi(
     paths(
         create_api_key,
+        create_ai_preset_api_key,
         list_api_keys,
         get_api_key,
         update_api_key,
@@ -614,6 +851,8 @@ pub async fn get_ai_harness_status(
     components(
         schemas(
             CreateApiKeyRequest,
+            CreateAiPresetApiKeyRequest,
+            AiTokenPreset,
             UpdateApiKeyRequest,
             ApiKeyResponse,
             CreateApiKeyResponse,
@@ -1276,5 +1515,176 @@ mod tests {
         };
         assert_eq!(error.status_code, StatusCode::NOT_FOUND);
         assert!(audit.entries.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn preset_pass_rejects_api_key_and_non_persisted_session_callers() {
+        let req = CreateAiPresetApiKeyRequest {
+            preset: AiTokenPreset::ReadonlyTroubleshoot,
+            name: None,
+            project_id: None,
+            environment_id: None,
+            ttl_hours: None,
+        };
+        for auth in [api_key_auth(Role::Admin), user_auth(Role::Admin)] {
+            let err = match create_ai_preset_api_key(
+                RequireAuth(auth),
+                State(guarded_state()),
+                Extension(request_metadata()),
+                HeaderMap::new(),
+                Json(req.clone()),
+            )
+            .await
+            {
+                Err(err) => err,
+                Ok(_) => panic!("non-persisted session must be rejected"),
+            };
+            assert_eq!(err.status_code, StatusCode::FORBIDDEN);
+        }
+    }
+
+    #[tokio::test]
+    async fn preset_pass_rejects_cross_site_csrf_request() {
+        let mut headers = HeaderMap::new();
+        headers.insert(
+            "sec-fetch-site",
+            axum::http::HeaderValue::from_static("cross-site"),
+        );
+        let err = match create_ai_preset_api_key(
+            RequireAuth(persisted_admin_auth()),
+            State(guarded_state()),
+            Extension(request_metadata()),
+            headers,
+            Json(CreateAiPresetApiKeyRequest {
+                preset: AiTokenPreset::ReadonlyTroubleshoot,
+                name: None,
+                project_id: None,
+                environment_id: None,
+                ttl_hours: Some(2),
+            }),
+        )
+        .await
+        {
+            Err(err) => err,
+            Ok(_) => panic!("cross-site request must be rejected"),
+        };
+        assert_eq!(err.status_code, StatusCode::FORBIDDEN);
+    }
+
+    #[tokio::test]
+    async fn preset_pass_validates_ttl_and_project_scope_requirements() {
+        let err_ttl = match create_ai_preset_api_key(
+            RequireAuth(persisted_admin_auth()),
+            State(guarded_state()),
+            Extension(request_metadata()),
+            HeaderMap::new(),
+            Json(CreateAiPresetApiKeyRequest {
+                preset: AiTokenPreset::ReadonlyTroubleshoot,
+                name: None,
+                project_id: None,
+                environment_id: None,
+                ttl_hours: Some(25),
+            }),
+        )
+        .await
+        {
+            Err(err) => err,
+            Ok(_) => panic!("ttl > 24h must be rejected"),
+        };
+        assert_eq!(err_ttl.status_code, StatusCode::BAD_REQUEST);
+
+        let err_missing_project = match create_ai_preset_api_key(
+            RequireAuth(persisted_admin_auth()),
+            State(guarded_state()),
+            Extension(request_metadata()),
+            HeaderMap::new(),
+            Json(CreateAiPresetApiKeyRequest {
+                preset: AiTokenPreset::ProjectDeploy,
+                name: None,
+                project_id: None,
+                environment_id: None,
+                ttl_hours: Some(2),
+            }),
+        )
+        .await
+        {
+            Err(err) => err,
+            Ok(_) => panic!("project_deploy without project_id must be rejected"),
+        };
+        assert_eq!(err_missing_project.status_code, StatusCode::BAD_REQUEST);
+    }
+
+    #[test]
+    fn preset_permissions_never_grant_api_keys_or_secrets_read() {
+        for preset in [
+            AiTokenPreset::ReadonlyTroubleshoot,
+            AiTokenPreset::ProjectDeploy,
+            AiTokenPreset::SecurityAudit,
+        ] {
+            let perms = preset.permissions();
+            assert!(!perms.is_empty());
+            for perm in &perms {
+                assert!(
+                    !perm.starts_with("api_keys:"),
+                    "preset {preset:?} must never grant {perm}"
+                );
+                assert_ne!(
+                    perm, "secrets:read",
+                    "preset {preset:?} must never grant secrets:read"
+                );
+                assert_ne!(
+                    perm, "system:admin",
+                    "preset {preset:?} must never grant system:admin"
+                );
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn ephemeral_key_expiry_cannot_be_extended() {
+        let now = Utc::now();
+        let ephemeral = webcasa_entities::api_keys::Model {
+            id: 99,
+            name: "ai-pass-readonly-test".to_string(),
+            key_hash: "hash".to_string(),
+            key_prefix: "wc_test".to_string(),
+            user_id: 42,
+            role_type: "custom".to_string(),
+            permissions: Some(r#"["projects:read"]"#.to_string()),
+            is_active: true,
+            expires_at: Some(now + chrono::Duration::hours(2)),
+            last_used_at: None,
+            created_at: now,
+            updated_at: now,
+            project_id: None,
+            environment_id: None,
+            service_id: None,
+        };
+        let db = MockDatabase::new(DatabaseBackend::Postgres)
+            .append_query_results([vec![ephemeral]])
+            .into_connection();
+        let service = ApiKeyService::new(Arc::new(db));
+        let err = service
+            .update_api_key(
+                42,
+                99,
+                crate::apikey_service::UpdateApiKeyRequest {
+                    name: None,
+                    is_active: None,
+                    permissions: None,
+                    expires_at: Some(Some(now + chrono::Duration::hours(48))),
+                },
+            )
+            .await
+            .expect_err("extending ephemeral key expiry must fail");
+        assert!(
+            matches!(
+                err,
+                crate::apikey_service::ApiKeyServiceError::EphemeralExpiryImmutable {
+                    api_key_id: 99
+                }
+            ),
+            "unexpected error: {err:?}"
+        );
     }
 }

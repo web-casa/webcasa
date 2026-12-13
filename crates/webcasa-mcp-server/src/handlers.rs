@@ -359,7 +359,9 @@ async fn handle_tool_call(
         .await;
     }
 
-    // Dispatch to registered MCP extensions owning this tool name.
+    // Dispatch to registered MCP extensions owning this tool name, enforcing
+    // risk-tier classification and `ApiKeyScope` confinement uniformly at the
+    // MCP server boundary.
     let extensions = state.extensions.load();
     for ext in extensions.iter() {
         if ext
@@ -367,6 +369,39 @@ async fn handle_tool_call(
             .iter()
             .any(|t| t.name == tool_name)
         {
+            let risk = ext.tool_risk_tier(tool_name);
+            if risk == webcasa_ai_api_tools::AiActionRiskTier::Forbidden {
+                return Err(McpError::PermissionDenied {
+                    tool: tool_name.to_string(),
+                    reason: "extension tool is forbidden".to_string(),
+                });
+            }
+            if risk != webcasa_ai_api_tools::AiActionRiskTier::Read && !write_enabled {
+                return Err(McpError::WriteNotEnabled);
+            }
+            if let Some(api_scope) = auth.api_key_scope() {
+                match ext.target_project_id(tool_name, args) {
+                    Some(pid) if pid != api_scope.project_id => {
+                        return Err(McpError::PermissionDenied {
+                            tool: tool_name.to_string(),
+                            reason: format!(
+                                "API key is scoped to project {}, cannot access project {pid}",
+                                api_scope.project_id
+                            ),
+                        });
+                    }
+                    None if risk != webcasa_ai_api_tools::AiActionRiskTier::Read => {
+                        return Err(McpError::PermissionDenied {
+                            tool: tool_name.to_string(),
+                            reason: format!(
+                                "project-scoped API key (project {}) cannot invoke unscoped write tool '{tool_name}'",
+                                api_scope.project_id
+                            ),
+                        });
+                    }
+                    _ => {}
+                }
+            }
             return ext
                 .call_tool(tool_name, args, auth, metadata, write_enabled)
                 .await;
@@ -520,6 +555,7 @@ mod tests {
             config_service,
             proposals: Arc::new(crate::proposal::ProposalStore::new()),
             audit_service: Arc::new(NoopAudit),
+            approval_service: None,
             extensions: arc_swap::ArcSwap::from_pointee(Vec::new()),
         })
     }

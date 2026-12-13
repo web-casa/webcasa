@@ -85,6 +85,10 @@ impl TempsPlugin for ApiKeyPlugin {
         // Build API key management routes
         let apikey_routes: Router = Router::new()
             .route("/api-keys", post(apikey_handler::create_api_key))
+            .route(
+                "/api-keys/presets",
+                post(apikey_handler::create_ai_preset_api_key),
+            )
             .route("/api-keys", get(apikey_handler::list_api_keys))
             .route("/api-keys/{id}", get(apikey_handler::get_api_key))
             .route("/api-keys/{id}", patch(apikey_handler::update_api_key))

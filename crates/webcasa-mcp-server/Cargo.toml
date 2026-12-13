@@ -13,27 +13,33 @@ homepage.workspace = true
 
 [dependencies]
 webcasa-ai-api-tools = { path = "../webcasa-ai-api-tools" }
+webcasa-auth = { path = "../webcasa-auth" }
 webcasa-authz = { path = "../webcasa-authz" }
 webcasa-core = { path = "../webcasa-core" }
 webcasa-config = { path = "../webcasa-config" }
+webcasa-database = { path = "../webcasa-database" }
+webcasa-entities = { path = "../webcasa-entities" }
 
 arc-swap = { workspace = true }
 async-trait = { workspace = true }
+chrono = { workspace = true }
+hex = { workspace = true }
+sea-orm = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
+sha2 = { workspace = true }
 axum = { workspace = true }
 thiserror = { workspace = true }
 tracing = { workspace = true }
+utoipa = { workspace = true }
 uuid = { workspace = true }
 
 [dev-dependencies]
-utoipa = { workspace = true }
 tokio = { workspace = true }
 serde_json = { workspace = true }
-sea-orm = { workspace = true }
-webcasa-entities = { path = "../webcasa-entities" }
 async-trait = { workspace = true }
-chrono = { workspace = true }
+tempfile = { workspace = true }
+webcasa-migrations = { path = "../webcasa-migrations" }
 
 [lints]
 workspace = true
