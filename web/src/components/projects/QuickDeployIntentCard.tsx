@@ -100,16 +100,24 @@ export function QuickDeployIntentCard() {
 
   const handleProceed = () => {
     if (!plan) return
-    const params = new URLSearchParams()
     if (mode === 'repo' && repoUrl.trim()) {
-      params.set('source', 'git-url')
-      params.set('repo', repoUrl.trim())
-    } else if (mode === 'image') {
-      params.set('source', 'docker-image')
-    } else if (mode === 'compose') {
-      params.set('source', 'compose')
+      const params = new URLSearchParams({
+        source: 'git-url',
+        repo: repoUrl.trim(),
+      })
+      navigate(`/projects/new?${params.toString()}`, {
+        state: { intentPlan: plan },
+      })
+      return
     }
-    navigate(`/projects/new?${params.toString()}`)
+    navigate('/projects/new?source=manual', {
+      state: {
+        intentPlan: plan,
+        sourceMode: mode,
+        dockerImage: mode === 'image' ? dockerImage.trim() : undefined,
+        composeYaml: mode === 'compose' ? composeYaml : undefined,
+      },
+    })
   }
 
   return (
@@ -142,21 +150,30 @@ export function QuickDeployIntentCard() {
               <Button
                 size="sm"
                 variant={mode === 'repo' ? 'default' : 'outline'}
-                onClick={() => setMode('repo')}
+                onClick={() => {
+                  setMode('repo')
+                  setPlan(null)
+                }}
               >
                 {t('projects.quickIntent.modeRepo')}
               </Button>
               <Button
                 size="sm"
                 variant={mode === 'compose' ? 'default' : 'outline'}
-                onClick={() => setMode('compose')}
+                onClick={() => {
+                  setMode('compose')
+                  setPlan(null)
+                }}
               >
                 {t('projects.quickIntent.modeCompose')}
               </Button>
               <Button
                 size="sm"
                 variant={mode === 'image' ? 'default' : 'outline'}
-                onClick={() => setMode('image')}
+                onClick={() => {
+                  setMode('image')
+                  setPlan(null)
+                }}
               >
                 {t('projects.quickIntent.modeImage')}
               </Button>
@@ -165,7 +182,10 @@ export function QuickDeployIntentCard() {
             {mode === 'repo' && (
               <Input
                 value={repoUrl}
-                onChange={(e) => setRepoUrl(e.target.value)}
+                onChange={(e) => {
+                  setRepoUrl(e.target.value)
+                  setPlan(null)
+                }}
                 placeholder="https://github.com/owner/repo"
               />
             )}
@@ -173,7 +193,10 @@ export function QuickDeployIntentCard() {
               <Textarea
                 rows={5}
                 value={composeYaml}
-                onChange={(e) => setComposeYaml(e.target.value)}
+                onChange={(e) => {
+                  setComposeYaml(e.target.value)
+                  setPlan(null)
+                }}
                 placeholder="services:\n  web:\n    image: node:22\n    ports:\n      - '3000:3000'"
                 className="font-mono text-xs"
               />
@@ -181,7 +204,10 @@ export function QuickDeployIntentCard() {
             {mode === 'image' && (
               <Input
                 value={dockerImage}
-                onChange={(e) => setDockerImage(e.target.value)}
+                onChange={(e) => {
+                  setDockerImage(e.target.value)
+                  setPlan(null)
+                }}
                 placeholder="ghcr.io/org/app:latest"
               />
             )}

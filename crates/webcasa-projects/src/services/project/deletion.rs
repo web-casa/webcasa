@@ -306,6 +306,36 @@ impl ProjectService {
             return Ok(false);
         }
 
+        // Atomically verify deletion protection lock inside the same write
+        // transaction as setting `is_deleted = true`, serializing with
+        // `set_deletion_lock` and eliminating TOCTOU races.
+        match txn
+            .query_one_raw(sea_orm::Statement::from_sql_and_values(
+                sea_orm::DbBackend::Sqlite,
+                "SELECT 1 FROM resource_deletion_locks WHERE resource_type = 'project' AND resource_id = ?1",
+                [project_id.into()],
+            ))
+            .await
+        {
+            Ok(Some(_)) => {
+                return Err(ProjectError::Other(format!(
+                    "Project {project_id} ('{}') is protected by a deletion lock; disable deletion protection before deleting.",
+                    project.name
+                )));
+            }
+            Ok(None) => {}
+            Err(err) => {
+                let msg = err.to_string().to_ascii_lowercase();
+                if !(msg.contains("no such table") && msg.contains("resource_deletion_locks")) {
+                    return Err(ProjectError::DatabaseError {
+                        reason: format!(
+                            "Failed to verify deletion protection lock for project {project_id}: {err}"
+                        ),
+                    });
+                }
+            }
+        }
+
         let mut active: projects::ActiveModel = project.into();
         active.is_deleted = Set(true);
         active.deleted_at = Set(Some(chrono::Utc::now()));

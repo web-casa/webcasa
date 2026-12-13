@@ -239,8 +239,18 @@ pub async fn get_project_diagnostic_bundle(
     Query(query): Query<DiagnosticBundleQuery>,
 ) -> Result<impl IntoResponse, Problem> {
     deny_deployment_token!(auth);
-    permission_guard!(auth, ProjectsRead);
-    permission_guard!(auth, DeploymentsRead);
+    webcasa_auth::project_permission_guard!(
+        auth,
+        ProjectsRead,
+        project_id,
+        state.project_access_checker
+    );
+    webcasa_auth::project_permission_guard!(
+        auth,
+        DeploymentsRead,
+        project_id,
+        state.project_access_checker
+    );
 
     let effective_environment_id = authorize_project_read(
         &auth,

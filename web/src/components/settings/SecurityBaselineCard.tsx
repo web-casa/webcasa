@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2024-2026 Temps Contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
+import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { CheckCircle2, ShieldAlert, ShieldCheck, Wrench } from 'lucide-react'
 import { Link } from 'react-router'
@@ -43,7 +44,16 @@ async function fetchSecurityBaseline(): Promise<SecurityBaselineResponse> {
   return (await res.json()) as SecurityBaselineResponse
 }
 
-async function fixBaselineCheck(checkId: string): Promise<void> {
+interface SecurityBaselineFixResponse {
+  check_id: string
+  fixed: boolean
+  restart_required: boolean
+  baseline: SecurityBaselineResponse
+}
+
+async function fixBaselineCheck(
+  checkId: string
+): Promise<SecurityBaselineFixResponse> {
   const res = await fetch(
     `/api/security/baseline/${encodeURIComponent(checkId)}/fix`,
     {
@@ -61,11 +71,15 @@ async function fixBaselineCheck(checkId: string): Promise<void> {
     }
     throw new Error(detail)
   }
+  return (await res.json()) as SecurityBaselineFixResponse
 }
 
 export function SecurityBaselineCard() {
   const { t } = useI18n()
   const queryClient = useQueryClient()
+  const [restartRequiredChecks, setRestartRequiredChecks] = useState<string[]>(
+    []
+  )
 
   const baselineQuery = useQuery({
     queryKey: ['security-baseline'],
@@ -74,8 +88,15 @@ export function SecurityBaselineCard() {
 
   const fixMutation = useMutation({
     mutationFn: fixBaselineCheck,
-    onSuccess: () => {
-      toast.success(t('securityBaseline.toast.fixed'))
+    onSuccess: (res) => {
+      if (res.restart_required) {
+        setRestartRequiredChecks((prev) =>
+          prev.includes(res.check_id) ? prev : [...prev, res.check_id]
+        )
+        toast.info(t('securityBaseline.toast.fixedRestartRequired'))
+      } else {
+        toast.success(t('securityBaseline.toast.fixed'))
+      }
       void queryClient.invalidateQueries({ queryKey: ['security-baseline'] })
     },
     onError: (err: Error) => {
@@ -122,6 +143,11 @@ export function SecurityBaselineCard() {
         )}
       </CardHeader>
       <CardContent className="space-y-2.5">
+        {restartRequiredChecks.length > 0 && (
+          <div className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-300">
+            {t('securityBaseline.restartRequiredBanner')}
+          </div>
+        )}
         {data?.checks.map((check) => (
           <div
             key={check.id}
@@ -155,7 +181,9 @@ export function SecurityBaselineCard() {
                   onClick={() => fixMutation.mutate(check.id)}
                 >
                   <Wrench className="mr-1.5 h-3.5 w-3.5" />
-                  {t('securityBaseline.fixBtn')}
+                  {check.zero_downtime
+                    ? t('securityBaseline.fixBtn')
+                    : t('securityBaseline.fixBtnRestart')}
                 </Button>
               ) : check.setup_path ? (
                 <Button size="sm" variant="outline" asChild>

@@ -465,36 +465,20 @@ pub async fn set_deletion_lock(
 
     match resource_type.as_str() {
         "project" => {
-            permission_guard!(auth, ProjectsWrite);
-            if let Some(scope) = auth.api_key_scope() {
-                if scope.project_id != resource_id {
-                    return Err(ErrorBuilder::new(StatusCode::FORBIDDEN)
-                        .type_("https://temps.sh/probs/project-scope-denied")
-                        .title("Project Scope Denied")
-                        .detail(format!(
-                            "API key is scoped to project {}, cannot modify deletion lock for project {resource_id}.",
-                            scope.project_id
-                        ))
-                        .build());
-                }
+            if !auth.is_admin() && state.project_access_checker.is_none() {
+                return Err(ErrorBuilder::new(StatusCode::FORBIDDEN)
+                    .type_("https://temps.sh/probs/project-access-denied")
+                    .title("Project Access Denied")
+                    .detail("Project access checker is unavailable; failing closed.")
+                    .build());
             }
-            if !auth.is_admin() {
-                if let Some(checker) = state.project_access_checker.as_ref() {
-                    let allowed = checker
-                        .user_can_access_project(auth.user_id(), resource_id)
-                        .await
-                        .unwrap_or(false);
-                    if !allowed {
-                        return Err(ErrorBuilder::new(StatusCode::FORBIDDEN)
-                            .type_("https://temps.sh/probs/project-access-denied")
-                            .title("Project Access Denied")
-                            .detail(format!(
-                                "You do not have access to modify deletion protection for project {resource_id}."
-                            ))
-                            .build());
-                    }
-                }
-            }
+            webcasa_auth::project_permission_guard!(
+                auth,
+                ProjectsWrite,
+                resource_id,
+                state.project_access_checker
+            );
+            webcasa_auth::project_scope_guard!(auth, resource_id);
         }
         "external_service" => {
             permission_guard!(auth, ExternalServicesWrite);
@@ -524,9 +508,52 @@ pub async fn set_deletion_lock(
 
     let now = Utc::now().to_rfc3339();
     if req.locked {
-        state
-            .db
-            .execute_raw(Statement::from_sql_and_values(
+        // Prevent locking a project whose deletion teardown has already fenced it.
+        if resource_type == "project" {
+            let txn = sea_orm::TransactionTrait::begin(state.db.as_ref())
+                .await
+                .map_err(|e| {
+                    ErrorBuilder::new(StatusCode::INTERNAL_SERVER_ERROR)
+                        .type_("https://temps.sh/probs/deletion-lock-write-failed")
+                        .title("Failed to Begin Deletion Lock Transaction")
+                        .detail(e.to_string())
+                        .build()
+                })?;
+            let row = txn
+                .query_one_raw(Statement::from_sql_and_values(
+                    DbBackend::Sqlite,
+                    "SELECT is_deleted FROM projects WHERE id = ?1",
+                    [resource_id.into()],
+                ))
+                .await
+                .map_err(|e| {
+                    ErrorBuilder::new(StatusCode::INTERNAL_SERVER_ERROR)
+                        .type_("https://temps.sh/probs/deletion-lock-write-failed")
+                        .title("Failed to Verify Project State")
+                        .detail(e.to_string())
+                        .build()
+                })?;
+            let Some(row) = row else {
+                return Err(ErrorBuilder::new(StatusCode::NOT_FOUND)
+                    .type_("https://temps.sh/probs/project-not-found")
+                    .title("Project Not Found")
+                    .detail(format!("Project {resource_id} does not exist."))
+                    .build());
+            };
+            let is_deleted = row
+                .try_get::<bool>("", "is_deleted")
+                .or_else(|_| row.try_get::<i32>("", "is_deleted").map(|v| v != 0))
+                .unwrap_or(false);
+            if is_deleted {
+                return Err(ErrorBuilder::new(StatusCode::CONFLICT)
+                    .type_("https://temps.sh/probs/project-deletion-in-progress")
+                    .title("Project Deletion In Progress")
+                    .detail(format!(
+                        "Project {resource_id} is already fenced for deletion and cannot be locked."
+                    ))
+                    .build());
+            }
+            txn.execute_raw(Statement::from_sql_and_values(
                 DbBackend::Sqlite,
                 "INSERT INTO resource_deletion_locks (resource_type, resource_id, locked_by_user_id, reason, created_at) \
                  VALUES (?1, ?2, ?3, ?4, ?5) \
@@ -550,6 +577,41 @@ pub async fn set_deletion_lock(
                     .detail(e.to_string())
                     .build()
             })?;
+            txn.commit().await.map_err(|e| {
+                ErrorBuilder::new(StatusCode::INTERNAL_SERVER_ERROR)
+                    .type_("https://temps.sh/probs/deletion-lock-write-failed")
+                    .title("Failed to Commit Deletion Lock")
+                    .detail(e.to_string())
+                    .build()
+            })?;
+        } else {
+            state
+                .db
+                .execute_raw(Statement::from_sql_and_values(
+                    DbBackend::Sqlite,
+                    "INSERT INTO resource_deletion_locks (resource_type, resource_id, locked_by_user_id, reason, created_at) \
+                     VALUES (?1, ?2, ?3, ?4, ?5) \
+                     ON CONFLICT (resource_type, resource_id) DO UPDATE SET \
+                         locked_by_user_id = excluded.locked_by_user_id, \
+                         reason = excluded.reason, \
+                         created_at = excluded.created_at",
+                    [
+                        resource_type.clone().into(),
+                        resource_id.into(),
+                        auth.user_id().into(),
+                        req.reason.clone().into(),
+                        now.into(),
+                    ],
+                ))
+                .await
+                .map_err(|e| {
+                    ErrorBuilder::new(StatusCode::INTERNAL_SERVER_ERROR)
+                        .type_("https://temps.sh/probs/deletion-lock-write-failed")
+                        .title("Failed to Enable Deletion Lock")
+                        .detail(e.to_string())
+                        .build()
+                })?;
+        }
     } else {
         state
             .db

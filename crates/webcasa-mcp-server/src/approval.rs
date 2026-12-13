@@ -164,6 +164,9 @@ pub enum AiApprovalError {
     #[error("AI approval '{id}' requires step-up verification")]
     StepUpRequired { id: String, problem: Box<Problem> },
 
+    #[error("Invalid pagination parameters: page={page}, page_size={page_size}")]
+    InvalidPagination { page: u64, page_size: u64 },
+
     #[error("AI approval '{id}' payload integrity check failed: {reason}")]
     PayloadIntegrity { id: String, reason: String },
 
@@ -199,6 +202,11 @@ impl From<AiApprovalError> for Problem {
                 .detail(err.to_string())
                 .build(),
             AiApprovalError::StepUpRequired { problem, .. } => *problem,
+            AiApprovalError::InvalidPagination { .. } => ErrorBuilder::new(StatusCode::BAD_REQUEST)
+                .type_("https://temps.sh/probs/invalid-pagination")
+                .title("Invalid Pagination")
+                .detail(err.to_string())
+                .build(),
             AiApprovalError::PayloadIntegrity { .. } => {
                 ErrorBuilder::new(StatusCode::INTERNAL_SERVER_ERROR)
                     .type_("https://temps.sh/probs/ai-approval-integrity")
@@ -405,7 +413,9 @@ impl AiApprovalService {
 
         let page = page.max(1);
         let page_size = page_size.clamp(1, 100);
-        let offset = (page - 1) * page_size;
+        let offset = (page - 1)
+            .checked_mul(page_size)
+            .ok_or(AiApprovalError::InvalidPagination { page, page_size })?;
         let can_view_all =
             auth.is_admin() || auth.has_permission(&Permission::SystemAdmin);
 

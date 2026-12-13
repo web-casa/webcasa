@@ -787,8 +787,13 @@ export const enSettings = {
     'Zero-downtime baseline checks keep transport, PQC, rate limits, and AI write controls hardened out of the box.',
   'securityBaseline.passed': 'Protected',
   'securityBaseline.fixBtn': 'Harden (Zero-Downtime)',
+  'securityBaseline.fixBtnRestart': 'Save Policy (Restart Required)',
   'securityBaseline.reviewBtn': 'Review Policy',
   'securityBaseline.toast.fixed': 'Security baseline hardened with zero downtime.',
+  'securityBaseline.toast.fixedRestartRequired':
+    'Policy saved. Restart the proxy listener to activate the new TLS policy.',
+  'securityBaseline.restartRequiredBanner':
+    'One or more saved baseline policies (such as TLS PQC group preferences) require restarting the proxy listener before taking effect.',
   'securityBaseline.toast.fixFailed': 'Failed to harden security baseline item.',
   'securityBaseline.check.headers': 'HTTP Security Headers (HSTS / XFO / Nosniff)',
   'securityBaseline.check.pqc': 'TLS 1.3 Hybrid Post-Quantum Key Exchange',

@@ -740,8 +740,13 @@ export const zhCNSettings = {
     '自动巡检传输安全、后量子 TLS、全局限流与 AI 写保护状态；零停机安全项支持一键加固。',
   'securityBaseline.passed': '已防护',
   'securityBaseline.fixBtn': '一键零停机加固',
+  'securityBaseline.fixBtnRestart': '保存策略（需重启生效）',
   'securityBaseline.reviewBtn': '查看策略',
   'securityBaseline.toast.fixed': '已完成零停机安全加固。',
+  'securityBaseline.toast.fixedRestartRequired':
+    '策略已保存，重启代理监听器后即可生效。',
+  'securityBaseline.restartRequiredBanner':
+    '部分已保存的安全策略（如 TLS 混合后量子密钥交换）需重启代理监听器后方可在新握手中生效。',
   'securityBaseline.toast.fixFailed': '安全基线加固失败。',
   'securityBaseline.check.headers': 'HTTP 安全响应头（HSTS / XFO / Nosniff）',
   'securityBaseline.check.pqc': 'TLS 1.3 混合后量子密钥交换（PQC）',
