@@ -9,14 +9,16 @@ pub const DOCKER_LABEL_PREFIX: &str = "temps.";
 /// table and API uses `0` for it (ADR-107 D1).
 pub const CONTROL_PLANE_NODE_ID: i32 = 0;
 
-/// Docker network name - configurable via TEMPS_NETWORK_NAME environment variable
-/// Defaults to "temps-app-network" if not set
+/// Docker network name - configurable via WEBCASA_NETWORK_NAME (or legacy TEMPS_NETWORK_NAME)
+/// Defaults to "webcasa-app-network" if not set.
 #[allow(
     clippy::disallowed_methods,
-    reason = "legacy runtime env config; follow-up: move to a DB-backed setting (P0.7 follow-up). TEMPS_NETWORK_NAME"
+    reason = "runtime env config; WEBCASA_NETWORK_NAME with legacy TEMPS_NETWORK_NAME fallback"
 )]
 pub static NETWORK_NAME: Lazy<String> = Lazy::new(|| {
-    std::env::var("TEMPS_NETWORK_NAME").unwrap_or_else(|_| "temps-app-network".to_string())
+    std::env::var("WEBCASA_NETWORK_NAME")
+        .or_else(|_| std::env::var("TEMPS_NETWORK_NAME"))
+        .unwrap_or_else(|_| "webcasa-app-network".to_string())
 });
 
 /// Deprecated compatibility view of [`crate::ExecutionEnvironment`].

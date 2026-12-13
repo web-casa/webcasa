@@ -214,7 +214,7 @@ impl McpToolExtension for WebcasaMcpExtension {
             },
             McpTool {
                 name: TOOL_DEPLOY_PLAN.to_string(),
-                description: "Generate a read-only deployment and managed-service orchestration plan for a project (bound vs missing Postgres/MariaDB/MySQL/MongoDB/Redis/Valkey/TursoDB, env var key names only, never values, plus optional SSH server headroom assessment). Requires projects:read (and unscoped system:read if target_ssh_server_id is specified)."
+                description: "Generate a read-only deployment and managed-service orchestration plan. Either pass `project_id` to inspect an existing project (bound vs missing Postgres/MariaDB/MySQL/MongoDB/Redis/Valkey/TursoDB, env var key names only, optional SSH headroom), OR pass one of `repo_url` / `compose_yaml` / `docker_image` for zero-clone pre-creation intent planning with reusable managed-database matching. Requires projects:read."
                     .to_string(),
                 input_schema: json!({
                     "type": "object",
@@ -225,9 +225,13 @@ impl McpToolExtension for WebcasaMcpExtension {
                         "required_services": {
                             "type": "array",
                             "items": { "type": "string", "enum": ["postgres", "mariadb", "mysql", "mongodb", "redis", "valkey", "tursodb"] }
-                        }
+                        },
+                        "repo_url": { "type": "string", "description": "Optional public GitHub/GitLab HTTPS URL for zero-clone intent planning" },
+                        "branch": { "type": "string", "description": "Optional branch name when repo_url is provided" },
+                        "compose_yaml": { "type": "string", "description": "Optional docker-compose.yml content (<= 256 KiB) for zero-clone intent planning" },
+                        "docker_image": { "type": "string", "description": "Optional OCI image reference (e.g. ghcr.io/usememos/memos:latest) for zero-clone intent planning" },
+                        "project_name": { "type": "string", "description": "Optional project name override for zero-clone planning" }
                     },
-                    "required": ["project_id"],
                     "additionalProperties": false
                 }),
             },
@@ -666,6 +670,39 @@ impl WebcasaMcpExtension {
         args: &serde_json::Value,
         auth: &AuthContext,
     ) -> Result<McpToolResult, McpError> {
+        let repo_url = args.get("repo_url").and_then(serde_json::Value::as_str).map(str::to_string);
+        let compose_yaml = args.get("compose_yaml").and_then(serde_json::Value::as_str).map(str::to_string);
+        let docker_image = args.get("docker_image").and_then(serde_json::Value::as_str).map(str::to_string);
+        let has_zero_clone_source = [&repo_url, &compose_yaml, &docker_image]
+            .iter()
+            .any(|v| v.as_deref().is_some_and(|s| !s.trim().is_empty()));
+
+        if has_zero_clone_source {
+            if auth.is_deployment_token() || !auth.has_permission(&Permission::ProjectsRead) {
+                return Err(McpError::PermissionDenied {
+                    tool: TOOL_DEPLOY_PLAN.to_string(),
+                    reason: "Zero-clone deployment planning requires projects:read permission"
+                        .to_string(),
+                });
+            }
+            let req = crate::deploy_intent::DeployIntentPlanRequest {
+                repo_url,
+                branch: args.get("branch").and_then(serde_json::Value::as_str).map(str::to_string),
+                compose_yaml,
+                docker_image,
+                project_name: args.get("project_name").and_then(serde_json::Value::as_str).map(str::to_string),
+            };
+            let plan = self
+                .advisor_service
+                .plan_zero_clone_intent(auth, &req)
+                .await
+                .map_err(|detail| McpError::InvalidArgument {
+                    arg: "repo_url|compose_yaml|docker_image".to_string(),
+                    reason: detail,
+                })?;
+            return Ok(McpToolResult::text(serde_json::to_string_pretty(&plan)?));
+        }
+
         let project_id = parse_required_positive_i32(args, "project_id", TOOL_DEPLOY_PLAN)?;
         let environment_id =
             parse_optional_positive_i32(args, "environment_id", TOOL_DEPLOY_PLAN)?;

@@ -88,10 +88,16 @@ pub struct PostgresInputConfig {
     #[schemars(example = example_ssl_mode(), default = "default_ssl_mode_string")]
     pub ssl_mode: Option<String>,
 
-    /// Docker image to use (defaults to gotempsh/postgres-walg:18-bookworm, supports timescale/timescaledb-ha:pg18)
-    #[serde(default = "default_docker_image")]
+    /// Docker image to use (defaults to gotempsh/postgres-walg:18-bookworm, supports postgres:19 and timescale/timescaledb-ha:pg18)
+    #[serde(default)]
     #[schemars(example = example_docker_image(), default = "default_docker_image")]
     pub docker_image: Option<String>,
+
+    /// Optional major version selector (e.g. "17", "18", "19"). Used to pick a
+    /// matching Docker image when `docker_image` is not explicitly provided.
+    #[serde(default, deserialize_with = "deserialize_optional_non_empty")]
+    #[schemars(skip)]
+    pub version: Option<String>,
 
     /// Real Docker container name when this service was imported from an
     /// existing PostgreSQL-compatible container (set by
@@ -223,9 +229,15 @@ impl From<PostgresInputConfig> for PostgresConfig {
             password: input.password.unwrap_or_else(generate_password),
             max_connections: input.max_connections,
             ssl_mode: input.ssl_mode,
-            docker_image: input
-                .docker_image
-                .unwrap_or_else(|| "gotempsh/postgres-walg:18-bookworm".to_string()),
+            docker_image: input.docker_image.unwrap_or_else(|| {
+                match input.version.as_deref().map(str::trim) {
+                    Some("19" | "19-bookworm") => "postgres:19".to_string(),
+                    Some("17" | "17-bookworm") => "gotempsh/postgres-walg:17-bookworm".to_string(),
+                    Some("16" | "16-bookworm") => "gotempsh/postgres-walg:16-bookworm".to_string(),
+                    Some("15" | "15-bookworm") => "gotempsh/postgres-walg:15-bookworm".to_string(),
+                    _ => "gotempsh/postgres-walg:18-bookworm".to_string(),
+                }
+            }),
             container_name: input.container_name,
             server_tls_mode: input.server_tls_mode,
             server_tls_material: input.server_tls_material,
@@ -356,6 +368,12 @@ pub(super) const ALLOWED_POSTGRES_DOCKER_IMAGES: &[&str] = &[
     "gotempsh/pgvector-walg:pg17",
     "gotempsh/pgvector-walg:pg18",
     "gotempsh/timescaledb-walg:pg18",
+    "postgres:17",
+    "postgres:18",
+    "postgres:19",
+    "postgres:17-bookworm",
+    "postgres:18-bookworm",
+    "postgres:19-bookworm",
     "pgvector/pgvector:pg15",
     "pgvector/pgvector:pg16",
     "pgvector/pgvector:pg17",
@@ -781,6 +799,7 @@ mod tests {
             max_connections: default_max_connections(),
             ssl_mode: default_ssl_mode(),
             docker_image: None,
+            version: None,
             container_name: None,
             server_tls_mode: None,
             server_tls_material: None,
@@ -811,6 +830,7 @@ mod tests {
             max_connections: 50,
             ssl_mode: Some("disable".to_string()),
             docker_image: Some("timescale/timescaledb-ha:pg18".to_string()),
+            version: None,
             container_name: None,
             server_tls_mode: None,
             server_tls_material: None,
@@ -820,6 +840,28 @@ mod tests {
         let runtime_config: PostgresConfig = config.into();
 
         assert_eq!(runtime_config.docker_image, "timescale/timescaledb-ha:pg18");
+    }
+
+    #[test]
+    fn test_postgres_version_19_selects_official_image() {
+        let config = PostgresInputConfig {
+            host: default_host(),
+            port: None,
+            database: default_database(),
+            username: default_username(),
+            password: None,
+            max_connections: default_max_connections(),
+            ssl_mode: default_ssl_mode(),
+            docker_image: None,
+            version: Some("19".to_string()),
+            container_name: None,
+            server_tls_mode: None,
+            server_tls_material: None,
+            env: None,
+        };
+        let runtime_config: PostgresConfig = config.into();
+        assert_eq!(runtime_config.docker_image, "postgres:19");
+        assert!(ALLOWED_POSTGRES_DOCKER_IMAGES.contains(&"postgres:19"));
     }
 
     #[test]

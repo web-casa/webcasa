@@ -263,6 +263,17 @@ pub struct OpsAdvisorService {
 }
 
 impl OpsAdvisorService {
+    /// Zero-clone deployment intent planning for MCP tools without exposing `db`.
+    pub(crate) async fn plan_zero_clone_intent(
+        &self,
+        auth: &webcasa_auth::AuthContext,
+        req: &crate::deploy_intent::DeployIntentPlanRequest,
+    ) -> Result<crate::deploy_intent::DeployIntentPlanResponse, String> {
+        crate::deploy_intent::compute_deploy_intent_plan(self.db.as_ref(), auth, req)
+            .await
+            .map_err(|(_, _, detail)| detail)
+    }
+
     pub fn new(
         db: Arc<DatabaseConnection>,
         encryption: Arc<EncryptionService>,

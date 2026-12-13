@@ -30,9 +30,15 @@ pub(super) async fn bootstrap_after_init(
                 .map_err(|e| anyhow::anyhow!("Failed to initialize roles: {}", e))?;
             debug!("Initialized user roles");
 
-            let configured_email = optional_environment_variable("TEMPS_ADMIN_EMAIL")?;
+            let configured_email = match optional_environment_variable("WEBCASA_ADMIN_EMAIL")? {
+                Some(v) => Some(v),
+                None => optional_environment_variable("TEMPS_ADMIN_EMAIL")?,
+            };
             let configured_password_file =
-                optional_environment_variable("TEMPS_ADMIN_PASSWORD_FILE")?;
+                match optional_environment_variable("WEBCASA_ADMIN_PASSWORD_FILE")? {
+                    Some(v) => Some(v),
+                    None => optional_environment_variable("TEMPS_ADMIN_PASSWORD_FILE")?,
+                };
             if let Some((admin_email, admin_password)) = configured_initial_admin(
                 configured_email.as_deref(),
                 configured_password_file.as_deref(),

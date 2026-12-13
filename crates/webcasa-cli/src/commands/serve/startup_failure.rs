@@ -46,8 +46,8 @@ pub enum ConsoleStartupError {
     },
 
     #[error(
-        "No users exist and no admin email was provided. Set TEMPS_ADMIN_EMAIL and \
-         TEMPS_ADMIN_PASSWORD_FILE, or run `webcasa serve` interactively once to enter it"
+        "No users exist and no admin email was provided. Set WEBCASA_ADMIN_EMAIL and \
+         WEBCASA_ADMIN_PASSWORD_FILE, or run `webcasa serve` interactively once to enter it"
     )]
     AdminEmailRequired,
 
@@ -232,7 +232,7 @@ fn summarize_typed(error: &ConsoleStartupError) -> ConsoleStartupFailure {
             "No admin account exists and no admin email was provided",
             error.to_string(),
             vec![
-                "Set TEMPS_ADMIN_EMAIL and TEMPS_ADMIN_PASSWORD_FILE (a file containing the password) in the environment of `webcasa serve`.".to_string(),
+                "Set WEBCASA_ADMIN_EMAIL and WEBCASA_ADMIN_PASSWORD_FILE (a file containing the password) in the environment of `webcasa serve`.".to_string(),
                 "Or run `webcasa serve` once in an interactive terminal and enter the admin email when prompted.".to_string(),
             ],
         ),
@@ -264,19 +264,19 @@ fn summarize_typed(error: &ConsoleStartupError) -> ConsoleStartupFailure {
 fn summarize_initial_admin(error: &InitialAdminConfigError) -> ConsoleStartupFailure {
     let remediation: Vec<String> = match error {
         InitialAdminConfigError::InvalidEmail => vec![
-            "Set TEMPS_ADMIN_EMAIL to a valid email address.".to_string(),
+            "Set WEBCASA_ADMIN_EMAIL to a valid email address.".to_string(),
         ],
         InitialAdminConfigError::IncompleteCredentials => vec![
-            "Set both TEMPS_ADMIN_EMAIL and TEMPS_ADMIN_PASSWORD_FILE, or neither (to be prompted in an interactive terminal).".to_string(),
+            "Set both WEBCASA_ADMIN_EMAIL and WEBCASA_ADMIN_PASSWORD_FILE, or neither (to be prompted in an interactive terminal).".to_string(),
         ],
         InitialAdminConfigError::ReadPasswordFile { .. } => vec![
-            "Make sure TEMPS_ADMIN_PASSWORD_FILE points at a file that exists and is readable by the user running Web.Casa.".to_string(),
+            "Make sure WEBCASA_ADMIN_PASSWORD_FILE points at a file that exists and is readable by the user running Web.Casa.".to_string(),
         ],
         InitialAdminConfigError::InvalidPassword { .. } => vec![
-            "Put a password of 8 to 128 characters with at least one uppercase letter, one lowercase letter, one digit and one special character in the TEMPS_ADMIN_PASSWORD_FILE file.".to_string(),
+            "Put a password of 8 to 128 characters with at least one uppercase letter, one lowercase letter, one digit and one special character in the WEBCASA_ADMIN_PASSWORD_FILE file.".to_string(),
         ],
         InitialAdminConfigError::DeletedUser { .. } => vec![
-            "Restore the soft-deleted user, or set TEMPS_ADMIN_EMAIL to a different address.".to_string(),
+            "Restore the soft-deleted user, or set WEBCASA_ADMIN_EMAIL to a different address.".to_string(),
         ],
         InitialAdminConfigError::InvalidEnvironment { name, .. } => vec![format!(
             "Set {name} to a valid UTF-8 value."

@@ -1461,6 +1461,13 @@ impl From<ProjectError> for Problem {
                     .with_title("Pipeline Error")
                     .with_detail(reason)
             }
+            err @ ProjectError::DeletionLocked { .. } => {
+                problemdetails::new(StatusCode::CONFLICT)
+                    .with_type("https://web.casa/probs/deletion-locked")
+                    .with_title("Project Deletion Protected")
+                    .with_detail(err.to_string())
+            }
+
             ProjectError::NotFound(reason) => problemdetails::new(StatusCode::NOT_FOUND)
                 .with_title("Project Not Found")
                 .with_detail(format!(

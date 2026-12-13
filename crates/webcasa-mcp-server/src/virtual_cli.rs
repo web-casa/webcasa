@@ -14,7 +14,7 @@ use webcasa_ai_api_tools::{
     redaction::{redact_api_proposal, redact_api_result, redact_json_string, redact_value},
     AiActionRiskTier, ApiCallScope, ProjectSelectorScope, WriteApproval, WritePrepareOutcome,
 };
-use webcasa_authz::AuthContext;
+use webcasa_authz::{AuthContext, Role};
 
 pub(crate) struct VirtualCli {
     pub api_tools: std::sync::Arc<webcasa_ai_api_tools::ApiToolsHandle>,
@@ -142,6 +142,56 @@ fn key_id(auth: &AuthContext) -> Result<i32, McpError> {
         .ok_or(McpError::ProposalOwnerMismatch)
 }
 
+/// Pre-enqueue authorization guard for `webcasa_write`.
+///
+/// Rejects read-only credentials (e.g. `readonly_troubleshoot` passes, `Reader`/`ApiReader`
+/// roles, or custom keys containing only `:read` permissions) and out-of-scope project targets
+/// BEFORE any proposal is persisted into the human-approval queue.
+fn ensure_caller_can_propose_write(
+    auth: &AuthContext,
+    operation_id: &str,
+    params: &Value,
+) -> Result<(), McpError> {
+    let is_read_only_role = matches!(auth.effective_role, Role::Reader | Role::ApiReader);
+    let is_read_only_custom = auth.effective_role == Role::Custom
+        && auth
+            .custom_permissions
+            .as_ref()
+            .is_none_or(|perms| {
+                perms.is_empty()
+                    || perms
+                        .iter()
+                        .all(|p| p.to_string().ends_with(":read"))
+            });
+
+    if is_read_only_role || is_read_only_custom {
+        return Err(McpError::PermissionDenied {
+            tool: operation_id.to_string(),
+            reason: "read-only credentials cannot enqueue or execute write actions".to_string(),
+        });
+    }
+
+    if let Some(key_scope) = auth.api_key_scope() {
+        if let Some(target_project_id) = params
+            .get("project_id")
+            .and_then(Value::as_i64)
+            .and_then(|v| i32::try_from(v).ok())
+        {
+            if target_project_id != key_scope.project_id {
+                return Err(McpError::PermissionDenied {
+                    tool: operation_id.to_string(),
+                    reason: format!(
+                        "API key is confined to project {}; cannot propose write for project {}",
+                        key_scope.project_id, target_project_id
+                    ),
+                });
+            }
+        }
+    }
+
+    Ok(())
+}
+
 /// Run a read or prepare a write proposal without performing a mutation.
 pub(crate) async fn execute(
     state: &VirtualCli,
@@ -183,6 +233,7 @@ pub(crate) async fn execute(
             },
         }),
         WritePrepareOutcome::Prepared(prepared) => {
+            ensure_caller_can_propose_write(auth, &prepared.operation_id, &prepared.params)?;
             let risk_tier = if prepared.plugin_revision.is_some() {
                 // Dynamic plugin write tools always default to fail-closed GuardedWrite.
                 AiActionRiskTier::GuardedWrite
@@ -1414,5 +1465,90 @@ mod tests {
         assert_eq!(error.rpc_code(), -32006);
         assert!(error.to_string().contains("get_fixture"));
         assert!(error.to_string().contains("Project Access Denied"));
+    }
+
+    #[test]
+    fn read_only_credentials_cannot_enqueue_write_proposals() {
+        let user = webcasa_entities::users::Model {
+            id: 1,
+            name: "Reader".into(),
+            email: "reader@example.test".into(),
+            password_hash: None,
+            email_verified: true,
+            email_verification_token: None,
+            email_verification_expires: None,
+            password_reset_token: None,
+            password_reset_expires: None,
+            deleted_at: None,
+            mfa_secret: None,
+            mfa_enabled: false,
+            mfa_recovery_codes: None,
+            must_change_password: false,
+            oidc_provider_id: None,
+            oidc_subject: None,
+            created_at: chrono::Utc::now(),
+            updated_at: chrono::Utc::now(),
+        };
+
+        let reader_ctx = AuthContext::new_api_key(
+            user.clone(),
+            Some(Role::ApiReader),
+            None,
+            "ro-pass".into(),
+            10,
+        );
+        let err = ensure_caller_can_propose_write(
+            &reader_ctx,
+            "create_environment_variable",
+            &json!({"project_id": 1}),
+        )
+        .unwrap_err();
+        assert!(matches!(err, McpError::PermissionDenied { .. }));
+
+        let custom_ro_ctx = AuthContext::new_api_key(
+            user.clone(),
+            None,
+            Some(vec![
+                webcasa_authz::Permission::ProjectsRead,
+                webcasa_authz::Permission::DeploymentsRead,
+            ]),
+            "custom-ro".into(),
+            11,
+        );
+        let err = ensure_caller_can_propose_write(
+            &custom_ro_ctx,
+            "create_environment_variable",
+            &json!({"project_id": 1}),
+        )
+        .unwrap_err();
+        assert!(matches!(err, McpError::PermissionDenied { .. }));
+
+        let scoped_deploy_ctx = AuthContext::new_api_key(
+            user,
+            None,
+            Some(vec![
+                webcasa_authz::Permission::ProjectsRead,
+                webcasa_authz::Permission::DeploymentsCreate,
+            ]),
+            "deploy-p1".into(),
+            12,
+        )
+        .with_api_key_scope(Some(webcasa_authz::ApiKeyScope {
+            project_id: 1,
+            environment_id: None,
+        }));
+        assert!(ensure_caller_can_propose_write(
+            &scoped_deploy_ctx,
+            "create_environment_variable",
+            &json!({"project_id": 1}),
+        )
+        .is_ok());
+        let cross_err = ensure_caller_can_propose_write(
+            &scoped_deploy_ctx,
+            "create_environment_variable",
+            &json!({"project_id": 2}),
+        )
+        .unwrap_err();
+        assert!(matches!(cross_err, McpError::PermissionDenied { .. }));
     }
 }

@@ -24,14 +24,14 @@ use crate::problemdetails::{self, Problem};
 /// `type` of the 404 for a path no API route matches. Distinct from every
 /// object-not-found type, so a client can recognise an endpoint this server
 /// version does not have.
-pub const ROUTE_NOT_FOUND_PROBLEM_TYPE: &str = "https://temps.sh/probs/route-not-found";
+pub const ROUTE_NOT_FOUND_PROBLEM_TYPE: &str = "https://web.casa/probs/route-not-found";
 
 /// `type` of the 405 for a route that exists but not for this method.
-pub const METHOD_NOT_ALLOWED_PROBLEM_TYPE: &str = "https://temps.sh/probs/method-not-allowed";
+pub const METHOD_NOT_ALLOWED_PROBLEM_TYPE: &str = "https://web.casa/probs/method-not-allowed";
 
 /// `type` of a 4xx for a request body, query string or path the server
 /// could not read (malformed JSON, a wrong type, a missing field).
-pub const INVALID_REQUEST_PROBLEM_TYPE: &str = "https://temps.sh/probs/invalid-request";
+pub const INVALID_REQUEST_PROBLEM_TYPE: &str = "https://web.casa/probs/invalid-request";
 
 /// `type` of the 404 for a project-scoped request whose project does not
 /// exist (or was deleted). Shared so every project-scoped endpoint answers a
@@ -76,8 +76,8 @@ pub fn route_not_found(method: &Method, path: &str) -> Problem {
 /// have meant to go.
 pub fn route_not_found_with_hint(method: &Method, path: &str, hint: Option<&str>) -> Problem {
     let mut detail = format!(
-        "No API route matches {method} {}. This Temps server does not provide the endpoint; \
-         check the path, or upgrade Temps if the endpoint is newer than this server",
+        "No API route matches {method} {}. This Web.Casa server does not provide the endpoint; \
+         check the path, or upgrade Web.Casa if the endpoint is newer than this server",
         echoed_path(path)
     );
     if let Some(hint) = hint {

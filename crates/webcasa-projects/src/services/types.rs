@@ -525,6 +525,12 @@ pub enum ProjectError {
     #[error("Database connection error: {0}")]
     DatabaseConnectionError(String),
 
+    #[error("Project {project_id} ('{project_name}') is protected by a deletion lock; disable deletion protection before deleting.")]
+    DeletionLocked {
+        project_id: i32,
+        project_name: String,
+    },
+
     #[error("Project not found")]
     NotFound(String),
 

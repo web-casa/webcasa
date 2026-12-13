@@ -318,10 +318,10 @@ impl ProjectService {
             .await
         {
             Ok(Some(_)) => {
-                return Err(ProjectError::Other(format!(
-                    "Project {project_id} ('{}') is protected by a deletion lock; disable deletion protection before deleting.",
-                    project.name
-                )));
+                return Err(ProjectError::DeletionLocked {
+                    project_id,
+                    project_name: project.name.clone(),
+                });
             }
             Ok(None) => {}
             Err(err) => {
@@ -360,9 +360,10 @@ impl ProjectService {
             ))
             .await
         {
-            Ok(Some(_)) => Err(ProjectError::Other(format!(
-                "Project {project_id} ('{project_name}') is protected by a deletion lock; disable deletion protection before deleting."
-            ))),
+            Ok(Some(_)) => Err(ProjectError::DeletionLocked {
+                project_id,
+                project_name: project_name.to_string(),
+            }),
             Ok(None) => Ok(()),
             Err(err) => {
                 let msg = err.to_string().to_ascii_lowercase();

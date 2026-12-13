@@ -376,6 +376,99 @@ pub async fn get_project_diagnostic_bundle(
     }))
 }
 
+pub(crate) async fn compute_deploy_intent_plan(
+    db: &DatabaseConnection,
+    auth: &webcasa_auth::AuthContext,
+    req: &DeployIntentPlanRequest,
+) -> Result<DeployIntentPlanResponse, (&'static str, &'static str, String)> {
+    // Only callers authorized for fleet-wide external service discovery may
+    // receive existing managed-service candidates; scoped or non-admin callers
+    // still get the full dependency plan without enumerating other tenants' DBs.
+    let can_list_fleet_services = auth.api_key_scope().is_none()
+        && auth.has_permission(&webcasa_auth::Permission::ExternalServicesRead)
+        && (auth.is_admin() || auth.has_permission(&webcasa_auth::Permission::SystemRead));
+
+    let existing_services: Vec<ExistingManagedServiceCandidate> = if can_list_fleet_services {
+        external_services::Entity::find()
+            .all(db)
+            .await
+            .unwrap_or_default()
+            .into_iter()
+            .map(|s| ExistingManagedServiceCandidate {
+                id: s.id,
+                name: s.name,
+                service_type: s.service_type.to_lowercase(),
+                status: s.status,
+            })
+            .collect()
+    } else {
+        Vec::new()
+    };
+
+    if let Some(yaml) = req.compose_yaml.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        if yaml.len() > MAX_COMPOSE_YAML_BYTES {
+            return Err((
+                "https://web.casa/probs/compose-too-large",
+                "Compose YAML Too Large",
+                format!(
+                    "compose_yaml exceeds maximum allowed size of {} bytes",
+                    MAX_COMPOSE_YAML_BYTES
+                ),
+            ));
+        }
+        return Ok(plan_from_compose_yaml(
+            yaml,
+            req.project_name.as_deref(),
+            &existing_services,
+        ));
+    }
+
+    if let Some(repo_url) = req.repo_url.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        let parsed = parse_public_git_repo_url(repo_url).map_err(|msg| {
+            (
+                "https://web.casa/probs/invalid-repo-url",
+                "Unsupported Repository URL",
+                msg,
+            )
+        })?;
+        return Ok(plan_from_public_repo(
+            &parsed,
+            req.branch.as_deref(),
+            req.project_name.as_deref(),
+            &existing_services,
+        )
+        .await);
+    }
+
+    if let Some(image) = req.docker_image.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        let suggested_name = req
+            .project_name
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(String::from)
+            .unwrap_or_else(|| sanitize_project_name(image));
+        return Ok(DeployIntentPlanResponse {
+            source_kind: "docker_image".to_string(),
+            suggested_name,
+            detected_runtime: "Container Image".to_string(),
+            build_strategy: format!("Pull & run `{image}` directly (zero build)"),
+            exposed_port: 8080,
+            required_databases: vec![],
+            suggested_env_keys: vec![],
+            summary: format!("Deploy prebuilt container image `{image}` on port 8080."),
+            warnings: vec![],
+        });
+    }
+
+    Err((
+        "https://web.casa/probs/missing-plan-source",
+        "Missing Deployment Source",
+        "Provide one of repo_url, compose_yaml, or docker_image to generate a deployment plan."
+            .to_string(),
+    ))
+}
+
 #[utoipa::path(
     post,
     path = "/deployments/plan",
@@ -398,93 +491,16 @@ pub async fn plan_deployment_intent(
     deny_deployment_token!(auth);
     permission_guard!(auth, ProjectsRead);
 
-    // Only callers authorized for fleet-wide external service discovery may
-    // receive existing managed-service candidates; scoped or non-admin callers
-    // still get the full dependency plan without enumerating other tenants' DBs.
-    let can_list_fleet_services = auth.api_key_scope().is_none()
-        && auth.has_permission(&webcasa_auth::Permission::ExternalServicesRead)
-        && (auth.is_admin() || auth.has_permission(&webcasa_auth::Permission::SystemRead));
-
-    let existing_services: Vec<ExistingManagedServiceCandidate> = if can_list_fleet_services {
-        external_services::Entity::find()
-            .all(state.db.as_ref())
-            .await
-            .unwrap_or_default()
-            .into_iter()
-            .map(|s| ExistingManagedServiceCandidate {
-                id: s.id,
-                name: s.name,
-                service_type: s.service_type.to_lowercase(),
-                status: s.status,
-            })
-            .collect()
-    } else {
-        Vec::new()
-    };
-
-    if let Some(yaml) = req.compose_yaml.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
-        if yaml.len() > MAX_COMPOSE_YAML_BYTES {
-            return Err(ErrorBuilder::new(StatusCode::BAD_REQUEST)
-                .type_("https://temps.sh/probs/compose-too-large")
-                .title("Compose YAML Too Large")
-                .detail(format!(
-                    "compose_yaml exceeds maximum allowed size of {} bytes",
-                    MAX_COMPOSE_YAML_BYTES
-                ))
-                .build());
-        }
-        let plan = plan_from_compose_yaml(
-            yaml,
-            req.project_name.as_deref(),
-            &existing_services,
-        );
-        return Ok(Json(plan));
-    }
-
-    if let Some(repo_url) = req.repo_url.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
-        let parsed = parse_public_git_repo_url(repo_url).map_err(|msg| {
+    compute_deploy_intent_plan(state.db.as_ref(), &auth, &req)
+        .await
+        .map(Json)
+        .map_err(|(prob_type, title, detail)| {
             ErrorBuilder::new(StatusCode::BAD_REQUEST)
-                .type_("https://temps.sh/probs/invalid-repo-url")
-                .title("Unsupported Repository URL")
-                .detail(msg)
+                .type_(prob_type)
+                .title(title)
+                .detail(detail)
                 .build()
-        })?;
-        let plan = plan_from_public_repo(
-            &parsed,
-            req.branch.as_deref(),
-            req.project_name.as_deref(),
-            &existing_services,
-        )
-        .await;
-        return Ok(Json(plan));
-    }
-
-    if let Some(image) = req.docker_image.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
-        let suggested_name = req
-            .project_name
-            .as_deref()
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .map(String::from)
-            .unwrap_or_else(|| sanitize_project_name(image));
-        return Ok(Json(DeployIntentPlanResponse {
-            source_kind: "docker_image".to_string(),
-            suggested_name,
-            detected_runtime: "Container Image".to_string(),
-            build_strategy: format!("Pull & run `{image}` directly (zero build)"),
-            exposed_port: 8080,
-            required_databases: vec![],
-            suggested_env_keys: vec![],
-            summary: format!("Deploy prebuilt container image `{image}` on port 8080."),
-            warnings: vec![],
-        }));
-    }
-
-    Err(ErrorBuilder::new(StatusCode::BAD_REQUEST)
-        .type_("https://temps.sh/probs/missing-plan-source")
-        .title("Missing Deployment Source")
-        .detail("Provide one of repo_url, compose_yaml, or docker_image to generate a deployment plan.")
-        .build())
+        })
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

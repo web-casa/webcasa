@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 import { getHostFactsOptions } from '@/api/client/@tanstack/react-query.gen'
+import { ThreeSecondStatusBar } from '@/components/dashboard/ThreeSecondStatusBar'
+import { QuickDeployIntentCard } from '@/components/projects/QuickDeployIntentCard'
 import { PageContainer } from '@/components/layout/PageContainer'
 import { factsFromHost } from '@/components/welcome/access'
 import { AgentsStep } from '@/components/welcome/AgentsStep'
@@ -85,6 +87,9 @@ export function Welcome() {
   return (
     // The shell owns width and padding; the wizard adds neither.
     <PageContainer width="form">
+      <div className="mb-6">
+        <ThreeSecondStatusBar />
+      </div>
       <Wizard
         fullWidth
         title={t('welcome.title')}
@@ -182,6 +187,9 @@ export function Welcome() {
           )}
         </section>
       </Wizard>
+      <div className="mt-6">
+        <QuickDeployIntentCard />
+      </div>
     </PageContainer>
   )
 }
