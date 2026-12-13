@@ -80,6 +80,7 @@ pub struct DeployPlanInput {
     pub confined_environment_id: Option<i32>,
     pub target_ssh_server_id: Option<i32>,
     pub required_services: Vec<String>,
+    pub include_ssh_server_details: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -733,7 +734,12 @@ impl OpsAdvisorService {
             }
 
             if !containers.is_empty() {
-                container_host_port = containers.iter().find_map(|c| c.host_port.filter(|&p| p > 0));
+                // Only fall back to control-plane loopback probing for local containers;
+                // remote SSH containers expose ports on the remote host, never local 127.0.0.1.
+                container_host_port = containers
+                    .iter()
+                    .filter(|c| c.ssh_server_id.is_none())
+                    .find_map(|c| c.host_port.filter(|&p| p > 0));
                 let bad: Vec<String> = containers
                     .iter()
                     .filter(|c| !is_container_running_and_healthy(c))
@@ -998,7 +1004,11 @@ impl OpsAdvisorService {
             }
         }
 
-        let effective_ssh_server_id = input.target_ssh_server_id.or(configured_ssh_server_id);
+        let effective_ssh_server_id = if input.include_ssh_server_details {
+            input.target_ssh_server_id.or(configured_ssh_server_id)
+        } else {
+            None
+        };
         let configured_on_environment = effective_ssh_server_id.is_some()
             && effective_ssh_server_id == configured_ssh_server_id;
 
@@ -2253,6 +2263,7 @@ mod tests {
                 environment_id: Some(env_id),
                 confined_environment_id: Some(env_id),
                 target_ssh_server_id: None,
+                include_ssh_server_details: true,
                 required_services: vec!["postgres".to_string(), "redis".to_string()],
             })
             .await
@@ -2295,6 +2306,7 @@ mod tests {
                 confined_environment_id: Some(env_id),
                 target_ssh_server_id: None,
                 required_services: vec![],
+                include_ssh_server_details: true,
             })
             .await
             .expect("missing SSH target should return structured blocker");

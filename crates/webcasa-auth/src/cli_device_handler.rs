@@ -550,6 +550,29 @@ pub async fn cli_device_approve(
     );
     let expires_at = Some(now + Duration::days(CLI_KEY_TTL_DAYS));
 
+    // Atomically claim the pending session BEFORE minting a 90-day API key so
+    // concurrent approve/deny requests cannot mint orphan keys or overwrite `denied`.
+    let claim = webcasa_entities::cli_login_sessions::Entity::update_many()
+        .col_expr(
+            webcasa_entities::cli_login_sessions::Column::Status,
+            sea_orm::sea_query::Expr::value("approving"),
+        )
+        .filter(webcasa_entities::cli_login_sessions::Column::Id.eq(session.id))
+        .filter(webcasa_entities::cli_login_sessions::Column::Status.eq(status::PENDING))
+        .filter(webcasa_entities::cli_login_sessions::Column::ExpiresAt.gte(now))
+        .exec(state.db.as_ref())
+        .await
+        .map_err(CliDeviceFlowError::Database)?;
+
+    if claim.rows_affected != 1 {
+        return Err(CliDeviceFlowError::AlreadyResolved {
+            user_code: session.user_code,
+            status: "resolved".to_string(),
+            action: "approve".to_string(),
+        }
+        .into());
+    }
+
     let created = state
         .api_key_service
         .create_api_key(
@@ -575,29 +598,48 @@ pub async fn cli_device_approve(
     // (`api_key_plaintext`) is historical — the value is now AES-256-GCM
     // ciphertext via EncryptionService. A DB read alone (leaked backup,
     // future SQLi, nosy DBA) no longer yields a usable token.
-    let encrypted_api_key = state
-        .encryption_service
-        .encrypt_string(&created.api_key)
-        .map_err(|e| CliDeviceFlowError::EncryptionFailed {
-            user_id: user.id,
-            reason: e.to_string(),
-        })?;
-
-    // Flip the row to approved and stash the (encrypted) key for the next poll.
-    let session_id = session.id;
-    let update = webcasa_entities::cli_login_sessions::ActiveModel {
-        id: Set(session_id),
-        status: Set(status::APPROVED.to_string()),
-        user_id: Set(Some(user.id)),
-        api_key_id: Set(Some(created.id)),
-        api_key_plaintext: Set(Some(encrypted_api_key)),
-        approved_at: Set(Some(now)),
-        ..Default::default()
+    let encrypted_api_key = match state.encryption_service.encrypt_string(&created.api_key) {
+        Ok(ct) => ct,
+        Err(e) => {
+            let _ = state.api_key_service.delete_api_key(created.id, user.id).await;
+            return Err(CliDeviceFlowError::EncryptionFailed {
+                user_id: user.id,
+                reason: e.to_string(),
+            }
+            .into());
+        }
     };
-    update
-        .update(state.db.as_ref())
-        .await
-        .map_err(CliDeviceFlowError::Database)?;
+
+    // Flip the claimed row to approved and stash the (encrypted) key for the next poll.
+    let finalize = webcasa_entities::cli_login_sessions::Entity::update_many()
+        .col_expr(
+            webcasa_entities::cli_login_sessions::Column::Status,
+            sea_orm::sea_query::Expr::value(status::APPROVED),
+        )
+        .col_expr(
+            webcasa_entities::cli_login_sessions::Column::UserId,
+            sea_orm::sea_query::Expr::value(Some(user.id)),
+        )
+        .col_expr(
+            webcasa_entities::cli_login_sessions::Column::ApiKeyId,
+            sea_orm::sea_query::Expr::value(Some(created.id)),
+        )
+        .col_expr(
+            webcasa_entities::cli_login_sessions::Column::ApiKeyPlaintext,
+            sea_orm::sea_query::Expr::value(Some(encrypted_api_key)),
+        )
+        .col_expr(
+            webcasa_entities::cli_login_sessions::Column::ApprovedAt,
+            sea_orm::sea_query::Expr::value(Some(now)),
+        )
+        .filter(webcasa_entities::cli_login_sessions::Column::Id.eq(session.id))
+        .filter(webcasa_entities::cli_login_sessions::Column::Status.eq("approving"))
+        .exec(state.db.as_ref())
+        .await;
+    if let Err(err) = finalize {
+        let _ = state.api_key_service.delete_api_key(created.id, user.id).await;
+        return Err(CliDeviceFlowError::Database(err).into());
+    }
 
     // Audit the approval as a login event — same shape as cli_login does.
     let audit = LoginAudit {
@@ -689,17 +731,29 @@ pub async fn cli_device_deny(
         .into());
     }
 
-    let session_id = session.id;
-    let update = webcasa_entities::cli_login_sessions::ActiveModel {
-        id: Set(session_id),
-        status: Set(status::DENIED.to_string()),
-        denied_at: Set(Some(now)),
-        ..Default::default()
-    };
-    update
-        .update(state.db.as_ref())
+    let denied = webcasa_entities::cli_login_sessions::Entity::update_many()
+        .col_expr(
+            webcasa_entities::cli_login_sessions::Column::Status,
+            sea_orm::sea_query::Expr::value(status::DENIED),
+        )
+        .col_expr(
+            webcasa_entities::cli_login_sessions::Column::DeniedAt,
+            sea_orm::sea_query::Expr::value(Some(now)),
+        )
+        .filter(webcasa_entities::cli_login_sessions::Column::Id.eq(session.id))
+        .filter(webcasa_entities::cli_login_sessions::Column::Status.eq(status::PENDING))
+        .exec(state.db.as_ref())
         .await
         .map_err(CliDeviceFlowError::Database)?;
+
+    if denied.rows_affected != 1 {
+        return Err(CliDeviceFlowError::AlreadyResolved {
+            user_code: session.user_code,
+            status: "resolved".to_string(),
+            action: "deny".to_string(),
+        }
+        .into());
+    }
 
     Ok(Json(CliDeviceApproveResponse {
         user_code: session.user_code,

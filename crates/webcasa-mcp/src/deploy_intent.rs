@@ -184,7 +184,20 @@ fn redact_tokens_in_line(line: &str) -> String {
     let bytes = line.as_bytes();
     while i < bytes.len() {
         let rest = &line[i..];
-        let matched_prefix = ["eyJ", "tk_", "dt_", "wc_", "sk-", "ghp_", "glpat-"]
+        let matched_prefix = [
+            "eyJ",
+            "tkp_",
+            "tk_",
+            "dt_",
+            "si_",
+            "wc_",
+            "sk-",
+            "ghp_",
+            "gho_",
+            "ghs_",
+            "github_pat_",
+            "glpat-",
+        ]
             .iter()
             .find(|p| rest.starts_with(**p));
         if let Some(prefix) = matched_prefix {

@@ -385,6 +385,13 @@ pub async fn list_deletion_locks(
 ) -> Result<impl IntoResponse, Problem> {
     deny_deployment_token!(auth);
     permission_guard!(auth, SettingsRead);
+    if auth.api_key_scope().is_some() {
+        return Err(ErrorBuilder::new(StatusCode::FORBIDDEN)
+            .type_("https://web.casa/probs/scoped-key-forbidden")
+            .title("Scoped API Key Forbidden")
+            .detail("Listing instance-wide deletion locks requires an unscoped credential.")
+            .build());
+    }
 
     let rows = state
         .db

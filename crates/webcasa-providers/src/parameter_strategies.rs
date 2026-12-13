@@ -330,6 +330,7 @@ impl ParameterStrategy for PostgresParameterStrategy {
         // When supplied, validate it can't break the cluster startup
         // script or be parsed as a libpq connstring (see module docs).
         validate_postgres_credentials(params)?;
+        validate_optional_managed_image("postgres", params)?;
         Ok(())
     }
 
@@ -395,6 +396,7 @@ impl ParameterStrategy for PostgresParameterStrategy {
                 ));
             }
         }
+        validate_optional_managed_image("postgres", updates)?;
         Ok(())
     }
 
@@ -1263,6 +1265,18 @@ pub(crate) fn validate_managed_service_image(engine: &str, raw_image: &str) -> R
     }
 
     let allowed_repos: &[&str] = match engine {
+        "postgres" => &[
+            "postgres",
+            "docker.io/library/postgres",
+            "gotempsh/postgres-walg",
+            "docker.io/gotempsh/postgres-walg",
+            "timescale/timescaledb-ha",
+            "docker.io/timescale/timescaledb-ha",
+            "timescale/timescaledb",
+            "docker.io/timescale/timescaledb",
+            "pgvector/pgvector",
+            "docker.io/pgvector/pgvector",
+        ],
         "mysql" => &["mysql", "docker.io/library/mysql"],
         "valkey" => &["valkey/valkey", "docker.io/valkey/valkey"],
         "tursodb" => &["ghcr.io/tursodatabase/libsql-server"],
@@ -1300,6 +1314,8 @@ mod tests {
     #[test]
     fn test_managed_image_allowlist_blocks_arbitrary_images() {
         for (engine, good, bad) in [
+            ("postgres", "gotempsh/postgres-walg:18-bookworm", "attacker/pg-evil:18"),
+            ("postgres", "postgres:19", "evil/postgres:latest"),
             ("mysql", "mysql:9.7", "attacker/mysql-evil:latest"),
             ("valkey", "valkey/valkey:9.2", "evil/valkey:latest"),
             (
@@ -1319,6 +1335,22 @@ mod tests {
                 "{engine} must reject {bad}"
             );
         }
+
+        // Verify PostgresParameterStrategy::validate_for_update blocks unallowlisted images
+        let bad_pg_update = HashMap::from([(
+            "docker_image".to_string(),
+            JsonValue::String("attacker/pg-evil:18".to_string()),
+        )]);
+        assert!(PostgresParameterStrategy
+            .validate_for_update(&bad_pg_update)
+            .is_err());
+        let good_pg_update = HashMap::from([(
+            "docker_image".to_string(),
+            JsonValue::String("postgres:19".to_string()),
+        )]);
+        assert!(PostgresParameterStrategy
+            .validate_for_update(&good_pg_update)
+            .is_ok());
 
         // Verify PG version: "19" selects postgres:19 in auto_generate_missing
         let mut pg_params = HashMap::new();

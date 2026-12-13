@@ -108,17 +108,33 @@ impl LoadBalancer {
             if Self::should_consult_admin_gate(&config, &ctx.path, ctx.preview_route.is_some()) {
                 let host_has_route = self.upstream_resolver.has_route_for_host(&ctx.host).await;
                 if !host_has_route {
-                    let client_ip = ctx
+                    let parsed_ip = ctx
                         .ip_address
                         .as_deref()
-                        .and_then(|s| s.parse::<std::net::IpAddr>().ok())
-                        .unwrap_or_else(|| std::net::IpAddr::from([127, 0, 0, 1]));
-                    match Self::console_fall_through(
-                        &config,
-                        client_ip,
-                        &ctx.host,
-                        self.upstream_resolver.console_ingress_address().is_some(),
-                    ) {
+                        .and_then(|s| s.parse::<std::net::IpAddr>().ok());
+                    let has_public_ingress =
+                        self.upstream_resolver.console_ingress_address().is_some();
+                    // Fail-closed when client IP is missing or unparseable: never fall back
+                    // to 127.0.0.1, which could satisfy loopback admin allowlists.
+                    let decision = match parsed_ip {
+                        Some(client_ip) => Self::console_fall_through(
+                            &config,
+                            client_ip,
+                            &ctx.host,
+                            has_public_ingress,
+                        ),
+                        None => {
+                            if has_public_ingress {
+                                ConsoleFallThrough::PublicSurfaceOnly
+                            } else {
+                                ConsoleFallThrough::NotFound
+                            }
+                        }
+                    };
+                    let client_ip_display = parsed_ip
+                        .map(|ip| ip.to_string())
+                        .unwrap_or_else(|| "unknown".to_string());
+                    match decision {
                         ConsoleFallThrough::Console => {}
                         // A denied client is still a legitimate caller of the
                         // public routes: a mail client fetching a tracking
@@ -130,7 +146,7 @@ impl LoadBalancer {
                         ConsoleFallThrough::PublicSurfaceOnly => {
                             debug!(
                                 host = %ctx.host,
-                                client_ip = %client_ip,
+                                client_ip = %client_ip_display,
                                 path = %webcasa_core::plugin_page::path_for_log(&ctx.path),
                                 "admin gate denied request; serving the public-only surface"
                             );
@@ -139,7 +155,7 @@ impl LoadBalancer {
                         ConsoleFallThrough::NotFound => {
                             warn!(
                                 host = %ctx.host,
-                                client_ip = %client_ip,
+                                client_ip = %client_ip_display,
                                 path = %webcasa_core::plugin_page::path_for_log(&ctx.path),
                                 "admin gate denied request to non-admin host"
                             );

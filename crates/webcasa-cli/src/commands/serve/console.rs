@@ -965,6 +965,9 @@ pub struct ConsoleApiParams {
     /// `true` when running in `--role=console` split-process mode (the Pingora
     /// HTTPS listener lives in a separate `webcasa proxy` process).
     pub is_split_topology: bool,
+    /// Shared update-notifier slot populated by `update_notifier_loop` in
+    /// `commands/serve/mod.rs` and exposed via `GET /settings/update-status`.
+    pub update_status: Arc<webcasa_core::UpdateStatusSlot>,
 }
 
 /// The backlog `TcpListener::bind` uses, so a reserved port behaves the same.

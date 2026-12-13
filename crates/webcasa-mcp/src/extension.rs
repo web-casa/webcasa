@@ -746,6 +746,10 @@ impl WebcasaMcpExtension {
             })
             .unwrap_or_default();
 
+        let include_ssh_server_details = !auth.is_deployment_token()
+            && auth.project_id().is_none()
+            && auth.has_permission(&Permission::SystemRead);
+
         let report = self
             .advisor_service
             .plan_deployment(DeployPlanInput {
@@ -754,6 +758,7 @@ impl WebcasaMcpExtension {
                 confined_environment_id,
                 target_ssh_server_id,
                 required_services,
+                include_ssh_server_details,
             })
             .await
             .map_err(|e| map_advisor_error(TOOL_DEPLOY_PLAN, e))?;

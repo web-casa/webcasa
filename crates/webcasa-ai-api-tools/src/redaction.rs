@@ -237,8 +237,12 @@ pub fn redact_text(value: &str) -> String {
         .ok()
     });
     let bearer = BEARER_SECRET.get_or_init(|| regex::Regex::new(r"(?i)\bBearer\s+[^\s,;]+").ok());
-    let provider = PROVIDER_SECRET
-        .get_or_init(|| regex::Regex::new(r"\b(?:sk|key|token)-[A-Za-z0-9._-]{6,}").ok());
+    let provider = PROVIDER_SECRET.get_or_init(|| {
+        regex::Regex::new(
+            r"\b(?:(?:sk|key|token)-[A-Za-z0-9._-]{6,}|(?:tkp?|dt|si|wc|ghp|gho|ghs|glpat)_[A-Za-z0-9._-]{12,}|github_pat_[A-Za-z0-9._-]{12,})",
+        )
+        .ok()
+    });
 
     let userinfo = URL_USERINFO
         .get_or_init(|| regex::Regex::new(r"(?i)([a-z][a-z0-9+.-]*://)[^/\s?#]+@").ok());

@@ -7,13 +7,13 @@
 
 use axum::{
     extract::{Extension, State},
-    http::StatusCode,
+    http::{HeaderMap, StatusCode},
     response::IntoResponse,
     routing::get,
     Json, Router,
 };
 use std::sync::Arc;
-use webcasa_auth::{permission_guard, RequireAuth};
+use webcasa_auth::{deny_deployment_token, permission_guard, RequireAuth};
 use webcasa_config::private_ingress::{
     PrivateIngressConsent, PrivateIngressError, PrivateIngressRequest, PrivateIngressService,
     PrivateIngressStatus,
@@ -188,9 +188,12 @@ async fn put_private_ingress(
     RequireAuth(auth): RequireAuth,
     State(state): State<PrivateIngressRouterState>,
     Extension(metadata): Extension<RequestMetadata>,
+    headers: HeaderMap,
     Json(request): Json<PrivateIngressRequest>,
 ) -> Result<impl IntoResponse, Problem> {
+    deny_deployment_token!(auth);
     permission_guard!(auth, SettingsWrite);
+    webcasa_auth::csrf::verify_same_origin_csrf(&headers)?;
     let (before, after) = state
         .private_ingress_service
         .put(request)
@@ -218,8 +221,11 @@ async fn delete_private_ingress(
     RequireAuth(auth): RequireAuth,
     State(state): State<PrivateIngressRouterState>,
     Extension(metadata): Extension<RequestMetadata>,
+    headers: HeaderMap,
 ) -> Result<impl IntoResponse, Problem> {
+    deny_deployment_token!(auth);
     permission_guard!(auth, SettingsWrite);
+    webcasa_auth::csrf::verify_same_origin_csrf(&headers)?;
     let before = state
         .private_ingress_service
         .delete()

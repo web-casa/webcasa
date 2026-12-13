@@ -29,6 +29,7 @@ pub(super) struct CoreServices {
     pub(super) activator: Arc<webcasa_workload_activator::Activator>,
     pub(super) local_drivers: Arc<webcasa_workload_plane::LocalDrivers>,
     pub(super) is_split_topology: bool,
+    pub(super) update_status: Arc<webcasa_core::UpdateStatusSlot>,
 }
 
 /// The core services later steps use directly (the agent-facing routes and
@@ -66,6 +67,7 @@ pub(super) async fn register_core_services(
         activator,
         local_drivers,
         is_split_topology,
+        update_status,
     } = services;
 
     // Register core services that plugins can access
@@ -130,7 +132,7 @@ pub(super) async fn register_core_services(
         Arc::new(webcasa_core::telemetry::NoopTelemetryReporter)
             as Arc<dyn webcasa_core::telemetry::TelemetryReporter>,
     );
-    service_context.register_service(Arc::new(webcasa_core::UpdateStatusSlot::new()));
+    service_context.register_service(update_status);
     // Register the observed Pingora TLS PQC runtime snapshot and the bounded
     // loopback-only TLS 1.3 PQC prober. Split-process consoles honestly report
     // `UnknownSplitTopology` / `UnsupportedTopology` rather than claiming the

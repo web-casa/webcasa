@@ -511,6 +511,14 @@ impl AiApprovalService {
                         });
                     }
                 }
+                if key.updated_at > row.created_at {
+                    return Err(AiApprovalError::Forbidden {
+                        id: row.id.clone(),
+                        reason: format!(
+                            "requesting API key {key_id} was rotated or modified after this proposal was queued"
+                        ),
+                    });
+                }
                 let parsed_role = if key.role_type == "custom" {
                     None
                 } else {
@@ -653,24 +661,22 @@ impl AiApprovalService {
         }
         let payload: StoredApprovalPayload = serde_json::from_str(&plaintext)?;
 
-        // Destructive DELETE mutations require step-up verification when MFA is active.
-        if payload.method.eq_ignore_ascii_case("DELETE") {
-            let action = SensitiveAction::DeleteEnvironment {
-                project_id: row.project_id.unwrap_or(0),
-                environment_id: 0,
-            };
-            if let Err(problem) = webcasa_auth::require_sensitive_action(
-                self.sensitive_action_authorizer.as_ref(),
-                approver,
-                action,
-            )
-            .await
-            {
-                return Err(AiApprovalError::StepUpRequired {
-                    id: id.to_string(),
-                    problem: Box::new(problem),
-                });
-            }
+        // All human-approved guarded writes require step-up verification when MFA is active.
+        let action = SensitiveAction::DeleteEnvironment {
+            project_id: row.project_id.unwrap_or(0),
+            environment_id: 0,
+        };
+        if let Err(problem) = webcasa_auth::require_sensitive_action(
+            self.sensitive_action_authorizer.as_ref(),
+            approver,
+            action,
+        )
+        .await
+        {
+            return Err(AiApprovalError::StepUpRequired {
+                id: id.to_string(),
+                problem: Box::new(problem),
+            });
         }
 
         // Atomic CAS claim: pending -> approved. Captures a fresh timestamp AFTER
@@ -775,13 +781,25 @@ impl AiApprovalService {
                 ("executed", text)
             }
             Err(err) => {
+                let mut safe_msg = format!(
+                    "Execution failed: {}",
+                    webcasa_ai_api_tools::redaction::redact_text(&err.to_string())
+                );
+                if safe_msg.len() > 2048 {
+                    let mut end = 2048;
+                    while !safe_msg.is_char_boundary(end) {
+                        end -= 1;
+                    }
+                    safe_msg.truncate(end);
+                    safe_msg.push_str("...[truncated]");
+                }
                 warn!(
                     approval_id = %id,
                     operation_id = %payload.operation_id,
-                    %err,
+                    error = %safe_msg,
                     "Human-approved AI guarded write execution failed"
                 );
-                ("failed", format!("Execution failed: {err}"))
+                ("failed", safe_msg)
             }
         };
 

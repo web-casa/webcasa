@@ -69,8 +69,30 @@ pub(super) async fn serve(
     info!("Plugin system initialized successfully with static file serving");
 
     let shutdown_signal = async move {
-        let _ = tokio::signal::ctrl_c().await;
-        info!("Console API received shutdown signal, stopping background services...");
+        #[cfg(unix)]
+        {
+            let mut sigterm =
+                tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()).ok();
+            tokio::select! {
+                _ = tokio::signal::ctrl_c() => {
+                    info!("Console API received SIGINT, stopping background services...");
+                }
+                _ = async {
+                    if let Some(ref mut stream) = sigterm {
+                        stream.recv().await;
+                    } else {
+                        std::future::pending::<()>().await;
+                    }
+                } => {
+                    info!("Console API received SIGTERM, stopping background services...");
+                }
+            }
+        }
+        #[cfg(not(unix))]
+        {
+            let _ = tokio::signal::ctrl_c().await;
+            info!("Console API received shutdown signal, stopping background services...");
+        }
     }
     .shared();
 

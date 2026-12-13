@@ -852,7 +852,9 @@ impl ServeCommand {
         // repointed it at a different network, since nothing would ever delete
         // rows the (now stopped) reconciler owns.
         let traefik_discovery_config =
-            webcasa_deployer::traefik_discovery::TraefikDiscoveryConfig::from_env("temps");
+            webcasa_deployer::traefik_discovery::TraefikDiscoveryConfig::from_env(
+                &webcasa_core::NETWORK_NAME,
+            );
         route_table.set_traefik_discovery_network(
             traefik_discovery_config
                 .enabled
@@ -1025,7 +1027,6 @@ impl ServeCommand {
                 db.clone(),
             )),
         ));
-        let _ = &update_status;
 
         // Connect to Docker once and share the handle between:
         //   1. OnDemandManager (wake-on-request scale-to-zero)
@@ -1035,9 +1036,8 @@ impl ServeCommand {
         // The proxy server (80/443) MUST come up regardless.
         let docker_handle: Option<Arc<bollard::Docker>> = if self.profile.local_workloads_enabled()
         {
-            let docker_rt = tokio::runtime::Runtime::new()?;
             proxy::optional_docker_feature(
-                docker_rt.block_on(async {
+                rt.block_on(async {
                     let docker = bollard::Docker::connect_with_defaults()
                         .map_err(|e| anyhow::anyhow!("Docker connect failed: {}", e))?;
                     docker
@@ -1082,7 +1082,7 @@ impl ServeCommand {
                     let docker_runtime = webcasa_deployer::docker::DockerRuntime::new(
                         docker.clone(),
                         true,
-                        "temps".to_string(),
+                        webcasa_core::NETWORK_NAME.to_string(),
                     );
                     let adapter = proxy::ContainerLifecycleAdapter::new(
                         Arc::new(docker_runtime) as Arc<dyn webcasa_deployer::ContainerDeployer>,
@@ -1397,6 +1397,7 @@ impl ServeCommand {
             profile: self.profile,
             startup_state: console_startup_state.clone(),
             is_split_topology: self.role == ServeRole::Console,
+            update_status: update_status.clone(),
         };
 
         if self.role == ServeRole::Console {
