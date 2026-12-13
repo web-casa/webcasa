@@ -795,4 +795,20 @@ export const enSettings = {
   'securityBaseline.check.identity': 'Hide Platform Fingerprint Headers',
   'securityBaseline.check.rateLimit': 'Global Request Rate Limiting',
   'securityBaseline.check.mcpGuard': 'MCP Write Surface & AI Approval Guard',
+
+  // Phase 4 & 5: PQC Domains Shield Banner & 3-Second Dashboard Status Bar
+  'domains.pqcShield.title': '2027-03 Post-Quantum HTTPS Shield',
+  'domains.pqcShield.subtitle':
+    'Tracks hybrid ML-KEM TLS readiness and CA/B Forum 47-day certificate lifetime compliance across managed domains.',
+  'domains.pqcShield.allReady': '{{count}} domain(s) compliant',
+  'domains.pqcShield.needsAction': '{{count}} domain(s) > 47d',
+  'domains.pqcShield.openBtn': 'Open PQC Overview',
+  'dashboard.statusBar.security': 'Security Baseline',
+  'dashboard.statusBar.aiApprovals': 'AI Approvals Pending',
+  'dashboard.statusBar.actionRequired': 'Review',
+  'dashboard.statusBar.pqc': '2027-03 PQC Shield',
+  'dashboard.statusBar.pqcReady': 'Ready',
+  'dashboard.statusBar.pqcAlerts': '{{count}} alert(s)',
+  'dashboard.statusBar.databases': 'Managed Databases',
+  'dashboard.statusBar.databasesSub': '7 engines ready',
 } as const

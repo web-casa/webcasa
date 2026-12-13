@@ -214,7 +214,7 @@ impl McpToolExtension for WebcasaMcpExtension {
             },
             McpTool {
                 name: TOOL_DEPLOY_PLAN.to_string(),
-                description: "Generate a read-only deployment and managed-service orchestration plan for a project (bound vs missing Postgres/MariaDB/MongoDB/Redis, env var key names only, never values, plus optional SSH server headroom assessment). Requires projects:read (and unscoped system:read if target_ssh_server_id is specified)."
+                description: "Generate a read-only deployment and managed-service orchestration plan for a project (bound vs missing Postgres/MariaDB/MySQL/MongoDB/Redis/Valkey/TursoDB, env var key names only, never values, plus optional SSH server headroom assessment). Requires projects:read (and unscoped system:read if target_ssh_server_id is specified)."
                     .to_string(),
                 input_schema: json!({
                     "type": "object",
@@ -224,7 +224,7 @@ impl McpToolExtension for WebcasaMcpExtension {
                         "target_ssh_server_id": { "type": "integer", "minimum": 1 },
                         "required_services": {
                             "type": "array",
-                            "items": { "type": "string", "enum": ["postgres", "mariadb", "mysql", "mongodb", "redis"] }
+                            "items": { "type": "string", "enum": ["postgres", "mariadb", "mysql", "mongodb", "redis", "valkey", "tursodb"] }
                         }
                     },
                     "required": ["project_id"],

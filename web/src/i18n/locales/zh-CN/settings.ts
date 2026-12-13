@@ -748,4 +748,20 @@ export const zhCNSettings = {
   'securityBaseline.check.identity': '隐藏平台指纹响应头',
   'securityBaseline.check.rateLimit': '全局请求限流防护',
   'securityBaseline.check.mcpGuard': 'MCP 写模式与 AI 审批队列防护',
+
+  // Phase 4 & 5：域名 2027-03 PQC 护盾与 3 秒可读首页状态条
+  'domains.pqcShield.title': '2027-03 后量子 HTTPS 护盾',
+  'domains.pqcShield.subtitle':
+    '持续巡检全站域名的混合 ML-KEM TLS 协商状态与 CA/B 47 天短周期证书合规性。',
+  'domains.pqcShield.allReady': '{{count}} 个域名全部合规',
+  'domains.pqcShield.needsAction': '{{count}} 个域名超过 47 天',
+  'domains.pqcShield.openBtn': '进入 PQC 总览',
+  'dashboard.statusBar.security': '默认安全基线',
+  'dashboard.statusBar.aiApprovals': '待审批 AI 动作',
+  'dashboard.statusBar.actionRequired': '待处理',
+  'dashboard.statusBar.pqc': '2027-03 PQC 护盾',
+  'dashboard.statusBar.pqcReady': '已就绪',
+  'dashboard.statusBar.pqcAlerts': '{{count}} 项提醒',
+  'dashboard.statusBar.databases': '托管数据库',
+  'dashboard.statusBar.databasesSub': '7 大引擎就绪',
 } satisfies Record<keyof typeof enSettings, string>

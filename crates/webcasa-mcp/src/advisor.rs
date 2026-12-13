@@ -968,7 +968,7 @@ impl OpsAdvisorService {
                 return Err(OpsAdvisorError::Validation {
                     field: "required_services",
                     reason: format!(
-                        "Unsupported service type '{raw}'; supported managed services are postgres, mariadb, mongodb, redis"
+                        "Unsupported service type '{raw}'; supported managed services are postgres, mariadb, mysql, mongodb, redis, valkey, tursodb"
                     ),
                 });
             }
@@ -1562,15 +1562,21 @@ fn is_container_running_and_healthy(c: &deployment_containers::Model) -> bool {
 fn normalize_service_type(raw: &str) -> String {
     match raw.trim().to_ascii_lowercase().as_str() {
         "pg" | "postgresql" | "postgres" => "postgres".to_string(),
-        "mysql" | "mariadb" => "mariadb".to_string(),
+        "mariadb" => "mariadb".to_string(),
+        "mysql" => "mysql".to_string(),
         "mongo" | "mongodb" => "mongodb".to_string(),
-        "redis" | "valkey" => "redis".to_string(),
+        "redis" => "redis".to_string(),
+        "valkey" => "valkey".to_string(),
+        "turso" | "tursodb" | "libsql" => "tursodb".to_string(),
         other => other.to_string(),
     }
 }
 
 fn is_supported_managed_service(norm: &str) -> bool {
-    matches!(norm, "postgres" | "mariadb" | "mongodb" | "redis")
+    matches!(
+        norm,
+        "postgres" | "mariadb" | "mysql" | "mongodb" | "redis" | "valkey" | "tursodb"
+    )
 }
 
 fn suggested_env_keys_for_service(norm: &str) -> Vec<String> {
@@ -1580,13 +1586,14 @@ fn suggested_env_keys_for_service(norm: &str) -> Vec<String> {
             "POSTGRES_HOST".to_string(),
             "POSTGRES_PORT".to_string(),
         ],
-        "mariadb" => vec![
+        "mariadb" | "mysql" => vec![
             "DATABASE_URL".to_string(),
             "MYSQL_HOST".to_string(),
             "MYSQL_PORT".to_string(),
         ],
         "mongodb" => vec!["MONGODB_URI".to_string(), "MONGO_URL".to_string()],
-        "redis" => vec!["REDIS_URL".to_string(), "REDIS_HOST".to_string()],
+        "redis" | "valkey" => vec!["REDIS_URL".to_string(), "REDIS_HOST".to_string()],
+        "tursodb" => vec!["LIBSQL_URL".to_string(), "TURSO_DATABASE_URL".to_string()],
         _ => Vec::new(),
     }
 }
