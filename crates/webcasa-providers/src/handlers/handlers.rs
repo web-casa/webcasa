@@ -69,6 +69,16 @@ pub(crate) fn external_service_problem(
 ) -> Problem {
     if matches!(
         error,
+        crate::services::ExternalServiceError::DeletionLocked { .. }
+    ) {
+        return webcasa_core::error_builder::ErrorBuilder::new(StatusCode::CONFLICT)
+            .type_("https://web.casa/probs/deletion-locked")
+            .title("Managed Service Deletion Protected")
+            .detail(error.to_string())
+            .build();
+    }
+    if matches!(
+        error,
         crate::services::ExternalServiceError::ParameterValidationFailed { .. }
     ) {
         return bad_request().detail(error.to_string()).build();
@@ -90,6 +100,16 @@ fn cluster_operation_problem(
     error: &crate::services::ExternalServiceError,
     operation: &str,
 ) -> Problem {
+    if matches!(
+        error,
+        crate::services::ExternalServiceError::DeletionLocked { .. }
+    ) {
+        return webcasa_core::error_builder::ErrorBuilder::new(StatusCode::CONFLICT)
+            .type_("https://web.casa/probs/deletion-locked")
+            .title("Managed Service Deletion Protected")
+            .detail(error.to_string())
+            .build();
+    }
     if matches!(
         error,
         crate::services::ExternalServiceError::ParameterValidationFailed { .. }
@@ -220,6 +240,7 @@ fn data_safety_problem(error: &crate::services::ExternalServiceError) -> Option<
         | E::ClusterBusy { .. }
         | E::LockTimeout { .. }
         | E::HealthcheckSettingsBusy { .. }
+        | E::DeletionLocked { .. }
         | E::Engine { .. } => None,
     }
 }
@@ -290,6 +311,7 @@ fn service_name_problem(error: &crate::services::ExternalServiceError) -> Option
         | E::Engine { .. }
         | E::NoSandboxAccessEngine { .. }
         | E::SandboxAccessUnsupported { .. }
+        | E::DeletionLocked { .. }
         | E::SandboxNamespaceConflict { .. } => None,
     }
 }
@@ -374,6 +396,7 @@ fn cluster_placement_problem(error: &crate::services::ExternalServiceError) -> O
         | E::InvalidHealthcheck { .. }
         | E::HealthcheckUnsupported { .. }
         | E::HealthcheckDefaultConflictsWithService { .. }
+        | E::DeletionLocked { .. }
         | E::Engine { .. } => return None,
     };
     Some(conflict().title(title).detail(error.to_string()).build())

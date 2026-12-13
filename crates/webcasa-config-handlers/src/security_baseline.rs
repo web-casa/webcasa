@@ -585,32 +585,71 @@ pub async fn set_deletion_lock(
                     .build()
             })?;
         } else {
-            state
-                .db
-                .execute_raw(Statement::from_sql_and_values(
+            let txn = sea_orm::TransactionTrait::begin(state.db.as_ref()).await.map_err(|e| {
+                ErrorBuilder::new(StatusCode::INTERNAL_SERVER_ERROR)
+                    .type_("https://web.casa/probs/deletion-lock-write-failed")
+                    .title("Failed to Begin Deletion Lock Transaction")
+                    .detail(e.to_string())
+                    .build()
+            })?;
+
+            let exists = txn
+                .query_one_raw(Statement::from_sql_and_values(
                     DbBackend::Sqlite,
-                    "INSERT INTO resource_deletion_locks (resource_type, resource_id, locked_by_user_id, reason, created_at) \
-                     VALUES (?1, ?2, ?3, ?4, ?5) \
-                     ON CONFLICT (resource_type, resource_id) DO UPDATE SET \
-                         locked_by_user_id = excluded.locked_by_user_id, \
-                         reason = excluded.reason, \
-                         created_at = excluded.created_at",
-                    [
-                        resource_type.clone().into(),
-                        resource_id.into(),
-                        auth.user_id().into(),
-                        req.reason.clone().into(),
-                        now.into(),
-                    ],
+                    "SELECT 1 FROM external_services WHERE id = ?1",
+                    [resource_id.into()],
                 ))
                 .await
                 .map_err(|e| {
                     ErrorBuilder::new(StatusCode::INTERNAL_SERVER_ERROR)
-                        .type_("https://temps.sh/probs/deletion-lock-write-failed")
-                        .title("Failed to Enable Deletion Lock")
+                        .type_("https://web.casa/probs/deletion-lock-query-failed")
+                        .title("Failed to Verify Managed Service Existence")
                         .detail(e.to_string())
                         .build()
                 })?;
+
+            if exists.is_none() {
+                return Err(ErrorBuilder::new(StatusCode::NOT_FOUND)
+                    .type_("https://web.casa/probs/service-not-found")
+                    .title("Managed Service Not Found")
+                    .detail(format!(
+                        "Managed service {resource_id} does not exist and cannot be locked."
+                    ))
+                    .build());
+            }
+
+            txn.execute_raw(Statement::from_sql_and_values(
+                DbBackend::Sqlite,
+                "INSERT INTO resource_deletion_locks (resource_type, resource_id, locked_by_user_id, reason, created_at) \
+                 VALUES (?1, ?2, ?3, ?4, ?5) \
+                 ON CONFLICT (resource_type, resource_id) DO UPDATE SET \
+                     locked_by_user_id = excluded.locked_by_user_id, \
+                     reason = excluded.reason, \
+                     created_at = excluded.created_at",
+                [
+                    resource_type.clone().into(),
+                    resource_id.into(),
+                    auth.user_id().into(),
+                    req.reason.clone().into(),
+                    now.into(),
+                ],
+            ))
+            .await
+            .map_err(|e| {
+                ErrorBuilder::new(StatusCode::INTERNAL_SERVER_ERROR)
+                    .type_("https://web.casa/probs/deletion-lock-write-failed")
+                    .title("Failed to Enable Deletion Lock")
+                    .detail(e.to_string())
+                    .build()
+            })?;
+
+            txn.commit().await.map_err(|e| {
+                ErrorBuilder::new(StatusCode::INTERNAL_SERVER_ERROR)
+                    .type_("https://web.casa/probs/deletion-lock-write-failed")
+                    .title("Failed to Commit Deletion Lock")
+                    .detail(e.to_string())
+                    .build()
+            })?;
         }
     } else {
         state

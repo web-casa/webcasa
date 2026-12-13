@@ -89,19 +89,19 @@ describe('installCommand', () => {
         tag: 'v0.1.0-nightly.20261104.0123abcde',
       })
     ).toBe(
-      '(set -o pipefail; curl -fsSL https://temps.sh/install.sh | sudo -H bash -s -- v0.1.0-nightly.20261104.0123abcde)'
+      '(set -o pipefail; curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/v2/scripts/install.sh | sudo -H bash -s -- v0.1.0-nightly.20261104.0123abcde)'
     )
   })
 
   test('falls back to the installer default without a release', () => {
     expect(installCommand({ kind: 'latest' })).toBe(
-      '(set -o pipefail; curl -fsSL https://temps.sh/install.sh | sudo -H bash)'
+      '(set -o pipefail; curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/v2/scripts/install.sh | sudo -H bash)'
     )
   })
 
   test('takes the newest nightly for a build between releases', () => {
     expect(installCommand({ kind: 'nightly', after: 'v0.1.0-beta.61' })).toBe(
-      '(set -o pipefail; curl -fsSL https://temps.sh/install.sh | sudo -H bash -s -- --channel nightly)'
+      '(set -o pipefail; curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/v2/scripts/install.sh | sudo -H bash -s -- --channel nightly)'
     )
   })
 
@@ -137,10 +137,10 @@ describe('workerInstallFrom', () => {
 describe('root commands', () => {
   test('call the root install by absolute path, so PATH does not matter', () => {
     expect(asRootTemps('join https://cp.example.com tok')).toBe(
-      'sudo -H /root/.temps/bin/temps join https://cp.example.com tok'
+      'sudo -H /usr/local/bin/webcasa join https://cp.example.com tok'
     )
     expect(AGENT_SERVICE_COMMAND).toBe(
-      'sudo -H /root/.temps/bin/temps agent service install'
+      'sudo -H /usr/local/bin/webcasa agent service install'
     )
   })
 })
@@ -181,9 +181,9 @@ describe('workerJoinScript', () => {
     expect(script.install).toEqual(base.install)
     expect(script.command).toBe(
       [
-        '(set -o pipefail; curl -fsSL https://temps.sh/install.sh | sudo -H bash -s -- v0.1.0-nightly.20261104.0123abcde) && \\',
-        'sudo -H /root/.temps/bin/temps join https://cp.example.com tk_enroll --ingress delegated && \\',
-        'sudo -H /root/.temps/bin/temps agent service install',
+        '(set -o pipefail; curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/v2/scripts/install.sh | sudo -H bash -s -- v0.1.0-nightly.20261104.0123abcde) && \\',
+        'sudo -H /usr/local/bin/webcasa join https://cp.example.com tk_enroll --ingress delegated && \\',
+        'sudo -H /usr/local/bin/webcasa agent service install',
       ].join('\n')
     )
     // Every step that needs root gets it.
@@ -195,7 +195,7 @@ describe('workerJoinScript', () => {
   test('adds --force only when the user chose to move the machine', () => {
     expect(workerJoinScript(base).command).not.toContain('--force')
     expect(workerJoinScript({ ...base, force: true }).command).toContain(
-      'sudo -H /root/.temps/bin/temps join https://cp.example.com tk_enroll --ingress delegated --force && \\'
+      'sudo -H /usr/local/bin/webcasa join https://cp.example.com tk_enroll --ingress delegated --force && \\'
     )
   })
 
@@ -205,7 +205,7 @@ describe('workerJoinScript', () => {
       url: 'https://cp.example.com/$(touch /tmp/x)',
     })
     expect(script.command).toContain(
-      "temps join 'https://cp.example.com/$(touch /tmp/x)' tk_enroll"
+      "webcasa join 'https://cp.example.com/$(touch /tmp/x)' tk_enroll"
     )
   })
 
@@ -213,7 +213,7 @@ describe('workerJoinScript', () => {
     const script = workerJoinScript({ ...base, install: { kind: 'latest' } })
     expect(script.install).toEqual({ kind: 'latest' })
     expect(script.command.split('\n')[0]).toBe(
-      '(set -o pipefail; curl -fsSL https://temps.sh/install.sh | sudo -H bash) && \\'
+      '(set -o pipefail; curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/v2/scripts/install.sh | sudo -H bash) && \\'
     )
   })
 
@@ -226,9 +226,9 @@ describe('workerJoinScript', () => {
     expect(script.command).not.toContain('sudo')
     expect(script.command).not.toContain('/root/')
     expect(script.command.split('\n')).toEqual([
-      '(set -o pipefail; curl -fsSL https://temps.sh/install.sh | bash -s -- v0.1.0-beta.58) && \\',
-      '~/.temps/bin/temps join https://cp.example.com tk_enroll --ingress delegated && \\',
-      '~/.temps/bin/temps agent service install',
+      '(set -o pipefail; curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/v2/scripts/install.sh | bash -s -- v0.1.0-beta.58) && \\',
+      '~/.local/bin/webcasa join https://cp.example.com tk_enroll --ingress delegated && \\',
+      '~/.local/bin/webcasa agent service install',
     ])
   })
 
@@ -239,7 +239,7 @@ describe('workerJoinScript', () => {
       os: 'macos',
     })
     expect(script.command.split('\n')[0]).toBe(
-      '(set -o pipefail; curl -fsSL https://temps.sh/install.sh | bash -s -- --channel nightly) && \\'
+      '(set -o pipefail; curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/v2/scripts/install.sh | bash -s -- --channel nightly) && \\'
     )
   })
 

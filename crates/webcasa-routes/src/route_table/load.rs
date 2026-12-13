@@ -2594,15 +2594,14 @@ impl CachedPeerTable {
             } else {
                 HashMap::new()
             };
+            // Built-in `/_temps/gate/authorize` is not mounted on Web.Casa 2.0
+            // console routers, so pass `None` for `authorize_url` to avoid
+            // redirecting visitors into a guaranteed 404 dead-end.
+            let _ = (&app_settings.external_url, console_origin);
             build_gate_policies(
                 gated_meta,
                 public_key.as_deref(),
-                app_settings
-                    .external_url
-                    .as_deref()
-                    .and_then(console_origin)
-                    .map(|origin| format!("{origin}{}", webcasa_core::gate::AUTHORIZE_PATH))
-                    .as_deref(),
+                None,
                 revoked,
                 &access_teams,
             )

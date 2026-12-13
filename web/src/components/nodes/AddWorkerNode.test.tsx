@@ -104,7 +104,7 @@ test('ticking "move it here" before creating the first command adds --force to i
   fireEvent.click(screen.getByRole('button', { name: 'Create join command' }))
   const command = await shownCommand()
   expect(command).toContain(
-    'sudo -H /root/.temps/bin/temps join https://cp.example.com tk_enroll_1 --ingress delegated --force && \\'
+    'sudo -H /usr/local/bin/webcasa join https://cp.example.com tk_enroll_1 --ingress delegated --force && \\'
   )
 })
 
@@ -115,14 +115,14 @@ test('the first command is pinned to the release this server runs and uses sudo'
   )
   const command = await shownCommand()
   expect(command).toContain(
-    `(set -o pipefail; curl -fsSL https://temps.sh/install.sh | sudo -H bash -s -- ${RELEASE}) && \\`
+    `(set -o pipefail; curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/v2/scripts/install.sh | sudo -H bash -s -- ${RELEASE}) && \\`
   )
   expect(command).toContain(
-    'sudo -H /root/.temps/bin/temps join https://cp.example.com tk_enroll_1 --ingress delegated && \\'
+    'sudo -H /usr/local/bin/webcasa join https://cp.example.com tk_enroll_1 --ingress delegated && \\'
   )
   expect(command).not.toContain('--force')
   expect(command).toContain(
-    'sudo -H /root/.temps/bin/temps agent service install'
+    'sudo -H /usr/local/bin/webcasa agent service install'
   )
   expect(screen.getByText(/the version this server runs/)).toBeTruthy()
   expect(screen.getByText('What does the new machine run?')).toBeTruthy()
@@ -152,7 +152,7 @@ test('a version that is not a release tag is not pinned, and the panel says so',
   )
   const command = await shownCommand()
   expect(command).toContain(
-    '(set -o pipefail; curl -fsSL https://temps.sh/install.sh | sudo -H bash) && \\'
+    '(set -o pipefail; curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/v2/scripts/install.sh | sudo -H bash) && \\'
   )
   expect(
     screen.getByText(/newest stable release, which may not match it/)
@@ -170,7 +170,7 @@ test('a build between releases installs the newest nightly, never the older rele
   )
   const command = await shownCommand()
   expect(command).toContain(
-    '(set -o pipefail; curl -fsSL https://temps.sh/install.sh | sudo -H bash -s -- --channel nightly) && \\'
+    '(set -o pipefail; curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/v2/scripts/install.sh | sudo -H bash -s -- --channel nightly) && \\'
   )
   expect(command).not.toContain('bash -s -- v0.1.0-beta.61')
   expect(screen.getByText(/which no release contains/)).toBeTruthy()
@@ -205,9 +205,9 @@ test('a Mac cannot take ingress on its main address or Tailscale, and the comman
   ).toBe('true')
 
   fireEvent.click(screen.getByRole('button', { name: 'Create join command' }))
-  const block = await screen.findByText(/~\/\.temps\/bin\/temps join/)
+  const block = await screen.findByText(/~\/\.local\/bin\/webcasa join/)
   expect(block.textContent).toContain(
-    '~/.temps/bin/temps join https://cp.example.com tk_enroll_1 --ingress delegated && \\'
+    '~/.local/bin/webcasa join https://cp.example.com tk_enroll_1 --ingress delegated && \\'
   )
   expect(block.textContent).not.toContain('sudo')
 })

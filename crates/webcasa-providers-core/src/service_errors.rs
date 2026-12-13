@@ -37,6 +37,9 @@ pub enum ExternalServiceError {
         source: Box<EngineError>,
     },
 
+    #[error("Managed service {service_id} ('{name}') is protected by a deletion lock; disable deletion protection before deleting.")]
+    DeletionLocked { service_id: i32, name: String },
+
     #[error("Service {id} not found")]
     ServiceNotFound { id: i32 },
 
@@ -609,6 +612,7 @@ pub fn worker_node_required(error: &ExternalServiceError) -> Option<Problem> {
         | E::ClusterBusy { .. }
         | E::LockTimeout { .. }
         | E::HealthcheckSettingsBusy { .. }
+        | E::DeletionLocked { .. }
         | E::Engine { .. } => None,
     }
 }

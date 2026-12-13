@@ -376,51 +376,66 @@ async fn create_initial_admin_user(
         println!();
 
         // Interactive starts pause so the operator can save the generated password.
-        loop {
-            print!(
-                "{} ",
-                "Have you saved the password? (y/n):".bright_white().bold()
+        // Guard against non-TTY / piped EOF so we never spin in a 100% CPU loop.
+        if !std::io::IsTerminal::is_terminal(&io::stdin()) {
+            warn!(
+                email = %email_lower,
+                "stdin is not a terminal; skipping interactive password confirmation pause"
             );
-            io::stdout().flush().map_err(|source| {
-                InitialAdminBootstrapError::InteractivePrompt {
-                    email: email_lower.clone(),
-                    operation: "flush password confirmation prompt",
-                    source,
-                }
-            })?;
+        } else {
+            loop {
+                print!(
+                    "{} ",
+                    "Have you saved the password? (y/n):".bright_white().bold()
+                );
+                io::stdout().flush().map_err(|source| {
+                    InitialAdminBootstrapError::InteractivePrompt {
+                        email: email_lower.clone(),
+                        operation: "flush password confirmation prompt",
+                        source,
+                    }
+                })?;
 
-            let mut response = String::new();
-            io::stdin().read_line(&mut response).map_err(|source| {
-                InitialAdminBootstrapError::InteractivePrompt {
-                    email: email_lower.clone(),
-                    operation: "read password confirmation",
-                    source,
+                let mut response = String::new();
+                let bytes_read = io::stdin().read_line(&mut response).map_err(|source| {
+                    InitialAdminBootstrapError::InteractivePrompt {
+                        email: email_lower.clone(),
+                        operation: "read password confirmation",
+                        source,
+                    }
+                })?;
+                if bytes_read == 0 {
+                    warn!(
+                        email = %email_lower,
+                        "stdin reached EOF during password confirmation; continuing server startup"
+                    );
+                    break;
                 }
-            })?;
-            let response = response.trim().to_lowercase();
+                let response = response.trim().to_lowercase();
 
-            if response == "y" || response == "yes" {
-                println!();
-                println!("{}", "✅ Great! Starting the server...".bright_green());
-                println!();
-                break;
-            } else if response == "n" || response == "no" {
-                println!();
-                println!(
-                    "{}",
-                    "Please save the password before continuing.".bright_yellow()
-                );
-                println!(
-                    "{} {}",
-                    "Password:".bright_white().bold(),
-                    password.bright_yellow().bold()
-                );
-                println!();
-            } else {
-                println!(
-                    "{}",
-                    "Please enter 'y' for yes or 'n' for no.".bright_white()
-                );
+                if response == "y" || response == "yes" {
+                    println!();
+                    println!("{}", "✅ Great! Starting the server...".bright_green());
+                    println!();
+                    break;
+                } else if response == "n" || response == "no" {
+                    println!();
+                    println!(
+                        "{}",
+                        "Please save the password before continuing.".bright_yellow()
+                    );
+                    println!(
+                        "{} {}",
+                        "Password:".bright_white().bold(),
+                        password.bright_yellow().bold()
+                    );
+                    println!();
+                } else {
+                    println!(
+                        "{}",
+                        "Please enter 'y' for yes or 'n' for no.".bright_white()
+                    );
+                }
             }
         }
     } else {

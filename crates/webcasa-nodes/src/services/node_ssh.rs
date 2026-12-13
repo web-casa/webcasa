@@ -56,8 +56,9 @@ pub const OUTPUT_TRUNCATED: &str = "[output truncated]";
 /// Ends a line that was cut at `LINE_LIMIT`.
 const LINE_TRUNCATED: &str = "[line truncated]";
 /// Where the official installer puts the binary for root (`sudo -H`).
-const ROOT_INSTALL_PATH: &str = "/root/.temps/bin/temps";
-pub const INSTALL_COMMAND: &str = "curl -fsSL https://temps.sh/install.sh | bash";
+const ROOT_INSTALL_PATH: &str = "/usr/local/bin/webcasa";
+pub const INSTALL_COMMAND: &str =
+    "curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/v2/scripts/install.sh | bash";
 /// The longest a whole enrollment may run, every step included, before it is
 /// failed. Each step has its own bound, but a server can string many slow
 /// steps together; this caps how long one enrollment holds a running slot

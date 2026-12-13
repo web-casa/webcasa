@@ -21,9 +21,10 @@ import type { WorkerInstall } from '@/api/client/types.gen'
 
 export type { WorkerInstall }
 
-export const INSTALLER_URL = 'https://temps.sh/install.sh'
-/** Where the installer puts Temps when root runs it with `sudo -H`. */
-export const ROOT_TEMPS_BIN = '/root/.temps/bin/temps'
+export const INSTALLER_URL =
+  'https://raw.githubusercontent.com/web-casa/webcasa/v2/scripts/install.sh'
+/** Where the installer puts Web.Casa when root runs it with `sudo -H`. */
+export const ROOT_TEMPS_BIN = '/usr/local/bin/webcasa'
 const AS_ROOT = 'sudo -H'
 
 /**
@@ -121,7 +122,7 @@ export const AGENT_SERVICE_COMMAND = asRootTemps('agent service install')
 export type WorkerOs = 'linux' | 'macos'
 
 /** Where the installer puts Temps for the user running it on a Mac. */
-export const USER_TEMPS_BIN = '~/.temps/bin/temps'
+export const USER_TEMPS_BIN = '~/.local/bin/webcasa'
 
 /** Install Temps for the current user (a Mac). */
 export function userInstallCommand(install: WorkerInstall): string {

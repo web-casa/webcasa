@@ -1248,12 +1248,9 @@ impl ExternalServiceManager {
         .await
         {
             Ok(Some(_)) => {
-                return Err(ExternalServiceError::ParameterValidationFailed {
+                return Err(ExternalServiceError::DeletionLocked {
                     service_id,
-                    reason: format!(
-                        "Managed service {service_id} ('{}') is protected by a deletion lock; disable deletion protection before deleting.",
-                        service.name
-                    ),
+                    name: service.name.clone(),
                 });
             }
             Ok(None) => {}
@@ -1349,6 +1346,38 @@ impl ExternalServiceManager {
                         .one(txn)
                         .await?
                         .ok_or(ExternalServiceError::ServiceNotFound { id: service_id })?;
+                    // Re-check deletion protection lock inside the deletion
+                    // transaction to close the TOCTOU window with `set_deletion_lock`.
+                    match sea_orm::ConnectionTrait::query_one_raw(
+                        txn,
+                        sea_orm::Statement::from_sql_and_values(
+                            sea_orm::DbBackend::Sqlite,
+                            "SELECT 1 FROM resource_deletion_locks WHERE resource_type = 'external_service' AND resource_id = ?1",
+                            [service_id.into()],
+                        ),
+                    )
+                    .await
+                    {
+                        Ok(Some(_)) => {
+                            return Err(ExternalServiceError::DeletionLocked {
+                                service_id,
+                                name: source.name.clone(),
+                            });
+                        }
+                        Ok(None) => {}
+                        Err(err) => {
+                            let msg = err.to_string().to_ascii_lowercase();
+                            if !(msg.contains("no such table")
+                                && msg.contains("resource_deletion_locks"))
+                            {
+                                return Err(ExternalServiceError::DatabaseError {
+                                    reason: format!(
+                                        "Failed to verify deletion protection lock for service {service_id}: {err}"
+                                    ),
+                                });
+                            }
+                        }
+                    }
                     // Re-checked under the row lock: a link created after the
                     // check above must not be removed without authorization.
                     let mut late_links = project_services::Entity::find()

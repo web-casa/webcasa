@@ -66,17 +66,33 @@ async fn get_file(
         error!("Insufficient permissions to read file: {}", file_path);
         return (
             StatusCode::FORBIDDEN,
-            [(header::CONTENT_TYPE, "text/plain")],
+            [
+                (header::CONTENT_TYPE, "text/plain"),
+                (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
+                (
+                    header::CONTENT_SECURITY_POLICY,
+                    "sandbox; default-src 'none'",
+                ),
+                (header::CONTENT_DISPOSITION, "inline"),
+            ],
             b"Insufficient permissions".to_vec(),
         );
     }
 
     match state.file_service.get_file(&file_path).await {
         Ok(content) => {
-            let content_type = infer_content_type(&file_path);
+            let (content_type, disposition) = safe_file_headers(&file_path);
             (
                 StatusCode::OK,
-                [(header::CONTENT_TYPE, content_type)],
+                [
+                    (header::CONTENT_TYPE, content_type),
+                    (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
+                    (
+                        header::CONTENT_SECURITY_POLICY,
+                        "sandbox; default-src 'none'",
+                    ),
+                    (header::CONTENT_DISPOSITION, disposition),
+                ],
                 content,
             )
         }
@@ -84,7 +100,15 @@ async fn get_file(
             debug!("File not found: {}", file_path);
             (
                 StatusCode::NOT_FOUND,
-                [(header::CONTENT_TYPE, "text/plain")],
+                [
+                    (header::CONTENT_TYPE, "text/plain"),
+                    (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
+                    (
+                        header::CONTENT_SECURITY_POLICY,
+                        "sandbox; default-src 'none'",
+                    ),
+                    (header::CONTENT_DISPOSITION, "inline"),
+                ],
                 b"Not found".to_vec(),
             )
         }
@@ -92,7 +116,15 @@ async fn get_file(
             error!("Access denied for file: {}", file_path);
             (
                 StatusCode::FORBIDDEN,
-                [(header::CONTENT_TYPE, "text/plain")],
+                [
+                    (header::CONTENT_TYPE, "text/plain"),
+                    (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
+                    (
+                        header::CONTENT_SECURITY_POLICY,
+                        "sandbox; default-src 'none'",
+                    ),
+                    (header::CONTENT_DISPOSITION, "inline"),
+                ],
                 b"Access denied".to_vec(),
             )
         }
@@ -100,34 +132,43 @@ async fn get_file(
             error!("Error reading file {}: {}", file_path, e);
             (
                 StatusCode::INTERNAL_SERVER_ERROR,
-                [(header::CONTENT_TYPE, "text/plain")],
+                [
+                    (header::CONTENT_TYPE, "text/plain"),
+                    (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
+                    (
+                        header::CONTENT_SECURITY_POLICY,
+                        "sandbox; default-src 'none'",
+                    ),
+                    (header::CONTENT_DISPOSITION, "inline"),
+                ],
                 b"Internal server error".to_vec(),
             )
         }
     }
 }
 
-fn infer_content_type(file_path: &str) -> &'static str {
+/// Returns `(Content-Type, Content-Disposition)` for `/api/files/*`.
+///
+/// Active/scriptable web formats (`html`, `svg`, `js`, `xml`, `xhtml`) are NEVER
+/// served inline on the console origin to prevent same-origin XSS against the
+/// authenticated admin session.
+fn safe_file_headers(file_path: &str) -> (&'static str, &'static str) {
     let extension = std::path::Path::new(file_path)
         .extension()
         .and_then(std::ffi::OsStr::to_str)
         .unwrap_or("");
 
     match extension.to_lowercase().as_str() {
-        "html" => "text/html",
-        "css" => "text/css",
-        "js" => "application/javascript",
-        "json" => "application/json",
-        "png" => "image/png",
-        "jpg" | "jpeg" => "image/jpeg",
-        "gif" => "image/gif",
-        "svg" => "image/svg+xml",
-        "webp" => "image/webp",
-        "pdf" => "application/pdf",
-        "txt" | "log" => "text/plain",
-        "xml" => "application/xml",
-        "zip" => "application/zip",
-        _ => "application/octet-stream",
+        "png" => ("image/png", "inline"),
+        "jpg" | "jpeg" => ("image/jpeg", "inline"),
+        "gif" => ("image/gif", "inline"),
+        "webp" => ("image/webp", "inline"),
+        "txt" | "log" => ("text/plain; charset=utf-8", "inline"),
+        "json" => ("application/json", "attachment"),
+        "css" => ("text/css", "attachment"),
+        "pdf" => ("application/pdf", "attachment"),
+        "zip" => ("application/zip", "attachment"),
+        _ => ("application/octet-stream", "attachment"),
     }
 }
 

@@ -238,6 +238,11 @@ impl ExternalService for ValkeyService {
             .map_err(|e| EngineError::failed(&self.name, format!("Failed to list Valkey containers: {e}")))?;
 
         if exact_named_container(&existing, &container_name).is_none() {
+            crate::parameter_strategies::validate_managed_service_image(
+                "valkey",
+                &parsed.docker_image,
+            )
+            .map_err(|reason| EngineError::failed(&self.name, reason))?;
             self.pull_image_if_needed(&parsed.docker_image).await?;
 
             let mut env_vars = vec![format!("VALKEY_PASSWORD={}", parsed.password)];
@@ -265,6 +270,8 @@ impl ExternalService for ValkeyService {
                     name: Some(bollard::models::RestartPolicyNameEnum::UNLESS_STOPPED),
                     maximum_retry_count: None,
                 }),
+                security_opt: Some(vec!["no-new-privileges:true".to_string()]),
+                pids_limit: Some(512),
                 ..Default::default()
             };
             if let Some(limits) = &parsed.resources {

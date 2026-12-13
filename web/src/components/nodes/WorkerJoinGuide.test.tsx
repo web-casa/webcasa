@@ -19,9 +19,9 @@ afterEach(cleanup)
 const RELEASE = 'v0.1.0-beta.60'
 /** What `POST /nodes/pairings` returns: the server's command, pinned. */
 const PAIRING_COMMAND = [
-  ` (set -o pipefail; curl -fsSL https://temps.sh/install.sh | sudo -H bash -s -- ${RELEASE}) && \\`,
-  "printf '%s\\n' 'tpair1.secret' | sudo -H /root/.temps/bin/temps join --pair - && \\",
-  'sudo -H /root/.temps/bin/temps agent service install',
+  ` (set -o pipefail; curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/v2/scripts/install.sh | sudo -H bash -s -- ${RELEASE}) && \\`,
+  "printf '%s\\n' 'tpair1.secret' | sudo -H /usr/local/bin/webcasa join --pair - && \\",
+  'sudo -H /usr/local/bin/webcasa agent service install',
 ].join('\n')
 
 const pairing = {
@@ -95,7 +95,7 @@ test('the pairing shows the server command whole, with no separate install step'
   const text = document.body.textContent ?? ''
   // The command installs Temps itself, pinned, as the Add worker panel does.
   expect(text).not.toContain('Install Temps on the worker')
-  expect(text).not.toContain('curl -fsSL https://temps.sh/install.sh | bash\n')
+  expect(text).not.toContain('curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/v2/scripts/install.sh | bash\n')
   expect(text).toContain(`Installs ${RELEASE}, the version this server runs`)
   // sudo is on the lines that need it, so it does not ask for a root shell.
   expect(text).not.toContain(', as root')

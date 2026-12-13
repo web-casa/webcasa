@@ -354,11 +354,22 @@ impl ParameterStrategy for PostgresParameterStrategy {
             }
         }
 
-        // Default docker_image if not provided
+        // Default docker_image if not provided, respecting optional `version` selector
         if is_empty_value(params.get("docker_image")) {
+            let default_image = match params
+                .get("version")
+                .and_then(JsonValue::as_str)
+                .map(str::trim)
+            {
+                Some("19" | "19-bookworm") => "postgres:19",
+                Some("17" | "17-bookworm") => "gotempsh/postgres-walg:17-bookworm",
+                Some("16" | "16-bookworm") => "gotempsh/postgres-walg:16-bookworm",
+                Some("15" | "15-bookworm") => "gotempsh/postgres-walg:15-bookworm",
+                _ => "gotempsh/postgres-walg:18-bookworm",
+            };
             params.insert(
                 "docker_image".to_string(),
-                JsonValue::String("gotempsh/postgres-walg:18-bookworm".to_string()),
+                JsonValue::String(default_image.to_string()),
             );
         }
 
@@ -659,6 +670,7 @@ impl ParameterStrategy for RedisParameterStrategy {
     fn validate_for_creation(&self, params: &HashMap<String, JsonValue>) -> Result<(), String> {
         reject_internal_only_keys(params, &["container_name"])?;
         reject_non_loopback_host(params)?;
+        validate_optional_managed_image("redis", params)?;
         // Redis doesn't require parameters for creation
         Ok(())
     }
@@ -693,6 +705,7 @@ impl ParameterStrategy for RedisParameterStrategy {
                 ));
             }
         }
+        validate_optional_managed_image("redis", updates)?;
         Ok(())
     }
 
@@ -757,6 +770,7 @@ impl ParameterStrategy for MongodbParameterStrategy {
     fn validate_for_creation(&self, params: &HashMap<String, JsonValue>) -> Result<(), String> {
         reject_internal_only_keys(params, &["container_name"])?;
         reject_non_loopback_host(params)?;
+        validate_optional_managed_image("mongodb", params)?;
         if !params.contains_key("database") || is_empty_value(params.get("database")) {
             return Err("'database' is required for MongoDB".to_string());
         }
@@ -805,6 +819,7 @@ impl ParameterStrategy for MongodbParameterStrategy {
                 ));
             }
         }
+        validate_optional_managed_image("mongodb", updates)?;
         Ok(())
     }
 
@@ -895,6 +910,7 @@ impl ParameterStrategy for ValkeyParameterStrategy {
     fn validate_for_creation(&self, params: &HashMap<String, JsonValue>) -> Result<(), String> {
         reject_internal_only_keys(params, &["container_name"])?;
         reject_non_loopback_host(params)?;
+        validate_optional_managed_image("valkey", params)?;
         if let Some(pwd) = params
             .get("password")
             .and_then(JsonValue::as_str)
@@ -945,6 +961,7 @@ impl ParameterStrategy for ValkeyParameterStrategy {
                 ));
             }
         }
+        validate_optional_managed_image("valkey", updates)?;
         Ok(())
     }
 
@@ -984,6 +1001,7 @@ impl ParameterStrategy for MysqlParameterStrategy {
     fn validate_for_creation(&self, params: &HashMap<String, JsonValue>) -> Result<(), String> {
         reject_internal_only_keys(params, &["container_name"])?;
         reject_non_loopback_host(params)?;
+        validate_optional_managed_image("mysql", params)?;
         for field in ["password", "root_password"] {
             if let Some(pwd) = params
                 .get(field)
@@ -1050,6 +1068,7 @@ impl ParameterStrategy for MysqlParameterStrategy {
                 ));
             }
         }
+        validate_optional_managed_image("mysql", updates)?;
         Ok(())
     }
 
@@ -1089,6 +1108,7 @@ impl ParameterStrategy for TursodbParameterStrategy {
     fn validate_for_creation(&self, params: &HashMap<String, JsonValue>) -> Result<(), String> {
         reject_internal_only_keys(params, &["container_name", "jwt_public_key"])?;
         reject_non_loopback_host(params)?;
+        validate_optional_managed_image("tursodb", params)?;
         validate_service_resource_limits(params)?;
         Ok(())
     }
@@ -1129,6 +1149,7 @@ impl ParameterStrategy for TursodbParameterStrategy {
                 ));
             }
         }
+        validate_optional_managed_image("tursodb", updates)?;
         Ok(())
     }
 
@@ -1194,9 +1215,122 @@ fn generate_secure_password() -> String {
         .collect()
 }
 
+/// Strict repository + tag allowlist for managed database containers.
+///
+/// Prevents non-admin callers with `external_services:create/write` from
+/// pulling and executing arbitrary attacker-controlled OCI images attached to
+/// the internal `webcasa-app-network` with database volumes and credentials.
+pub(crate) fn validate_managed_service_image(engine: &str, raw_image: &str) -> Result<(), String> {
+    let image = raw_image.trim();
+    if image.is_empty() || image.len() > 256 || image.chars().any(|c| c.is_whitespace() || c.is_control()) {
+        return Err(format!("Invalid {engine} docker_image '{raw_image}'"));
+    }
+
+    let (repo_and_tag, digest_opt) = match image.split_once('@') {
+        Some((before, digest)) => (before, Some(digest)),
+        None => (image, None),
+    };
+    if let Some(digest) = digest_opt {
+        let valid_digest = digest.starts_with("sha256:")
+            && digest.len() == 71
+            && digest[7..].chars().all(|c| c.is_ascii_hexdigit());
+        if !valid_digest {
+            return Err(format!(
+                "Invalid SHA-256 digest in {engine} docker_image '{image}'"
+            ));
+        }
+    }
+
+    let (repo, tag) = match repo_and_tag.rsplit_once(':') {
+        Some((r, t)) if !t.contains('/') => (r, Some(t)),
+        _ => (repo_and_tag, None),
+    };
+
+    if let Some(t) = tag {
+        let valid_tag = !t.is_empty()
+            && t.len() <= 128
+            && !t.starts_with('.')
+            && !t.starts_with('-')
+            && t.chars()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'));
+        if !valid_tag {
+            return Err(format!("Invalid tag '{t}' in {engine} docker_image '{image}'"));
+        }
+    } else if digest_opt.is_none() {
+        return Err(format!(
+            "{engine} docker_image '{image}' must include an explicit tag or @sha256 digest"
+        ));
+    }
+
+    let allowed_repos: &[&str] = match engine {
+        "mysql" => &["mysql", "docker.io/library/mysql"],
+        "valkey" => &["valkey/valkey", "docker.io/valkey/valkey"],
+        "tursodb" => &["ghcr.io/tursodatabase/libsql-server"],
+        "redis" => &["redis", "docker.io/library/redis", "gotempsh/redis-walg"],
+        "mongodb" => &["mongo", "docker.io/library/mongo", "gotempsh/mongodb-walg"],
+        _ => return Err(format!("Unsupported managed image engine '{engine}'")),
+    };
+
+    if !allowed_repos.contains(&repo) {
+        return Err(format!(
+            "Docker image '{image}' is not in the allowed repository list for {engine} (allowed: {})",
+            allowed_repos.join(", ")
+        ));
+    }
+
+    Ok(())
+}
+
+fn validate_optional_managed_image(
+    engine: &str,
+    params: &HashMap<String, JsonValue>,
+) -> Result<(), String> {
+    if let Some(val) = params.get("docker_image") {
+        if let Some(img) = val.as_str().map(str::trim).filter(|s| !s.is_empty()) {
+            validate_managed_service_image(engine, img)?;
+        }
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_managed_image_allowlist_blocks_arbitrary_images() {
+        for (engine, good, bad) in [
+            ("mysql", "mysql:9.7", "attacker/mysql-evil:latest"),
+            ("valkey", "valkey/valkey:9.2", "evil/valkey:latest"),
+            (
+                "tursodb",
+                "ghcr.io/tursodatabase/libsql-server:latest",
+                "attacker/libsql:latest",
+            ),
+            ("redis", "redis:8.12", "attacker/redis:latest"),
+            ("mongodb", "mongo:8", "attacker/mongo:latest"),
+        ] {
+            assert!(
+                validate_managed_service_image(engine, good).is_ok(),
+                "{engine} should allow {good}"
+            );
+            assert!(
+                validate_managed_service_image(engine, bad).is_err(),
+                "{engine} must reject {bad}"
+            );
+        }
+
+        // Verify PG version: "19" selects postgres:19 in auto_generate_missing
+        let mut pg_params = HashMap::new();
+        pg_params.insert("version".to_string(), JsonValue::String("19".to_string()));
+        PostgresParameterStrategy
+            .auto_generate_missing(&mut pg_params)
+            .unwrap();
+        assert_eq!(
+            pg_params.get("docker_image").and_then(JsonValue::as_str),
+            Some("postgres:19")
+        );
+    }
 
     #[test]
     fn test_generated_password_is_url_safe() {

@@ -696,6 +696,7 @@ pub fn enable_failure_problem(kind: ManagedServiceKind, error: &ExternalServiceE
         | ExternalServiceError::LockTimeout { .. }
         | ExternalServiceError::HealthcheckSettingsBusy { .. }
         | ExternalServiceError::DeletionFailed { .. }
+        | ExternalServiceError::DeletionLocked { .. }
         | ExternalServiceError::ServiceHasLinkedProjects { .. }
         | ExternalServiceError::EnvironmentVariableNotFound { .. }
         | ExternalServiceError::ParameterNotFound { .. }

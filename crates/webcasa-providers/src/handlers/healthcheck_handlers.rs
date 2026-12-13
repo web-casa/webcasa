@@ -153,6 +153,7 @@ fn healthcheck_specific_problem(error: &ExternalServiceError) -> Option<Problem>
         | E::ControlPlaneAddressRequired { .. }
         | E::ControlPlaneMemberUnreachable { .. }
         | E::ClusterPortsUnavailable { .. }
+        | E::DeletionLocked { .. }
         | E::ClusterMemberLimitExceeded { .. } => return None,
     };
     Some(problem.title(title).detail(error.to_string()).build())
