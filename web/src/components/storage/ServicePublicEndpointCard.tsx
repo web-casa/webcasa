@@ -3,6 +3,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Link } from 'react-router'
 import {
   AlertTriangle,
   Check,
@@ -10,9 +11,11 @@ import {
   Download,
   Globe,
   KeyRound,
+  Link2,
   Loader2,
   ShieldCheck,
   Sparkles,
+  Unlink,
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { client } from '@/api/client/client.gen'
@@ -77,6 +80,10 @@ interface PublicEndpointStatus {
   rejected_connections: number
   last_error?: string | null
   pgvector_image_ready: boolean
+  dns_auto_manage_available: boolean
+  managed_dns_hostname?: string | null
+  managed_dns_record_type?: string | null
+  managed_dns_target_ip?: string | null
 }
 
 interface MintCredentialResult {
@@ -168,12 +175,16 @@ export function ServicePublicEndpointCard({
   const [mintedCred, setMintedCred] = useState<MintCredentialResult | null>(null)
   const [confirmRotateOpen, setConfirmRotateOpen] = useState(false)
   const [downloadingCa, setDownloadingCa] = useState(false)
+  const [dnsHostname, setDnsHostname] = useState('')
+  const [dnsTargetIp, setDnsTargetIp] = useState('')
 
-  // Clear one-time credential & dirty state when navigating to a different service
+  // Clear one-time credential, DNS inputs & dirty state when navigating to a different service
   useEffect(() => {
     setMintedCred(null)
     setConfirmRotateOpen(false)
     setIsDirty(false)
+    setDnsHostname('')
+    setDnsTargetIp('')
   }, [serviceId])
 
   useEffect(() => {
@@ -187,6 +198,8 @@ export function ServicePublicEndpointCard({
     setPooledPort(data.pooled_port ? String(data.pooled_port) : '')
     setPoolMode(data.pool_mode === 'session' ? 'session' : 'transaction')
     setDefaultPoolSize(String(data.default_pool_size ?? 20))
+    if (data.managed_dns_hostname) setDnsHostname(data.managed_dns_hostname)
+    if (data.managed_dns_target_ip) setDnsTargetIp(data.managed_dns_target_ip)
   }, [data, isDirty])
 
   const saveMutation = useMutation({
@@ -296,6 +309,64 @@ export function ServicePublicEndpointCard({
     onError: (err: Error) => {
       toast.error(err.message)
     },
+  })
+
+  const bindDnsMutation = useMutation({
+    mutationFn: async () => {
+      const res = await client.post<PublicEndpointStatus>({
+        url: '/external-services/{id}/public-endpoint/dns',
+        path: { id: serviceId },
+        body: {
+          hostname: dnsHostname.trim(),
+          target_ip: dnsTargetIp.trim(),
+        },
+      })
+      if (res.error || !res.data) {
+        const detail =
+          typeof res.error === 'object' && res.error && 'detail' in res.error
+            ? String((res.error as { detail?: unknown }).detail)
+            : isZh
+              ? '绑定自定义域名 DNS 失败'
+              : 'Failed to bind custom DNS record'
+        throw new Error(detail)
+      }
+      return res.data
+    },
+    onSuccess: (updated) => {
+      queryClient.setQueryData(queryKey, updated)
+      if (!isDirty) {
+        setHostOverride(updated.host_override ?? '')
+      }
+      toast.success(
+        isZh
+          ? 'DNS-Only 记录已自动创建并签入 TLS 证书 SAN'
+          : 'DNS-Only record provisioned and TLS SAN updated'
+      )
+    },
+    onError: (err: Error) => toast.error(err.message),
+  })
+
+  const unbindDnsMutation = useMutation({
+    mutationFn: async () => {
+      const res = await client.delete<PublicEndpointStatus>({
+        url: '/external-services/{id}/public-endpoint/dns',
+        path: { id: serviceId },
+      })
+      if (res.error || !res.data) {
+        throw new Error(isZh ? '移除托管 DNS 记录失败' : 'Failed to remove managed DNS record')
+      }
+      return res.data
+    },
+    onSuccess: (updated) => {
+      setDnsHostname('')
+      setDnsTargetIp('')
+      queryClient.setQueryData(queryKey, updated)
+      if (!isDirty) {
+        setHostOverride(updated.host_override ?? '')
+      }
+      toast.success(isZh ? '已清理托管 DNS 记录' : 'Managed DNS record removed')
+    },
+    onError: (err: Error) => toast.error(err.message),
   })
 
   const pgvectorMutation = useMutation({
@@ -682,6 +753,89 @@ export function ServicePublicEndpointCard({
                 )}
               </div>
             )}
+
+            {/* Custom DB Domain One-Click DNS-Only Binding (DBaaS Phase 2) */}
+            <div className="space-y-2.5 rounded-lg border border-border/80 bg-muted/20 p-3.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="space-y-0.5">
+                  <div className="flex items-center gap-2 text-sm font-medium">
+                    <Link2 className="h-4 w-4 text-primary" />
+                    <span>
+                      {isZh
+                        ? '自定义数据库域名一键 DNS 绑定（DNS-Only + 自动签发 SAN）'
+                        : 'Custom Database Domain (One-Click DNS-Only + Auto TLS SAN)'}
+                    </span>
+                  </div>
+                  <p className="text-xs text-muted-foreground">
+                    {isZh
+                      ? '自动在托管 DNS 中创建纯 TCP 直连（灰云非代理）A/AAAA 记录，并将域名签入网关证书 SAN。'
+                      : 'Provisions a DNS-Only (unproxied) A/AAAA record in your managed DNS zone and adds the FQDN to the gateway TLS SAN.'}
+                  </p>
+                </div>
+                {data?.managed_dns_hostname && (
+                  <Badge variant="default" className="bg-emerald-600 text-white font-mono text-[11px]">
+                    {data.managed_dns_record_type} {data.managed_dns_hostname}
+                  </Badge>
+                )}
+              </div>
+
+              {data?.dns_auto_manage_available ? (
+                <div className="grid gap-3 sm:grid-cols-3">
+                  <Input
+                    placeholder="pg-prod.yourdomain.com"
+                    value={dnsHostname}
+                    onChange={(e) => setDnsHostname(e.target.value)}
+                  />
+                  <Input
+                    placeholder={isZh ? '服务器公网 IPv4 / IPv6' : 'Server Public IPv4 / IPv6'}
+                    value={dnsTargetIp}
+                    onChange={(e) => setDnsTargetIp(e.target.value)}
+                  />
+                  <div className="flex items-center gap-2">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="secondary"
+                      disabled={
+                        bindDnsMutation.isPending || !dnsHostname.trim() || !dnsTargetIp.trim()
+                      }
+                      onClick={() => bindDnsMutation.mutate()}
+                    >
+                      {bindDnsMutation.isPending && (
+                        <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+                      )}
+                      {isZh ? '一键绑定 DNS' : 'Bind DNS'}
+                    </Button>
+                    {data.managed_dns_hostname && (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        disabled={unbindDnsMutation.isPending}
+                        onClick={() => unbindDnsMutation.mutate()}
+                      >
+                        <Unlink className="mr-1 h-3.5 w-3.5" />
+                        {isZh ? '解绑' : 'Unbind'}
+                      </Button>
+                    )}
+                  </div>
+                </div>
+              ) : (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded bg-background/80 px-3 py-2 text-xs text-muted-foreground">
+                  <span>
+                    {isZh
+                      ? '尚未配置托管 DNS Provider（如 Cloudflare）。配置后即可一键自动创建数据库域名 A/AAAA 记录；你仍可在上方手动填写主机名。'
+                      : 'No active managed DNS provider configured yet. Configure one to auto-provision DNS-Only A/AAAA records, or enter a hostname manually above.'}
+                  </span>
+                  <Link
+                    to="/settings/dns"
+                    className="font-medium text-primary underline-offset-4 hover:underline"
+                  >
+                    {isZh ? '前往 DNS 设置 →' : 'Configure DNS →'}
+                  </Link>
+                </div>
+              )}
+            </div>
 
             <div className="flex flex-wrap items-center gap-2">
               <Button

@@ -177,6 +177,13 @@ pub struct PublicEndpointStatusResponse {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub last_error: Option<String>,
     pub pgvector_image_ready: bool,
+    pub dns_auto_manage_available: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub managed_dns_hostname: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub managed_dns_record_type: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub managed_dns_target_ip: Option<String>,
 }
 
 #[derive(Debug, Clone, Deserialize, ToSchema)]
@@ -291,7 +298,7 @@ impl From<PublicGatewayError> for Problem {
 
 /// Strictly validate `host_override` as either a valid IPv4/IPv6 address or an
 /// RFC 1123 DNS hostname (no wildcards `*`, schemes, ports, or control chars).
-fn validate_host_override(raw: Option<&str>) -> Result<Option<String>, Problem> {
+pub(crate) fn validate_host_override(raw: Option<&str>) -> Result<Option<String>, Problem> {
     let Some(s) = raw.map(str::trim).filter(|s| !s.is_empty()) else {
         return Ok(None);
     };
@@ -323,7 +330,7 @@ fn validate_host_override(raw: Option<&str>) -> Result<Option<String>, Problem> 
     Ok(Some(lowered))
 }
 
-async fn resolve_fallback_host(app: &AppState) -> String {
+pub(crate) async fn resolve_fallback_host(app: &AppState) -> String {
     if let Some(cfg_svc) = &app.config_service {
         if let Ok(settings) = cfg_svc.get_settings().await {
             if let Some(ext) = settings.external_url.as_deref() {
@@ -383,7 +390,7 @@ fn build_masked_templates(
     }
 }
 
-fn snapshot_to_response(
+pub(crate) fn snapshot_to_response(
     snap: PublicEndpointSnapshot,
     fallback_host: &str,
 ) -> PublicEndpointStatusResponse {
@@ -446,6 +453,10 @@ fn snapshot_to_response(
         rejected_connections: snap.rejected_connections,
         last_error: snap.last_error,
         pgvector_image_ready: snap.pgvector_image_ready,
+        dns_auto_manage_available: snap.dns_auto_manage_available,
+        managed_dns_hostname: snap.managed_dns_hostname,
+        managed_dns_record_type: snap.managed_dns_record_type,
+        managed_dns_target_ip: snap.managed_dns_target_ip,
     }
 }
 

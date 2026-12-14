@@ -51,6 +51,12 @@ pub struct Model {
     pub config_version: i64,
     /// Last reconciliation/bind error observed by the gateway (cleared when healthy).
     pub last_error: Option<String>,
+    /// Optional custom FQDN provisioned via `webcasa-dns` (DNS-Only A/AAAA).
+    pub managed_dns_hostname: Option<String>,
+    /// DNS record type managed for `managed_dns_hostname` (`"A"` or `"AAAA"`).
+    pub managed_dns_record_type: Option<String>,
+    /// Target IP address written to `managed_dns_hostname`.
+    pub managed_dns_target_ip: Option<String>,
     pub created_at: DBDateTime,
     pub updated_at: DBDateTime,
 }

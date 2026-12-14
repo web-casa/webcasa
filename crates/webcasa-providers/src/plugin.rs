@@ -166,15 +166,38 @@ impl TempsPlugin for ProvidersPlugin {
                 Arc::new(crate::public_gateway::pooler::PgDogPooler::new(docker))
                     as Arc<dyn crate::public_gateway::pooler::PoolerEngine>
             });
-            let public_gateway = Arc::new(crate::public_gateway::PublicDatabaseGateway::new(
-                db.clone(),
-                encryption_service.clone(),
-                managed_tls_for_gateway,
-                pooler_for_gateway,
-                local_workloads.local_workloads_enabled(),
-            ));
+            let public_gateway = Arc::new(
+                crate::public_gateway::PublicDatabaseGateway::new(
+                    db.clone(),
+                    encryption_service.clone(),
+                    managed_tls_for_gateway,
+                    pooler_for_gateway,
+                    local_workloads.local_workloads_enabled(),
+                ),
+            );
             external_service_manager.set_public_gateway(public_gateway.clone());
             context.register_service(public_gateway.clone());
+
+            let branch_service = Arc::new(crate::branch_service::DatabaseBranchService::new(
+                db.clone(),
+                external_service_manager.clone(),
+                docker_handle.clone(),
+                local_workloads.local_workloads_enabled(),
+            ));
+            branch_service
+                .clone()
+                .spawn_ttl_reaper(tokio_util::sync::CancellationToken::new());
+            context.register_service(branch_service);
+
+            let readonly_query_service = Arc::new(
+                crate::readonly_query_service::ReadonlyQueryService::new(
+                    db.clone(),
+                    encryption_service.clone(),
+                    docker_handle.clone(),
+                    local_workloads.local_workloads_enabled(),
+                ),
+            );
+            context.register_service(readonly_query_service);
 
             if !local_workloads.local_workloads_enabled() {
                 tracing::info!(
@@ -332,6 +355,14 @@ impl TempsPlugin for ProvidersPlugin {
                      are refused (no scoped credential can be minted)"
                 ),
             }
+            let public_gateway =
+                context.require_service::<crate::public_gateway::PublicDatabaseGateway>();
+            if let (Some(managed_dns), Some(dns_providers)) = (
+                context.get_service::<webcasa_dns::ManagedDnsRecordService>(),
+                context.get_service::<webcasa_dns::DnsProviderService>(),
+            ) {
+                public_gateway.set_dns_services(managed_dns, dns_providers);
+            }
             Ok(())
         })
     }
@@ -425,7 +456,20 @@ impl TempsPlugin for ProvidersPlugin {
         let public_endpoint_routes =
             crate::handlers::public_endpoint_handlers::configure_routes().with_state(Arc::new(
                 crate::handlers::public_endpoint_handlers::PublicEndpointState {
+                    app: app_state.clone(),
+                    gateway: public_gateway.clone(),
+                },
+            ));
+        let branch_service =
+            context.require_service::<crate::branch_service::DatabaseBranchService>();
+        let readonly_query =
+            context.require_service::<crate::readonly_query_service::ReadonlyQueryService>();
+        let dbaas_phase2_routes =
+            crate::handlers::dbaas_phase2_handlers::configure_routes().with_state(Arc::new(
+                crate::handlers::dbaas_phase2_handlers::DbaasPhase2State {
                     app: app_state,
+                    branches: branch_service,
+                    readonly_query,
                     gateway: public_gateway,
                 },
             ));
@@ -438,7 +482,8 @@ impl TempsPlugin for ProvidersPlugin {
             .merge(archive_target_routes)
             .merge(link_database_routes)
             .merge(healthcheck_routes)
-            .merge(public_endpoint_routes);
+            .merge(public_endpoint_routes)
+            .merge(dbaas_phase2_routes);
         Some(PluginRoutes::new(router))
     }
 
@@ -461,6 +506,8 @@ impl TempsPlugin for ProvidersPlugin {
         let link_database = <LinkDatabaseApiDoc as OpenApiTrait>::openapi();
         use crate::handlers::public_endpoint_handlers::PublicEndpointApiDoc;
         let public_endpoint = <PublicEndpointApiDoc as OpenApiTrait>::openapi();
+        use crate::handlers::dbaas_phase2_handlers::DbaasPhase2ApiDoc;
+        let dbaas_phase2 = <DbaasPhase2ApiDoc as OpenApiTrait>::openapi();
         Some(merge_openapi_schemas(
             base,
             vec![
@@ -472,6 +519,7 @@ impl TempsPlugin for ProvidersPlugin {
                 healthcheck,
                 link_database,
                 public_endpoint,
+                dbaas_phase2,
             ],
         ))
     }

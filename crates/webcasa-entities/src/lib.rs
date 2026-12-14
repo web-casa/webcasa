@@ -76,6 +76,7 @@ pub mod environments;
 pub mod external_images;
 pub mod external_service_backups;
 pub mod external_service_health_checks;
+pub mod external_service_branches;
 pub mod external_service_public_endpoints;
 pub mod external_service_public_ports;
 pub mod external_service_tls;

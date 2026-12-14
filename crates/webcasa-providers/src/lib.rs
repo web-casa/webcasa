@@ -14,6 +14,7 @@ use webcasa_providers_core::utils;
 pub use webcasa_providers_core::{readiness, workload};
 
 mod alert_rule_service;
+pub mod branch_service;
 pub mod continuous_archive;
 pub mod data_import;
 pub use webcasa_providers_core::env_overrides;
@@ -30,6 +31,7 @@ pub mod postgres_lifecycle;
 pub mod postgres_upgrade_service;
 pub mod public_gateway;
 pub mod query_service;
+pub mod readonly_query_service;
 pub mod remote_service_client;
 pub mod sandbox_access;
 pub mod sandbox_engines;

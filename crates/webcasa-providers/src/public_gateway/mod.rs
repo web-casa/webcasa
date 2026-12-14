@@ -28,7 +28,7 @@ use std::collections::{HashMap, HashSet};
 use std::io::Cursor;
 use std::net::{IpAddr, SocketAddr};
 use std::sync::atomic::{AtomicU16, AtomicU64, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 use arc_swap::ArcSwap;
@@ -187,6 +187,10 @@ pub struct PublicEndpointSnapshot {
     pub rejected_connections: u64,
     pub last_error: Option<String>,
     pub pgvector_image_ready: bool,
+    pub dns_auto_manage_available: bool,
+    pub managed_dns_hostname: Option<String>,
+    pub managed_dns_record_type: Option<String>,
+    pub managed_dns_target_ip: Option<String>,
     pub pooled_supported: bool,
     pub pooled_enabled: bool,
     pub pooled_listening: bool,
@@ -324,6 +328,8 @@ pub struct PublicDatabaseGateway {
     encryption_service: Arc<EncryptionService>,
     managed_tls: Arc<ManagedTlsService>,
     pooler: Option<Arc<dyn PoolerEngine>>,
+    managed_dns: OnceLock<Arc<webcasa_dns::ManagedDnsRecordService>>,
+    dns_providers: OnceLock<Arc<webcasa_dns::DnsProviderService>>,
     local_workloads_enabled: bool,
     node_permits: Arc<Semaphore>,
     listeners: Mutex<HashMap<(i32, ListenerKind), RunningListener>>,
@@ -331,6 +337,9 @@ pub struct PublicDatabaseGateway {
     /// so concurrent operations cannot interleave or resurrect stopped sidecars.
     service_locks: std::sync::Mutex<HashMap<i32, Arc<Mutex<()>>>>,
 }
+
+/// Ownership controller identifier for DNS-Only records created for public DB endpoints.
+const DBAAS_DNS_CONTROLLER: &str = "dbaas-public-gateway";
 
 impl Drop for PublicDatabaseGateway {
     fn drop(&mut self) {
@@ -355,11 +364,24 @@ impl PublicDatabaseGateway {
             encryption_service,
             managed_tls,
             pooler,
+            managed_dns: OnceLock::new(),
+            dns_providers: OnceLock::new(),
             local_workloads_enabled,
             node_permits: Arc::new(Semaphore::new(NODE_MAX_PUBLIC_CONNECTIONS)),
             listeners: Mutex::new(HashMap::new()),
             service_locks: std::sync::Mutex::new(HashMap::new()),
         }
+    }
+
+    /// Inject cross-plugin DNS services during phase-2 plugin initialization
+    /// (independent of plugin registration order).
+    pub fn set_dns_services(
+        &self,
+        managed_dns: Arc<webcasa_dns::ManagedDnsRecordService>,
+        dns_providers: Arc<webcasa_dns::DnsProviderService>,
+    ) {
+        let _ = self.managed_dns.set(managed_dns);
+        let _ = self.dns_providers.set(dns_providers);
     }
 
     fn service_lock(&self, service_id: i32) -> Arc<Mutex<()>> {
@@ -450,6 +472,27 @@ impl PublicDatabaseGateway {
             .await;
         self.stop_listener_kind(service_id, ListenerKind::Pooled)
             .await;
+        // If a managed DNS-Only record was bound, clean it up when the service is deleted or disabled.
+        if let Ok(Some(ep)) = external_service_public_endpoints::Entity::find()
+            .filter(external_service_public_endpoints::Column::ServiceId.eq(service_id))
+            .one(self.db.as_ref())
+            .await
+        {
+            let svc_exists = external_services::Entity::find_by_id(service_id)
+                .one(self.db.as_ref())
+                .await
+                .ok()
+                .flatten()
+                .is_some();
+            if !svc_exists || !ep.enabled {
+                if let (Some(host), Some(rec_type)) = (
+                    ep.managed_dns_hostname.as_deref(),
+                    ep.managed_dns_record_type.as_deref(),
+                ) {
+                    self.remove_dns_record_best_effort(host, rec_type).await;
+                }
+            }
+        }
         if let Some(pooler) = &self.pooler {
             let pg_name = external_services::Entity::find_by_id(service_id)
                 .one(self.db.as_ref())
@@ -577,6 +620,9 @@ impl PublicDatabaseGateway {
             cert_subject_alt_names,
             cert_not_after,
             last_error,
+            managed_dns_hostname,
+            managed_dns_record_type,
+            managed_dns_target_ip,
             pooled_enabled,
             pooled_port,
             pooler_engine,
@@ -602,6 +648,9 @@ impl PublicDatabaseGateway {
                 sans,
                 row.gateway_cert_not_after,
                 row.last_error,
+                row.managed_dns_hostname,
+                row.managed_dns_record_type,
+                row.managed_dns_target_ip,
                 row.pooled_enabled,
                 row.pooled_port.and_then(|p| u16::try_from(p).ok()),
                 row.pooler_engine,
@@ -622,12 +671,24 @@ impl PublicDatabaseGateway {
                 Vec::new(),
                 None,
                 None,
+                None,
+                None,
+                None,
                 false,
                 None,
                 POOLER_ENGINE_PGDOG.to_string(),
                 PoolMode::Transaction.as_str().to_string(),
                 DEFAULT_POOL_SIZE,
             )
+        };
+
+        let dns_auto_manage_available = match self.dns_providers.get() {
+            Some(svc) => svc
+                .list_active()
+                .await
+                .map(|list| !list.is_empty())
+                .unwrap_or(false),
+            None => false,
         };
 
         let allowlist = IpAllowlist::parse(&allowed_cidrs).unwrap_or_default();
@@ -657,6 +718,10 @@ impl PublicDatabaseGateway {
             rejected_connections: runtime_direct.rejected_connections,
             last_error,
             pgvector_image_ready,
+            dns_auto_manage_available,
+            managed_dns_hostname,
+            managed_dns_record_type,
+            managed_dns_target_ip,
             pooled_supported,
             pooled_enabled,
             pooled_listening: runtime_pooled.listening,
@@ -1212,6 +1277,318 @@ impl PublicDatabaseGateway {
             service_name: service.name,
             database_name: db_name.to_string(),
         })
+    }
+
+    /// Bind a custom FQDN to `service_id`'s public database endpoint via a
+    /// configured managed DNS provider (DNS-Only `A` or `AAAA` record), update
+    /// `host_override`, and re-issue the gateway TLS certificate SAN when active.
+    pub async fn bind_custom_dns_hostname(
+        &self,
+        service_id: i32,
+        hostname: &str,
+        target_ip: IpAddr,
+    ) -> Result<(String, PublicEndpointSnapshot), PublicGatewayError> {
+        let lock = self.service_lock(service_id);
+        let _guard = lock.lock().await;
+
+        let service = external_services::Entity::find_by_id(service_id)
+            .one(self.db.as_ref())
+            .await
+            .map_err(|source| PublicGatewayError::Database { service_id, source })?
+            .ok_or(PublicGatewayError::ServiceNotFound { service_id })?;
+        self.check_eligibility(&service)?;
+
+        let canonical_ip = canonicalize_ip(target_ip);
+        if !is_globally_routable_ip(canonical_ip) {
+            return Err(PublicGatewayError::Validation {
+                reason: format!(
+                    "Target IP '{canonical_ip}' is not a publicly routable address (private, loopback, link-local, CGNAT, documentation, and multicast ranges are rejected)."
+                ),
+            });
+        }
+        if hostname.parse::<IpAddr>().is_ok() {
+            return Err(PublicGatewayError::Validation {
+                reason: "Custom DNS hostname must be a domain name (e.g. db.example.com), not a raw IP.".to_string(),
+            });
+        }
+
+        let (Some(managed_dns), Some(dns_providers)) =
+            (self.managed_dns.get(), self.dns_providers.get())
+        else {
+            return Err(PublicGatewayError::Validation {
+                reason: "Managed DNS service is not available on this control plane.".to_string(),
+            });
+        };
+
+        let (_, managed_domain) = dns_providers
+            .find_provider_for_domain(hostname)
+            .await
+            .map_err(|e| PublicGatewayError::UpstreamOperation {
+                service_id,
+                reason: format!("Failed looking up managed DNS zone for '{hostname}': {e}"),
+            })?
+            .ok_or_else(|| PublicGatewayError::Validation {
+                reason: format!(
+                    "No active managed DNS zone matches '{hostname}'. Configure a DNS provider and managed domain under Settings -> DNS first."
+                ),
+            })?;
+
+        let rel_name = relative_dns_record_name(hostname, &managed_domain.domain);
+        let (record_type_str, content) = match canonical_ip {
+            IpAddr::V4(v4) => (
+                "A",
+                webcasa_dns::DnsRecordContent::A {
+                    address: v4.to_string(),
+                },
+            ),
+            IpAddr::V6(v6) => (
+                "AAAA",
+                webcasa_dns::DnsRecordContent::AAAA {
+                    address: v6.to_string(),
+                },
+            ),
+        };
+
+        // Prevent cross-service DNS takeover: reject if another service already owns this hostname + record type.
+        let normalized_host = hostname.to_ascii_lowercase();
+        let conflicting = external_service_public_endpoints::Entity::find()
+            .filter(external_service_public_endpoints::Column::ServiceId.ne(service_id))
+            .filter(
+                external_service_public_endpoints::Column::ManagedDnsHostname
+                    .eq(normalized_host.clone()),
+            )
+            .filter(
+                external_service_public_endpoints::Column::ManagedDnsRecordType.eq(record_type_str),
+            )
+            .one(self.db.as_ref())
+            .await
+            .map_err(|source| PublicGatewayError::Database { service_id, source })?;
+        if let Some(other) = conflicting {
+            return Err(PublicGatewayError::Validation {
+                reason: format!(
+                    "Managed DNS {record_type_str} record for '{normalized_host}' is already bound to service {}.",
+                    other.service_id
+                ),
+            });
+        }
+
+        let existing = external_service_public_endpoints::Entity::find()
+            .filter(external_service_public_endpoints::Column::ServiceId.eq(service_id))
+            .one(self.db.as_ref())
+            .await
+            .map_err(|source| PublicGatewayError::Database { service_id, source })?;
+
+        let prev_to_cleanup = existing.as_ref().and_then(|prev| {
+            let h = prev.managed_dns_hostname.as_deref()?;
+            let t = prev.managed_dns_record_type.as_deref()?;
+            if !h.eq_ignore_ascii_case(&normalized_host) || t != record_type_str {
+                Some((h.to_string(), t.to_string()))
+            } else {
+                None
+            }
+        });
+
+        let req = webcasa_dns::DnsRecordRequest {
+            name: rel_name,
+            content,
+            ttl: Some(300),
+            proxied: false,
+        };
+        managed_dns
+            .set_managed_record(
+                &normalized_host,
+                req,
+                Some(false),
+                webcasa_dns::OwnershipScope::for_controller(DBAAS_DNS_CONTROLLER),
+            )
+            .await
+            .map_err(|e| PublicGatewayError::UpstreamOperation {
+                service_id,
+                reason: format!("Failed provisioning DNS-Only {record_type_str} record for '{normalized_host}': {e}"),
+            })?;
+
+        let is_enabled = existing.as_ref().is_some_and(|r| r.enabled);
+        let cert_bundle = if is_enabled {
+            let sans = vec![
+                "localhost".to_string(),
+                "127.0.0.1".to_string(),
+                normalized_host.clone(),
+            ];
+            Some(
+                self.ensure_gateway_certificate(
+                    service_id,
+                    &normalized_host,
+                    &sans,
+                    existing.as_ref(),
+                )
+                .await?,
+            )
+        } else {
+            None
+        };
+
+        if let Some(row) = existing {
+            let next_ver = row.config_version.saturating_add(1);
+            let mut active: external_service_public_endpoints::ActiveModel = row.into();
+            active.host_override = Set(Some(normalized_host.clone()));
+            active.managed_dns_hostname = Set(Some(normalized_host.clone()));
+            active.managed_dns_record_type = Set(Some(record_type_str.to_string()));
+            active.managed_dns_target_ip = Set(Some(canonical_ip.to_string()));
+            active.config_version = Set(next_ver);
+            if let Some(bundle) = &cert_bundle {
+                active.gateway_cert_pem = Set(Some(bundle.cert_pem.clone()));
+                active.gateway_key_encrypted = Set(Some(bundle.key_encrypted.clone()));
+                active.gateway_cert_fingerprint = Set(Some(bundle.fingerprint_sha256.clone()));
+                active.gateway_cert_sans = Set(Some(
+                    serde_json::to_string(&bundle.subject_alt_names)
+                        .unwrap_or_else(|_| "[]".to_string()),
+                ));
+                active.gateway_cert_not_after = Set(Some(bundle.not_after));
+            }
+            active
+                .update(self.db.as_ref())
+                .await
+                .map_err(|source| PublicGatewayError::Database { service_id, source })?;
+        } else {
+            let new_row = external_service_public_endpoints::ActiveModel {
+                service_id: Set(service_id),
+                enabled: Set(false),
+                host_override: Set(Some(normalized_host.clone())),
+                direct_port: Set(None),
+                pooled_enabled: Set(false),
+                pooled_port: Set(None),
+                pooler_engine: Set(POOLER_ENGINE_PGDOG.to_string()),
+                pool_mode: Set(PoolMode::Transaction.as_str().to_string()),
+                default_pool_size: Set(DEFAULT_POOL_SIZE),
+                max_client_connections: Set(DEFAULT_SERVICE_CONNECTIONS),
+                allowed_cidrs: Set("[]".to_string()),
+                tls_mode: Set("required".to_string()),
+                public_role_name: Set(None),
+                public_role_password_encrypted: Set(None),
+                managed_dns_hostname: Set(Some(normalized_host.clone())),
+                managed_dns_record_type: Set(Some(record_type_str.to_string())),
+                managed_dns_target_ip: Set(Some(canonical_ip.to_string())),
+                config_version: Set(1),
+                ..Default::default()
+            };
+            new_row
+                .insert(self.db.as_ref())
+                .await
+                .map_err(|source| PublicGatewayError::Database { service_id, source })?;
+        }
+
+        if is_enabled {
+            self.reconcile_service_locked(service_id).await?;
+        }
+
+        // Remove old DNS record AFTER new record & DB persistence succeeded.
+        if let Some((prev_host, prev_type)) = prev_to_cleanup {
+            self.remove_dns_record_best_effort(&prev_host, &prev_type)
+                .await;
+        }
+
+        let snap = self.get_status(service_id).await?;
+        Ok((service.name, snap))
+    }
+
+    /// Unbind and delete the managed DNS-Only record attached to `service_id`.
+    /// Fails closed (keeps local ownership record) if provider deletion errors.
+    pub async fn unbind_custom_dns_hostname(
+        &self,
+        service_id: i32,
+    ) -> Result<(String, Option<String>, PublicEndpointSnapshot), PublicGatewayError> {
+        let lock = self.service_lock(service_id);
+        let _guard = lock.lock().await;
+
+        let service = external_services::Entity::find_by_id(service_id)
+            .one(self.db.as_ref())
+            .await
+            .map_err(|source| PublicGatewayError::Database { service_id, source })?
+            .ok_or(PublicGatewayError::ServiceNotFound { service_id })?;
+
+        let existing = external_service_public_endpoints::Entity::find()
+            .filter(external_service_public_endpoints::Column::ServiceId.eq(service_id))
+            .one(self.db.as_ref())
+            .await
+            .map_err(|source| PublicGatewayError::Database { service_id, source })?;
+
+        let mut removed_host = None;
+        if let Some(row) = existing {
+            if let (Some(host), Some(rec_type)) = (
+                row.managed_dns_hostname.clone(),
+                row.managed_dns_record_type.clone(),
+            ) {
+                self.remove_dns_record_strict(service_id, &host, &rec_type)
+                    .await?;
+                removed_host = Some(host.clone());
+                let clear_override = row.host_override.as_deref() == Some(host.as_str());
+                let mut active: external_service_public_endpoints::ActiveModel = row.into();
+                active.managed_dns_hostname = Set(None);
+                active.managed_dns_record_type = Set(None);
+                active.managed_dns_target_ip = Set(None);
+                if clear_override {
+                    active.host_override = Set(None);
+                }
+                active
+                    .update(self.db.as_ref())
+                    .await
+                    .map_err(|source| PublicGatewayError::Database { service_id, source })?;
+            }
+        }
+
+        let snap = self.get_status(service_id).await?;
+        Ok((service.name, removed_host, snap))
+    }
+
+    async fn remove_dns_record_strict(
+        &self,
+        service_id: i32,
+        hostname: &str,
+        record_type_str: &str,
+    ) -> Result<(), PublicGatewayError> {
+        let (Some(managed_dns), Some(dns_providers)) =
+            (self.managed_dns.get(), self.dns_providers.get())
+        else {
+            return Err(PublicGatewayError::Validation {
+                reason: "Managed DNS service is unavailable; cannot remove record.".to_string(),
+            });
+        };
+        let Some((_, managed_domain)) = dns_providers
+            .find_provider_for_domain(hostname)
+            .await
+            .map_err(|e| PublicGatewayError::UpstreamOperation {
+                service_id,
+                reason: format!("Failed looking up managed zone for '{hostname}': {e}"),
+            })?
+        else {
+            return Ok(());
+        };
+        let rel_name = relative_dns_record_name(hostname, &managed_domain.domain);
+        let rec_type = match record_type_str {
+            "AAAA" => webcasa_dns::DnsRecordType::AAAA,
+            _ => webcasa_dns::DnsRecordType::A,
+        };
+        managed_dns
+            .remove_managed_record(
+                hostname,
+                &rel_name,
+                rec_type,
+                webcasa_dns::OwnershipScope::for_controller(DBAAS_DNS_CONTROLLER),
+            )
+            .await
+            .map_err(|e| PublicGatewayError::UpstreamOperation {
+                service_id,
+                reason: format!("Failed removing managed DNS record '{hostname}': {e}"),
+            })
+    }
+
+    async fn remove_dns_record_best_effort(&self, hostname: &str, record_type_str: &str) {
+        if let Err(e) = self
+            .remove_dns_record_strict(0, hostname, record_type_str)
+            .await
+        {
+            warn!(hostname, record_type = record_type_str, error = %e, "Failed removing managed DB DNS record");
+        }
     }
 
     /// Ensure an independent gateway leaf certificate exists for `service_id`.
@@ -2117,6 +2494,59 @@ async fn bind_dual_or_v4(port: u16) -> std::io::Result<TcpListener> {
     }
 }
 
+/// Returns `true` only for globally routable public IPv4/IPv6 addresses.
+pub fn is_globally_routable_ip(ip: IpAddr) -> bool {
+    match canonicalize_ip(ip) {
+        IpAddr::V4(v4) => {
+            let [a, b, c, _] = v4.octets();
+            if v4.is_private()
+                || v4.is_loopback()
+                || v4.is_link_local()
+                || v4.is_broadcast()
+                || v4.is_documentation()
+                || v4.is_unspecified()
+                || v4.is_multicast()
+            {
+                return false;
+            }
+            // Reject 0.0.0.0/8, CGNAT 100.64.0.0/10, benchmark 198.18.0.0/15, reserved >=240/4.
+            if a == 0 || (a == 100 && (64..=127).contains(&b)) || (a == 198 && (b == 18 || b == 19)) || a >= 240 {
+                return false;
+            }
+            if a == 192 && b == 0 && c == 0 {
+                return false;
+            }
+            true
+        }
+        IpAddr::V6(v6) => {
+            if v6.is_loopback() || v6.is_unspecified() || v6.is_multicast() {
+                return false;
+            }
+            let segs = v6.segments();
+            // Reject ULA fc00::/7, link-local fe80::/10, documentation 2001:db8::/32.
+            if (segs[0] & 0xfe00) == 0xfc00
+                || (segs[0] & 0xffc0) == 0xfe80
+                || (segs[0] == 0x2001 && segs[1] == 0x0db8)
+            {
+                return false;
+            }
+            true
+        }
+    }
+}
+
+fn relative_dns_record_name(fqdn: &str, zone: &str) -> String {
+    let fqdn_l = fqdn.trim().trim_end_matches('.').to_ascii_lowercase();
+    let zone_l = zone.trim().trim_end_matches('.').to_ascii_lowercase();
+    if fqdn_l == zone_l {
+        "@".to_string()
+    } else if let Some(prefix) = fqdn_l.strip_suffix(&format!(".{zone_l}")) {
+        prefix.to_string()
+    } else {
+        fqdn_l
+    }
+}
+
 fn quote_pg_ident(ident: &str) -> String {
     format!("\"{}\"", ident.replace('"', "\"\""))
 }
@@ -2316,5 +2746,30 @@ mod tests {
     fn quote_pg_ident_escapes_double_quotes() {
         assert_eq!(quote_pg_ident("app_db"), "\"app_db\"");
         assert_eq!(quote_pg_ident("a\"b"), "\"a\"\"b\"");
+    }
+
+    #[test]
+    fn relative_dns_record_name_handles_apex_and_subdomains() {
+        assert_eq!(relative_dns_record_name("example.com", "example.com"), "@");
+        assert_eq!(
+            relative_dns_record_name("pg-prod.example.com", "example.com"),
+            "pg-prod"
+        );
+        assert_eq!(
+            relative_dns_record_name("a.b.example.com.", "EXAMPLE.COM"),
+            "a.b"
+        );
+    }
+
+    #[test]
+    fn globally_routable_ip_rejects_private_special_and_mapped_ranges() {
+        assert!(is_globally_routable_ip("1.1.1.1".parse().unwrap()));
+        assert!(is_globally_routable_ip("2606:4700:4700::1111".parse().unwrap()));
+        assert!(!is_globally_routable_ip("127.0.0.1".parse().unwrap()));
+        assert!(!is_globally_routable_ip("10.0.0.1".parse().unwrap()));
+        assert!(!is_globally_routable_ip("100.64.0.1".parse().unwrap()));
+        assert!(!is_globally_routable_ip("::ffff:192.168.1.1".parse().unwrap()));
+        assert!(!is_globally_routable_ip("fd00::1".parse().unwrap()));
+        assert!(!is_globally_routable_ip("2001:db8::1".parse().unwrap()));
     }
 }

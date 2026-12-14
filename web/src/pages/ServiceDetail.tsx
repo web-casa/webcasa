@@ -36,6 +36,7 @@ import { EditServiceDialog } from '@/components/storage/EditServiceDialog'
 import { ServiceResourcesPanel } from '@/components/storage/ServiceResourcesPanel'
 import { ServiceTlsCard } from '@/components/storage/ServiceTlsCard'
 import { ServicePublicEndpointCard } from '@/components/storage/ServicePublicEndpointCard'
+import { ServiceBranchesCard } from '@/components/storage/ServiceBranchesCard'
 import { RestoredDatabasesPanel } from '@/components/storage/RestoredDatabasesPanel'
 import { ServiceHealthcheckCard } from '@/components/storage/ServiceHealthcheckCard'
 import { ResponsivePagination } from '@/components/ui/responsive-pagination'
@@ -1525,10 +1526,17 @@ export function ServiceDetail() {
               />
             )}
 
-            {/* Controlled Public TLS Gateway (DBaaS Phase 1A) */}
+            {/* Controlled Public TLS Gateway (DBaaS Phase 1A + 1B + 2) */}
             <ServicePublicEndpointCard
               serviceId={service.service.id}
               serviceName={service.service.name}
+              serviceType={service.service.service_type}
+              serviceStatus={service.service.status}
+            />
+
+            {/* Database Branching (TTL) & AI Read-Only SQL Sandbox (DBaaS Phase 2) */}
+            <ServiceBranchesCard
+              serviceId={service.service.id}
               serviceType={service.service.service_type}
               serviceStatus={service.service.status}
             />
