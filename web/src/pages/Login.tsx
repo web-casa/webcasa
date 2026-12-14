@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 import { LoginForm } from '@/components/auth/login-form'
+import { AltchaWidget } from '@/components/auth/AltchaWidget'
 import { WebCasaMark } from '@/components/brand/WebCasaMark'
 import { LanguageTogglePill } from '@/components/i18n/LanguageSwitcher'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
@@ -12,7 +13,7 @@ import {
 } from '@/api/client/@tanstack/react-query.gen'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { AlertCircle } from 'lucide-react'
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import { useNavigate, useSearchParams } from 'react-router'
 import { useAuth } from '@/contexts/AuthContext'
@@ -74,6 +75,10 @@ export const Login = () => {
   const [searchParams] = useSearchParams()
 
   const { data: emailStatus } = useQuery(emailStatusOptions())
+  const [captchaPayload, setCaptchaPayload] = useState<string | null>(null)
+  const [captchaRequired, setCaptchaRequired] = useState(false)
+  const [captchaReady, setCaptchaReady] = useState(true)
+  const [captchaRefreshKey, setCaptchaRefreshKey] = useState(0)
 
   const oidcError = useMemo(() => {
     if (searchParams.get('error') !== 'oidc_failed') {
@@ -92,6 +97,10 @@ export const Login = () => {
     ...loginMutation(),
     meta: {
       errorTitle: 'Login failed',
+    },
+    onError: () => {
+      setCaptchaPayload(null)
+      setCaptchaRefreshKey((k) => k + 1)
     },
     onSuccess: async (data) => {
       if (data.password_change_required) {
@@ -125,7 +134,15 @@ export const Login = () => {
   // mutation's error handler (the "Login failed" toast) and must not also
   // escape this submit handler as an unhandled promise rejection.
   const handleSubmit = (data: { email: string; password: string }) => {
-    login.mutate({ body: data })
+    if (captchaRequired && !captchaPayload) {
+      return
+    }
+    login.mutate({
+      body: {
+        ...data,
+        ...(captchaPayload ? { captcha_payload: captchaPayload } : {}),
+      },
+    })
   }
 
   return (
@@ -171,6 +188,17 @@ export const Login = () => {
           oidcProviders={emailStatus?.oidc_providers ?? []}
           passwordResetAvailable={
             emailStatus?.password_reset_available ?? false
+          }
+          submitDisabled={captchaRequired && !captchaReady}
+          captchaSlot={
+            <AltchaWidget
+              refreshKey={captchaRefreshKey}
+              onPayloadChange={setCaptchaPayload}
+              onStateChange={({ required, ready }) => {
+                setCaptchaRequired(required)
+                setCaptchaReady(ready)
+              }}
+            />
           }
         />
       </div>

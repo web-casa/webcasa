@@ -128,6 +128,12 @@ pub struct AppSettings {
     /// `TlsPqcPolicy::PqcPreferred`.
     #[serde(default)]
     pub tls_pqc_policy: Option<TlsPqcPolicy>,
+    /// Built-in ALTCHA proof-of-work verification settings for console login
+    /// and password reset requests. `None` means an older client did not send
+    /// the field; the settings handler preserves the stored choice on PUT and
+    /// readers default to `AuthCaptchaSettings::default()` (enabled).
+    #[serde(default)]
+    pub auth_captcha: Option<AuthCaptchaSettings>,
     /// The header a trusted loopback proxy puts the visitor's JA4 TLS
     /// fingerprint in (ADR 066, D4), e.g. `x-ja4`. Read only from a peer
     /// `trust_loopback_forwarded_ip` trusts, and removed from every request
@@ -2645,6 +2651,7 @@ impl Default for AppSettings {
             trusted_proxy_cidrs: Vec::new(),
             expose_platform_identity: None,
             tls_pqc_policy: None,
+            auth_captcha: None,
             loopback_ja4_header: None,
             docker_registry: DockerRegistrySettings::default(),
             registry_mirror_prefix: None,
@@ -2713,6 +2720,18 @@ impl AppSettings {
         self.tls_pqc_policy.unwrap_or_default()
     }
 
+    /// Effective ALTCHA proof-of-work settings for console authentication
+    /// endpoints, defaulting to enabled with `Always` mode and `Standard`
+    /// difficulty, with `failure_threshold` clamped to the valid range.
+    pub fn auth_captcha(&self) -> AuthCaptchaSettings {
+        let mut settings = self.auth_captcha.clone().unwrap_or_default();
+        settings.failure_threshold = settings.failure_threshold.clamp(
+            AUTH_CAPTCHA_MIN_FAILURE_THRESHOLD,
+            AUTH_CAPTCHA_MAX_FAILURE_THRESHOLD,
+        );
+        settings
+    }
+
     /// Effective self-update settings, treating "never configured" as the
     /// default. Use this everywhere instead of touching the `Option` directly,
     /// so absence and an explicit default behave identically at read time.
@@ -2759,6 +2778,138 @@ impl TlsPqcPolicy {
 impl std::fmt::Display for TlsPqcPolicy {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(self.as_str())
+    }
+}
+
+/// Minimum allowed consecutive failure threshold for `AuthCaptchaMode::AfterFailures`.
+pub const AUTH_CAPTCHA_MIN_FAILURE_THRESHOLD: u32 = 1;
+/// Default consecutive failure threshold for `AuthCaptchaMode::AfterFailures`.
+pub const AUTH_CAPTCHA_DEFAULT_FAILURE_THRESHOLD: u32 = 3;
+/// Maximum allowed consecutive failure threshold for `AuthCaptchaMode::AfterFailures`.
+pub const AUTH_CAPTCHA_MAX_FAILURE_THRESHOLD: u32 = 20;
+
+/// When the built-in ALTCHA proof-of-work challenge is required on public
+/// credential endpoints (`/api/auth/login` and `/api/auth/password-reset/request`).
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, ToSchema, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum AuthCaptchaMode {
+    /// Require PoW on every password login and password-reset request.
+    #[default]
+    Always,
+    /// Require PoW after a client IP accumulates `failure_threshold` failed
+    /// authentication attempts within the sliding window.
+    AfterFailures,
+}
+
+impl AuthCaptchaMode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Always => "always",
+            Self::AfterFailures => "after_failures",
+        }
+    }
+
+    /// Higher rank means stricter enforcement.
+    pub fn strictness_rank(self) -> u8 {
+        match self {
+            Self::AfterFailures => 1,
+            Self::Always => 2,
+        }
+    }
+}
+
+/// Computational difficulty tier for the built-in ALTCHA SHA-256 PoW challenge.
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, ToSchema, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum AuthCaptchaDifficulty {
+    /// Fast (~0.1–0.2s in browser): maxnumber = 30,000.
+    Low,
+    /// Balanced default (~0.3–0.6s in browser): maxnumber = 80,000.
+    #[default]
+    Standard,
+    /// Strong anti-abuse (~0.8–1.5s in browser): maxnumber = 200,000.
+    High,
+}
+
+impl AuthCaptchaDifficulty {
+    pub fn max_number(self) -> u64 {
+        match self {
+            Self::Low => 30_000,
+            Self::Standard => 80_000,
+            Self::High => 200_000,
+        }
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Low => "low",
+            Self::Standard => "standard",
+            Self::High => "high",
+        }
+    }
+
+    /// Higher rank means stronger computational barrier.
+    pub fn strength_rank(self) -> u8 {
+        match self {
+            Self::Low => 1,
+            Self::Standard => 2,
+            Self::High => 3,
+        }
+    }
+}
+
+/// Settings for the built-in self-hosted ALTCHA PoW challenge on console
+/// authentication endpoints.
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema, PartialEq, Eq)]
+#[serde(default)]
+pub struct AuthCaptchaSettings {
+    /// Enable built-in ALTCHA proof-of-work verification. Enabled by default.
+    #[schema(example = true)]
+    pub enabled: bool,
+    /// Trigger mode (`always` or `after_failures`).
+    pub mode: AuthCaptchaMode,
+    /// Computational difficulty tier (`low`, `standard`, or `high`).
+    pub difficulty: AuthCaptchaDifficulty,
+    /// Failed-attempt threshold when `mode == after_failures` (valid range: 1..=20).
+    #[schema(example = 3)]
+    pub failure_threshold: u32,
+}
+
+impl Default for AuthCaptchaSettings {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            mode: AuthCaptchaMode::Always,
+            difficulty: AuthCaptchaDifficulty::Standard,
+            failure_threshold: AUTH_CAPTCHA_DEFAULT_FAILURE_THRESHOLD,
+        }
+    }
+}
+
+impl AuthCaptchaSettings {
+    /// Returns `true` if transitioning from `self` to `next` weakens protection
+    /// (disabling, switching from `Always` to `AfterFailures`, lowering
+    /// difficulty, or raising the failure threshold while in `AfterFailures`).
+    pub fn is_weakened_by(&self, next: &Self) -> bool {
+        if self.enabled && !next.enabled {
+            return true;
+        }
+        if !self.enabled {
+            return false;
+        }
+        if next.mode.strictness_rank() < self.mode.strictness_rank() {
+            return true;
+        }
+        if next.difficulty.strength_rank() < self.difficulty.strength_rank() {
+            return true;
+        }
+        if self.mode == AuthCaptchaMode::AfterFailures
+            && next.mode == AuthCaptchaMode::AfterFailures
+            && next.failure_threshold > self.failure_threshold
+        {
+            return true;
+        }
+        false
     }
 }
 

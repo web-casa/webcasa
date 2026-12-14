@@ -275,6 +275,33 @@ impl AuditOperation for TlsPqcPolicyUpdatedAudit {
     }
 }
 
+/// `AUTH_CAPTCHA_SETTINGS_UPDATED` — recorded whenever the built-in ALTCHA PoW
+/// policy for console authentication changes.
+#[derive(Debug, Clone, serde::Serialize)]
+struct AuthCaptchaSettingsUpdatedAudit {
+    context: AuditContext,
+    previous: webcasa_config::AuthCaptchaSettings,
+    next: webcasa_config::AuthCaptchaSettings,
+}
+
+impl AuditOperation for AuthCaptchaSettingsUpdatedAudit {
+    fn operation_type(&self) -> String {
+        "AUTH_CAPTCHA_SETTINGS_UPDATED".to_string()
+    }
+    fn user_id(&self) -> Option<i32> {
+        Some(self.context.user_id)
+    }
+    fn ip_address(&self) -> Option<String> {
+        self.context.ip_address.clone()
+    }
+    fn user_agent(&self) -> &str {
+        &self.context.user_agent
+    }
+    fn serialize(&self) -> webcasa_core::AuditResult<String> {
+        webcasa_core::serialize_audit_operation(self)
+    }
+}
+
 /// `FORWARDED_IP_TRUST_UPDATED` — a change to whether Temps trusts
 /// `X-Forwarded-For`/`X-Real-IP` from a loopback reverse proxy.
 ///
@@ -598,6 +625,8 @@ pub struct AppSettingsResponse {
     pub expose_platform_identity: bool,
     /// Key-exchange group policy for the built-in Pingora HTTPS listener.
     pub tls_pqc_policy: webcasa_config::TlsPqcPolicy,
+    /// Built-in ALTCHA PoW verification settings for console login and password reset.
+    pub auth_captcha: webcasa_config::AuthCaptchaSettings,
     /// The header a trusted loopback proxy sends the visitor's JA4 in.
     /// `None` records no JA4 behind such a proxy.
     #[schema(example = "x-ja4")]
@@ -1197,6 +1226,7 @@ impl From<AppSettings> for AppSettingsResponse {
         let expose_platform_identity = settings.expose_platform_identity();
         let trust_loopback_forwarded_ip = settings.trust_loopback_forwarded_ip();
         let tls_pqc_policy = settings.tls_pqc_policy();
+        let auth_captcha = settings.auth_captcha();
         Self {
             plugin_installation_reporting_enabled: settings.plugin_installation_reporting_enabled,
             external_url: settings.external_url,
@@ -1230,6 +1260,7 @@ impl From<AppSettings> for AppSettingsResponse {
             trusted_proxy_cidrs: settings.trusted_proxy_cidrs,
             expose_platform_identity,
             tls_pqc_policy,
+            auth_captcha,
             loopback_ja4_header: settings.loopback_ja4_header,
             docker_registry: DockerRegistrySettingsMasked {
                 enabled: settings.docker_registry.enabled,
@@ -2668,6 +2699,9 @@ fn preserve_omitted_security_fields(incoming: &mut AppSettings, current: &AppSet
     if incoming.tls_pqc_policy.is_none() {
         incoming.tls_pqc_policy = current.tls_pqc_policy;
     }
+    if incoming.auth_captcha.is_none() {
+        incoming.auth_captcha = current.auth_captcha.clone();
+    }
     if incoming.letsencrypt.key_algorithm.is_none() {
         incoming.letsencrypt.key_algorithm = current.letsencrypt.key_algorithm;
     }
@@ -3567,6 +3601,48 @@ fn authorize_tls_pqc_policy_change(
         .build())
 }
 
+fn validate_auth_captcha(
+    auth_captcha: &Option<webcasa_config::AuthCaptchaSettings>,
+) -> Result<(), Problem> {
+    if let Some(cfg) = auth_captcha {
+        let min = webcasa_config::AUTH_CAPTCHA_MIN_FAILURE_THRESHOLD;
+        let max = webcasa_config::AUTH_CAPTCHA_MAX_FAILURE_THRESHOLD;
+        if cfg.failure_threshold < min || cfg.failure_threshold > max {
+            return Err(ErrorBuilder::new(StatusCode::BAD_REQUEST)
+                .title("Invalid Captcha Settings")
+                .detail(format!(
+                    "auth_captcha.failure_threshold must be between {} and {} (got {}).",
+                    min, max, cfg.failure_threshold
+                ))
+                .build());
+        }
+    }
+    Ok(())
+}
+
+fn authorize_auth_captcha_change(
+    auth: &webcasa_auth::AuthContext,
+    previous: &webcasa_config::AuthCaptchaSettings,
+    next: &webcasa_config::AuthCaptchaSettings,
+    explicitly_sent: bool,
+) -> Result<(), Problem> {
+    let weakens = explicitly_sent && previous.is_weakened_by(next);
+    if !weakens || auth.is_instance_admin() {
+        return Ok(());
+    }
+    Err(ErrorBuilder::new(StatusCode::FORBIDDEN)
+        .type_("https://temps.sh/probs/insufficient-permissions")
+        .title("Instance Administrator Required")
+        .detail(
+            "Disabling or weakening built-in login proof-of-work verification (auth_captcha) \
+             requires an instance administrator. Strengthening or leaving it unchanged requires \
+             only settings:write.",
+        )
+        .value("required_role", webcasa_auth::Role::PlatformAdmin.to_string())
+        .value("user_role", auth.effective_role.to_string())
+        .build())
+}
+
 fn validate_analytics_retention(
     retention: &webcasa_config::AnalyticsRetentionSettings,
 ) -> Result<(), Problem> {
@@ -3861,6 +3937,9 @@ async fn update_settings(
     let tls_pqc_policy_sent = body
         .get("tls_pqc_policy")
         .is_some_and(|v| !v.is_null());
+    let auth_captcha_sent = body
+        .get("auth_captcha")
+        .is_some_and(|v| !v.is_null());
     let acme_key_algorithm_sent = body
         .get("letsencrypt")
         .and_then(|le| le.get("key_algorithm"))
@@ -3987,6 +4066,18 @@ async fn update_settings(
         previous_tls_pqc_policy,
         requested_tls_pqc_policy,
         tls_pqc_policy_sent,
+    )?;
+    validate_auth_captcha(&settings.auth_captcha)?;
+    let previous_auth_captcha = stored_settings.auth_captcha();
+    let requested_auth_captcha = settings
+        .auth_captcha
+        .clone()
+        .unwrap_or_else(|| previous_auth_captcha.clone());
+    authorize_auth_captcha_change(
+        &auth,
+        &previous_auth_captcha,
+        &requested_auth_captcha,
+        auth_captcha_sent,
     )?;
     let previous_public_ingress_url = stored_settings.public_ingress_url.clone();
 
@@ -4190,6 +4281,7 @@ async fn update_settings(
     let next_expose_platform_identity = settings.expose_platform_identity();
     let next_trust_loopback_forwarded_ip = settings.trust_loopback_forwarded_ip();
     let next_tls_pqc_policy = settings.tls_pqc_policy();
+    let next_auth_captcha = settings.auth_captcha();
     let previous_clickhouse_compression = stored_settings.clickhouse.compression;
     let next_clickhouse_compression = settings.clickhouse.compression;
     let trusted_private_networks_intent = if trusted_private_networks_sent {
@@ -4205,6 +4297,9 @@ async fn update_settings(
     // from silently reverting newly saved security policies).
     if !tls_pqc_policy_sent {
         settings.tls_pqc_policy = None;
+    }
+    if !auth_captcha_sent {
+        settings.auth_captcha = None;
     }
     if !acme_key_algorithm_sent {
         settings.letsencrypt.key_algorithm = None;
@@ -4419,6 +4514,37 @@ async fn update_settings(
                 {
                     error!(
                         "Failed to create the TLS PQC policy audit log: {}",
+                        e
+                    );
+                }
+            }
+
+            if next_auth_captcha != previous_auth_captcha {
+                info!(
+                    previous_enabled = previous_auth_captcha.enabled,
+                    new_enabled = next_auth_captcha.enabled,
+                    previous_mode = previous_auth_captcha.mode.as_str(),
+                    new_mode = next_auth_captcha.mode.as_str(),
+                    previous_difficulty = previous_auth_captcha.difficulty.as_str(),
+                    new_difficulty = next_auth_captcha.difficulty.as_str(),
+                    "Auth captcha PoW settings changed"
+                );
+                let captcha_audit = AuthCaptchaSettingsUpdatedAudit {
+                    context: AuditContext {
+                        user_id: auth.user_id(),
+                        ip_address: Some(metadata.ip_address.clone()),
+                        user_agent: metadata.user_agent.clone(),
+                    },
+                    previous: previous_auth_captcha,
+                    next: next_auth_captcha,
+                };
+                if let Err(e) = app_state
+                    .audit_service
+                    .create_audit_log(&captcha_audit)
+                    .await
+                {
+                    error!(
+                        "Failed to create the auth captcha settings audit log: {}",
                         e
                     );
                 }
@@ -8384,5 +8510,73 @@ mod tests {
             let decoded: webcasa_config::AcmeKeyAlgorithm = serde_json::from_str(wire).unwrap();
             assert_eq!(decoded, alg);
         }
+    }
+
+    #[test]
+    fn auth_captcha_settings_preserved_validated_and_weakening_requires_admin() {
+        let mut stored = AppSettings::default();
+        stored.auth_captcha = Some(webcasa_config::AuthCaptchaSettings {
+            enabled: false,
+            mode: webcasa_config::AuthCaptchaMode::AfterFailures,
+            difficulty: webcasa_config::AuthCaptchaDifficulty::High,
+            failure_threshold: 5,
+        });
+
+        let mut incoming_omitted = AppSettings::default();
+        incoming_omitted.auth_captcha = None;
+        preserve_omitted_security_fields(&mut incoming_omitted, &stored);
+        assert_eq!(
+            incoming_omitted.auth_captcha(),
+            stored.auth_captcha()
+        );
+        assert_eq!(
+            AppSettingsResponse::from(incoming_omitted).auth_captcha,
+            stored.auth_captcha()
+        );
+
+        // Threshold out of range must be rejected with 400
+        let invalid = Some(webcasa_config::AuthCaptchaSettings {
+            failure_threshold: 0,
+            ..Default::default()
+        });
+        assert_eq!(
+            validate_auth_captcha(&invalid).unwrap_err().status_code,
+            StatusCode::BAD_REQUEST
+        );
+        let too_high = Some(webcasa_config::AuthCaptchaSettings {
+            failure_threshold: 25,
+            ..Default::default()
+        });
+        assert_eq!(
+            validate_auth_captcha(&too_high).unwrap_err().status_code,
+            StatusCode::BAD_REQUEST
+        );
+
+        // Weakening requires PlatformAdmin; strengthening or omitting allowed for non-admin
+        let non_admin = guard_principal(webcasa_auth::Role::User);
+        let admin = guard_principal(webcasa_auth::Role::Admin);
+        let strict = webcasa_config::AuthCaptchaSettings::default();
+        let disabled = webcasa_config::AuthCaptchaSettings {
+            enabled: false,
+            ..strict.clone()
+        };
+        let lowered_diff = webcasa_config::AuthCaptchaSettings {
+            difficulty: webcasa_config::AuthCaptchaDifficulty::Low,
+            ..strict.clone()
+        };
+        let after_failures = webcasa_config::AuthCaptchaSettings {
+            mode: webcasa_config::AuthCaptchaMode::AfterFailures,
+            ..strict.clone()
+        };
+
+        for weaker in [&disabled, &lowered_diff, &after_failures] {
+            let err = authorize_auth_captcha_change(&non_admin, &strict, weaker, true).unwrap_err();
+            assert_eq!(err.status_code, StatusCode::FORBIDDEN);
+            assert!(authorize_auth_captcha_change(&admin, &strict, weaker, true).is_ok());
+            assert!(authorize_auth_captcha_change(&non_admin, &strict, weaker, false).is_ok());
+        }
+
+        // Strengthening is allowed for non-admin with settings:write
+        assert!(authorize_auth_captcha_change(&non_admin, &disabled, &strict, true).is_ok());
     }
 }

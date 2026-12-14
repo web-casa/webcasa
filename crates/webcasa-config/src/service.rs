@@ -2116,6 +2116,9 @@ WHERE proc_name IN ('policy_compression', 'policy_retention')
         if settings.tls_pqc_policy.is_none() {
             settings.tls_pqc_policy = locked_settings.tls_pqc_policy;
         }
+        if settings.auth_captcha.is_none() {
+            settings.auth_captcha = locked_settings.auth_captcha.clone();
+        }
         if settings.letsencrypt.key_algorithm.is_none() {
             settings.letsencrypt.key_algorithm = locked_settings.letsencrypt.key_algorithm;
         }

@@ -106,11 +106,19 @@ export interface RateLimitSettings {
   blacklist_ips: string[]
 }
 
+export interface AuthCaptchaSettingsForm {
+  enabled: boolean
+  mode: 'always' | 'after_failures'
+  difficulty: 'low' | 'standard' | 'high'
+  failure_threshold: number
+}
+
 export interface SecuritySettingsFormData {
   security_headers: SecurityHeadersSettings
   rate_limiting: RateLimitSettings
   expose_platform_identity: boolean
   tls_pqc_policy: 'pqc_preferred' | 'classical_only'
+  auth_captcha: AuthCaptchaSettingsForm
   trust_loopback_forwarded_ip: boolean
   /** Edited by SecurityPage itself, like the networks below. */
   loopback_ja4_header: string

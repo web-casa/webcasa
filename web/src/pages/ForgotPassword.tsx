@@ -3,6 +3,8 @@
 
 import { WebCasaMark } from '@/components/brand/WebCasaMark'
 import { LanguageTogglePill } from '@/components/i18n/LanguageSwitcher'
+import { useState } from 'react'
+import { AltchaWidget } from '@/components/auth/AltchaWidget'
 import { Button } from '@/components/ui/button'
 import { useI18n } from '@/i18n'
 import {
@@ -53,8 +55,14 @@ export const ForgotPassword = () => {
     useQuery(emailStatusOptions())
   const resetUnavailable =
     !isCheckingEmailStatus && emailStatus?.password_reset_available === false
-  const canSubmit =
+  const emailAvailable =
     !isCheckingEmailStatus && (emailStatus?.password_reset_available ?? false)
+  const [captchaPayload, setCaptchaPayload] = useState<string | null>(null)
+  const [captchaRequired, setCaptchaRequired] = useState(false)
+  const [captchaReady, setCaptchaReady] = useState(true)
+  const [captchaRefreshKey, setCaptchaRefreshKey] = useState(0)
+
+  const canSubmit = emailAvailable && (!captchaRequired || captchaReady)
 
   const form = useForm<ForgotPasswordFormData>({
     resolver: zodResolver(forgotPasswordSchema),
@@ -68,10 +76,22 @@ export const ForgotPassword = () => {
   const requestReset = useMutation({
     ...requestPasswordResetMutation(),
     meta: { errorTitle: 'Could not send reset link' },
+    onError: () => {
+      setCaptchaPayload(null)
+      setCaptchaRefreshKey((k) => k + 1)
+    },
   })
 
   const handleSubmit = async (data: ForgotPasswordFormData) => {
-    await requestReset.mutateAsync({ body: { email: data.email } })
+    if (captchaRequired && !captchaPayload) {
+      return
+    }
+    await requestReset.mutateAsync({
+      body: {
+        email: data.email,
+        ...(captchaPayload ? { captcha_payload: captchaPayload } : {}),
+      },
+    })
   }
 
   return (
@@ -150,13 +170,21 @@ export const ForgotPassword = () => {
                             type="email"
                             placeholder={t('auth.emailPlaceholder')}
                             autoComplete="email"
-                            disabled={requestReset.isPending || !canSubmit}
+                            disabled={requestReset.isPending || !emailAvailable}
                             {...field}
                           />
                         </FormControl>
                         <FormMessage />
                       </FormItem>
                     )}
+                  />
+                  <AltchaWidget
+                    refreshKey={captchaRefreshKey}
+                    onPayloadChange={setCaptchaPayload}
+                    onStateChange={({ required, ready }) => {
+                      setCaptchaRequired(required)
+                      setCaptchaReady(ready)
+                    }}
                   />
                   <Button
                     type="submit"

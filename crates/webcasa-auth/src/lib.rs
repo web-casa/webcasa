@@ -18,6 +18,7 @@ mod audit;
 mod auth_cookies;
 mod auth_service;
 mod avatar;
+pub mod captcha;
 pub mod cli_auth_handler;
 pub mod cli_device_handler;
 pub mod csrf;
@@ -51,6 +52,7 @@ mod types;
 mod user_read_handler;
 mod user_service;
 
+pub use captcha::{AuthCaptchaService, CaptchaChallengeResponse, CaptchaError};
 pub use csrf::verify_same_origin_csrf;
 pub use middleware::*;
 pub use webcasa_core::resolve_client_ip;

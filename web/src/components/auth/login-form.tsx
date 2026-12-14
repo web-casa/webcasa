@@ -21,7 +21,7 @@ import {
 import { Input } from '@/components/ui/input'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { Cloud, Loader2, Lock } from 'lucide-react'
-import type { ComponentType, SVGProps } from 'react'
+import type { ComponentType, ReactNode, SVGProps } from 'react'
 import { useForm } from 'react-hook-form'
 import { SiAuth0, SiGoogle, SiKeycloak, SiOkta } from 'react-icons/si'
 import { Link } from 'react-router'
@@ -119,6 +119,10 @@ interface LoginFormProps {
    * are emailed), so we don't link users to a flow that can't deliver.
    */
   passwordResetAvailable?: boolean
+  /** Optional security verification widget rendered above the Sign In button. */
+  captchaSlot?: ReactNode
+  /** Disable submit while a required security verification challenge is pending. */
+  submitDisabled?: boolean
 }
 
 export function LoginForm({
@@ -127,6 +131,8 @@ export function LoginForm({
   oidcProviders = [],
   passwordLoginEnabled = true,
   passwordResetAvailable = false,
+  captchaSlot,
+  submitDisabled = false,
 }: LoginFormProps) {
   const { t } = useI18n()
   const form = useForm<LoginFormData>({
@@ -246,7 +252,12 @@ export function LoginForm({
                   </FormItem>
                 )}
               />
-              <Button type="submit" className="w-full" disabled={isLoading}>
+              {captchaSlot}
+              <Button
+                type="submit"
+                className="w-full"
+                disabled={isLoading || submitDisabled}
+              >
                 {isLoading ? (
                   <>
                     <Loader2 className="mr-2 h-4 w-4 animate-spin" />

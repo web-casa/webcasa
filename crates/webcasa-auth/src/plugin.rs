@@ -125,15 +125,24 @@ impl TempsPlugin for AuthPlugin {
                         as Arc<dyn webcasa_core::telemetry::TelemetryReporter>
                 });
 
+            // Require ConfigService for runtime security policies (ALTCHA PoW captcha)
+            let config_service = context.require_service::<webcasa_config::ConfigService>();
+            let captcha_service =
+                Arc::new(crate::captcha::AuthCaptchaService::new(config_service));
+            context.register_service(captcha_service.clone());
+
             // Create AuthState for handlers
-            let auth_state = Arc::new(AuthState::new(
-                db.clone(),
-                audit_service.clone(),
-                encryption_service.clone(),
-                cookie_crypto.clone(),
-                notification_service.clone(),
-                telemetry,
-            ));
+            let auth_state = Arc::new(
+                AuthState::new(
+                    db.clone(),
+                    audit_service.clone(),
+                    encryption_service.clone(),
+                    cookie_crypto.clone(),
+                    notification_service.clone(),
+                    telemetry,
+                )
+                .with_captcha_service(captcha_service),
+            );
             context.register_service(auth_state);
 
             tracing::debug!("Auth plugin services registered successfully");

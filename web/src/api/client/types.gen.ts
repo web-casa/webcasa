@@ -1195,6 +1195,17 @@ export type AppSettings = {
 /**
  * Safe response for application settings that masks sensitive fields
  */
+export type AuthCaptchaMode = 'always' | 'after_failures';
+
+export type AuthCaptchaDifficulty = 'low' | 'standard' | 'high';
+
+export type AuthCaptchaSettings = {
+    difficulty: AuthCaptchaDifficulty;
+    enabled: boolean;
+    failure_threshold: number;
+    mode: AuthCaptchaMode;
+};
+
 export type AppSettingsResponse = {
     agent_sandbox: AgentSandboxSettingsMasked;
     /**
@@ -1211,6 +1222,10 @@ export type AppSettingsResponse = {
      * addresses attached to them.
      */
     analytics_retention: AnalyticsRetentionSettings;
+    /**
+     * Built-in ALTCHA PoW verification settings for console login and password reset.
+     */
+    auth_captcha?: AuthCaptchaSettings;
     /**
      * Backup executor concurrency. No sensitive content.
      */
@@ -8266,6 +8281,7 @@ export type EmailConfig = {
  * Request body carrying just an email address (password-reset request).
  */
 export type EmailRequest = {
+    captcha_payload?: string | null;
     email: string;
 };
 
@@ -11448,6 +11464,7 @@ export type LocalCheckSpec = {
 };
 
 export type LoginRequest = {
+    captcha_payload?: string | null;
     email: string;
     password: string;
 };

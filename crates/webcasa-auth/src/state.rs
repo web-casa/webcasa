@@ -37,6 +37,8 @@ pub struct AuthState {
     pub deployment_token_service: Arc<DeploymentTokenValidationService>,
     /// OIDC SSO service
     pub oidc_service: Arc<crate::oidc_service::OidcService>,
+    /// Self-hosted ALTCHA PoW challenge service for public credential routes
+    pub captcha_service: Arc<crate::captcha::AuthCaptchaService>,
     /// Anonymous product telemetry reporter
     pub telemetry: Arc<dyn webcasa_core::telemetry::TelemetryReporter>,
 }
@@ -82,8 +84,20 @@ impl AuthState {
             cookie_crypto,
             deployment_token_service,
             oidc_service,
+            captcha_service: Arc::new(crate::captcha::AuthCaptchaService::disabled_for_tests()),
             telemetry,
         }
+    }
+
+    /// Attach the production `AuthCaptchaService` singleton (created once in
+    /// `AuthPlugin::register_services` so all routes share one HMAC key and
+    /// replay cache).
+    pub fn with_captcha_service(
+        mut self,
+        captcha_service: Arc<crate::captcha::AuthCaptchaService>,
+    ) -> Self {
+        self.captcha_service = captcha_service;
+        self
     }
 
     /// Replace the default policy after every plugin has registered services.

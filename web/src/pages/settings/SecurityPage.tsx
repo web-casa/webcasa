@@ -13,6 +13,13 @@ import { validateLoopbackJa4Header } from '@/lib/loopback-ja4-header'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { SettingsSection } from '@/components/ui/settings-section'
 import { Input } from '@/components/ui/input'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
 import { Label } from '@/components/ui/label'
@@ -71,6 +78,12 @@ export function SecurityPage() {
       rate_limiting: DEFAULT_RATE_LIMITING,
       expose_platform_identity: false,
       tls_pqc_policy: 'pqc_preferred',
+      auth_captcha: {
+        enabled: true,
+        mode: 'always',
+        difficulty: 'standard',
+        failure_threshold: 3,
+      },
       trust_loopback_forwarded_ip: false,
       loopback_ja4_header: '',
       trusted_private_networks_text: '',
@@ -99,6 +112,10 @@ export function SecurityPage() {
   const tlsPqcPolicy = useWatch({
     control,
     name: 'tls_pqc_policy',
+  })
+  const authCaptcha = useWatch({
+    control,
+    name: 'auth_captcha',
   })
   const securityHeaders = useWatch({ control, name: 'security_headers' })
   const rateLimiting = useWatch({ control, name: 'rate_limiting' })
@@ -156,6 +173,12 @@ export function SecurityPage() {
           rate_limiting: settings.rate_limiting || DEFAULT_RATE_LIMITING,
           expose_platform_identity: settings.expose_platform_identity,
           tls_pqc_policy: settings.tls_pqc_policy ?? 'pqc_preferred',
+          auth_captcha: settings.auth_captcha ?? {
+            enabled: true,
+            mode: 'always',
+            difficulty: 'standard',
+            failure_threshold: 3,
+          },
           trust_loopback_forwarded_ip: settings.trust_loopback_forwarded_ip,
           loopback_ja4_header: settings.loopback_ja4_header ?? '',
           trusted_proxy_cidrs_text: (settings.trusted_proxy_cidrs ?? []).join(
@@ -301,6 +324,137 @@ export function SecurityPage() {
                 {t('settings.pqc.openOverview')} →
               </Link>
             </div>
+          </div>
+        </SettingsSection>
+        <SettingsSection
+          title={
+            locale === 'zh-CN'
+              ? '登录人机验证（ALTCHA PoW）'
+              : 'Login Proof-of-Work Verification (ALTCHA)'
+          }
+          description={
+            locale === 'zh-CN'
+              ? '完全自托管、零第三方外联的本地工作量证明，自动拦截针对登录与找回密码接口的撞库与暴力脚本。'
+              : 'Self-hosted, zero-external-network proof-of-work challenge protecting login and password reset endpoints.'
+          }
+          icon={Shield}
+        >
+          <div className="space-y-4">
+            <div className="flex items-center justify-between gap-4">
+              <Label htmlFor="auth-captcha-enabled">
+                {locale === 'zh-CN'
+                  ? '启用登录与找回密码人机验证'
+                  : 'Enable login & password-reset PoW verification'}
+              </Label>
+              <Switch
+                id="auth-captcha-enabled"
+                checked={authCaptcha?.enabled ?? true}
+                onCheckedChange={(checked) =>
+                  setValue('auth_captcha.enabled', checked, {
+                    shouldDirty: true,
+                  })
+                }
+              />
+            </div>
+            <p className="text-sm text-muted-foreground">
+              {locale === 'zh-CN'
+                ? '正常浏览器打开登录页时会在后台无感完成计算（约 0.3–0.6 秒）；不影响 OIDC SSO、CLI 设备流或 API Key / MCP 调用。关闭或降低强度需实例管理员权限。'
+                : 'Normal browsers solve the challenge silently in the background (~0.3–0.6s). Does not affect OIDC SSO, CLI device flow, or API Key / MCP requests. Disabling or weakening requires instance administrator privileges.'}
+            </p>
+            {(authCaptcha?.enabled ?? true) && (
+              <div className="grid gap-4 pt-1 sm:grid-cols-2">
+                <div className="space-y-2">
+                  <Label htmlFor="auth-captcha-mode">
+                    {locale === 'zh-CN' ? '触发模式' : 'Trigger Mode'}
+                  </Label>
+                  <Select
+                    value={authCaptcha?.mode ?? 'always'}
+                    onValueChange={(value: 'always' | 'after_failures') =>
+                      setValue('auth_captcha.mode', value, {
+                        shouldDirty: true,
+                      })
+                    }
+                  >
+                    <SelectTrigger id="auth-captcha-mode">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="always">
+                        {locale === 'zh-CN'
+                          ? '始终验证（推荐）'
+                          : 'Always verify (Recommended)'}
+                      </SelectItem>
+                      <SelectItem value="after_failures">
+                        {locale === 'zh-CN'
+                          ? '连续失败后触发'
+                          : 'Trigger after failed attempts'}
+                      </SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <div className="space-y-2">
+                  <Label htmlFor="auth-captcha-difficulty">
+                    {locale === 'zh-CN' ? '计算难度' : 'Difficulty'}
+                  </Label>
+                  <Select
+                    value={authCaptcha?.difficulty ?? 'standard'}
+                    onValueChange={(value: 'low' | 'standard' | 'high') =>
+                      setValue('auth_captcha.difficulty', value, {
+                        shouldDirty: true,
+                      })
+                    }
+                  >
+                    <SelectTrigger id="auth-captcha-difficulty">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="low">
+                        {locale === 'zh-CN' ? '低（最快 · ~0.15s）' : 'Low (Fastest · ~0.15s)'}
+                      </SelectItem>
+                      <SelectItem value="standard">
+                        {locale === 'zh-CN'
+                          ? '标准（推荐 · ~0.4s）'
+                          : 'Standard (Recommended · ~0.4s)'}
+                      </SelectItem>
+                      <SelectItem value="high">
+                        {locale === 'zh-CN'
+                          ? '高（强防刷 · ~1.0s）'
+                          : 'High (Strongest · ~1.0s)'}
+                      </SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                {authCaptcha?.mode === 'after_failures' && (
+                  <div className="space-y-2 sm:col-span-2">
+                    <Label htmlFor="auth-captcha-threshold">
+                      {locale === 'zh-CN'
+                        ? '连续失败阈值（1–20 次）'
+                        : 'Failed Attempts Threshold (1–20)'}
+                    </Label>
+                    <Input
+                      id="auth-captcha-threshold"
+                      type="number"
+                      min={1}
+                      max={20}
+                      className="max-w-[160px]"
+                      value={authCaptcha?.failure_threshold ?? 3}
+                      onChange={(e) => {
+                        const parsed = Number.parseInt(e.target.value, 10)
+                        if (!Number.isNaN(parsed)) {
+                          setValue(
+                            'auth_captcha.failure_threshold',
+                            Math.min(20, Math.max(1, parsed)),
+                            { shouldDirty: true }
+                          )
+                        }
+                      }}
+                    />
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         </SettingsSection>
         <SettingsSection

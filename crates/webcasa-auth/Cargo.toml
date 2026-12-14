@@ -35,6 +35,8 @@ uuid = { workspace = true }
 totp-rs = { workspace = true }
 base32 = { workspace = true }
 sha2 = { workspace = true }
+hmac = { workspace = true }
+subtle = { workspace = true }
 hex = { workspace = true }
 qrcode = { workspace = true }
 image = { workspace = true, features = ["png"] }

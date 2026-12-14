@@ -709,6 +709,7 @@ pub async fn verify_step_up(
         verify_step_up,
         register,
         login,
+        get_auth_captcha_challenge,
         email_status,
         request_password_reset,
         reset_password,
@@ -746,6 +747,7 @@ pub async fn verify_step_up(
             RegisterRequest,
             LoginRequest,
             EmailRequest,
+            crate::captcha::CaptchaChallengeResponse,
             ResetPasswordRequest,
             RequiredPasswordChangeRequest,
             RequiredPasswordChangeResponse,
@@ -797,6 +799,10 @@ pub fn configure_routes() -> Router<Arc<AuthState>> {
     use crate::rate_limit::{auth_rate_limit_middleware, AuthRateLimitConfig, AuthRateLimiter};
 
     let rate_limiter = AuthRateLimiter::new(AuthRateLimitConfig::default());
+    let captcha_rate_limiter = AuthRateLimiter::new(AuthRateLimitConfig {
+        max_requests: 60,
+        ..Default::default()
+    });
     let oidc_rate_limiter = AuthRateLimiter::new(AuthRateLimitConfig {
         max_requests: OIDC_LOGIN_MAX_REQUESTS_PER_MINUTE,
         ..Default::default()
@@ -902,7 +908,16 @@ pub fn configure_routes() -> Router<Arc<AuthState>> {
         .route("/users/{user_id}/roles", post(assign_role))
         .route("/users/{user_id}/roles/{role_type}", delete(remove_role));
 
+    // Dedicated budget for ALTCHA challenge issuance so page reloads and
+    // auto-refreshes never exhaust the strict 10/min credential bucket.
+    // Same layer order: Extension must be added last (outermost).
+    let captcha_challenge_routes = Router::new()
+        .route("/auth/captcha/challenge", get(get_auth_captcha_challenge))
+        .layer(axum::middleware::from_fn(auth_rate_limit_middleware))
+        .layer(axum::Extension(captcha_rate_limiter));
+
     rate_limited_auth_routes
+        .merge(captcha_challenge_routes)
         .merge(oidc_login_routes)
         .merge(device_poll_routes)
         .merge(authenticated_routes)
@@ -922,12 +937,20 @@ pub struct RegisterRequest {
 pub struct LoginRequest {
     pub email: String,
     pub password: String,
+    /// Optional Base64-encoded ALTCHA v1 proof-of-work solution payload.
+    /// Required when built-in login PoW verification is active.
+    #[serde(default)]
+    pub captcha_payload: Option<String>,
 }
 
-/// Request body carrying just an email address (password-reset request).
+/// Request body carrying an email address (password-reset request).
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 pub struct EmailRequest {
     pub email: String,
+    /// Optional Base64-encoded ALTCHA v1 proof-of-work solution payload.
+    /// Required when built-in login PoW verification is active.
+    #[serde(default)]
+    pub captcha_payload: Option<String>,
 }
 
 #[derive(Debug, Serialize, Deserialize, ToSchema)]
@@ -1077,12 +1100,75 @@ pub async fn register(
     }
 }
 
+fn captcha_error_to_problem(err: crate::captcha::CaptchaError) -> webcasa_core::problemdetails::Problem {
+    use crate::captcha::CaptchaError;
+    let status = match &err {
+        CaptchaError::MissingPayload
+        | CaptchaError::PayloadTooLarge { .. }
+        | CaptchaError::MalformedPayload { .. }
+        | CaptchaError::UnsupportedAlgorithm { .. }
+        | CaptchaError::Expired
+        | CaptchaError::InvalidSignature
+        | CaptchaError::InvalidSolution
+        | CaptchaError::AlreadyUsed => StatusCode::BAD_REQUEST,
+        CaptchaError::ConfigurationUnavailable { .. } => StatusCode::SERVICE_UNAVAILABLE,
+    };
+    let title = match &err {
+        CaptchaError::MissingPayload => "Verification Required",
+        CaptchaError::Expired => "Verification Expired",
+        CaptchaError::AlreadyUsed => "Verification Already Used",
+        CaptchaError::ConfigurationUnavailable { .. } => "Verification Unavailable",
+        CaptchaError::PayloadTooLarge { .. }
+        | CaptchaError::MalformedPayload { .. }
+        | CaptchaError::UnsupportedAlgorithm { .. }
+        | CaptchaError::InvalidSignature
+        | CaptchaError::InvalidSolution => "Verification Failed",
+    };
+    problem_new(status)
+        .with_type(err.code())
+        .with_title(title)
+        .with_detail(err.to_string())
+}
+
+#[utoipa::path(
+    get,
+    path = "/auth/captcha/challenge",
+    responses(
+        (status = 200, description = "ALTCHA proof-of-work challenge (or required=false when skipped)", body = crate::captcha::CaptchaChallengeResponse),
+        (status = 503, description = "Security verification configuration unavailable")
+    ),
+    tag = "Authentication"
+)]
+pub async fn get_auth_captcha_challenge(
+    State(state): State<Arc<AuthState>>,
+    Extension(metadata): Extension<RequestMetadata>,
+) -> Result<impl IntoResponse, webcasa_core::problemdetails::Problem> {
+    let challenge = state
+        .captcha_service
+        .issue_challenge(&metadata.ip_address)
+        .await
+        .map_err(captcha_error_to_problem)?;
+
+    let mut headers = HeaderMap::new();
+    headers.insert(
+        axum::http::header::CACHE_CONTROL,
+        axum::http::HeaderValue::from_static("no-store, max-age=0"),
+    );
+    headers.insert(
+        axum::http::header::PRAGMA,
+        axum::http::HeaderValue::from_static("no-cache"),
+    );
+
+    Ok((headers, Json(challenge)))
+}
+
 #[utoipa::path(
     post,
     path = "/auth/login",
     request_body = LoginRequest,
     responses(
         (status = 200, description = "Login successful, session cookie set", body = AuthResponse),
+        (status = 400, description = "Security verification required, expired, or invalid"),
         (status = 401, description = "Invalid credentials, or the account's role requires MFA enrollment that has not been completed"),
         (status = 500, description = "Internal server error")
     ),
@@ -1093,10 +1179,21 @@ pub async fn login(
     Extension(metadata): Extension<RequestMetadata>,
     Json(mut request): Json<LoginRequest>,
 ) -> Result<impl IntoResponse, webcasa_core::problemdetails::Problem> {
+    // Enforce built-in ALTCHA PoW before touching the database or Argon2,
+    // and without incrementing per-account lockout counters on captcha errors.
+    state
+        .captcha_service
+        .verify_payload(&metadata.ip_address, request.captcha_payload.as_deref())
+        .await
+        .map_err(captcha_error_to_problem)?;
+
     // Bound the identity before it reaches the database or durable audit
     // storage. The client still gets the same generic credential response,
     // so validation does not become an account-discovery oracle.
     let Some(login_email) = normalized_login_email(&request.email) else {
+        state
+            .captcha_service
+            .record_auth_failure(&metadata.ip_address);
         record_login_failure(
             state.as_ref(),
             &metadata,
@@ -1453,6 +1550,9 @@ pub async fn login(
         Err(e) => match e {
             crate::auth_service::UserAuthError::InvalidCredentials
             | crate::auth_service::UserAuthError::UserNotFound => {
+                state
+                    .captcha_service
+                    .record_auth_failure(&metadata.ip_address);
                 // Record the rejected attempt so credential probing leaves a
                 // trail. The account may not exist, so the actor is optional;
                 // the attempted email preserves the claimed identity either
@@ -1552,14 +1652,24 @@ pub async fn email_status(State(state): State<Arc<AuthState>>) -> Json<EmailStat
     request_body = EmailRequest,
     responses(
         (status = 200, description = "Reset email sent if account exists", body = AuthResponse),
+        (status = 400, description = "Security verification required, expired, or invalid"),
         (status = 503, description = "Email service not configured")
     ),
     tag = "Authentication"
 )]
 pub async fn request_password_reset(
     State(state): State<Arc<AuthState>>,
+    Extension(metadata): Extension<RequestMetadata>,
     Json(body): Json<EmailRequest>,
 ) -> Result<impl IntoResponse, webcasa_core::problemdetails::Problem> {
+    // Verify PoW before email configuration check or dispatch; must return 400
+    // directly rather than falling into the 200 enumeration-safe response.
+    state
+        .captcha_service
+        .verify_payload(&metadata.ip_address, body.captcha_payload.as_deref())
+        .await
+        .map_err(captcha_error_to_problem)?;
+
     if !state.auth_service.is_email_configured().await {
         return Err(problem_new(StatusCode::SERVICE_UNAVAILABLE)
             .with_title("Email Service Not Configured")
@@ -3482,6 +3592,7 @@ mod tests {
             Json(LoginRequest {
                 email: oversized,
                 password: "irrelevant".to_string(),
+                captcha_payload: None,
             }),
         )
         .await;
@@ -3517,6 +3628,7 @@ mod tests {
             Json(LoginRequest {
                 email: "not-an-email".to_string(),
                 password: "irrelevant".to_string(),
+                captcha_payload: None,
             }),
         )
         .await;
@@ -3596,6 +3708,7 @@ mod tests {
             Json(LoginRequest {
                 email: "Nobody@Example.COM".to_string(),
                 password: "incorrect".to_string(),
+                captcha_payload: None,
             }),
         )
         .await;
