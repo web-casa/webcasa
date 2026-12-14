@@ -28,6 +28,7 @@ pub mod parameter_strategies;
 pub mod pg_stat_statements;
 pub mod postgres_lifecycle;
 pub mod postgres_upgrade_service;
+pub mod public_gateway;
 pub mod query_service;
 pub mod remote_service_client;
 pub mod sandbox_access;

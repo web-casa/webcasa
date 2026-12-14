@@ -658,6 +658,8 @@ impl ExternalServiceManager {
             );
         }
 
+        self.reconcile_public_gateway(service_id).await;
+
         self.get_service_info(service_id).await
     }
 
@@ -790,6 +792,9 @@ impl ExternalServiceManager {
                 .await?;
             return self.get_service_info(service_id).await;
         }
+        // Stop any public TLS listener immediately when the service is stopped.
+        self.stop_public_gateway(service_id).await;
+
         // Held until the row says stopped: a start or a recreate (Apply now,
         // a new shm size) holds the same lock, so one waits for the other and
         // a recreate that re-reads the status afterwards sees this stop.

@@ -163,6 +163,9 @@ pub struct ExternalServiceManager {
     /// containers, so pollers caching a container's CPU limit
     /// (`stats_poll`) re-read it on their next tick. Shared by every clone.
     cpu_limits_epoch: Arc<std::sync::atomic::AtomicU64>,
+    /// Shared public database TLS gateway singleton, wired by `ProvidersPlugin`
+    /// so start/stop/update/delete automatically reconcile or stop listeners.
+    public_gateway: Arc<std::sync::OnceLock<Arc<crate::public_gateway::PublicDatabaseGateway>>>,
 }
 
 impl ExternalServiceManager {
@@ -201,6 +204,7 @@ impl ExternalServiceManager {
             cluster_dns_slot: Arc::new(std::sync::RwLock::new(None)),
             worker_credentials,
             cpu_limits_epoch: Arc::new(std::sync::atomic::AtomicU64::new(0)),
+            public_gateway: Arc::new(std::sync::OnceLock::new()),
         }
     }
 
@@ -228,6 +232,7 @@ impl ExternalServiceManager {
             cluster_dns_slot: Arc::new(std::sync::RwLock::new(None)),
             worker_credentials,
             cpu_limits_epoch: Arc::new(std::sync::atomic::AtomicU64::new(0)),
+            public_gateway: Arc::new(std::sync::OnceLock::new()),
         }
     }
 
@@ -245,6 +250,34 @@ impl ExternalServiceManager {
     pub fn with_cluster_dns_slot(mut self, slot: webcasa_dns::OverlayDnsSlot) -> Self {
         self.cluster_dns_slot = slot;
         self
+    }
+
+    /// Attach the shared public database TLS gateway singleton so service
+    /// lifecycle operations (start/stop/update/delete) automatically keep
+    /// public listeners synchronized.
+    pub fn set_public_gateway(
+        &self,
+        gateway: Arc<crate::public_gateway::PublicDatabaseGateway>,
+    ) {
+        let _ = self.public_gateway.set(gateway);
+    }
+
+    pub(crate) async fn stop_public_gateway(&self, service_id: i32) {
+        if let Some(gw) = self.public_gateway.get() {
+            gw.stop_service(service_id).await;
+        }
+    }
+
+    pub(crate) async fn reconcile_public_gateway(&self, service_id: i32) {
+        if let Some(gw) = self.public_gateway.get() {
+            if let Err(e) = gw.reconcile_service(service_id).await {
+                tracing::warn!(
+                    service_id,
+                    error = %e,
+                    "Failed to reconcile public database TLS listener after lifecycle change"
+                );
+            }
+        }
     }
 
     /// Nameservers for a container this process creates: the cluster

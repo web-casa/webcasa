@@ -63,6 +63,11 @@ hex = { workspace = true }
 schemars = { workspace = true }
 base64 = { workspace = true }
 ed25519-dalek = { workspace = true }
+tokio-rustls = { workspace = true }
+rustls = { workspace = true }
+rustls-pemfile = { workspace = true }
+ipnet = { workspace = true }
+arc-swap = { workspace = true }
 
 [features]
 docker-tests = ["webcasa-providers-core/docker-tests", "webcasa-providers-postgres/docker-tests", "webcasa-providers-mariadb/docker-tests", "webcasa-providers-mongodb/docker-tests", "webcasa-providers-redis/docker-tests"]
@@ -81,6 +86,7 @@ hyper = { version = "1", features = ["client", "http1", "http2"] }
 webcasa-migrations = { path = "../webcasa-migrations" }
 # Router-level 401 tests (`ServiceExt::oneshot`).
 tower = { workspace = true }
+rcgen = { workspace = true }
 
 [lints]
 workspace = true

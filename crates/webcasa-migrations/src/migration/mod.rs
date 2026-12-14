@@ -14,6 +14,7 @@ pub(crate) mod m20261209_000002_backfill_custom_domain_audience;
 mod m20261213_000001_ai_action_approvals;
 mod m20261213_000002_security_baseline_and_deletion_locks;
 mod m20261214_000001_api_key_mcp_autonomy;
+mod m20261214_000002_external_service_public_endpoints;
 
 pub struct Migrator;
 
@@ -32,6 +33,7 @@ impl MigratorTrait for Migrator {
             Box::new(m20261213_000001_ai_action_approvals::Migration),
             Box::new(m20261213_000002_security_baseline_and_deletion_locks::Migration),
             Box::new(m20261214_000001_api_key_mcp_autonomy::Migration),
+            Box::new(m20261214_000002_external_service_public_endpoints::Migration),
         ]
     }
 }

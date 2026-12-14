@@ -156,6 +156,19 @@ impl TempsPlugin for ProvidersPlugin {
             healthcheck_defaults.spawn_registry_sync();
             context.register_service(healthcheck_defaults);
 
+            let managed_tls_for_gateway = Arc::new(crate::managed_tls::ManagedTlsService::new(
+                db.clone(),
+                encryption_service.clone(),
+            ));
+            let public_gateway = Arc::new(crate::public_gateway::PublicDatabaseGateway::new(
+                db.clone(),
+                encryption_service.clone(),
+                managed_tls_for_gateway,
+                local_workloads.local_workloads_enabled(),
+            ));
+            external_service_manager.set_public_gateway(public_gateway.clone());
+            context.register_service(public_gateway.clone());
+
             if !local_workloads.local_workloads_enabled() {
                 tracing::info!(
                     profile = local_workloads.profile(),
@@ -227,6 +240,12 @@ impl TempsPlugin for ProvidersPlugin {
                 manager_for_startup
                     .spawn_reconcilers_for_existing_clusters()
                     .await;
+            });
+
+            // Restore enabled local standalone public database TLS listeners.
+            let public_gateway_for_startup = public_gateway.clone();
+            tokio::spawn(async move {
+                public_gateway_for_startup.reconcile_all_on_startup().await;
             });
 
             // Multi-node networking can be enabled or repaired while the
@@ -390,8 +409,17 @@ impl TempsPlugin for ProvidersPlugin {
         let healthcheck_routes = crate::handlers::healthcheck_handlers::configure_routes()
             .with_state(Arc::new(
                 crate::handlers::healthcheck_handlers::HealthcheckState {
-                    app: app_state,
+                    app: app_state.clone(),
                     defaults: healthcheck_defaults,
+                },
+            ));
+        let public_gateway =
+            context.require_service::<crate::public_gateway::PublicDatabaseGateway>();
+        let public_endpoint_routes =
+            crate::handlers::public_endpoint_handlers::configure_routes().with_state(Arc::new(
+                crate::handlers::public_endpoint_handlers::PublicEndpointState {
+                    app: app_state,
+                    gateway: public_gateway,
                 },
             ));
 
@@ -402,7 +430,8 @@ impl TempsPlugin for ProvidersPlugin {
             .merge(server_tls_routes)
             .merge(archive_target_routes)
             .merge(link_database_routes)
-            .merge(healthcheck_routes);
+            .merge(healthcheck_routes)
+            .merge(public_endpoint_routes);
         Some(PluginRoutes::new(router))
     }
 
@@ -423,6 +452,8 @@ impl TempsPlugin for ProvidersPlugin {
         let healthcheck = <HealthcheckApiDoc as OpenApiTrait>::openapi();
         use crate::handlers::link_database_handlers::LinkDatabaseApiDoc;
         let link_database = <LinkDatabaseApiDoc as OpenApiTrait>::openapi();
+        use crate::handlers::public_endpoint_handlers::PublicEndpointApiDoc;
+        let public_endpoint = <PublicEndpointApiDoc as OpenApiTrait>::openapi();
         Some(merge_openapi_schemas(
             base,
             vec![
@@ -433,6 +464,7 @@ impl TempsPlugin for ProvidersPlugin {
                 archive_target,
                 healthcheck,
                 link_database,
+                public_endpoint,
             ],
         ))
     }

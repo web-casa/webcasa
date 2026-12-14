@@ -35,6 +35,7 @@ import { MonitoringCard } from '@/components/storage/MonitoringCard'
 import { EditServiceDialog } from '@/components/storage/EditServiceDialog'
 import { ServiceResourcesPanel } from '@/components/storage/ServiceResourcesPanel'
 import { ServiceTlsCard } from '@/components/storage/ServiceTlsCard'
+import { ServicePublicEndpointCard } from '@/components/storage/ServicePublicEndpointCard'
 import { RestoredDatabasesPanel } from '@/components/storage/RestoredDatabasesPanel'
 import { ServiceHealthcheckCard } from '@/components/storage/ServiceHealthcheckCard'
 import { ResponsivePagination } from '@/components/ui/responsive-pagination'
@@ -1523,6 +1524,14 @@ export function ServiceDetail() {
                 serviceStatus={service.service.status}
               />
             )}
+
+            {/* Controlled Public TLS Gateway (DBaaS Phase 1A) */}
+            <ServicePublicEndpointCard
+              serviceId={service.service.id}
+              serviceName={service.service.name}
+              serviceType={service.service.service_type}
+              serviceStatus={service.service.status}
+            />
 
             {/* Backups Section */}
             <Card id={SERVICE_BACKUPS_ANCHOR} className="scroll-mt-20">

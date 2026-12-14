@@ -1155,6 +1155,7 @@ impl ExternalServiceManager {
 
         // Reinitialize the service (this will stop, remove, and recreate the container with new image)
         self.initialize_service(service_id).await?;
+        self.reconcile_public_gateway(service_id).await;
 
         self.get_service_info(service_id).await
     }
@@ -1311,6 +1312,11 @@ impl ExternalServiceManager {
             }
             revoked.push(link.project_id);
         }
+
+        // Stop any running public TLS listener BEFORE removing the DB row or
+        // container so a newly created private service that reuses the same
+        // loopback port can never be exposed by a zombie listener.
+        self.stop_public_gateway(service_id).await;
 
         // Load cluster members BEFORE deleting DB records (needed for container cleanup)
         let members = service_members::Entity::find()
