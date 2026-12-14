@@ -132,6 +132,16 @@ pub const AI_READ_ALLOWLIST: &[&str] = &[
     // private key is ever returned.
     "get_service_tls",
     "get_managed_ca_certificate",
+    // Public DBaaS endpoint status (TLS host/port, CIDR allowlist, PgDog pooler
+    // mode, custom DNS-Only hostname; passwords are never returned), public CA
+    // bundle for client TLS verification, database branch lineage/TTL overview,
+    // and table/column schema metadata.
+    // `mint_public_postgres_credential` stays OUT because it returns a one-time
+    // plaintext password.
+    "get_public_endpoint",
+    "download_public_endpoint_ca",
+    "get_service_branches",
+    "get_service_schema_overview",
     // Docker healthcheck timings of a managed service's container and the
     // instance default: whole seconds and counts, nothing sensitive. Lets
     // the assistant explain why a container is checked as often as it is.
@@ -897,6 +907,17 @@ pub const AI_WRITE_ALLOWLIST: &[&str] = &[
     // Turning a managed database's server TLS on or off. Takes only the
     // mode, no credential; like a resize it restarts a standalone database.
     "update_service_tls",
+    // Public DBaaS exposure, pgvector extension, branching & TTL lifecycle,
+    // and custom DNS-Only hostname binding. `mint_public_postgres_credential`
+    // is deliberately NOT here because its response returns a plaintext DB
+    // password.
+    "update_public_endpoint",
+    "enable_pgvector_extension",
+    "create_service_branch",
+    "extend_service_branch_ttl",
+    "promote_service_branch",
+    "bind_public_endpoint_dns",
+    "unbind_public_endpoint_dns",
     "add_cluster_member",
     "unlink_service_from_project",
     // Removing a service is the only way to clean up a cluster that failed
@@ -1078,6 +1099,12 @@ pub const AI_READ_SAFE_POSTS: &[&str] = &[
     // node's resolver (ADR-095), SettingsRead. It stores nothing; the body
     // is a POST only because it names the node, the name and the type.
     "resolve_dns_name",
+    // Read-only POST: engine-enforced read-only SQL query against a managed
+    // PostgreSQL or MariaDB service. Runs under a dedicated SELECT-only role
+    // inside `TRANSACTION READ ONLY` with a 5-second statement timeout,
+    // single-statement Extended Query Protocol enforcement (PG), and 200-row /
+    // 64 KiB output caps; it cannot mutate data or schema.
+    "execute_readonly_query",
 ];
 
 /// Authoritative four-tier risk classification for AI-triggered operations.
@@ -1119,6 +1146,11 @@ pub const AI_SAFE_WRITE_ALLOWLIST: &[&str] = &[
     "wake_environment",
     "sleep_environment",
     "acknowledgeAlarm",
+    // Non-destructive, reversible DBaaS branching actions: creating an isolated
+    // child clone (often with an automatic TTL) and extending a temporary
+    // branch's expiration never touch the parent database.
+    "create_service_branch",
+    "extend_service_branch_ttl",
 ];
 
 /// Classifies an OpenAPI `operation_id` into its authoritative
@@ -1481,6 +1513,55 @@ mod tests {
         assert_eq!(
             classify_operation_risk("resolve_dns_name"),
             AiActionRiskTier::Read
+        );
+    }
+
+    #[test]
+    fn dbaas_phase1_and_phase2_risk_tiers_are_enforced() {
+        // Read-only GET + engine-enforced read-only POST SQL
+        for op in [
+            "get_public_endpoint",
+            "download_public_endpoint_ca",
+            "get_service_branches",
+            "get_service_schema_overview",
+            "execute_readonly_query",
+        ] {
+            assert_eq!(
+                classify_operation_risk(op),
+                AiActionRiskTier::Read,
+                "`{op}` must classify as Read"
+            );
+        }
+
+        // Non-destructive, reversible branch lifecycle actions
+        for op in ["create_service_branch", "extend_service_branch_ttl"] {
+            assert_eq!(
+                classify_operation_risk(op),
+                AiActionRiskTier::SafeWrite,
+                "`{op}` must classify as SafeWrite"
+            );
+        }
+
+        // Permanent / network-exposure / DNS-mutating writes stay GuardedWrite
+        for op in [
+            "promote_service_branch",
+            "bind_public_endpoint_dns",
+            "unbind_public_endpoint_dns",
+            "update_public_endpoint",
+            "enable_pgvector_extension",
+        ] {
+            assert_eq!(
+                classify_operation_risk(op),
+                AiActionRiskTier::GuardedWrite,
+                "`{op}` must classify as GuardedWrite"
+            );
+        }
+
+        // Plaintext password minting must NEVER be exposed to AI MCP
+        assert_eq!(
+            classify_operation_risk("mint_public_postgres_credential"),
+            AiActionRiskTier::Forbidden,
+            "mint_public_postgres_credential returns a plaintext password and must stay Forbidden"
         );
     }
 }
