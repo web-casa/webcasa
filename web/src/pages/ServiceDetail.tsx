@@ -38,6 +38,7 @@ import { ServiceTlsCard } from '@/components/storage/ServiceTlsCard'
 import { ServicePublicEndpointCard } from '@/components/storage/ServicePublicEndpointCard'
 import { ServiceBranchesCard } from '@/components/storage/ServiceBranchesCard'
 import { ServiceApiGatewayCard } from '@/components/storage/ServiceApiGatewayCard'
+import { ServicePerformanceAdvisorCard } from '@/components/storage/ServicePerformanceAdvisorCard'
 import { RestoredDatabasesPanel } from '@/components/storage/RestoredDatabasesPanel'
 import { ServiceHealthcheckCard } from '@/components/storage/ServiceHealthcheckCard'
 import { ResponsivePagination } from '@/components/ui/responsive-pagination'
@@ -1544,6 +1545,13 @@ export function ServiceDetail() {
 
             {/* PostgREST Auto REST API & Edge HTTP SQL Gateway (DBaaS Phase 3A) */}
             <ServiceApiGatewayCard
+              serviceId={service.service.id}
+              serviceType={service.service.service_type}
+              serviceStatus={service.service.status}
+            />
+
+            {/* PostgreSQL Performance & Index Advisor (DBaaS Phase 3B) */}
+            <ServicePerformanceAdvisorCard
               serviceId={service.service.id}
               serviceType={service.service.service_type}
               serviceStatus={service.service.status}

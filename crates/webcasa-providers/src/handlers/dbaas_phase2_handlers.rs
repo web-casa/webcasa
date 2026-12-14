@@ -286,6 +286,10 @@ impl From<BranchError> for Problem {
                     .detail(err.to_string())
                     .build()
             }
+            BranchError::Conflict { .. } => ErrorBuilder::new(StatusCode::CONFLICT)
+                .title("Database Branch Conflict")
+                .detail(err.to_string())
+                .build(),
             BranchError::ConcurrencyLimit { .. } => {
                 ErrorBuilder::new(StatusCode::TOO_MANY_REQUESTS)
                     .title("Branch Clone Limit Reached")

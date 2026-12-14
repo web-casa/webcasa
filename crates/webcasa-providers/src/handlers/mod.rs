@@ -6,6 +6,7 @@ pub mod audit;
 pub mod data_import_handlers;
 pub mod dbaas_phase2_handlers;
 pub mod dbaas_phase3_handlers;
+pub mod dbaas_phase3b_handlers;
 #[allow(clippy::module_inception)]
 pub mod handlers;
 pub mod healthcheck_handlers;

@@ -210,6 +210,24 @@ impl TempsPlugin for ProvidersPlugin {
             external_service_manager.set_api_gateway(api_gateway_service.clone());
             context.register_service(api_gateway_service.clone());
 
+            let pg_advisor_service = Arc::new(
+                crate::pg_advisor_service::PgAdvisorService::new(
+                    db.clone(),
+                    encryption_service.clone(),
+                    local_workloads.local_workloads_enabled(),
+                ),
+            );
+            context.register_service(pg_advisor_service);
+
+            let row_editor_service = Arc::new(
+                crate::row_editor_service::RowEditorService::new(
+                    db.clone(),
+                    encryption_service.clone(),
+                    local_workloads.local_workloads_enabled(),
+                ),
+            );
+            context.register_service(row_editor_service);
+
             if !local_workloads.local_workloads_enabled() {
                 tracing::info!(
                     profile = local_workloads.profile(),
@@ -495,8 +513,23 @@ impl TempsPlugin for ProvidersPlugin {
         let dbaas_phase3_routes =
             crate::handlers::dbaas_phase3_handlers::configure_routes().with_state(Arc::new(
                 crate::handlers::dbaas_phase3_handlers::DbaasPhase3State {
-                    app: app_state,
+                    app: app_state.clone(),
                     api_gateway,
+                },
+            ));
+        let pg_advisor =
+            context.require_service::<crate::pg_advisor_service::PgAdvisorService>();
+        let row_editor =
+            context.require_service::<crate::row_editor_service::RowEditorService>();
+        let branches_for_3b =
+            context.require_service::<crate::branch_service::DatabaseBranchService>();
+        let dbaas_phase3b_routes =
+            crate::handlers::dbaas_phase3b_handlers::configure_routes().with_state(Arc::new(
+                crate::handlers::dbaas_phase3b_handlers::DbaasPhase3bState {
+                    app: app_state,
+                    advisor: pg_advisor,
+                    row_editor,
+                    branches: branches_for_3b,
                 },
             ));
 
@@ -510,7 +543,8 @@ impl TempsPlugin for ProvidersPlugin {
             .merge(healthcheck_routes)
             .merge(public_endpoint_routes)
             .merge(dbaas_phase2_routes)
-            .merge(dbaas_phase3_routes);
+            .merge(dbaas_phase3_routes)
+            .merge(dbaas_phase3b_routes);
         Some(PluginRoutes::new(router))
     }
 
@@ -548,6 +582,8 @@ impl TempsPlugin for ProvidersPlugin {
         let dbaas_phase2 = <DbaasPhase2ApiDoc as OpenApiTrait>::openapi();
         use crate::handlers::dbaas_phase3_handlers::DbaasPhase3ApiDoc;
         let dbaas_phase3 = <DbaasPhase3ApiDoc as OpenApiTrait>::openapi();
+        use crate::handlers::dbaas_phase3b_handlers::DbaasPhase3bApiDoc;
+        let dbaas_phase3b = <DbaasPhase3bApiDoc as OpenApiTrait>::openapi();
         Some(merge_openapi_schemas(
             base,
             vec![
@@ -561,6 +597,7 @@ impl TempsPlugin for ProvidersPlugin {
                 public_endpoint,
                 dbaas_phase2,
                 dbaas_phase3,
+                dbaas_phase3b,
             ],
         ))
     }

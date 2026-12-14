@@ -12,7 +12,7 @@
 //!   deadline so small 1 vCPU / 2 GB hosts are never saturated.
 //! - Supports optional TTL expiration with a lightweight 60-second background
 //!   reaper that cleanly tears down expired branches via
-//!   `ExternalServiceManager::delete_service_and_links`.
+//!   `ExternalServiceManager::delete_service`.
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -98,6 +98,8 @@ pub enum BranchError {
     },
     #[error("Invalid branch request: {reason}")]
     Validation { reason: String },
+    #[error("Branch conflict for service {service_id}: {reason}")]
+    Conflict { service_id: i32, reason: String },
     #[error("Too many concurrent branch clones are running (limit {limit}); retry shortly")]
     ConcurrencyLimit { limit: usize },
     #[error("Branch clone for service {service_id} timed out after {secs}s")]
@@ -555,12 +557,20 @@ impl DatabaseBranchService {
             .map_err(|source| BranchError::Database { service_id, source })?
             .ok_or(BranchError::NotABranch { service_id })?;
 
+        let Some(current_expires) = row.expires_at else {
+            return Err(BranchError::Validation {
+                reason: "Branch is permanent (no TTL set); cannot extend TTL on a permanent branch."
+                    .to_string(),
+            });
+        };
+
         let now = Utc::now();
-        let base = row.expires_at.map(|e| e.max(now)).unwrap_or(now);
+        let base = current_expires.max(now);
         let new_expires = (base + ChronoDuration::minutes(add_minutes))
             .min(now + ChronoDuration::minutes(MAX_TTL_MINUTES));
 
-        // Conditional update guarded by `status = 'ready'` prevents racing the TTL reaper.
+        // Conditional update guarded by `status = 'ready'` AND `expires_at IS NOT NULL`
+        // prevents racing both the TTL reaper and `promote_branch`.
         let update_res = external_service_branches::Entity::update_many()
             .col_expr(
                 external_service_branches::Column::ExpiresAt,
@@ -572,6 +582,7 @@ impl DatabaseBranchService {
             )
             .filter(external_service_branches::Column::Id.eq(row.id))
             .filter(external_service_branches::Column::Status.eq("ready"))
+            .filter(external_service_branches::Column::ExpiresAt.is_not_null())
             .exec(self.db.as_ref())
             .await
             .map_err(|source| BranchError::Database { service_id, source })?;
@@ -625,6 +636,166 @@ impl DatabaseBranchService {
 
         info!(service_id, "Promoted temporary database branch to permanent");
         self.summary_for_row(updated).await
+    }
+
+    /// Register a child service created by `RestoreService` (`NewService` mode)
+    /// as a tracked TTL branch under `parent_service_id` (`clone_mode = "backup_restore"`).
+    /// Both parent and child services must exist, share the same supported
+    /// engine type (`postgres` / `mariadb`), and the child must not already be
+    /// registered as a branch.
+    pub async fn register_restored_branch(
+        &self,
+        parent_service_id: i32,
+        child_service_id: i32,
+        branch_name: &str,
+        ttl_minutes: Option<i64>,
+        created_by_user_id: Option<i32>,
+    ) -> Result<BranchSummary, BranchError> {
+        if parent_service_id == child_service_id {
+            return Err(BranchError::Validation {
+                reason: "Child branch service ID cannot equal parent service ID.".to_string(),
+            });
+        }
+        let clean_name = validate_branch_name(branch_name)?;
+        let expires_at = match ttl_minutes {
+            Some(mins) => {
+                if !(MIN_TTL_MINUTES..=MAX_TTL_MINUTES).contains(&mins) {
+                    return Err(BranchError::Validation {
+                        reason: format!(
+                            "TTL must be between {MIN_TTL_MINUTES} and {MAX_TTL_MINUTES} minutes."
+                        ),
+                    });
+                }
+                Some(Utc::now() + ChronoDuration::minutes(mins))
+            }
+            None => None,
+        };
+
+        let parent = external_services::Entity::find_by_id(parent_service_id)
+            .one(self.db.as_ref())
+            .await
+            .map_err(|source| BranchError::Database {
+                service_id: parent_service_id,
+                source,
+            })?
+            .ok_or(BranchError::ServiceNotFound {
+                service_id: parent_service_id,
+            })?;
+        let child = external_services::Entity::find_by_id(child_service_id)
+            .one(self.db.as_ref())
+            .await
+            .map_err(|source| BranchError::Database {
+                service_id: child_service_id,
+                source,
+            })?
+            .ok_or(BranchError::ServiceNotFound {
+                service_id: child_service_id,
+            })?;
+
+        self.check_parent_eligibility(&parent)?;
+        self.check_parent_eligibility(&child)?;
+        if parent.service_type != child.service_type {
+            return Err(BranchError::Unsupported {
+                service_id: parent_service_id,
+                name: parent.name,
+                reason: format!(
+                    "Parent ('{}') and restored child ('{}') must share the same database engine.",
+                    parent.service_type, child.service_type
+                ),
+            });
+        }
+
+        // Pre-check uniqueness constraints so callers get 409 Conflict instead of 500.
+        if external_service_branches::Entity::find()
+            .filter(external_service_branches::Column::ServiceId.eq(child_service_id))
+            .one(self.db.as_ref())
+            .await
+            .map_err(|source| BranchError::Database {
+                service_id: child_service_id,
+                source,
+            })?
+            .is_some()
+        {
+            return Err(BranchError::Conflict {
+                service_id: child_service_id,
+                reason: format!("Service {child_service_id} is already registered as a branch."),
+            });
+        }
+
+        if external_service_branches::Entity::find()
+            .filter(external_service_branches::Column::ParentServiceId.eq(parent_service_id))
+            .filter(external_service_branches::Column::BranchName.eq(&clean_name))
+            .one(self.db.as_ref())
+            .await
+            .map_err(|source| BranchError::Database {
+                service_id: parent_service_id,
+                source,
+            })?
+            .is_some()
+        {
+            return Err(BranchError::Conflict {
+                service_id: parent_service_id,
+                reason: format!(
+                    "Branch name '{clean_name}' already exists under parent service {parent_service_id}."
+                ),
+            });
+        }
+
+        // Cycle check: ensure `child_service_id` is not an ancestor of `parent_service_id`.
+        let mut cursor = Some(parent_service_id);
+        for _ in 0..32 {
+            let Some(curr_id) = cursor else {
+                break;
+            };
+            let ancestor = external_service_branches::Entity::find()
+                .filter(external_service_branches::Column::ServiceId.eq(curr_id))
+                .one(self.db.as_ref())
+                .await
+                .map_err(|source| BranchError::Database {
+                    service_id: curr_id,
+                    source,
+                })?;
+            let Some(anc_row) = ancestor else {
+                break;
+            };
+            if anc_row.parent_service_id == Some(child_service_id) {
+                return Err(BranchError::Validation {
+                    reason: format!(
+                        "Cannot register service {child_service_id} under {parent_service_id}: would create a parent-child cycle."
+                    ),
+                });
+            }
+            cursor = anc_row.parent_service_id;
+        }
+
+        let now = Utc::now();
+        let active = external_service_branches::ActiveModel {
+            service_id: Set(child_service_id),
+            parent_service_id: Set(Some(parent_service_id)),
+            branch_name: Set(clean_name),
+            clone_mode: Set("backup_restore".to_string()),
+            status: Set("ready".to_string()),
+            expires_at: Set(expires_at),
+            created_by_user_id: Set(created_by_user_id),
+            created_at: Set(now),
+            updated_at: Set(now),
+            ..Default::default()
+        };
+        let inserted = active
+            .insert(self.db.as_ref())
+            .await
+            .map_err(|source| BranchError::Database {
+                service_id: child_service_id,
+                source,
+            })?;
+
+        info!(
+            parent_service_id,
+            child_service_id,
+            branch_name = %inserted.branch_name,
+            "Registered S3-restored service as tracked database branch"
+        );
+        self.summary_for_row(inserted).await
     }
 
     async fn summary_for_row(
@@ -1037,5 +1208,44 @@ mod tests {
         assert_eq!(child.get("database"), Some(&serde_json::json!("app")));
         assert!(!child.contains_key("password"));
         assert!(!child.contains_key("port"));
+    }
+
+    #[tokio::test]
+    async fn extend_ttl_rejects_permanent_branch() {
+        use sea_orm::{DatabaseBackend, MockDatabase};
+        use webcasa_core::EncryptionService;
+
+        let now = Utc::now();
+        let permanent_row = external_service_branches::Model {
+            id: 1,
+            service_id: 42,
+            parent_service_id: Some(10),
+            branch_name: "prod-restored".to_string(),
+            clone_mode: "backup_restore".to_string(),
+            status: "ready".to_string(),
+            expires_at: None,
+            created_by_user_id: Some(1),
+            created_at: now,
+            updated_at: now,
+        };
+        let db = Arc::new(
+            MockDatabase::new(DatabaseBackend::Postgres)
+                .append_query_results([[permanent_row]])
+                .into_connection(),
+        );
+        let enc = Arc::new(EncryptionService::new("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef").unwrap());
+        let docker_handle = Arc::new(DockerHandle::disabled("test", "test"));
+        let docker = Arc::new(Docker::connect_with_local_defaults().unwrap());
+        let dns_registry = Arc::new(webcasa_dns::DnsRegistry::new(db.clone()));
+        let svc_manager = Arc::new(ExternalServiceManager::new(
+            db.clone(),
+            enc,
+            docker,
+            dns_registry,
+        ));
+        let branch_svc = DatabaseBranchService::new(db, svc_manager, docker_handle, true);
+
+        let err = branch_svc.extend_ttl(42, 60).await.unwrap_err();
+        assert!(matches!(err, BranchError::Validation { .. }));
     }
 }

@@ -143,6 +143,7 @@ pub const AI_READ_ALLOWLIST: &[&str] = &[
     "get_service_branches",
     "get_service_schema_overview",
     "get_service_api_gateway",
+    "get_service_performance_advisor",
     // Docker healthcheck timings of a managed service's container and the
     // instance default: whole seconds and counts, nothing sensitive. Lets
     // the assistant explain why a container is checked as often as it is.
@@ -1527,6 +1528,7 @@ mod tests {
             "get_service_branches",
             "get_service_schema_overview",
             "get_service_api_gateway",
+            "get_service_performance_advisor",
             "execute_readonly_query",
         ] {
             assert_eq!(
@@ -1561,16 +1563,20 @@ mod tests {
             );
         }
 
-        // Plaintext password / token minting must NEVER be exposed to AI MCP
+        // Plaintext password / token minting & interactive row editor must NEVER be exposed to AI MCP
         for op in [
             "mint_public_postgres_credential",
             "mint_postgrest_tokens",
             "mint_http_sql_token",
+            "insert_service_table_row",
+            "update_service_table_row",
+            "delete_service_table_row",
+            "register_restored_service_branch",
         ] {
             assert_eq!(
                 classify_operation_risk(op),
                 AiActionRiskTier::Forbidden,
-                "`{op}` returns plaintext credentials and must stay Forbidden"
+                "`{op}` must stay Forbidden in MCP"
             );
         }
     }
