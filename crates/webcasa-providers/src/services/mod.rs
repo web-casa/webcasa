@@ -166,6 +166,9 @@ pub struct ExternalServiceManager {
     /// Shared public database TLS gateway singleton, wired by `ProvidersPlugin`
     /// so start/stop/update/delete automatically reconcile or stop listeners.
     public_gateway: Arc<std::sync::OnceLock<Arc<crate::public_gateway::PublicDatabaseGateway>>>,
+    /// Shared DBaaS Phase 3A API gateway (PostgREST + Edge HTTP SQL) singleton,
+    /// wired by `ProvidersPlugin` so stop/delete tear down isolated sidecars.
+    api_gateway: Arc<std::sync::OnceLock<Arc<crate::api_gateway::DbaasApiGatewayService>>>,
 }
 
 impl ExternalServiceManager {
@@ -205,6 +208,7 @@ impl ExternalServiceManager {
             worker_credentials,
             cpu_limits_epoch: Arc::new(std::sync::atomic::AtomicU64::new(0)),
             public_gateway: Arc::new(std::sync::OnceLock::new()),
+            api_gateway: Arc::new(std::sync::OnceLock::new()),
         }
     }
 
@@ -233,6 +237,7 @@ impl ExternalServiceManager {
             worker_credentials,
             cpu_limits_epoch: Arc::new(std::sync::atomic::AtomicU64::new(0)),
             public_gateway: Arc::new(std::sync::OnceLock::new()),
+            api_gateway: Arc::new(std::sync::OnceLock::new()),
         }
     }
 
@@ -262,9 +267,16 @@ impl ExternalServiceManager {
         let _ = self.public_gateway.set(gateway);
     }
 
+    pub fn set_api_gateway(&self, gateway: Arc<crate::api_gateway::DbaasApiGatewayService>) {
+        let _ = self.api_gateway.set(gateway);
+    }
+
     pub(crate) async fn stop_public_gateway(&self, service_id: i32) {
         if let Some(gw) = self.public_gateway.get() {
             gw.stop_service(service_id).await;
+        }
+        if let Some(api_gw) = self.api_gateway.get() {
+            api_gw.stop_for_service(service_id).await;
         }
     }
 
@@ -277,6 +289,9 @@ impl ExternalServiceManager {
                     "Failed to reconcile public database TLS listener after lifecycle change"
                 );
             }
+        }
+        if let Some(api_gw) = self.api_gateway.get() {
+            api_gw.reconcile_service(service_id).await;
         }
     }
 

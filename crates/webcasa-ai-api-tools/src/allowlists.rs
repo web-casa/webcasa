@@ -142,6 +142,7 @@ pub const AI_READ_ALLOWLIST: &[&str] = &[
     "download_public_endpoint_ca",
     "get_service_branches",
     "get_service_schema_overview",
+    "get_service_api_gateway",
     // Docker healthcheck timings of a managed service's container and the
     // instance default: whole seconds and counts, nothing sensitive. Lets
     // the assistant explain why a container is checked as often as it is.
@@ -918,6 +919,7 @@ pub const AI_WRITE_ALLOWLIST: &[&str] = &[
     "promote_service_branch",
     "bind_public_endpoint_dns",
     "unbind_public_endpoint_dns",
+    "update_service_api_gateway",
     "add_cluster_member",
     "unlink_service_from_project",
     // Removing a service is the only way to clean up a cluster that failed
@@ -1524,6 +1526,7 @@ mod tests {
             "download_public_endpoint_ca",
             "get_service_branches",
             "get_service_schema_overview",
+            "get_service_api_gateway",
             "execute_readonly_query",
         ] {
             assert_eq!(
@@ -1549,6 +1552,7 @@ mod tests {
             "unbind_public_endpoint_dns",
             "update_public_endpoint",
             "enable_pgvector_extension",
+            "update_service_api_gateway",
         ] {
             assert_eq!(
                 classify_operation_risk(op),
@@ -1557,11 +1561,17 @@ mod tests {
             );
         }
 
-        // Plaintext password minting must NEVER be exposed to AI MCP
-        assert_eq!(
-            classify_operation_risk("mint_public_postgres_credential"),
-            AiActionRiskTier::Forbidden,
-            "mint_public_postgres_credential returns a plaintext password and must stay Forbidden"
-        );
+        // Plaintext password / token minting must NEVER be exposed to AI MCP
+        for op in [
+            "mint_public_postgres_credential",
+            "mint_postgrest_tokens",
+            "mint_http_sql_token",
+        ] {
+            assert_eq!(
+                classify_operation_risk(op),
+                AiActionRiskTier::Forbidden,
+                "`{op}` returns plaintext credentials and must stay Forbidden"
+            );
+        }
     }
 }

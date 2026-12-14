@@ -74,6 +74,7 @@ pub mod environment_delivery_settings;
 pub mod environment_domains;
 pub mod environments;
 pub mod external_images;
+pub mod external_service_api_gateways;
 pub mod external_service_backups;
 pub mod external_service_health_checks;
 pub mod external_service_branches;

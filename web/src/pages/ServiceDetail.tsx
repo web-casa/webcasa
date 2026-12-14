@@ -37,6 +37,7 @@ import { ServiceResourcesPanel } from '@/components/storage/ServiceResourcesPane
 import { ServiceTlsCard } from '@/components/storage/ServiceTlsCard'
 import { ServicePublicEndpointCard } from '@/components/storage/ServicePublicEndpointCard'
 import { ServiceBranchesCard } from '@/components/storage/ServiceBranchesCard'
+import { ServiceApiGatewayCard } from '@/components/storage/ServiceApiGatewayCard'
 import { RestoredDatabasesPanel } from '@/components/storage/RestoredDatabasesPanel'
 import { ServiceHealthcheckCard } from '@/components/storage/ServiceHealthcheckCard'
 import { ResponsivePagination } from '@/components/ui/responsive-pagination'
@@ -1536,6 +1537,13 @@ export function ServiceDetail() {
 
             {/* Database Branching (TTL) & AI Read-Only SQL Sandbox (DBaaS Phase 2) */}
             <ServiceBranchesCard
+              serviceId={service.service.id}
+              serviceType={service.service.service_type}
+              serviceStatus={service.service.status}
+            />
+
+            {/* PostgREST Auto REST API & Edge HTTP SQL Gateway (DBaaS Phase 3A) */}
+            <ServiceApiGatewayCard
               serviceId={service.service.id}
               serviceType={service.service.service_type}
               serviceStatus={service.service.status}

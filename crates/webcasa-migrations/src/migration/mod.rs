@@ -17,6 +17,7 @@ mod m20261214_000001_api_key_mcp_autonomy;
 mod m20261214_000002_external_service_public_endpoints;
 mod m20261214_000003_public_endpoint_pooler;
 mod m20261214_000004_external_service_branches;
+mod m20261214_000005_dbaas_api_gateway;
 
 pub struct Migrator;
 
@@ -38,6 +39,7 @@ impl MigratorTrait for Migrator {
             Box::new(m20261214_000002_external_service_public_endpoints::Migration),
             Box::new(m20261214_000003_public_endpoint_pooler::Migration),
             Box::new(m20261214_000004_external_service_branches::Migration),
+            Box::new(m20261214_000005_dbaas_api_gateway::Migration),
         ]
     }
 }

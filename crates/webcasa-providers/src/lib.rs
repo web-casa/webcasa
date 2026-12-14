@@ -14,6 +14,7 @@ use webcasa_providers_core::utils;
 pub use webcasa_providers_core::{readiness, workload};
 
 mod alert_rule_service;
+pub mod api_gateway;
 pub mod branch_service;
 pub mod continuous_archive;
 pub mod data_import;

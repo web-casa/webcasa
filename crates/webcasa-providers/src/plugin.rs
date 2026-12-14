@@ -199,6 +199,17 @@ impl TempsPlugin for ProvidersPlugin {
             );
             context.register_service(readonly_query_service);
 
+            let api_gateway_service = Arc::new(
+                crate::api_gateway::DbaasApiGatewayService::new(
+                    db.clone(),
+                    encryption_service.clone(),
+                    docker_handle.clone(),
+                    local_workloads.local_workloads_enabled(),
+                ),
+            );
+            external_service_manager.set_api_gateway(api_gateway_service.clone());
+            context.register_service(api_gateway_service.clone());
+
             if !local_workloads.local_workloads_enabled() {
                 tracing::info!(
                     profile = local_workloads.profile(),
@@ -276,6 +287,12 @@ impl TempsPlugin for ProvidersPlugin {
             let public_gateway_for_startup = public_gateway.clone();
             tokio::spawn(async move {
                 public_gateway_for_startup.reconcile_all_on_startup().await;
+            });
+
+            // Restore enabled local standalone PostgREST sidecars.
+            let api_gateway_for_startup = api_gateway_service.clone();
+            tokio::spawn(async move {
+                api_gateway_for_startup.reconcile_all_on_startup().await;
             });
 
             // Multi-node networking can be enabled or repaired while the
@@ -467,10 +484,19 @@ impl TempsPlugin for ProvidersPlugin {
         let dbaas_phase2_routes =
             crate::handlers::dbaas_phase2_handlers::configure_routes().with_state(Arc::new(
                 crate::handlers::dbaas_phase2_handlers::DbaasPhase2State {
-                    app: app_state,
+                    app: app_state.clone(),
                     branches: branch_service,
                     readonly_query,
                     gateway: public_gateway,
+                },
+            ));
+        let api_gateway =
+            context.require_service::<crate::api_gateway::DbaasApiGatewayService>();
+        let dbaas_phase3_routes =
+            crate::handlers::dbaas_phase3_handlers::configure_routes().with_state(Arc::new(
+                crate::handlers::dbaas_phase3_handlers::DbaasPhase3State {
+                    app: app_state,
+                    api_gateway,
                 },
             ));
 
@@ -483,7 +509,19 @@ impl TempsPlugin for ProvidersPlugin {
             .merge(link_database_routes)
             .merge(healthcheck_routes)
             .merge(public_endpoint_routes)
-            .merge(dbaas_phase2_routes);
+            .merge(dbaas_phase2_routes)
+            .merge(dbaas_phase3_routes);
+        Some(PluginRoutes::new(router))
+    }
+
+    fn configure_public_routes(&self, context: &PluginContext) -> Option<PluginRoutes> {
+        let api_gateway =
+            context.require_service::<crate::api_gateway::DbaasApiGatewayService>();
+        let router = crate::handlers::dbaas_phase3_handlers::configure_public_routes().with_state(
+            Arc::new(crate::handlers::dbaas_phase3_handlers::DbaasPhase3PublicState {
+                api_gateway,
+            }),
+        );
         Some(PluginRoutes::new(router))
     }
 
@@ -508,6 +546,8 @@ impl TempsPlugin for ProvidersPlugin {
         let public_endpoint = <PublicEndpointApiDoc as OpenApiTrait>::openapi();
         use crate::handlers::dbaas_phase2_handlers::DbaasPhase2ApiDoc;
         let dbaas_phase2 = <DbaasPhase2ApiDoc as OpenApiTrait>::openapi();
+        use crate::handlers::dbaas_phase3_handlers::DbaasPhase3ApiDoc;
+        let dbaas_phase3 = <DbaasPhase3ApiDoc as OpenApiTrait>::openapi();
         Some(merge_openapi_schemas(
             base,
             vec![
@@ -520,6 +560,7 @@ impl TempsPlugin for ProvidersPlugin {
                 link_database,
                 public_endpoint,
                 dbaas_phase2,
+                dbaas_phase3,
             ],
         ))
     }
