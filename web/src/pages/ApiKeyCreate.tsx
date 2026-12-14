@@ -5,6 +5,8 @@ import {
   type CreateApiKeyRequest,
   type CreateApiKeyResponse,
 } from '@/api/client'
+
+type McpAutonomyMode = NonNullable<CreateApiKeyRequest['mcp_autonomy_mode']>
 import { createApiKeyMutation } from '@/api/client/@tanstack/react-query.gen'
 import { useApiKeyPermissions } from '@/components/api-keys/useApiKeyPermissions'
 import { PageHeader } from '@/components/layout/PageContainer'
@@ -29,6 +31,14 @@ import {
   CollapsibleTrigger,
 } from '@/components/ui/collapsible'
 import { cn } from '@/lib/utils'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
 import { ProjectSelect } from '@/components/project/ProjectSelect'
 import {
   Select,
@@ -217,6 +227,13 @@ export default function ApiKeyCreate() {
     new Set()
   )
   const [useCustomPermissions, setUseCustomPermissions] = useState(false)
+  const [mcpAutonomyMode, setMcpAutonomyMode] =
+    useState<McpAutonomyMode>('guarded')
+  const [autonomyTtl, setAutonomyTtl] = useState<'24h' | '7d' | '30d' | 'never'>(
+    '24h'
+  )
+  const [showFullAutonomyConfirm, setShowFullAutonomyConfirm] = useState(false)
+  const isZh = locale === 'zh-CN'
   // The created key as the server stored it. The success summary reads from
   // this, never from the form: the form stays editable while the request is in
   // flight, so it may no longer describe the key that was created.
@@ -332,7 +349,14 @@ export default function ApiKeyCreate() {
     setSelectedRole('')
   }
 
-  const handleSubmit = () => {
+  const computeAutonomyExpiresAt = (): string | null => {
+    if (mcpAutonomyMode === 'guarded' || autonomyTtl === 'never') return null
+    const hours =
+      autonomyTtl === '24h' ? 24 : autonomyTtl === '7d' ? 24 * 7 : 24 * 30
+    return new Date(Date.now() + hours * 3600 * 1000).toISOString()
+  }
+
+  const executeSubmit = () => {
     const trimmedName = keyName.trim()
     if (!trimmedName || isSubmittingRef.current || createMutation.isPending) {
       return
@@ -360,6 +384,8 @@ export default function ApiKeyCreate() {
         ? Array.from(selectedPermissions)
         : undefined,
       expires_at: expiryFromDateInput(expiresAt) ?? undefined,
+      mcp_autonomy_mode: mcpAutonomyMode,
+      mcp_autonomy_expires_at: computeAutonomyExpiresAt(),
     }
     createMutation.mutate(
       {
@@ -371,6 +397,14 @@ export default function ApiKeyCreate() {
         },
       }
     )
+  }
+
+  const handleSubmit = () => {
+    if (mcpAutonomyMode === 'autonomous_full') {
+      setShowFullAutonomyConfirm(true)
+      return
+    }
+    executeSubmit()
   }
 
   const canProceed = () => {
@@ -943,6 +977,138 @@ export default function ApiKeyCreate() {
             </CardContent>
           </Card>
 
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base">
+                {isZh ? 'MCP AI 自治模式' : 'MCP AI Autonomy Mode'}
+              </CardTitle>
+              <CardDescription>
+                {isZh
+                  ? '控制该密钥通过 MCP 调度时是否需要人工审批。新业务冷启动可先启用全自助，上线稳定后随时在列表页原地一键收权。'
+                  : 'Choose whether guarded writes over MCP require human approval. Use autonomous mode to bootstrap new apps, then tighten in place once stable.'}
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="grid gap-3 grid-cols-1 md:grid-cols-3">
+                <button
+                  type="button"
+                  onClick={() => setMcpAutonomyMode('guarded')}
+                  className={cn(
+                    'rounded-lg border p-3.5 text-left transition-colors space-y-1',
+                    mcpAutonomyMode === 'guarded'
+                      ? 'border-primary bg-primary/5'
+                      : 'hover:bg-muted/50'
+                  )}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-sm font-semibold">
+                      {isZh ? '默认审批模式' : 'Guarded (Default)'}
+                    </span>
+                    <Badge variant="secondary" className="text-[10px]">
+                      {isZh ? '推荐生产' : 'Prod'}
+                    </Badge>
+                  </div>
+                  <p className="text-xs text-muted-foreground">
+                    {isZh
+                      ? '只读与可逆部署自动执行；敏感写与删除需人工在审批队列确认。'
+                      : 'Reads & safe deploys run automatically; guarded writes wait for human approval.'}
+                  </p>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setMcpAutonomyMode('autonomous_no_delete')}
+                  className={cn(
+                    'rounded-lg border p-3.5 text-left transition-colors space-y-1',
+                    mcpAutonomyMode === 'autonomous_no_delete'
+                      ? 'border-amber-500 bg-amber-500/10'
+                      : 'hover:bg-muted/50'
+                  )}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-sm font-semibold">
+                      {isZh ? '全自助 · 禁止自动删除' : 'Autonomous (No Delete)'}
+                    </span>
+                    <Badge variant="outline" className="text-[10px] border-amber-500/50 text-amber-700 dark:text-amber-300">
+                      {isZh ? '新业务开荒' : 'Bootstrap'}
+                    </Badge>
+                  </div>
+                  <p className="text-xs text-muted-foreground">
+                    {isZh
+                      ? '创建项目/数据库、配置环境变量、域名与部署全自动；DELETE 删除动作仍强制人工审批。'
+                      : 'Auto-executes create/update/config/deploy writes; DELETE operations still require human approval.'}
+                  </p>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setMcpAutonomyMode('autonomous_full')}
+                  className={cn(
+                    'rounded-lg border p-3.5 text-left transition-colors space-y-1',
+                    mcpAutonomyMode === 'autonomous_full'
+                      ? 'border-destructive bg-destructive/10'
+                      : 'hover:bg-muted/50'
+                  )}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-sm font-semibold">
+                      {isZh ? '完全全自助 · 含删除' : 'Full Autonomous'}
+                    </span>
+                    <Badge variant="destructive" className="text-[10px]">
+                      {isZh ? '高风险' : 'High Risk'}
+                    </Badge>
+                  </div>
+                  <p className="text-xs text-muted-foreground">
+                    {isZh
+                      ? '允许自动执行包含 DELETE 在内的全部白名单写操作（受删除锁与 RBAC 约束），创建时需弹窗二次确认。'
+                      : 'Auto-executes all allowlisted writes including DELETE (bounded by deletion locks & RBAC). Requires extra confirmation.'}
+                  </p>
+                </button>
+              </div>
+
+              {mcpAutonomyMode !== 'guarded' && (
+                <div className="flex flex-col sm:flex-row sm:items-center gap-3 rounded-md border bg-muted/40 p-3">
+                  <div className="flex-1 space-y-0.5">
+                    <Label className="text-xs font-medium">
+                      {isZh
+                        ? '自动降级回审批模式倒计时'
+                        : 'Auto-Downgrade Back to Guarded Mode'}
+                    </Label>
+                    <p className="text-xs text-muted-foreground">
+                      {isZh
+                        ? '到期后密钥仍可继续使用，但会自动静默回落为默认审批模式，防止上线后忘记关闭。'
+                        : 'After this window, the key keeps working but silently reverts to guarded approval mode.'}
+                    </p>
+                  </div>
+                  <Select
+                    value={autonomyTtl}
+                    onValueChange={(v) =>
+                      setAutonomyTtl(v as '24h' | '7d' | '30d' | 'never')
+                    }
+                  >
+                    <SelectTrigger className="w-full sm:w-48 h-8 text-xs">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="24h">
+                        {isZh ? '24 小时后自动降级（推荐）' : '24 hours (Recommended)'}
+                      </SelectItem>
+                      <SelectItem value="7d">
+                        {isZh ? '7 天后自动降级' : '7 days'}
+                      </SelectItem>
+                      <SelectItem value="30d">
+                        {isZh ? '30 天后自动降级' : '30 days'}
+                      </SelectItem>
+                      <SelectItem value="never">
+                        {isZh ? '不自动降级（需手动收权）' : 'Never auto-downgrade'}
+                      </SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+
           <div className="flex justify-between">
             <Button variant="outline" onClick={() => setStep(1)}>
               {t('common.back')}
@@ -1029,6 +1195,48 @@ export default function ApiKeyCreate() {
                 </p>
               </div>
 
+              <Separator />
+
+              <div>
+                <Label className="text-muted-foreground">
+                  {isZh ? 'MCP AI 自治模式' : 'MCP AI Autonomy Mode'}
+                </Label>
+                <div className="flex items-center gap-2 mt-1">
+                  <Badge
+                    variant={
+                      mcpAutonomyMode === 'autonomous_full'
+                        ? 'destructive'
+                        : mcpAutonomyMode === 'autonomous_no_delete'
+                          ? 'outline'
+                          : 'secondary'
+                    }
+                  >
+                    {mcpAutonomyMode === 'autonomous_full'
+                      ? isZh
+                        ? '完全全自助（含删除）'
+                        : 'Full Autonomous (Includes DELETE)'
+                      : mcpAutonomyMode === 'autonomous_no_delete'
+                        ? isZh
+                          ? '全自助（禁止自动删除）'
+                          : 'Autonomous (No Delete)'
+                        : isZh
+                          ? '默认审批模式'
+                          : 'Guarded Approval'}
+                  </Badge>
+                  {mcpAutonomyMode !== 'guarded' && (
+                    <span className="text-xs text-muted-foreground">
+                      {autonomyTtl === 'never'
+                        ? isZh
+                          ? '不自动降级'
+                          : 'No auto-downgrade'
+                        : isZh
+                          ? `${autonomyTtl} 后自动回落为审批模式`
+                          : `Auto-downgrades to guarded after ${autonomyTtl}`}
+                    </span>
+                  )}
+                </div>
+              </div>
+
               {expiresAt && (
                 <>
                   <Separator />
@@ -1072,6 +1280,56 @@ export default function ApiKeyCreate() {
           </CardContent>
         </Card>
       )}
+
+      <Dialog
+        open={showFullAutonomyConfirm}
+        onOpenChange={setShowFullAutonomyConfirm}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle className="text-destructive">
+              {isZh
+                ? '高风险确认：启用「完全全自助（含删除）」模式'
+                : 'High-Risk Warning: Full Autonomous Mode (Includes DELETE)'}
+            </DialogTitle>
+            <DialogDescription>
+              {isZh
+                ? '该密钥将允许 AI 通过 MCP 直接执行包括删除项目、删除环境变量、删除域名或服务在内的破坏性操作，而不再暂停等待人工审批。'
+                : 'This key allows AI agents over MCP to execute destructive DELETE operations (projects, env vars, domains, services) without pausing for human approval.'}
+            </DialogDescription>
+          </DialogHeader>
+          <div className="rounded-md border border-destructive/40 bg-destructive/10 p-3 text-xs space-y-1.5 text-destructive">
+            <p>
+              {isZh
+                ? '• 建议优先为重要生产项目与数据库开启「删除保护锁（Deletion Lock）」。'
+                : '• Enable Deletion Locks on critical production projects and databases first.'}
+            </p>
+            <p>
+              {isZh
+                ? '• 仅建议用于全新业务冷启动或隔离测试环境；业务稳定后请立即在密钥列表点击「一键转为审批模式」或「一键降为只读」。'
+                : '• Recommended only for greenfield bootstrapping or staging. Use one-click tighten in the API keys table once stable.'}
+            </p>
+          </div>
+          <DialogFooter>
+            <Button
+              variant="outline"
+              onClick={() => setShowFullAutonomyConfirm(false)}
+            >
+              {t('common.cancel')}
+            </Button>
+            <Button
+              variant="destructive"
+              disabled={createMutation.isPending}
+              onClick={() => {
+                setShowFullAutonomyConfirm(false)
+                executeSubmit()
+              }}
+            >
+              {isZh ? '我已了解风险，确认创建' : 'I Understand the Risk — Create Key'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

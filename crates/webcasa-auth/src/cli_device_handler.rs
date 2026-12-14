@@ -584,6 +584,7 @@ pub async fn cli_device_approve(
                 role_type: role_name.clone(),
                 permissions: None,
                 expires_at,
+                ..Default::default()
             },
         )
         .await

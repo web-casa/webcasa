@@ -42,6 +42,11 @@ pub struct ApiKeyResponse {
     /// Immutable optional deployment resource scope.
     pub project_id: Option<i32>,
     pub environment_id: Option<i32>,
+    #[serde(default)]
+    pub mcp_autonomy_mode: webcasa_authz::McpAutonomyMode,
+    #[serde(default)]
+    #[schema(value_type = Option<String>, format = "date-time", example = "2030-12-31T23:59:59Z")]
+    pub mcp_autonomy_expires_at: Option<UtcDateTime>,
 }
 
 impl From<webcasa_entities::api_keys::Model> for ApiKeyResponse {
@@ -60,6 +65,10 @@ impl From<webcasa_entities::api_keys::Model> for ApiKeyResponse {
             expires_at: model.expires_at,
             last_used_at: model.last_used_at,
             created_at: model.created_at,
+            mcp_autonomy_mode: webcasa_authz::McpAutonomyMode::from_db_str(
+                &model.mcp_autonomy_mode,
+            ),
+            mcp_autonomy_expires_at: model.mcp_autonomy_expires_at,
         }
     }
 }
@@ -79,6 +88,11 @@ pub struct CreateApiKeyResponse {
     /// Immutable optional deployment resource scope.
     pub project_id: Option<i32>,
     pub environment_id: Option<i32>,
+    #[serde(default)]
+    pub mcp_autonomy_mode: webcasa_authz::McpAutonomyMode,
+    #[serde(default)]
+    #[schema(value_type = Option<String>, format = "date-time", example = "2030-12-31T23:59:59Z")]
+    pub mcp_autonomy_expires_at: Option<UtcDateTime>,
 }
 
 #[derive(Debug, Serialize, Deserialize, ToSchema)]
@@ -88,7 +102,7 @@ pub struct ApiKeyListResponse {
 }
 
 // Request DTOs
-#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, ToSchema)]
 pub struct CreateApiKeyRequest {
     pub name: String,
     #[schema(example = "admin")]
@@ -100,6 +114,11 @@ pub struct CreateApiKeyRequest {
     /// Immutable optional deployment resource scope.
     pub project_id: Option<i32>,
     pub environment_id: Option<i32>,
+    #[serde(default)]
+    pub mcp_autonomy_mode: Option<webcasa_authz::McpAutonomyMode>,
+    #[serde(default)]
+    #[schema(value_type = Option<String>, format = "date-time", example = "2030-12-31T23:59:59Z")]
+    pub mcp_autonomy_expires_at: Option<UtcDateTime>,
 }
 
 #[derive(Debug, Default, Serialize, Deserialize, ToSchema)]
@@ -118,6 +137,17 @@ pub struct UpdateApiKeyRequest {
     )]
     #[schema(value_type = Option<String>, format = "date-time", example = "2030-12-31T23:59:59Z")]
     pub expires_at: Option<Option<UtcDateTime>>,
+    #[serde(default)]
+    pub mcp_autonomy_mode: Option<webcasa_authz::McpAutonomyMode>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "explicit_null"
+    )]
+    #[schema(value_type = Option<String>, format = "date-time", example = "2030-12-31T23:59:59Z")]
+    pub mcp_autonomy_expires_at: Option<Option<UtcDateTime>>,
+    #[serde(default)]
+    pub downgrade_to_readonly: Option<bool>,
 }
 
 /// `Some(None)` for an explicit `null`, `None` when the field is absent.
@@ -308,6 +338,8 @@ pub struct ValidatedApiKey {
     pub name: String,
     pub id: i32,
     pub scope: Option<webcasa_authz::ApiKeyScope>,
+    pub mcp_autonomy_mode: webcasa_authz::McpAutonomyMode,
+    pub mcp_autonomy_expires_at: Option<UtcDateTime>,
 }
 
 impl ValidatedApiKey {
@@ -320,6 +352,7 @@ impl ValidatedApiKey {
             self.id,
         )
         .with_api_key_scope(self.scope)
+        .with_mcp_autonomy(self.mcp_autonomy_mode, self.mcp_autonomy_expires_at)
     }
 }
 
@@ -476,6 +509,18 @@ impl ApiKeyService {
             Some(now + chrono::Duration::days(365))
         });
 
+        let autonomy_mode = request
+            .mcp_autonomy_mode
+            .unwrap_or(webcasa_authz::McpAutonomyMode::Guarded);
+        let autonomy_expires_at = if autonomy_mode.is_autonomous() {
+            if let Some(exp) = request.mcp_autonomy_expires_at {
+                require_future_expiry(&request.name, exp)?;
+            }
+            request.mcp_autonomy_expires_at
+        } else {
+            None
+        };
+
         let new_api_key = ApiKeyActiveModel {
             project_id: Set(request.project_id),
             environment_id: Set(request.environment_id),
@@ -490,6 +535,8 @@ impl ApiKeyService {
             last_used_at: Set(None),
             created_at: Set(now),
             updated_at: Set(now),
+            mcp_autonomy_mode: Set(autonomy_mode.as_str().to_string()),
+            mcp_autonomy_expires_at: Set(autonomy_expires_at),
             ..Default::default()
         };
 
@@ -509,6 +556,10 @@ impl ApiKeyService {
             api_key, // Only returned on creation
             expires_at: api_key_model.expires_at,
             created_at: api_key_model.created_at,
+            mcp_autonomy_mode: webcasa_authz::McpAutonomyMode::from_db_str(
+                &api_key_model.mcp_autonomy_mode,
+            ),
+            mcp_autonomy_expires_at: api_key_model.mcp_autonomy_expires_at,
         })
     }
 
@@ -628,6 +679,11 @@ impl ApiKeyService {
         }
 
         let stored_expiry = api_key.expires_at;
+        let current_name = api_key.name.clone();
+        let current_role_type = api_key.role_type.clone();
+        let current_permissions_json = api_key.permissions.clone();
+        let current_autonomy_mode =
+            webcasa_authz::McpAutonomyMode::from_db_str(&api_key.mcp_autonomy_mode);
         let mut api_key_active: ApiKeyActiveModel = api_key.into();
 
         if let Some(name) = name {
@@ -641,6 +697,62 @@ impl ApiKeyService {
         if let Some(Some(expires_at)) = request.expires_at {
             if stored_expiry != Some(expires_at) {
                 api_key_active.expires_at = Set(Some(expires_at));
+            }
+        }
+        if request.downgrade_to_readonly == Some(true) {
+            // In-place least-privilege tighten: intersect the key's existing
+            // effective permissions with `Role::Reader`'s read-only permissions
+            // so a narrow custom key NEVER gains unrelated read permissions.
+            let existing_perms: Vec<Permission> = if current_role_type == "custom" {
+                current_permissions_json
+                    .as_deref()
+                    .and_then(|raw| serde_json::from_str::<Vec<String>>(raw).ok())
+                    .unwrap_or_default()
+                    .into_iter()
+                    .filter_map(|p| Permission::from_str(&p))
+                    .collect()
+            } else {
+                Role::from_str(&current_role_type)
+                    .map(|r| r.permissions().to_vec())
+                    .unwrap_or_default()
+            };
+            let reader_perms: std::collections::HashSet<Permission> =
+                Role::Reader.permissions().iter().cloned().collect();
+            let mut narrowed: Vec<String> = existing_perms
+                .into_iter()
+                .filter(|p| reader_perms.contains(p))
+                .map(|p| p.to_string())
+                .collect();
+            narrowed.sort();
+            narrowed.dedup();
+            let narrowed_json = serde_json::to_string(&narrowed).map_err(|e| {
+                ApiKeyServiceError::InternalServerError(format!(
+                    "Failed to serialize narrowed read-only permissions: {e}"
+                ))
+            })?;
+            api_key_active.role_type = Set("custom".to_string());
+            api_key_active.permissions = Set(Some(narrowed_json));
+            api_key_active.mcp_autonomy_mode = Set(
+                webcasa_authz::McpAutonomyMode::Guarded.as_str().to_string(),
+            );
+            api_key_active.mcp_autonomy_expires_at = Set(None);
+        } else {
+            let effective_mode = request.mcp_autonomy_mode.unwrap_or(current_autonomy_mode);
+            if let Some(mode) = request.mcp_autonomy_mode {
+                api_key_active.mcp_autonomy_mode = Set(mode.as_str().to_string());
+                if !mode.is_autonomous() {
+                    api_key_active.mcp_autonomy_expires_at = Set(None);
+                }
+            }
+            if let Some(autonomy_exp_opt) = request.mcp_autonomy_expires_at {
+                if effective_mode.is_autonomous() {
+                    if let Some(exp) = autonomy_exp_opt {
+                        require_future_expiry(&current_name, exp)?;
+                    }
+                    api_key_active.mcp_autonomy_expires_at = Set(autonomy_exp_opt);
+                } else {
+                    api_key_active.mcp_autonomy_expires_at = Set(None);
+                }
             }
         }
         api_key_active.updated_at = Set(Utc::now());
@@ -793,6 +905,10 @@ impl ApiKeyService {
 
         self.record_last_used(&api_key_model).await;
 
+        let mcp_autonomy_mode =
+            webcasa_authz::McpAutonomyMode::from_db_str(&api_key_model.mcp_autonomy_mode);
+        let mcp_autonomy_expires_at = api_key_model.mcp_autonomy_expires_at;
+
         Ok(ValidatedApiKey {
             user,
             role,
@@ -800,6 +916,8 @@ impl ApiKeyService {
             name: api_key_model.name,
             id: api_key_model.id,
             scope,
+            mcp_autonomy_mode,
+            mcp_autonomy_expires_at,
         })
     }
 
@@ -916,10 +1034,8 @@ impl ApiKeyService {
         api_key_id: i32,
     ) -> Result<ApiKeyResponse, ApiKeyServiceError> {
         let request = UpdateApiKeyRequest {
-            name: None,
             is_active: Some(false),
-            permissions: None,
-            expires_at: None,
+            ..Default::default()
         };
         self.update_api_key(user_id, api_key_id, request).await
     }
@@ -930,10 +1046,8 @@ impl ApiKeyService {
         api_key_id: i32,
     ) -> Result<ApiKeyResponse, ApiKeyServiceError> {
         let request = UpdateApiKeyRequest {
-            name: None,
             is_active: Some(true),
-            permissions: None,
-            expires_at: None,
+            ..Default::default()
         };
         self.update_api_key(user_id, api_key_id, request).await
     }
@@ -985,6 +1099,10 @@ impl ApiKeyService {
             api_key: new_secret, // Only returned on rotation
             expires_at: updated.expires_at,
             created_at: updated.created_at,
+            mcp_autonomy_mode: webcasa_authz::McpAutonomyMode::from_db_str(
+                &updated.mcp_autonomy_mode,
+            ),
+            mcp_autonomy_expires_at: updated.mcp_autonomy_expires_at,
         })
     }
 

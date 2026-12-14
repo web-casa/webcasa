@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2024-2026 Temps Contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-pub use super::api_key_scope::ApiKeyScope;
+pub use super::api_key_scope::{ApiKeyScope, McpAutonomyMode};
 use super::permissions::{Permission, Role};
 use serde::{Deserialize, Serialize};
 use webcasa_entities::deployment_tokens::DeploymentTokenPermission;
@@ -78,6 +78,10 @@ pub enum AuthSource {
         key_id: i32,
         #[serde(default)]
         scope: Option<ApiKeyScope>,
+        #[serde(default)]
+        mcp_autonomy_mode: McpAutonomyMode,
+        #[serde(default)]
+        mcp_autonomy_expires_at: Option<chrono::DateTime<chrono::Utc>>,
     },
     /// Deployment token for machine-to-machine API access
     /// Used by deployed applications to access Temps APIs
@@ -195,6 +199,8 @@ impl AuthContext {
                 key_name,
                 key_id,
                 scope: None,
+                mcp_autonomy_mode: McpAutonomyMode::Guarded,
+                mcp_autonomy_expires_at: None,
             },
             effective_role: role.unwrap_or(Role::Custom),
             custom_permissions: permissions,
@@ -213,6 +219,37 @@ impl AuthContext {
         match &self.source {
             AuthSource::ApiKey { scope, .. } => scope.as_ref(),
             _ => None,
+        }
+    }
+
+    pub fn with_mcp_autonomy(
+        mut self,
+        mode: McpAutonomyMode,
+        expires_at: Option<chrono::DateTime<chrono::Utc>>,
+    ) -> Self {
+        if let AuthSource::ApiKey {
+            mcp_autonomy_mode,
+            mcp_autonomy_expires_at,
+            ..
+        } = &mut self.source
+        {
+            *mcp_autonomy_mode = mode;
+            *mcp_autonomy_expires_at = expires_at;
+        }
+        self
+    }
+
+    /// Returns the active MCP autonomy policy for this request, automatically
+    /// falling back to [`McpAutonomyMode::Guarded`] for non-API-key callers or
+    /// once `mcp_autonomy_expires_at` has passed.
+    pub fn effective_mcp_autonomy_mode(&self) -> McpAutonomyMode {
+        match &self.source {
+            AuthSource::ApiKey {
+                mcp_autonomy_mode,
+                mcp_autonomy_expires_at,
+                ..
+            } => mcp_autonomy_mode.effective_at(chrono::Utc::now(), *mcp_autonomy_expires_at),
+            _ => McpAutonomyMode::Guarded,
         }
     }
 

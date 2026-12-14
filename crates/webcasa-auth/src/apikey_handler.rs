@@ -158,6 +158,18 @@ pub async fn create_api_key(
 
     enforce_permission_ceiling(&auth, &request)?;
 
+    if request
+        .mcp_autonomy_mode
+        .is_some_and(webcasa_authz::McpAutonomyMode::is_autonomous)
+        && !matches!(auth.source, webcasa_authz::AuthSource::Session { .. })
+    {
+        return Err(webcasa_core::error_builder::ErrorBuilder::new(StatusCode::FORBIDDEN)
+            .type_("https://web.casa/probs/human-session-required")
+            .title("Human Session Required")
+            .detail("Autonomous MCP API keys can only be minted by a signed-in human browser session.")
+            .build());
+    }
+
     crate::require_sensitive_action(
         state.sensitive_action_authorizer.as_ref(),
         &auth,
@@ -389,6 +401,8 @@ pub async fn create_ai_preset_api_key(
         expires_at: Some(Utc::now() + chrono::Duration::hours(ttl_hours)),
         project_id,
         environment_id,
+        mcp_autonomy_mode: None,
+        mcp_autonomy_expires_at: None,
     };
 
     enforce_permission_ceiling(&auth, &create_req)?;
@@ -542,10 +556,27 @@ pub async fn update_api_key(
 
     enforce_explicit_permission_ceiling(&auth, request.permissions.as_deref())?;
 
+    let modifies_autonomy_window = request
+        .mcp_autonomy_mode
+        .is_some_and(webcasa_authz::McpAutonomyMode::is_autonomous)
+        || request.mcp_autonomy_expires_at.is_some();
+    if modifies_autonomy_window
+        && !matches!(auth.source, webcasa_authz::AuthSource::Session { .. })
+    {
+        return Err(webcasa_core::error_builder::ErrorBuilder::new(StatusCode::FORBIDDEN)
+            .type_("https://web.casa/probs/human-session-required")
+            .title("Human Session Required")
+            .detail("Enabling or extending autonomous MCP mode requires a signed-in human browser session.")
+            .build());
+    }
+
     let changed_fields = [
         ("name", request.name.is_some()),
         ("is_active", request.is_active.is_some()),
         ("expires_at", matches!(request.expires_at, Some(Some(_)))),
+        ("mcp_autonomy_mode", request.mcp_autonomy_mode.is_some()),
+        ("mcp_autonomy_expires_at", request.mcp_autonomy_expires_at.is_some()),
+        ("downgrade_to_readonly", request.downgrade_to_readonly == Some(true)),
     ]
     .into_iter()
     .filter_map(|(field, set)| set.then_some(field))

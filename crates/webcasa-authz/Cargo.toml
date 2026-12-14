@@ -15,13 +15,13 @@ homepage.workspace = true
 webcasa-core = { path = "../webcasa-core" }
 webcasa-entities = { path = "../webcasa-entities" }
 axum = { workspace = true }
+chrono = { workspace = true }
 serde = { workspace = true }
 tracing = { workspace = true }
 utoipa = { workspace = true }
 
 [dev-dependencies]
 async-trait = { workspace = true }
-chrono = { workspace = true }
 tokio = { workspace = true }
 walkdir = { workspace = true }
 

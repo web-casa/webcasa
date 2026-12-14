@@ -824,6 +824,8 @@ export type ApiKeyListResponse = {
     total: number;
 };
 
+export type McpAutonomyMode = 'guarded' | 'autonomous_no_delete' | 'autonomous_full';
+
 export type ApiKeyResponse = {
     created_at: string;
     environment_id?: number | null;
@@ -832,6 +834,8 @@ export type ApiKeyResponse = {
     is_active: boolean;
     key_prefix: string;
     last_used_at?: string | null;
+    mcp_autonomy_expires_at?: string | null;
+    mcp_autonomy_mode?: McpAutonomyMode;
     name: string;
     permissions?: Array<string> | null;
     /**
@@ -4377,6 +4381,8 @@ export type CreateApiKeyRequest = {
      * year after creation when left out: API keys always expire.
      */
     expires_at?: string | null;
+    mcp_autonomy_expires_at?: string | null;
+    mcp_autonomy_mode?: McpAutonomyMode | null;
     /**
      * Up to 255 characters, unique among the caller's keys. Surrounding
      * whitespace is trimmed; a blank name is refused.
@@ -4407,6 +4413,8 @@ export type CreateApiKeyResponse = {
     expires_at?: string | null;
     id: number;
     key_prefix: string;
+    mcp_autonomy_expires_at?: string | null;
+    mcp_autonomy_mode?: McpAutonomyMode;
     name: string;
     permissions?: Array<string> | null;
     /**
@@ -21242,6 +21250,9 @@ export type UpdateApiKeyRequest = {
      */
     expires_at?: string | null;
     is_active?: boolean | null;
+    mcp_autonomy_expires_at?: string | null;
+    mcp_autonomy_mode?: McpAutonomyMode | null;
+    downgrade_to_readonly?: boolean | null;
     /**
      * New name, trimmed; a blank name is refused. Leave it out to keep the
      * current one.

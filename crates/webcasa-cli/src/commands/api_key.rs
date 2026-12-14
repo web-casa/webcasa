@@ -124,6 +124,7 @@ impl ApiKeyCommand {
             role_type: self.role.clone(),
             permissions: self.permissions.clone(),
             expires_at,
+            ..Default::default()
         };
 
         let response = rt

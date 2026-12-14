@@ -24,6 +24,13 @@ pub struct ApiKeyResponse {
     /// Immutable optional deployment resource scope.
     pub project_id: Option<i32>,
     pub environment_id: Option<i32>,
+    /// Per-key MCP execution autonomy policy (`guarded`, `autonomous_no_delete`, `autonomous_full`).
+    #[serde(default)]
+    pub mcp_autonomy_mode: webcasa_authz::McpAutonomyMode,
+    /// Optional deadline after which autonomous modes fall back to `guarded`.
+    #[serde(default)]
+    #[schema(value_type = Option<String>, format = "date-time", example = "2030-12-31T23:59:59Z")]
+    pub mcp_autonomy_expires_at: Option<UtcDateTime>,
 }
 
 impl From<Model> for ApiKeyResponse {
@@ -42,6 +49,10 @@ impl From<Model> for ApiKeyResponse {
             expires_at: model.expires_at,
             last_used_at: model.last_used_at,
             created_at: model.created_at,
+            mcp_autonomy_mode: webcasa_authz::McpAutonomyMode::from_db_str(
+                &model.mcp_autonomy_mode,
+            ),
+            mcp_autonomy_expires_at: model.mcp_autonomy_expires_at,
         }
     }
 }
@@ -61,6 +72,11 @@ pub struct CreateApiKeyResponse {
     /// Immutable optional deployment resource scope.
     pub project_id: Option<i32>,
     pub environment_id: Option<i32>,
+    #[serde(default)]
+    pub mcp_autonomy_mode: webcasa_authz::McpAutonomyMode,
+    #[serde(default)]
+    #[schema(value_type = Option<String>, format = "date-time", example = "2030-12-31T23:59:59Z")]
+    pub mcp_autonomy_expires_at: Option<UtcDateTime>,
 }
 
 #[derive(Debug, Serialize, Deserialize, ToSchema)]
@@ -92,6 +108,14 @@ pub struct CreateApiKeyRequest {
     /// Immutable optional deployment resource scope.
     pub project_id: Option<i32>,
     pub environment_id: Option<i32>,
+    /// Optional MCP autonomy policy (`guarded`, `autonomous_no_delete`, `autonomous_full`).
+    /// Enabling autonomous modes requires a human browser session.
+    #[serde(default)]
+    pub mcp_autonomy_mode: Option<webcasa_authz::McpAutonomyMode>,
+    /// Optional deadline after which autonomous modes silently fall back to `guarded`.
+    #[serde(default)]
+    #[schema(value_type = Option<String>, format = "date-time", example = "2030-12-31T23:59:59Z")]
+    pub mcp_autonomy_expires_at: Option<UtcDateTime>,
 }
 
 #[derive(Debug, Default, Serialize, Deserialize, ToSchema)]
@@ -117,6 +141,21 @@ pub struct UpdateApiKeyRequest {
     )]
     #[schema(value_type = Option<String>, format = "date-time", example = "2030-12-31T23:59:59Z")]
     pub expires_at: Option<Option<UtcDateTime>>,
+    /// Update the key's MCP autonomy mode (e.g. downgrade from autonomous to `guarded`).
+    #[serde(default)]
+    pub mcp_autonomy_mode: Option<webcasa_authz::McpAutonomyMode>,
+    /// Update or clear the autonomy auto-downgrade deadline.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::apikey_service::explicit_null"
+    )]
+    #[schema(value_type = Option<String>, format = "date-time", example = "2030-12-31T23:59:59Z")]
+    pub mcp_autonomy_expires_at: Option<Option<UtcDateTime>>,
+    /// One-click in-place tighten: downgrades the key to `reader` role and
+    /// `guarded` MCP mode without rotating its secret string.
+    #[serde(default)]
+    pub downgrade_to_readonly: Option<bool>,
 }
 
 impl From<UpdateApiKeyRequest> for crate::apikey_service::UpdateApiKeyRequest {
@@ -126,6 +165,9 @@ impl From<UpdateApiKeyRequest> for crate::apikey_service::UpdateApiKeyRequest {
             is_active: request.is_active,
             permissions: request.permissions,
             expires_at: request.expires_at,
+            mcp_autonomy_mode: request.mcp_autonomy_mode,
+            mcp_autonomy_expires_at: request.mcp_autonomy_expires_at,
+            downgrade_to_readonly: request.downgrade_to_readonly,
         }
     }
 }
@@ -139,6 +181,8 @@ impl From<CreateApiKeyRequest> for crate::apikey_service::CreateApiKeyRequest {
             role_type: request.role_type,
             permissions: request.permissions,
             expires_at: request.expires_at,
+            mcp_autonomy_mode: request.mcp_autonomy_mode,
+            mcp_autonomy_expires_at: request.mcp_autonomy_expires_at,
         }
     }
 }

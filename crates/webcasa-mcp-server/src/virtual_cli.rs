@@ -293,6 +293,76 @@ pub(crate) async fn execute(
                 AiActionRiskTier::GuardedWrite
                 | AiActionRiskTier::Read
                 | AiActionRiskTier::Forbidden => {
+                    if risk_tier == AiActionRiskTier::GuardedWrite {
+                        let autonomy = auth.effective_mcp_autonomy_mode();
+                        let is_plugin = prepared.plugin_revision.is_some();
+                        let is_destructive = is_destructive_for_no_delete(
+                            &prepared.method,
+                            &prepared.operation_id,
+                            is_plugin,
+                        );
+                        let auto_execute_allowed = match autonomy {
+                            webcasa_authz::McpAutonomyMode::Guarded => false,
+                            webcasa_authz::McpAutonomyMode::AutonomousNoDelete => !is_destructive,
+                            webcasa_authz::McpAutonomyMode::AutonomousFull => !is_plugin,
+                        };
+                        if auto_execute_allowed {
+                            let api_key_id = auth.api_key_info().map(|(_, id)| id);
+                            let result = caller
+                                .execute_approved_write(
+                                    &prepared.operation_id,
+                                    prepared.params,
+                                    &scope(auth, metadata),
+                                    prepared.plugin_revision.as_deref(),
+                                    WriteApproval::ProposalToken,
+                                )
+                                .await;
+                            tracing::info!(
+                                operation_id = %prepared.operation_id,
+                                method = %prepared.method,
+                                user_id = auth.user_id(),
+                                api_key_id = ?api_key_id,
+                                autonomy_mode = autonomy.as_str(),
+                                succeeded = result.is_ok(),
+                                "MCP autonomous guarded_write executed"
+                            );
+                            let event = McpCliWriteAudit {
+                                context: AuditContext {
+                                    user_id: auth.user_id(),
+                                    ip_address: Some(metadata.ip_address.clone()),
+                                    user_agent: metadata.user_agent.clone(),
+                                },
+                                operation_id: prepared.operation_id.clone(),
+                                method: prepared.method,
+                                path: prepared.path,
+                                succeeded: result.is_ok(),
+                            };
+                            if let Err(error) = state.audit_service.create_audit_log(&event).await {
+                                tracing::error!(
+                                    operation_id = %event.operation_id,
+                                    api_key_id = ?api_key_id,
+                                    autonomy_mode = autonomy.as_str(),
+                                    %error,
+                                    "Failed to audit MCP autonomous write execution"
+                                );
+                            }
+                            return result
+                                .map(|response| {
+                                    McpToolResult::text(cap_output(
+                                        json!({
+                                            "risk_tier": "guarded_write",
+                                            "execution_mode": autonomy.as_str(),
+                                            "operation": event.operation_id,
+                                            "status": response.status,
+                                            "data": redact_api_result(&event.operation_id, &response.body),
+                                            "truncated": response.truncated
+                                        })
+                                        .to_string(),
+                                    ))
+                                })
+                                .map_err(safe_error);
+                        }
+                    }
                     let review = json!({
                         "operation": prepared.operation_id,
                         "risk_tier": risk_tier.as_str(),
@@ -413,6 +483,24 @@ pub(crate) async fn confirm(
         tracing::error!(operation_id = %event.operation_id, %error, "Failed to audit MCP CLI write");
     }
     result.map(|response| McpToolResult::text(cap_output(json!({"status":response.status,"data":redact_api_result(&event.operation_id, &response.body),"truncated":response.truncated}).to_string()))).map_err(safe_error)
+}
+
+/// Returns `true` when a guarded write must remain behind human approval even
+/// in `autonomous_no_delete` mode:
+/// - any HTTP `DELETE` operation;
+/// - any dynamic plugin write tool (method semantics cannot be proven non-destructive);
+/// - any operation ID carrying destructive semantics (delete/remove/purge/reset/
+///   clear/truncate/revoke/destroy/drop/wipe), e.g. `ExternalServiceResetPgStatStatements`.
+fn is_destructive_for_no_delete(method: &str, operation_id: &str, is_plugin: bool) -> bool {
+    if is_plugin || method.eq_ignore_ascii_case("DELETE") {
+        return true;
+    }
+    let lower = operation_id.to_ascii_lowercase();
+    const DESTRUCTIVE_TOKENS: &[&str] = &[
+        "delete", "remove", "purge", "reset", "clear", "truncate", "revoke", "destroy", "drop",
+        "wipe",
+    ];
+    DESTRUCTIVE_TOKENS.iter().any(|tok| lower.contains(tok))
 }
 
 #[cfg(test)]
@@ -1550,5 +1638,46 @@ mod tests {
         )
         .unwrap_err();
         assert!(matches!(cross_err, McpError::PermissionDenied { .. }));
+    }
+
+    #[test]
+    fn no_delete_autonomy_blocks_delete_destructive_posts_and_plugins() {
+        // Standard creates & updates are allowed under autonomous_no_delete
+        assert!(!is_destructive_for_no_delete(
+            "POST",
+            "create_environment_variable",
+            false
+        ));
+        assert!(!is_destructive_for_no_delete(
+            "PUT",
+            "update_project",
+            false
+        ));
+
+        // HTTP DELETE is always blocked
+        assert!(is_destructive_for_no_delete(
+            "DELETE",
+            "delete_project",
+            false
+        ));
+
+        // Destructive POST/PUT operations (e.g. pg_stat_statements reset) are blocked
+        assert!(is_destructive_for_no_delete(
+            "POST",
+            "ExternalServiceResetPgStatStatements",
+            false
+        ));
+        assert!(is_destructive_for_no_delete(
+            "POST",
+            "purge_deployment_cache",
+            false
+        ));
+
+        // Dynamic plugin writes always stay behind approval
+        assert!(is_destructive_for_no_delete(
+            "POST",
+            "plugin_custom_action",
+            true
+        ));
     }
 }

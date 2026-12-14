@@ -13,6 +13,7 @@ import {
   deleteApiKey,
   activateApiKey,
   deactivateApiKey,
+  updateApiKey,
   type ApiKeyResponse,
 } from '@/api/client'
 import { listApiKeysOptions } from '@/api/client/@tanstack/react-query.gen'
@@ -24,7 +25,8 @@ import { useI18n } from '@/i18n'
 import { usePageTitle } from '@/hooks/usePageTitle'
 
 export default function ApiKeys() {
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
+  const isZh = locale === 'zh-CN'
   usePageTitle(t('apiKeys.title'))
   const navigate = useNavigate()
   const [keyToDelete, setKeyToDelete] = useState<ApiKeyResponse | null>(null)
@@ -77,6 +79,50 @@ export default function ApiKeys() {
     onSuccess: () => {
       invalidateApiKeyQueries(queryClient)
       toast.success(t('apiKeys.toast.deactivated'))
+    },
+  })
+
+  // One-click in-place tighten to guarded approval mode
+  const tightenGuardedMutation = useMutation({
+    mutationFn: (key: ApiKeyResponse) =>
+      updateApiKey({
+        path: { id: key.id },
+        body: { mcp_autonomy_mode: 'guarded' },
+        throwOnError: true,
+      }),
+    onSuccess: () => {
+      invalidateApiKeyQueries(queryClient)
+      toast.success(
+        isZh
+          ? '已转为审批模式（原密钥不变，AI 客户端无需重新配置）'
+          : 'Switched to guarded approval mode (existing key unchanged)'
+      )
+    },
+    onError: (err: Error) => {
+      toast.error(err.message || (isZh ? '切换模式失败' : 'Failed to update key'))
+    },
+  })
+
+  // One-click in-place downgrade to read-only
+  const downgradeReadonlyMutation = useMutation({
+    mutationFn: (key: ApiKeyResponse) =>
+      updateApiKey({
+        path: { id: key.id },
+        body: { downgrade_to_readonly: true },
+        throwOnError: true,
+      }),
+    onSuccess: () => {
+      invalidateApiKeyQueries(queryClient)
+      toast.success(
+        isZh
+          ? '已原地降级为只读权限（原密钥不变，已退出全自助模式）'
+          : 'Downgraded to read-only in place (existing key unchanged)'
+      )
+    },
+    onError: (err: Error) => {
+      toast.error(
+        err.message || (isZh ? '降级失败' : 'Failed to downgrade key')
+      )
     },
   })
 
@@ -185,6 +231,10 @@ export default function ApiKeys() {
             onDelete={handleDelete}
             onActivate={(id) => activateMutation.mutate(id)}
             onDeactivate={(id) => deactivateMutation.mutate(id)}
+            onTightenToGuarded={(key) => tightenGuardedMutation.mutate(key)}
+            onDowngradeToReadonly={(key) =>
+              downgradeReadonlyMutation.mutate(key)
+            }
             onCreateClick={handleCreateClick}
           />
         </CardContent>

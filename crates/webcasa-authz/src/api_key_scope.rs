@@ -4,6 +4,71 @@
 //! Resource confinement for API keys, in addition to their permission ceiling.
 
 use serde::{Deserialize, Serialize};
+use utoipa::ToSchema;
+
+/// Per-API-key MCP write execution autonomy policy.
+///
+/// Always fails closed to [`McpAutonomyMode::Guarded`] on unknown or expired
+/// values.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum McpAutonomyMode {
+    /// Default: `Read` and `SafeWrite` auto-execute; `GuardedWrite` requires
+    /// out-of-band human approval in the AI Approval Queue.
+    #[default]
+    Guarded,
+    /// Full autonomy for create/update/deploy/config mutations, while `DELETE`
+    /// operations still pause in the human approval queue.
+    AutonomousNoDelete,
+    /// Full autonomy including `DELETE` operations (still bounded by RBAC,
+    /// key scope, resource deletion locks, and the Forbidden denylist).
+    AutonomousFull,
+}
+
+impl McpAutonomyMode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Guarded => "guarded",
+            Self::AutonomousNoDelete => "autonomous_no_delete",
+            Self::AutonomousFull => "autonomous_full",
+        }
+    }
+
+    pub fn parse_str(raw: &str) -> Option<Self> {
+        match raw.trim() {
+            "guarded" => Some(Self::Guarded),
+            "autonomous_no_delete" => Some(Self::AutonomousNoDelete),
+            "autonomous_full" => Some(Self::AutonomousFull),
+            _ => None,
+        }
+    }
+
+    pub fn from_db_str(raw: &str) -> Self {
+        Self::parse_str(raw).unwrap_or(Self::Guarded)
+    }
+
+    pub fn is_autonomous(self) -> bool {
+        !matches!(self, Self::Guarded)
+    }
+
+    /// Returns the effective mode at `now`, silently falling back to
+    /// [`Self::Guarded`] once `expires_at` has elapsed.
+    pub fn effective_at(
+        self,
+        now: chrono::DateTime<chrono::Utc>,
+        expires_at: Option<chrono::DateTime<chrono::Utc>>,
+    ) -> Self {
+        if !self.is_autonomous() {
+            return Self::Guarded;
+        }
+        if let Some(exp) = expires_at {
+            if exp <= now {
+                return Self::Guarded;
+            }
+        }
+        self
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ApiKeyScope {
@@ -439,5 +504,34 @@ mod tests {
                 assert!(!scope.allows_path(path), "{path}");
             }
         }
+    }
+
+    #[test]
+    fn mcp_autonomy_mode_fails_closed_and_auto_downgrades_after_expiry() {
+        let now = chrono::Utc::now();
+        let future = now + chrono::Duration::hours(24);
+        let past = now - chrono::Duration::seconds(1);
+
+        assert_eq!(McpAutonomyMode::from_db_str("unknown"), McpAutonomyMode::Guarded);
+        assert_eq!(
+            McpAutonomyMode::AutonomousNoDelete.effective_at(now, Some(future)),
+            McpAutonomyMode::AutonomousNoDelete
+        );
+        assert_eq!(
+            McpAutonomyMode::AutonomousFull.effective_at(now, Some(future)),
+            McpAutonomyMode::AutonomousFull
+        );
+        assert_eq!(
+            McpAutonomyMode::AutonomousNoDelete.effective_at(now, Some(past)),
+            McpAutonomyMode::Guarded
+        );
+        assert_eq!(
+            McpAutonomyMode::AutonomousFull.effective_at(now, Some(past)),
+            McpAutonomyMode::Guarded
+        );
+        assert_eq!(
+            McpAutonomyMode::AutonomousFull.effective_at(now, None),
+            McpAutonomyMode::AutonomousFull
+        );
     }
 }

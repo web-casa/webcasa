@@ -28,6 +28,10 @@ pub struct Model {
     /// Immutable resource confinement; absent on legacy account-wide keys.
     pub project_id: Option<i32>,
     pub environment_id: Option<i32>,
+    /// Per-key MCP execution autonomy: `guarded`, `autonomous_no_delete`, or `autonomous_full`.
+    pub mcp_autonomy_mode: String,
+    /// Optional deadline after which autonomous modes silently fall back to `guarded`.
+    pub mcp_autonomy_expires_at: Option<DBDateTime>,
 }
 
 #[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]

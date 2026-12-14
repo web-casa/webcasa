@@ -42,7 +42,24 @@ interface ApiKeyTableProps {
   onDelete: (key: ApiKeyResponse) => void
   onActivate: (id: number) => void
   onDeactivate: (id: number) => void
+  onTightenToGuarded?: (key: ApiKeyResponse) => void
+  onDowngradeToReadonly?: (key: ApiKeyResponse) => void
   onCreateClick: () => void
+}
+
+function hasStoredAutonomousMode(key: ApiKeyResponse): boolean {
+  return !!key.mcp_autonomy_mode && key.mcp_autonomy_mode !== 'guarded'
+}
+
+function isEffectiveAutonomous(key: ApiKeyResponse): boolean {
+  if (!hasStoredAutonomousMode(key)) return false
+  if (
+    key.mcp_autonomy_expires_at &&
+    new Date(key.mcp_autonomy_expires_at) <= new Date()
+  ) {
+    return false
+  }
+  return true
 }
 
 // Component for showing permissions with expandable list
@@ -169,9 +186,12 @@ export function ApiKeyTable({
   onDelete,
   onActivate,
   onDeactivate,
+  onTightenToGuarded,
+  onDowngradeToReadonly,
   onCreateClick,
 }: ApiKeyTableProps) {
-  const { t, formatDate } = useI18n()
+  const { t, locale, formatDate } = useI18n()
+  const isZh = locale === 'zh-CN'
   const hasKeys = !!apiKeys && apiKeys.length > 0
   const readFailed = error != null
 
@@ -256,13 +276,40 @@ export function ApiKeyTable({
     {
       key: 'status',
       header: t('apiKeysModal.table.col.status'),
-      render: (key) => (
-        <Badge variant={key.is_active ? 'default' : 'secondary'}>
-          {key.is_active
-            ? t('apiKeysModal.table.statusActive')
-            : t('apiKeysModal.table.statusInactive')}
-        </Badge>
-      ),
+      render: (key) => {
+        const activeAutonomous = isEffectiveAutonomous(key)
+        const mode = key.mcp_autonomy_mode
+        return (
+          <div className="flex flex-wrap items-center gap-1.5">
+            <Badge variant={key.is_active ? 'default' : 'secondary'}>
+              {key.is_active
+                ? t('apiKeysModal.table.statusActive')
+                : t('apiKeysModal.table.statusInactive')}
+            </Badge>
+            {activeAutonomous && mode === 'autonomous_no_delete' && (
+              <Badge
+                variant="outline"
+                className="border-amber-500/50 bg-amber-500/10 text-amber-700 dark:text-amber-300 text-[11px]"
+              >
+                {isZh ? '全自助(禁删)' : 'Autonomous (No Delete)'}
+              </Badge>
+            )}
+            {activeAutonomous && mode === 'autonomous_full' && (
+              <Badge
+                variant="destructive"
+                className="text-[11px]"
+              >
+                {isZh ? '完全全自助(含删除)' : 'Full Autonomous'}
+              </Badge>
+            )}
+            {!activeAutonomous && hasStoredAutonomousMode(key) && (
+              <Badge variant="outline" className="text-[11px] text-muted-foreground">
+                {isZh ? '全自助已过期(审批中)' : 'Autonomy Expired (Guarded)'}
+              </Badge>
+            )}
+          </div>
+        )
+      },
     },
     {
       key: 'created_at',
@@ -318,6 +365,18 @@ export function ApiKeyTable({
             <DropdownMenuItem onClick={() => onEdit(key)}>
               {t('common.edit')}
             </DropdownMenuItem>
+            {onTightenToGuarded && hasStoredAutonomousMode(key) && (
+              <DropdownMenuItem onClick={() => onTightenToGuarded(key)}>
+                {isZh ? '一键转为审批模式' : 'Switch to Guarded Mode'}
+              </DropdownMenuItem>
+            )}
+            {onDowngradeToReadonly &&
+              key.role_type !== 'reader' &&
+              key.role_type !== 'api_reader' && (
+                <DropdownMenuItem onClick={() => onDowngradeToReadonly(key)}>
+                  {isZh ? '一键降为只读' : 'Downgrade to Read-Only'}
+                </DropdownMenuItem>
+              )}
             {key.is_active ? (
               <DropdownMenuItem onClick={() => onDeactivate(key.id)}>
                 {t('apiKeysModal.table.actionDeactivate')}
