@@ -24,8 +24,9 @@ use std::time::Duration;
 use thiserror::Error;
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use tokio::time::{timeout_at, Instant};
+use tokio_rustls::client::TlsStream as ClientTlsStream;
 use tokio_rustls::server::TlsStream;
-use tokio_rustls::TlsAcceptor;
+use tokio_rustls::{TlsAcceptor, TlsConnector};
 use tokio_util::sync::CancellationToken;
 
 /// PostgreSQL `SSLRequest` message: length = 8, code = 80877103 (0x04d2162f).
@@ -34,6 +35,14 @@ pub const PG_SSL_REQUEST_CODE: u32 = 80_877_103;
 pub const PG_GSSENC_REQUEST_CODE: u32 = 80_877_104;
 /// Maximum negotiation rounds before TLS upgrade (e.g. GSSENC -> SSLRequest).
 const MAX_PG_PRE_TLS_ROUNDS: usize = 2;
+/// Maximum size of a PostgreSQL `StartupMessage` inspected on pooled endpoints.
+const MAX_PG_STARTUP_BYTES: usize = 64 * 1024;
+/// MySQL/MariaDB capability flag indicating SSL/TLS support (`CLIENT_SSL`).
+pub const MYSQL_CLIENT_SSL: u32 = 0x0000_0800;
+/// Maximum size of a MySQL/MariaDB Initial Handshake packet.
+const MAX_MYSQL_HANDSHAKE_BYTES: usize = 16 * 1024;
+/// Exact payload length of a MySQL/MariaDB 4.1 `SSLRequest` packet.
+const MYSQL_SSL_REQUEST_PAYLOAD_LEN: usize = 32;
 /// Hard combined deadline for pre-TLS negotiation + TLS handshake.
 pub const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(5);
 /// Maximum CIDR entries permitted per service allowlist (bounds accept CPU).
@@ -51,10 +60,16 @@ pub enum ProtocolError {
     HandshakeTimeout { secs: u64 },
     #[error("Connection cancelled while handshaking")]
     Cancelled,
-    #[error("Plaintext PostgreSQL connection refused; TLS (sslmode=require or verify-full) is mandatory")]
+    #[error("Plaintext database connection refused; TLS is mandatory on public endpoints")]
     PlaintextRefused,
+    #[error("Public access to pooler admin database or admin user is forbidden")]
+    PoolerAdminForbidden,
+    #[error("Upstream MariaDB server did not advertise TLS support (CLIENT_SSL)")]
+    UpstreamTlsUnavailable,
     #[error("Malformed PostgreSQL startup header (length={length}, code={code:#x})")]
     MalformedPgStartup { length: u32, code: u32 },
+    #[error("Malformed MySQL/MariaDB handshake packet: {reason}")]
+    MalformedMysqlHandshake { reason: String },
     #[error("TLS handshake failed: {source}")]
     TlsHandshake {
         #[source]
@@ -276,6 +291,372 @@ where
     }
 }
 
+/// Read the first PostgreSQL `StartupMessage` after TLS upgrade on a pooled
+/// endpoint and reject any attempt to reach PgDog's built-in `admin` / `pgdog`
+/// control database or internal admin user. Returns the raw startup bytes to
+/// replay to PgDog when permitted.
+pub async fn inspect_and_filter_pg_startup<S>(
+    stream: &mut S,
+    cancel: &CancellationToken,
+) -> Result<Vec<u8>, ProtocolError>
+where
+    S: AsyncRead + AsyncWrite + Unpin,
+{
+    let deadline = Instant::now() + HANDSHAKE_TIMEOUT;
+    let raw = tokio::select! {
+        _ = cancel.cancelled() => return Err(ProtocolError::Cancelled),
+        res = timeout_at(deadline, async {
+            let mut len_buf = [0u8; 4];
+            stream
+                .read_exact(&mut len_buf)
+                .await
+                .map_err(|source| ProtocolError::Io { source })?;
+            let length = u32::from_be_bytes(len_buf) as usize;
+            if !(8..=MAX_PG_STARTUP_BYTES).contains(&length) {
+                return Err(ProtocolError::MalformedPgStartup {
+                    length: length as u32,
+                    code: 0,
+                });
+            }
+            let mut buf = vec![0u8; length];
+            buf[..4].copy_from_slice(&len_buf);
+            stream
+                .read_exact(&mut buf[4..])
+                .await
+                .map_err(|source| ProtocolError::Io { source })?;
+            Ok(buf)
+        }) => {
+            res.map_err(|_| ProtocolError::HandshakeTimeout {
+                secs: HANDSHAKE_TIMEOUT.as_secs(),
+            })??
+        }
+    };
+
+    let code = u32::from_be_bytes([raw[4], raw[5], raw[6], raw[7]]);
+    const PG_CANCEL_REQUEST_CODE: u32 = 80_877_102;
+    if code == PG_CANCEL_REQUEST_CODE {
+        if raw.len() == 16 {
+            return Ok(raw);
+        }
+        return Err(ProtocolError::MalformedPgStartup {
+            length: raw.len() as u32,
+            code,
+        });
+    }
+    if code != 0x0003_0000 {
+        return Err(ProtocolError::MalformedPgStartup {
+            length: raw.len() as u32,
+            code,
+        });
+    }
+
+    match validate_pooler_startup_params(&raw[8..]) {
+        Ok(()) => Ok(raw),
+        Err(ProtocolError::PoolerAdminForbidden) => {
+            let _ = write_pg_fatal_error(
+                stream,
+                "28000",
+                "public access to pooler admin database is forbidden",
+            )
+            .await;
+            Err(ProtocolError::PoolerAdminForbidden)
+        }
+        Err(other) => Err(other),
+    }
+}
+
+/// Strictly parse PostgreSQL v3 `StartupMessage` key/value pairs:
+/// - Must terminate with a final NUL (`\0`) and have no trailing bytes after the empty key.
+/// - Rejects duplicate `database` or `user` keys to avoid parser differential bypasses.
+/// - Rejects `database=admin`/`pgdog` and `user=admin`/`webcasa_internal_admin` (trimmed, case-insensitive).
+fn validate_pooler_startup_params(params: &[u8]) -> Result<(), ProtocolError> {
+    if !params.ends_with(&[0]) {
+        return Err(ProtocolError::MalformedPgStartup {
+            length: params.len() as u32,
+            code: 0x0003_0000,
+        });
+    }
+    let mut cursor = 0usize;
+    let mut seen_database = false;
+    let mut seen_user = false;
+
+    while cursor < params.len() {
+        let Some(k_rel) = params[cursor..].iter().position(|&b| b == 0) else {
+            return Err(ProtocolError::MalformedPgStartup {
+                length: params.len() as u32,
+                code: 0x0003_0000,
+            });
+        };
+        let key_bytes = &params[cursor..cursor + k_rel];
+        cursor += k_rel + 1;
+
+        if key_bytes.is_empty() {
+            // Empty key marks the end of parameters; reject any trailing bytes.
+            if cursor != params.len() {
+                return Err(ProtocolError::MalformedPgStartup {
+                    length: params.len() as u32,
+                    code: 0x0003_0000,
+                });
+            }
+            return Ok(());
+        }
+
+        let Some(v_rel) = params[cursor..].iter().position(|&b| b == 0) else {
+            return Err(ProtocolError::MalformedPgStartup {
+                length: params.len() as u32,
+                code: 0x0003_0000,
+            });
+        };
+        let val_bytes = &params[cursor..cursor + v_rel];
+        cursor += v_rel + 1;
+
+        let key = std::str::from_utf8(key_bytes).map_err(|_| ProtocolError::MalformedPgStartup {
+            length: params.len() as u32,
+            code: 0x0003_0000,
+        })?;
+        let val = std::str::from_utf8(val_bytes).map_err(|_| ProtocolError::MalformedPgStartup {
+            length: params.len() as u32,
+            code: 0x0003_0000,
+        })?;
+        let trimmed_val = val.trim();
+
+        if key.eq_ignore_ascii_case("database") {
+            if seen_database {
+                return Err(ProtocolError::MalformedPgStartup {
+                    length: params.len() as u32,
+                    code: 0x0003_0000,
+                });
+            }
+            seen_database = true;
+            if trimmed_val.eq_ignore_ascii_case("admin")
+                || trimmed_val.eq_ignore_ascii_case("pgdog")
+            {
+                return Err(ProtocolError::PoolerAdminForbidden);
+            }
+        }
+        if key.eq_ignore_ascii_case("user") {
+            if seen_user {
+                return Err(ProtocolError::MalformedPgStartup {
+                    length: params.len() as u32,
+                    code: 0x0003_0000,
+                });
+            }
+            seen_user = true;
+            if trimmed_val.eq_ignore_ascii_case("admin")
+                || trimmed_val.eq_ignore_ascii_case("webcasa_internal_admin")
+            {
+                return Err(ProtocolError::PoolerAdminForbidden);
+            }
+        }
+    }
+
+    // Reached end without terminating empty key NUL.
+    Err(ProtocolError::MalformedPgStartup {
+        length: params.len() as u32,
+        code: 0x0003_0000,
+    })
+}
+
+async fn write_pg_fatal_error<S: AsyncWrite + Unpin>(
+    stream: &mut S,
+    sqlstate: &str,
+    message: &str,
+) -> io::Result<()> {
+    let mut payload = Vec::with_capacity(64 + message.len());
+    payload.push(b'S');
+    payload.extend_from_slice(b"FATAL\0");
+    payload.push(b'C');
+    payload.extend_from_slice(sqlstate.as_bytes());
+    payload.push(0);
+    payload.push(b'M');
+    payload.extend_from_slice(message.as_bytes());
+    payload.push(0);
+    payload.push(0);
+
+    let len = (payload.len() + 4) as u32;
+    let mut frame = Vec::with_capacity(1 + 4 + payload.len());
+    frame.push(b'E');
+    frame.extend_from_slice(&len.to_be_bytes());
+    frame.extend_from_slice(&payload);
+    stream.write_all(&frame).await?;
+    stream.flush().await
+}
+
+/// Read a single MySQL/MariaDB framed packet (3-byte LE length + 1-byte seq + payload).
+async fn read_mysql_packet<S: AsyncRead + Unpin>(
+    stream: &mut S,
+    max_payload: usize,
+) -> Result<(u8, Vec<u8>), ProtocolError> {
+    let mut hdr = [0u8; 4];
+    stream
+        .read_exact(&mut hdr)
+        .await
+        .map_err(|source| ProtocolError::Io { source })?;
+    let payload_len = (hdr[0] as usize) | ((hdr[1] as usize) << 8) | ((hdr[2] as usize) << 16);
+    let seq = hdr[3];
+    if payload_len == 0 || payload_len > max_payload {
+        return Err(ProtocolError::MalformedMysqlHandshake {
+            reason: format!("packet length {payload_len} out of bounds (1..={max_payload})"),
+        });
+    }
+    let mut payload = vec![0u8; payload_len];
+    stream
+        .read_exact(&mut payload)
+        .await
+        .map_err(|source| ProtocolError::Io { source })?;
+    Ok((seq, payload))
+}
+
+async fn write_mysql_packet<S: AsyncWrite + Unpin>(
+    stream: &mut S,
+    seq: u8,
+    payload: &[u8],
+) -> Result<(), ProtocolError> {
+    let len = payload.len();
+    let hdr = [
+        (len & 0xff) as u8,
+        ((len >> 8) & 0xff) as u8,
+        ((len >> 16) & 0xff) as u8,
+        seq,
+    ];
+    stream
+        .write_all(&hdr)
+        .await
+        .map_err(|source| ProtocolError::Io { source })?;
+    stream
+        .write_all(payload)
+        .await
+        .map_err(|source| ProtocolError::Io { source })?;
+    stream
+        .flush()
+        .await
+        .map_err(|source| ProtocolError::Io { source })
+}
+
+/// Extract server capability flags (lower 16 bits) from a MySQL/MariaDB v10
+/// Initial Handshake packet to verify `CLIENT_SSL` is advertised.
+pub fn mysql_handshake_has_ssl(payload: &[u8]) -> Result<bool, ProtocolError> {
+    if payload.first().copied() != Some(10) {
+        return Err(ProtocolError::MalformedMysqlHandshake {
+            reason: format!("unsupported protocol version {:?}", payload.first()),
+        });
+    }
+    // Skip protocol version (1 byte) + NUL-terminated server version string.
+    let nul_pos = payload[1..]
+        .iter()
+        .position(|&b| b == 0)
+        .ok_or_else(|| ProtocolError::MalformedMysqlHandshake {
+            reason: "unterminated server version string".to_string(),
+        })?;
+    // After NUL: connection_id (4) + auth_plugin_data_part_1 (8) + filler (1) + capability_flags_1 (2).
+    let cap_offset = 1 + nul_pos + 1 + 4 + 8 + 1;
+    if payload.len() < cap_offset + 2 {
+        return Err(ProtocolError::MalformedMysqlHandshake {
+            reason: "initial handshake truncated before capability flags".to_string(),
+        });
+    }
+    let lower_caps = u16::from_le_bytes([payload[cap_offset], payload[cap_offset + 1]]) as u32;
+    Ok((lower_caps & MYSQL_CLIENT_SSL) != 0)
+}
+
+async fn write_mysql_tls_required_err<S: AsyncWrite + Unpin>(stream: &mut S, seq: u8) {
+    let mut payload = Vec::with_capacity(64);
+    payload.push(0xff); // ERR_Packet header
+    payload.extend_from_slice(&1045u16.to_le_bytes()); // ER_ACCESS_DENIED_ERROR
+    payload.push(b'#');
+    payload.extend_from_slice(b"28000");
+    payload.extend_from_slice(b"TLS is mandatory for public MariaDB connections");
+    let _ = write_mysql_packet(stream, seq, &payload).await;
+}
+
+/// Enforce mandatory MariaDB/MySQL STARTTLS end-to-end:
+/// 1. Read upstream MariaDB Initial Handshake (`seq=0`) and verify `CLIENT_SSL`.
+/// 2. Relay Initial Handshake to the public client.
+/// 3. Require the client's `seq=1` packet to be a valid 32-byte `SSLRequest`
+///    with `CLIENT_SSL` set; reject plaintext `HandshakeResponse41` immediately.
+/// 4. Upgrade both client (gateway cert) and upstream (managed CA) to TLS so
+///    MySQL packet sequence numbers stay natively aligned (`seq=2` onwards).
+pub async fn accept_mariadb_starttls<C, U>(
+    mut client: C,
+    mut upstream: U,
+    acceptor: Arc<TlsAcceptor>,
+    upstream_connector: TlsConnector,
+    upstream_server_name: rustls::pki_types::ServerName<'static>,
+    cancel: &CancellationToken,
+) -> Result<(TlsStream<C>, ClientTlsStream<U>), ProtocolError>
+where
+    C: AsyncRead + AsyncWrite + Unpin,
+    U: AsyncRead + AsyncWrite + Unpin,
+{
+    let deadline = Instant::now() + HANDSHAKE_TIMEOUT;
+
+    let (client_stream, upstream_stream) = tokio::select! {
+        _ = cancel.cancelled() => return Err(ProtocolError::Cancelled),
+        res = timeout_at(deadline, async {
+            let (seq, handshake) = read_mysql_packet(&mut upstream, MAX_MYSQL_HANDSHAKE_BYTES).await?;
+            if seq != 0 {
+                return Err(ProtocolError::MalformedMysqlHandshake {
+                    reason: format!("expected initial handshake seq=0, got {seq}"),
+                });
+            }
+            if !mysql_handshake_has_ssl(&handshake)? {
+                return Err(ProtocolError::UpstreamTlsUnavailable);
+            }
+
+            write_mysql_packet(&mut client, 0, &handshake).await?;
+
+            let (c_seq, ssl_req) = read_mysql_packet(&mut client, MAX_MYSQL_HANDSHAKE_BYTES).await?;
+            if c_seq != 1 {
+                return Err(ProtocolError::MalformedMysqlHandshake {
+                    reason: format!("expected client SSLRequest seq=1, got {c_seq}"),
+                });
+            }
+            if ssl_req.len() != MYSQL_SSL_REQUEST_PAYLOAD_LEN {
+                write_mysql_tls_required_err(&mut client, 2).await;
+                return Err(ProtocolError::PlaintextRefused);
+            }
+            let client_flags = u32::from_le_bytes([ssl_req[0], ssl_req[1], ssl_req[2], ssl_req[3]]);
+            if (client_flags & MYSQL_CLIENT_SSL) == 0 {
+                write_mysql_tls_required_err(&mut client, 2).await;
+                return Err(ProtocolError::PlaintextRefused);
+            }
+
+            // Mirror SSLRequest to upstream MariaDB so both sides transition cleanly to TLS at seq=2.
+            write_mysql_packet(&mut upstream, 1, &ssl_req).await?;
+            Ok((client, upstream))
+        }) => {
+            res.map_err(|_| ProtocolError::HandshakeTimeout {
+                secs: HANDSHAKE_TIMEOUT.as_secs(),
+            })??
+        }
+    };
+
+    tokio::select! {
+        _ = cancel.cancelled() => Err(ProtocolError::Cancelled),
+        res = timeout_at(deadline, async {
+            let (c_tls, u_tls) = tokio::try_join!(
+                async {
+                    acceptor
+                        .accept(client_stream)
+                        .await
+                        .map_err(|source| ProtocolError::TlsHandshake { source })
+                },
+                async {
+                    upstream_connector
+                        .connect(upstream_server_name, upstream_stream)
+                        .await
+                        .map_err(|source| ProtocolError::TlsHandshake { source })
+                }
+            )?;
+            Ok((c_tls, u_tls))
+        }) => {
+            res.map_err(|_| ProtocolError::HandshakeTimeout {
+                secs: HANDSHAKE_TIMEOUT.as_secs(),
+            })?
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -374,6 +755,136 @@ mod tests {
         drop(client);
         let err = server_task.await.unwrap().unwrap_err();
         assert!(matches!(err, ProtocolError::TlsHandshake { .. }));
+    }
+
+    #[tokio::test]
+    async fn pg_pooler_startup_blocks_admin_database_and_allows_app_database() {
+        let (mut client, mut server) = duplex(1024);
+        let cancel = CancellationToken::new();
+
+        let mut payload = Vec::new();
+        payload.extend_from_slice(&0x0003_0000u32.to_be_bytes());
+        payload.extend_from_slice(b"user\0wc_pub_1\0database\0admin\0\0");
+        let len = (payload.len() + 4) as u32;
+        client.write_all(&len.to_be_bytes()).await.unwrap();
+        client.write_all(&payload).await.unwrap();
+        client.flush().await.unwrap();
+
+        let err = inspect_and_filter_pg_startup(&mut server, &cancel)
+            .await
+            .unwrap_err();
+        assert!(matches!(err, ProtocolError::PoolerAdminForbidden));
+
+        // Verify a valid PostgreSQL ErrorResponse ('E') was returned to client.
+        let mut resp = [0u8; 64];
+        let n = client.read(&mut resp).await.unwrap();
+        assert!(n > 5);
+        assert_eq!(resp[0], b'E');
+
+        // Normal application database startup passes and preserves exact bytes.
+        let (mut client2, mut server2) = duplex(1024);
+        let mut ok_payload = Vec::new();
+        ok_payload.extend_from_slice(&0x0003_0000u32.to_be_bytes());
+        ok_payload.extend_from_slice(b"user\0wc_pub_1\0database\0app_db\0\0");
+        let ok_len = (ok_payload.len() + 4) as u32;
+        client2.write_all(&ok_len.to_be_bytes()).await.unwrap();
+        client2.write_all(&ok_payload).await.unwrap();
+        client2.flush().await.unwrap();
+
+        let forwarded = inspect_and_filter_pg_startup(&mut server2, &cancel)
+            .await
+            .unwrap();
+        assert_eq!(forwarded.len(), ok_len as usize);
+        assert_eq!(&forwarded[4..], &ok_payload[..]);
+
+        // Duplicate database keys, padded admin, unknown protocol version, and malformed CancelRequest must be rejected.
+        assert!(matches!(
+            validate_pooler_startup_params(b"database\0app_db\0database\0admin\0\0"),
+            Err(ProtocolError::MalformedPgStartup { .. })
+        ));
+        assert!(matches!(
+            validate_pooler_startup_params(b"database\0 admin \0\0"),
+            Err(ProtocolError::PoolerAdminForbidden)
+        ));
+        assert!(matches!(
+            validate_pooler_startup_params(b"database\0app_db\0\0trailing"),
+            Err(ProtocolError::MalformedPgStartup { .. })
+        ));
+    }
+
+    #[test]
+    fn mysql_handshake_ssl_flag_detection() {
+        let mut pkt = vec![10u8]; // protocol v10
+        pkt.extend_from_slice(b"11.4.2-MariaDB\0");
+        pkt.extend_from_slice(&[1, 0, 0, 0]); // conn id
+        pkt.extend_from_slice(&[0xaa; 8]); // auth part 1
+        pkt.push(0); // filler
+        pkt.extend_from_slice(&(MYSQL_CLIENT_SSL as u16).to_le_bytes());
+        assert!(mysql_handshake_has_ssl(&pkt).unwrap());
+
+        let len = pkt.len();
+        pkt[len - 2] = 0;
+        pkt[len - 1] = 0;
+        assert!(!mysql_handshake_has_ssl(&pkt).unwrap());
+    }
+
+    #[tokio::test]
+    async fn mariadb_starttls_rejects_plaintext_handshake_response() {
+        let (mut client, server_client) = duplex(2048);
+        let (server_upstream, mut upstream) = duplex(2048);
+        let dummy_acceptor = dummy_tls_acceptor();
+        let dummy_connector = dummy_tls_connector();
+        let server_name = rustls::pki_types::ServerName::try_from("localhost").unwrap();
+        let cancel = CancellationToken::new();
+
+        // Upstream sends valid Initial Handshake advertising CLIENT_SSL.
+        let mut hs = vec![10u8];
+        hs.extend_from_slice(b"11.4.2-MariaDB\0");
+        hs.extend_from_slice(&[1, 0, 0, 0]);
+        hs.extend_from_slice(&[0xbb; 8]);
+        hs.push(0);
+        hs.extend_from_slice(&(MYSQL_CLIENT_SSL as u16).to_le_bytes());
+        write_mysql_packet(&mut upstream, 0, &hs).await.unwrap();
+
+        let task = tokio::spawn(async move {
+            accept_mariadb_starttls(
+                server_client,
+                server_upstream,
+                dummy_acceptor,
+                dummy_connector,
+                server_name,
+                &cancel,
+            )
+            .await
+        });
+
+        // Client reads Initial Handshake and responds with plaintext HandshakeResponse41 (>32 bytes, no CLIENT_SSL).
+        let (seq, _rx_hs) = read_mysql_packet(&mut client, MAX_MYSQL_HANDSHAKE_BYTES)
+            .await
+            .unwrap();
+        assert_eq!(seq, 0);
+        let mut bad_resp = vec![0u8; 48];
+        bad_resp[0..4].copy_from_slice(&0x0000_0001u32.to_le_bytes()); // CLIENT_LONG_PASSWORD, no CLIENT_SSL
+        write_mysql_packet(&mut client, 1, &bad_resp).await.unwrap();
+
+        let err = task.await.unwrap().unwrap_err();
+        assert!(matches!(err, ProtocolError::PlaintextRefused));
+
+        // Client should receive an ERR_Packet (0xff) explaining TLS is mandatory.
+        let (err_seq, err_body) = read_mysql_packet(&mut client, 1024).await.unwrap();
+        assert_eq!(err_seq, 2);
+        assert_eq!(err_body[0], 0xff);
+    }
+
+    fn dummy_tls_connector() -> TlsConnector {
+        let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
+        let roots = rustls::RootCertStore::empty();
+        let cfg = rustls::ClientConfig::builder_with_provider(provider)
+            .with_safe_default_protocol_versions()
+            .unwrap()
+            .with_root_certificates(roots)
+            .with_no_client_auth();
+        TlsConnector::from(Arc::new(cfg))
     }
 
     fn dummy_tls_acceptor() -> Arc<TlsAcceptor> {

@@ -21,9 +21,10 @@
 //! - All database persistence, credential minting, and extension activation live
 //!   here (service layer), keeping HTTP handlers strictly free of DB access.
 
+pub mod pooler;
 pub mod protocol;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::io::Cursor;
 use std::net::{IpAddr, SocketAddr};
 use std::sync::atomic::{AtomicU16, AtomicU64, Ordering};
@@ -32,22 +33,27 @@ use std::time::Duration;
 
 use arc_swap::ArcSwap;
 use chrono::{DateTime, Utc};
+use pooler::{
+    validate_pool_size, PoolMode, PoolerEngine, PoolerError, PoolerSpec, DEFAULT_POOL_SIZE,
+    POOLER_ENGINE_PGDOG,
+};
 use protocol::{
-    accept_implicit_tls, accept_postgres_starttls, canonicalize_ip, IpAllowlist, ProtocolError,
+    accept_implicit_tls, accept_mariadb_starttls, accept_postgres_starttls, canonicalize_ip,
+    inspect_and_filter_pg_startup, IpAllowlist, ProtocolError,
 };
 use rand::RngExt;
-use rustls::pki_types::{CertificateDer, PrivateKeyDer};
+use rustls::pki_types::{CertificateDer, PrivateKeyDer, ServerName};
 use sea_orm::{
     ActiveModelTrait, ColumnTrait, DatabaseConnection, EntityTrait, QueryFilter, Set,
     TransactionTrait,
 };
 use thiserror::Error;
-use tokio::io::copy_bidirectional;
+use tokio::io::{copy_bidirectional, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::{Mutex, Semaphore};
 use tokio::task::JoinHandle;
 use tokio::time::timeout;
-use tokio_rustls::TlsAcceptor;
+use tokio_rustls::{TlsAcceptor, TlsConnector};
 use tokio_util::sync::CancellationToken;
 use tracing::{debug, error, info, warn};
 use webcasa_core::managed_service_pki;
@@ -56,6 +62,7 @@ use webcasa_entities::{
     external_service_public_endpoints, external_service_public_ports, external_service_tls,
     external_services,
 };
+use webcasa_providers_core::externalsvc::naming::postgres_container_name;
 
 use crate::managed_tls::ManagedTlsService;
 
@@ -83,7 +90,9 @@ const PG_ADMIN_SQL_TIMEOUT: Duration = Duration::from_secs(15);
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PublicProtocol {
     PostgresStartTls,
+    PostgresPooledStartTls,
     RedisImplicitTls,
+    MariaDbStartTls,
 }
 
 impl PublicProtocol {
@@ -91,9 +100,17 @@ impl PublicProtocol {
         match service_type {
             "postgres" => Some(Self::PostgresStartTls),
             "redis" => Some(Self::RedisImplicitTls),
+            "mariadb" => Some(Self::MariaDbStartTls),
             _ => None,
         }
     }
+}
+
+/// Distinguishes direct and pooled public listeners owned by the same service.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum ListenerKind {
+    Direct,
+    Pooled,
 }
 
 /// Typed errors for public database gateway operations.
@@ -129,6 +146,8 @@ pub enum PublicGatewayError {
     },
     #[error("Protocol validation error: {0}")]
     Protocol(#[from] ProtocolError),
+    #[error("Connection pooler error: {0}")]
+    Pooler(#[from] PoolerError),
 }
 
 /// Live runtime status reported for a service's public listener.
@@ -159,6 +178,7 @@ pub struct PublicEndpointSnapshot {
     pub allows_all_ipv6: bool,
     pub tls_mode: String,
     pub public_role_name: Option<String>,
+    pub has_public_role_password: bool,
     pub database_name: Option<String>,
     pub cert_fingerprint_sha256: Option<String>,
     pub cert_subject_alt_names: Vec<String>,
@@ -167,6 +187,15 @@ pub struct PublicEndpointSnapshot {
     pub rejected_connections: u64,
     pub last_error: Option<String>,
     pub pgvector_image_ready: bool,
+    pub pooled_supported: bool,
+    pub pooled_enabled: bool,
+    pub pooled_listening: bool,
+    pub pooled_port: Option<u16>,
+    pub pooler_engine: String,
+    pub pool_mode: String,
+    pub default_pool_size: i32,
+    pub pooled_active_connections: u64,
+    pub pooled_rejected_connections: u64,
 }
 
 /// Input to update a service's public endpoint.
@@ -177,6 +206,10 @@ pub struct UpdatePublicEndpointInput {
     pub direct_port: Option<u16>,
     pub max_client_connections: Option<i32>,
     pub allowed_cidrs: Vec<String>,
+    pub pooled_enabled: Option<bool>,
+    pub pooled_port: Option<u16>,
+    pub pool_mode: Option<String>,
+    pub default_pool_size: Option<i32>,
     pub is_instance_admin: bool,
     pub fallback_host: String,
 }
@@ -188,6 +221,10 @@ pub struct UpdatePublicEndpointOutcome {
     pub previous_enabled: bool,
     pub new_enabled: bool,
     pub direct_port: Option<i32>,
+    pub pooled_enabled: bool,
+    pub pooled_port: Option<i32>,
+    pub pool_mode: String,
+    pub default_pool_size: i32,
     pub allowed_cidrs: Vec<String>,
     pub max_client_connections: i32,
     pub snapshot: PublicEndpointSnapshot,
@@ -202,6 +239,12 @@ pub struct MintedPublicCredential {
     pub database_name: String,
     pub host_override: Option<String>,
     pub direct_port: Option<u16>,
+    pub pooled_enabled: bool,
+    pub pooled_port: Option<u16>,
+    /// Populated when the PostgreSQL role password rotated successfully,
+    /// so the caller MUST still receive the one-time password, while follow-up
+    /// DB or PgDog pooler sync reported a non-fatal error.
+    pub pooler_sync_warning: Option<String>,
 }
 
 /// Result of enabling `pgvector` on a PostgreSQL service.
@@ -280,9 +323,13 @@ pub struct PublicDatabaseGateway {
     db: Arc<DatabaseConnection>,
     encryption_service: Arc<EncryptionService>,
     managed_tls: Arc<ManagedTlsService>,
+    pooler: Option<Arc<dyn PoolerEngine>>,
     local_workloads_enabled: bool,
     node_permits: Arc<Semaphore>,
-    listeners: Mutex<HashMap<i32, RunningListener>>,
+    listeners: Mutex<HashMap<(i32, ListenerKind), RunningListener>>,
+    /// Per-service async lock serializing update, rotate, reconcile and stop
+    /// so concurrent operations cannot interleave or resurrect stopped sidecars.
+    service_locks: std::sync::Mutex<HashMap<i32, Arc<Mutex<()>>>>,
 }
 
 impl Drop for PublicDatabaseGateway {
@@ -300,21 +347,69 @@ impl PublicDatabaseGateway {
         db: Arc<DatabaseConnection>,
         encryption_service: Arc<EncryptionService>,
         managed_tls: Arc<ManagedTlsService>,
+        pooler: Option<Arc<dyn PoolerEngine>>,
         local_workloads_enabled: bool,
     ) -> Self {
         Self {
             db,
             encryption_service,
             managed_tls,
+            pooler,
             local_workloads_enabled,
             node_permits: Arc::new(Semaphore::new(NODE_MAX_PUBLIC_CONNECTIONS)),
             listeners: Mutex::new(HashMap::new()),
+            service_locks: std::sync::Mutex::new(HashMap::new()),
         }
     }
 
-    pub async fn runtime_status(&self, service_id: i32) -> ListenerRuntimeStatus {
+    fn service_lock(&self, service_id: i32) -> Arc<Mutex<()>> {
+        let mut locks = self
+            .service_locks
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        Arc::clone(
+            locks
+                .entry(service_id)
+                .or_insert_with(|| Arc::new(Mutex::new(()))),
+        )
+    }
+
+    /// Fail-closed pre-step: immediately tighten allowlists and evict revoked
+    /// sessions across ALL running listeners (direct + pooled) for `service_id`
+    /// before any fallible bind or PgDog container operation runs.
+    async fn tighten_active_listeners_fail_closed(
+        &self,
+        service_id: i32,
+        next_allowlist: &IpAllowlist,
+    ) {
         let map = self.listeners.lock().await;
-        match map.get(&service_id) {
+        for kind in [ListenerKind::Direct, ListenerKind::Pooled] {
+            if let Some(running) = map.get(&(service_id, kind)) {
+                let prev = running.allowlist.load();
+                if prev.is_wider_than(next_allowlist) {
+                    running.allowlist.store(Arc::new(next_allowlist.clone()));
+                    let prev_tok = running
+                        .session_cancel
+                        .swap(Arc::new(CancellationToken::new()));
+                    prev_tok.cancel();
+                    info!(
+                        service_id,
+                        ?kind,
+                        port = running.port,
+                        "Tightened allowlist and evicted active sessions fail-closed"
+                    );
+                }
+            }
+        }
+    }
+
+    pub async fn runtime_status(
+        &self,
+        service_id: i32,
+        kind: ListenerKind,
+    ) -> ListenerRuntimeStatus {
+        let map = self.listeners.lock().await;
+        match map.get(&(service_id, kind)) {
             Some(running) if !running.task.is_finished() => ListenerRuntimeStatus {
                 listening: true,
                 bound_port: Some(running.port),
@@ -326,16 +421,15 @@ impl PublicDatabaseGateway {
         }
     }
 
-    /// Immediately stop the public listener for `service_id` and terminate all
-    /// active sessions.
-    pub async fn stop_service(&self, service_id: i32) {
+    async fn stop_listener_kind(&self, service_id: i32, kind: ListenerKind) {
         let removed = {
             let mut map = self.listeners.lock().await;
-            map.remove(&service_id)
+            map.remove(&(service_id, kind))
         };
         if let Some(running) = removed {
             info!(
                 service_id,
+                ?kind,
                 port = running.port,
                 "Stopping public database TLS listener and terminating active sessions"
             );
@@ -343,14 +437,45 @@ impl PublicDatabaseGateway {
         }
     }
 
+    /// Immediately stop all public listeners (direct + pooled) for `service_id`,
+    /// terminate active sessions, and tear down any isolated PgDog sidecar.
+    pub async fn stop_service(&self, service_id: i32) {
+        let lock = self.service_lock(service_id);
+        let _guard = lock.lock().await;
+        self.stop_service_locked(service_id).await;
+    }
+
+    async fn stop_service_locked(&self, service_id: i32) {
+        self.stop_listener_kind(service_id, ListenerKind::Direct)
+            .await;
+        self.stop_listener_kind(service_id, ListenerKind::Pooled)
+            .await;
+        if let Some(pooler) = &self.pooler {
+            let pg_name = external_services::Entity::find_by_id(service_id)
+                .one(self.db.as_ref())
+                .await
+                .ok()
+                .flatten()
+                .filter(|s| s.service_type == "postgres")
+                .map(|s| postgres_container_name(&s.name));
+            if let Err(e) = pooler
+                .stop_and_cleanup(service_id, pg_name.as_deref())
+                .await
+            {
+                warn!(service_id, error = %e, "Failed cleaning up PgDog sidecar during stop_service");
+            }
+        }
+    }
+
     pub async fn shutdown_all(&self) {
-        let all: Vec<(i32, RunningListener)> = {
+        let all: Vec<((i32, ListenerKind), RunningListener)> = {
             let mut map = self.listeners.lock().await;
             map.drain().collect()
         };
-        for (service_id, running) in all {
+        for ((service_id, kind), running) in all {
             debug!(
                 service_id,
+                ?kind,
                 port = running.port,
                 "Shutting down public database listener"
             );
@@ -397,7 +522,7 @@ impl PublicDatabaseGateway {
                 service_id: service.id,
                 name: service.name.clone(),
                 reason: format!(
-                    "Service type '{}' is not yet supported for public TLS endpoints (Phase 1A supports PostgreSQL and Redis; MariaDB requires native server TLS support in Phase 1B).",
+                    "Service type '{}' is not yet supported for public TLS endpoints (supported: PostgreSQL, MariaDB, and Redis).",
                     service.service_type
                 ),
             }),
@@ -427,7 +552,8 @@ impl PublicDatabaseGateway {
             .await
             .map_err(|source| PublicGatewayError::Database { service_id, source })?;
 
-        let runtime = self.runtime_status(service_id).await;
+        let runtime_direct = self.runtime_status(service_id, ListenerKind::Direct).await;
+        let runtime_pooled = self.runtime_status(service_id, ListenerKind::Pooled).await;
         let params = self.decrypt_service_config(&service).ok();
         let database_name = params
             .as_ref()
@@ -435,6 +561,8 @@ impl PublicDatabaseGateway {
             .map(ToString::to_string);
         let pgvector_image_ready = service.service_type == "postgres"
             && params.as_ref().is_some_and(is_pgvector_image);
+        let pooled_supported =
+            supported && service.service_type == "postgres" && self.pooler.is_some();
 
         let (
             enabled,
@@ -444,10 +572,16 @@ impl PublicDatabaseGateway {
             allowed_cidrs,
             tls_mode,
             public_role_name,
+            has_public_role_password,
             cert_fingerprint_sha256,
             cert_subject_alt_names,
             cert_not_after,
             last_error,
+            pooled_enabled,
+            pooled_port,
+            pooler_engine,
+            pool_mode,
+            default_pool_size,
         ) = if let Some(row) = endpoint {
             let cidrs: Vec<String> = serde_json::from_str(&row.allowed_cidrs).unwrap_or_default();
             let sans: Vec<String> = row
@@ -463,10 +597,16 @@ impl PublicDatabaseGateway {
                 cidrs,
                 row.tls_mode,
                 row.public_role_name,
+                row.public_role_password_encrypted.is_some(),
                 row.gateway_cert_fingerprint,
                 sans,
                 row.gateway_cert_not_after,
                 row.last_error,
+                row.pooled_enabled,
+                row.pooled_port.and_then(|p| u16::try_from(p).ok()),
+                row.pooler_engine,
+                row.pool_mode,
+                row.default_pool_size,
             )
         } else {
             (
@@ -477,10 +617,16 @@ impl PublicDatabaseGateway {
                 Vec::new(),
                 "required".to_string(),
                 None,
+                false,
                 None,
                 Vec::new(),
                 None,
                 None,
+                false,
+                None,
+                POOLER_ENGINE_PGDOG.to_string(),
+                PoolMode::Transaction.as_str().to_string(),
+                DEFAULT_POOL_SIZE,
             )
         };
 
@@ -493,7 +639,7 @@ impl PublicDatabaseGateway {
             supported,
             unsupported_reason,
             enabled,
-            listening: runtime.listening,
+            listening: runtime_direct.listening,
             host_override,
             direct_port,
             max_client_connections,
@@ -502,14 +648,24 @@ impl PublicDatabaseGateway {
             allows_all_ipv6: allowlist.allows_all_ipv6(),
             tls_mode,
             public_role_name,
+            has_public_role_password,
             database_name,
             cert_fingerprint_sha256,
             cert_subject_alt_names,
             cert_not_after,
-            active_connections: runtime.active_connections,
-            rejected_connections: runtime.rejected_connections,
+            active_connections: runtime_direct.active_connections,
+            rejected_connections: runtime_direct.rejected_connections,
             last_error,
             pgvector_image_ready,
+            pooled_supported,
+            pooled_enabled,
+            pooled_listening: runtime_pooled.listening,
+            pooled_port,
+            pooler_engine,
+            pool_mode,
+            default_pool_size,
+            pooled_active_connections: runtime_pooled.active_connections,
+            pooled_rejected_connections: runtime_pooled.rejected_connections,
         })
     }
 
@@ -521,6 +677,9 @@ impl PublicDatabaseGateway {
         service_id: i32,
         input: UpdatePublicEndpointInput,
     ) -> Result<UpdatePublicEndpointOutcome, PublicGatewayError> {
+        let lock = self.service_lock(service_id);
+        let _guard = lock.lock().await;
+
         let service = external_services::Entity::find_by_id(service_id)
             .one(self.db.as_ref())
             .await
@@ -540,6 +699,18 @@ impl PublicDatabaseGateway {
         let prev_port = existing
             .as_ref()
             .and_then(|r| r.direct_port.and_then(|p| u16::try_from(p).ok()));
+        let prev_pooled_enabled = existing.as_ref().is_some_and(|r| r.pooled_enabled);
+        let prev_pooled_port = existing
+            .as_ref()
+            .and_then(|r| r.pooled_port.and_then(|p| u16::try_from(p).ok()));
+        let prev_pool_mode = existing
+            .as_ref()
+            .map(|r| r.pool_mode.clone())
+            .unwrap_or_else(|| PoolMode::Transaction.as_str().to_string());
+        let prev_pool_size = existing
+            .as_ref()
+            .map(|r| r.default_pool_size)
+            .unwrap_or(DEFAULT_POOL_SIZE);
         let prev_max = existing
             .as_ref()
             .map(|r| r.max_client_connections)
@@ -561,21 +732,47 @@ impl PublicDatabaseGateway {
             });
         }
 
-        // Strict admin gate (fixes ZCode P0-2):
-        // Enabling, disabling an enabled endpoint, changing host_override (CA
-        // signing oracle), raising max_client_connections, changing port, or
-        // widening CIDRs all require PlatformAdmin.
+        let next_pooled_enabled = input.pooled_enabled.unwrap_or(prev_pooled_enabled);
+        let next_pool_mode = match input.pool_mode.as_deref() {
+            Some(raw) => PoolMode::parse(raw)?.as_str().to_string(),
+            None => prev_pool_mode.clone(),
+        };
+        let next_pool_size = validate_pool_size(input.default_pool_size.unwrap_or(prev_pool_size))?;
+
+        // Strict admin gate:
+        // Enabling/disabling, toggling pooler, changing host_override (CA signing
+        // oracle), raising max_client_connections, changing ports, or widening CIDRs
+        // all require PlatformAdmin.
         let host_changed = input.host_override != prev_host;
         let port_changed = input.direct_port.is_some() && input.direct_port != prev_port;
+        let pooled_port_changed =
+            input.pooled_port.is_some() && input.pooled_port != prev_pooled_port;
+        let pooled_toggled = next_pooled_enabled != prev_pooled_enabled;
+        let pool_mode_changed = next_pool_mode != prev_pool_mode;
+        let pool_size_changed = next_pool_size != prev_pool_size;
         let max_raised = max_conns > prev_max;
         let toggling_state = input.enabled != prev_enabled;
         let widening_cidrs = next_allowlist.is_wider_than(&prev_allowlist);
 
-        let requires_admin =
-            toggling_state || host_changed || port_changed || max_raised || widening_cidrs;
+        let requires_admin = toggling_state
+            || pooled_toggled
+            || pool_mode_changed
+            || pool_size_changed
+            || host_changed
+            || port_changed
+            || pooled_port_changed
+            || max_raised
+            || widening_cidrs;
         if requires_admin && !input.is_instance_admin {
             return Err(PublicGatewayError::AdminRequired {
-                reason: "Enabling/disabling public access, modifying host SAN, changing port, raising connection limits, or widening CIDRs requires an instance administrator.".to_string(),
+                reason: "Enabling/disabling public access or PgDog pooling, changing pool mode/size, modifying host SAN, changing ports, raising connection limits, or widening CIDRs requires an instance administrator.".to_string(),
+            });
+        }
+
+        if next_pooled_enabled && protocol != PublicProtocol::PostgresStartTls {
+            return Err(PublicGatewayError::Validation {
+                reason: "PgDog connection pooling is only supported for PostgreSQL services."
+                    .to_string(),
             });
         }
 
@@ -588,6 +785,30 @@ impl PublicDatabaseGateway {
             }
             if protocol == PublicProtocol::PostgresStartTls {
                 self.verify_postgres_upstream_tls_compatible(&service).await?;
+                if next_pooled_enabled {
+                    if self.pooler.is_none() {
+                        return Err(PublicGatewayError::Validation {
+                            reason: "Docker is unavailable on this node; cannot start PgDog connection pooler.".to_string(),
+                        });
+                    }
+                    let has_role = existing.as_ref().is_some_and(|r| {
+                        r.public_role_name.is_some() && r.public_role_password_encrypted.is_some()
+                    });
+                    if !has_role {
+                        return Err(PublicGatewayError::Validation {
+                            reason: "Generate or rotate the dedicated public PostgreSQL credential first before enabling the PgDog connection pooler.".to_string(),
+                        });
+                    }
+                    if input.direct_port.is_some() && input.direct_port == input.pooled_port {
+                        return Err(PublicGatewayError::Validation {
+                            reason: "direct_port and pooled_port must be distinct ports."
+                                .to_string(),
+                        });
+                    }
+                }
+            }
+            if protocol == PublicProtocol::MariaDbStartTls {
+                self.verify_mariadb_server_tls_enabled(&service).await?;
             }
         }
 
@@ -630,8 +851,18 @@ impl PublicDatabaseGateway {
             prev_port
         };
 
+        let leased_pooled_port: Option<u16> = if input.enabled && next_pooled_enabled {
+            Some(
+                self.lease_port_in_txn(&txn, service_id, "pooled", input.pooled_port)
+                    .await?,
+            )
+        } else {
+            prev_pooled_port
+        };
+
         let cidrs_json =
             serde_json::to_string(&normalized_cidrs).unwrap_or_else(|_| "[]".to_string());
+        let audit_pool_mode = next_pool_mode.clone();
 
         if let Some(row) = existing {
             let next_version = row.config_version.saturating_add(1);
@@ -639,6 +870,11 @@ impl PublicDatabaseGateway {
             active.enabled = Set(input.enabled);
             active.host_override = Set(input.host_override.clone());
             active.direct_port = Set(leased_port.map(i32::from));
+            active.pooled_enabled = Set(next_pooled_enabled);
+            active.pooled_port = Set(leased_pooled_port.map(i32::from));
+            active.pooler_engine = Set(POOLER_ENGINE_PGDOG.to_string());
+            active.pool_mode = Set(next_pool_mode);
+            active.default_pool_size = Set(next_pool_size);
             active.max_client_connections = Set(max_conns);
             active.allowed_cidrs = Set(cidrs_json);
             active.config_version = Set(next_version);
@@ -662,10 +898,16 @@ impl PublicDatabaseGateway {
                 enabled: Set(input.enabled),
                 host_override: Set(input.host_override.clone()),
                 direct_port: Set(leased_port.map(i32::from)),
+                pooled_enabled: Set(next_pooled_enabled),
+                pooled_port: Set(leased_pooled_port.map(i32::from)),
+                pooler_engine: Set(POOLER_ENGINE_PGDOG.to_string()),
+                pool_mode: Set(next_pool_mode),
+                default_pool_size: Set(next_pool_size),
                 max_client_connections: Set(max_conns),
                 allowed_cidrs: Set(cidrs_json),
                 tls_mode: Set("required".to_string()),
                 public_role_name: Set(None),
+                public_role_password_encrypted: Set(None),
                 gateway_cert_pem: Set(cert_bundle.as_ref().map(|b| b.cert_pem.clone())),
                 gateway_key_encrypted: Set(cert_bundle.as_ref().map(|b| b.key_encrypted.clone())),
                 gateway_cert_fingerprint: Set(cert_bundle
@@ -691,9 +933,9 @@ impl PublicDatabaseGateway {
             .map_err(|source| PublicGatewayError::Database { service_id, source })?;
 
         if input.enabled {
-            self.reconcile_service(service_id).await?;
+            self.reconcile_service_locked(service_id).await?;
         } else {
-            self.stop_service(service_id).await;
+            self.stop_service_locked(service_id).await;
         }
 
         let snapshot = self.get_status(service_id).await?;
@@ -702,6 +944,10 @@ impl PublicDatabaseGateway {
             previous_enabled: prev_enabled,
             new_enabled: input.enabled,
             direct_port: leased_port.map(i32::from),
+            pooled_enabled: next_pooled_enabled,
+            pooled_port: leased_pooled_port.map(i32::from),
+            pool_mode: audit_pool_mode,
+            default_pool_size: next_pool_size,
             allowed_cidrs: normalized_cidrs,
             max_client_connections: max_conns,
             snapshot,
@@ -709,11 +955,16 @@ impl PublicDatabaseGateway {
     }
 
     /// Mint or rotate a dedicated least-privilege PostgreSQL role (`wc_pub_<id>`)
-    /// with a fresh CSPRNG password (never persisted or logged).
+    /// with a fresh CSPRNG password. Pre-encrypts the password before mutating
+    /// PostgreSQL and never discards the minted credential if follow-up pooler
+    /// sync encounters a transient error.
     pub async fn mint_public_postgres_role(
         &self,
         service_id: i32,
     ) -> Result<MintedPublicCredential, PublicGatewayError> {
+        let lock = self.service_lock(service_id);
+        let _guard = lock.lock().await;
+
         let service = external_services::Entity::find_by_id(service_id)
             .one(self.db.as_ref())
             .await
@@ -756,6 +1007,15 @@ impl PublicDatabaseGateway {
         rand::rng().fill(&mut raw_secret);
         let new_password = hex::encode(raw_secret);
         let role_name = format!("wc_pub_{service_id}");
+        // Pre-encrypt BEFORE altering the PostgreSQL role so encryption failures
+        // never leave the database password rotated without a stored copy.
+        let encrypted_pw = self
+            .encryption_service
+            .encrypt_string(&new_password)
+            .map_err(|e| PublicGatewayError::UpstreamOperation {
+                service_id,
+                reason: format!("Failed to encrypt public role password before rotation: {e}"),
+            })?;
 
         let (client, connection) =
             connect_local_pg_admin(service_id, local_port, admin_user, admin_pass, db_name).await?;
@@ -807,37 +1067,65 @@ impl PublicDatabaseGateway {
             .filter(external_service_public_endpoints::Column::ServiceId.eq(service_id))
             .one(self.db.as_ref())
             .await
-            .map_err(|source| PublicGatewayError::Database { service_id, source })?;
+            .ok()
+            .flatten();
 
-        let (host_override, direct_port) = if let Some(row) = existing {
-            let h = row.host_override.clone();
-            let p = row.direct_port.and_then(|v| u16::try_from(v).ok());
-            let mut active: external_service_public_endpoints::ActiveModel = row.into();
-            active.public_role_name = Set(Some(role_name.clone()));
-            active
-                .update(self.db.as_ref())
-                .await
-                .map_err(|source| PublicGatewayError::Database { service_id, source })?;
-            (h, p)
-        } else {
-            let new_row = external_service_public_endpoints::ActiveModel {
-                service_id: Set(service_id),
-                enabled: Set(false),
-                host_override: Set(None),
-                direct_port: Set(None),
-                max_client_connections: Set(DEFAULT_SERVICE_CONNECTIONS),
-                allowed_cidrs: Set("[]".to_string()),
-                tls_mode: Set("required".to_string()),
-                public_role_name: Set(Some(role_name.clone())),
-                config_version: Set(1),
-                ..Default::default()
+        let mut pooler_sync_warning: Option<String> = None;
+        let (host_override, direct_port, pooled_enabled, pooled_port, should_reconcile_pooler) =
+            if let Some(row) = existing {
+                let h = row.host_override.clone();
+                let p = row.direct_port.and_then(|v| u16::try_from(v).ok());
+                let pe = row.pooled_enabled;
+                let pp = row.pooled_port.and_then(|v| u16::try_from(v).ok());
+                let reconcile = row.enabled && row.pooled_enabled;
+                let next_ver = row.config_version.saturating_add(1);
+                let mut active: external_service_public_endpoints::ActiveModel = row.into();
+                active.public_role_name = Set(Some(role_name.clone()));
+                active.public_role_password_encrypted = Set(Some(encrypted_pw));
+                active.config_version = Set(next_ver);
+                if let Err(e) = active.update(self.db.as_ref()).await {
+                    error!(service_id, error = %e, "Role rotated in PostgreSQL but failed updating endpoint metadata");
+                    pooler_sync_warning = Some(format!(
+                        "PostgreSQL password rotated, but saving endpoint metadata failed: {e}. Save your password now and retry reconciliation."
+                    ));
+                }
+                (h, p, pe, pp, reconcile)
+            } else {
+                let new_row = external_service_public_endpoints::ActiveModel {
+                    service_id: Set(service_id),
+                    enabled: Set(false),
+                    host_override: Set(None),
+                    direct_port: Set(None),
+                    pooled_enabled: Set(false),
+                    pooled_port: Set(None),
+                    pooler_engine: Set(POOLER_ENGINE_PGDOG.to_string()),
+                    pool_mode: Set(PoolMode::Transaction.as_str().to_string()),
+                    default_pool_size: Set(DEFAULT_POOL_SIZE),
+                    max_client_connections: Set(DEFAULT_SERVICE_CONNECTIONS),
+                    allowed_cidrs: Set("[]".to_string()),
+                    tls_mode: Set("required".to_string()),
+                    public_role_name: Set(Some(role_name.clone())),
+                    public_role_password_encrypted: Set(Some(encrypted_pw)),
+                    config_version: Set(1),
+                    ..Default::default()
+                };
+                if let Err(e) = new_row.insert(self.db.as_ref()).await {
+                    error!(service_id, error = %e, "Role rotated in PostgreSQL but failed inserting endpoint metadata");
+                    pooler_sync_warning = Some(format!(
+                        "PostgreSQL password rotated, but saving endpoint metadata failed: {e}."
+                    ));
+                }
+                (None, None, false, None, false)
             };
-            new_row
-                .insert(self.db.as_ref())
-                .await
-                .map_err(|source| PublicGatewayError::Database { service_id, source })?;
-            (None, None)
-        };
+
+        if should_reconcile_pooler && pooler_sync_warning.is_none() {
+            if let Err(e) = self.reconcile_service_locked(service_id).await {
+                warn!(service_id, error = %e, "Role rotated in PostgreSQL but PgDog pooler sync failed");
+                pooler_sync_warning = Some(format!(
+                    "PostgreSQL password rotated successfully, but PgDog pooler sync failed: {e}. Save this password and click 'Save & Reconcile Gateway' to retry pooler sync."
+                ));
+            }
+        }
 
         Ok(MintedPublicCredential {
             service_name: service.name,
@@ -846,6 +1134,9 @@ impl PublicDatabaseGateway {
             database_name: db_name.to_string(),
             host_override,
             direct_port,
+            pooled_enabled,
+            pooled_port,
+            pooler_sync_warning,
         })
     }
 
@@ -1065,9 +1356,14 @@ impl PublicDatabaseGateway {
         // Reuse existing lease only if it is either already held by us or bindable.
         if let Some(lease) = existing_lease {
             let port = u16::try_from(lease.port).map_err(|_| PublicGatewayError::NoFreePort)?;
+            let listener_kind = if kind == "pooled" {
+                ListenerKind::Pooled
+            } else {
+                ListenerKind::Direct
+            };
             let already_ours = {
                 let map = self.listeners.lock().await;
-                map.get(&service_id)
+                map.get(&(service_id, listener_kind))
                     .is_some_and(|r| r.port == port && !r.task.is_finished())
             };
             if already_ours || is_host_port_available(port) {
@@ -1138,6 +1434,7 @@ impl PublicDatabaseGateway {
     pub async fn start_or_update_listener(
         &self,
         service_id: i32,
+        kind: ListenerKind,
         protocol: PublicProtocol,
         public_port: u16,
         upstream_port: u16,
@@ -1145,6 +1442,7 @@ impl PublicDatabaseGateway {
         max_connections: usize,
         cert_pem: &str,
         key_pem: &str,
+        upstream_connector: Option<TlsConnector>,
         config_version: i64,
     ) -> Result<(), PublicGatewayError> {
         if allowlist.is_empty() {
@@ -1157,10 +1455,11 @@ impl PublicDatabaseGateway {
 
         let mut map = self.listeners.lock().await;
 
-        if let Some(existing) = map.get_mut(&service_id) {
+        if let Some(existing) = map.get_mut(&(service_id, kind)) {
             if config_version < existing.config_version {
                 debug!(
                     service_id,
+                    ?kind,
                     incoming_version = config_version,
                     running_version = existing.config_version,
                     "Ignoring stale public gateway reconcile"
@@ -1191,6 +1490,7 @@ impl PublicDatabaseGateway {
 
                 info!(
                     service_id,
+                    ?kind,
                     port = public_port,
                     narrowed,
                     config_version,
@@ -1232,6 +1532,7 @@ impl PublicDatabaseGateway {
         let task = tokio::spawn(async move {
             info!(
                 service_id,
+                ?kind,
                 port = public_port,
                 upstream_port,
                 ?protocol,
@@ -1244,7 +1545,7 @@ impl PublicDatabaseGateway {
                         let (client_stream, peer_addr) = match accept_res {
                             Ok(pair) => pair,
                             Err(e) => {
-                                warn!(service_id, port = public_port, error = %e, "Accept error on public database listener");
+                                warn!(service_id, ?kind, port = public_port, error = %e, "Accept error on public database listener");
                                 tokio::time::sleep(Duration::from_millis(50)).await;
                                 continue;
                             }
@@ -1253,21 +1554,21 @@ impl PublicDatabaseGateway {
                         let peer_ip = peer_addr.ip();
                         if !task_allowlist.load().allows(peer_ip) {
                             task_rejected.fetch_add(1, Ordering::Relaxed);
-                            debug!(service_id, %peer_ip, "Rejected public database connection: IP not in allowlist");
+                            debug!(service_id, ?kind, %peer_ip, "Rejected public database connection: IP not in allowlist");
                             drop(client_stream);
                             continue;
                         }
 
                         let Some(ip_guard) = per_ip_tracker.try_acquire(peer_ip, PER_IP_MAX_CONNECTIONS) else {
                             task_rejected.fetch_add(1, Ordering::Relaxed);
-                            warn!(service_id, %peer_ip, "Rejected public database connection: per-IP concurrency limit reached");
+                            warn!(service_id, ?kind, %peer_ip, "Rejected public database connection: per-IP concurrency limit reached");
                             drop(client_stream);
                             continue;
                         };
 
                         let Ok(node_permit) = node_permits.clone().try_acquire_owned() else {
                             task_rejected.fetch_add(1, Ordering::Relaxed);
-                            warn!(service_id, %peer_ip, "Rejected public database connection: node connection budget exhausted");
+                            warn!(service_id, ?kind, %peer_ip, "Rejected public database connection: node connection budget exhausted");
                             drop(ip_guard);
                             drop(client_stream);
                             continue;
@@ -1276,7 +1577,7 @@ impl PublicDatabaseGateway {
                         let svc_sem = task_svc_permits.load_full();
                         let Ok(svc_permit) = svc_sem.try_acquire_owned() else {
                             task_rejected.fetch_add(1, Ordering::Relaxed);
-                            warn!(service_id, %peer_ip, "Rejected public database connection: service connection limit reached");
+                            warn!(service_id, ?kind, %peer_ip, "Rejected public database connection: service connection limit reached");
                             drop(node_permit);
                             drop(ip_guard);
                             drop(client_stream);
@@ -1286,6 +1587,7 @@ impl PublicDatabaseGateway {
                         let conn_acceptor = task_acceptor.load_full();
                         let conn_cancel = (*task_session_cancel.load_full()).clone();
                         let conn_upstream = task_upstream.load(Ordering::Relaxed);
+                        let conn_connector = upstream_connector.clone();
                         let conn_active = task_active.clone();
                         let conn_rejected = task_rejected.clone();
 
@@ -1299,6 +1601,7 @@ impl PublicDatabaseGateway {
                                 client_stream,
                                 protocol,
                                 conn_acceptor,
+                                conn_connector,
                                 conn_upstream,
                                 conn_cancel,
                             )
@@ -1307,18 +1610,18 @@ impl PublicDatabaseGateway {
                             conn_active.fetch_sub(1, Ordering::Relaxed);
                             if let Err(e) = outcome {
                                 conn_rejected.fetch_add(1, Ordering::Relaxed);
-                                debug!(service_id, %peer_ip, error = %e, "Public database connection closed with error");
+                                debug!(service_id, ?kind, %peer_ip, error = %e, "Public database connection closed with error");
                             }
                         });
                     }
                 }
             }
-            info!(service_id, port = public_port, "Public database TLS listener stopped");
+            info!(service_id, ?kind, port = public_port, "Public database TLS listener stopped");
         });
 
         // Swap in new listener and shut down any previous one on the old port.
         if let Some(old) = map.insert(
-            service_id,
+            (service_id, kind),
             RunningListener {
                 port: public_port,
                 config_version,
@@ -1339,7 +1642,8 @@ impl PublicDatabaseGateway {
         Ok(())
     }
 
-    /// Reconcile all enabled local standalone public endpoints on startup.
+    /// Reconcile all enabled local standalone public endpoints on startup and
+    /// sweep any orphaned PgDog sidecar containers/networks.
     pub async fn reconcile_all_on_startup(&self) {
         if !self.local_workloads_enabled {
             return;
@@ -1356,6 +1660,17 @@ impl PublicDatabaseGateway {
             }
         };
 
+        if let Some(pooler) = &self.pooler {
+            let active_pooled: HashSet<i32> = rows
+                .iter()
+                .filter(|r| r.pooled_enabled)
+                .map(|r| r.service_id)
+                .collect();
+            if let Err(e) = pooler.cleanup_orphans(&active_pooled).await {
+                warn!(error = %e, "Failed sweeping orphan PgDog containers on startup");
+            }
+        }
+
         for row in rows {
             if let Err(e) = self.reconcile_service(row.service_id).await {
                 warn!(
@@ -1369,13 +1684,19 @@ impl PublicDatabaseGateway {
 
     /// Reconcile a single service's public listener from its stored desired state.
     pub async fn reconcile_service(&self, service_id: i32) -> Result<(), PublicGatewayError> {
+        let lock = self.service_lock(service_id);
+        let _guard = lock.lock().await;
+        self.reconcile_service_locked(service_id).await
+    }
+
+    async fn reconcile_service_locked(&self, service_id: i32) -> Result<(), PublicGatewayError> {
         let service = external_services::Entity::find_by_id(service_id)
             .one(self.db.as_ref())
             .await
             .map_err(|source| PublicGatewayError::Database { service_id, source })?;
 
         let Some(service) = service else {
-            self.stop_service(service_id).await;
+            self.stop_service_locked(service_id).await;
             return Ok(());
         };
 
@@ -1386,19 +1707,35 @@ impl PublicDatabaseGateway {
             .map_err(|source| PublicGatewayError::Database { service_id, source })?;
 
         let Some(endpoint) = endpoint else {
-            self.stop_service(service_id).await;
+            self.stop_service_locked(service_id).await;
             return Ok(());
         };
 
         if !endpoint.enabled || service.status != "running" {
-            self.stop_service(service_id).await;
+            self.stop_service_locked(service_id).await;
             return Ok(());
         }
+
+        let cidr_list: Vec<String> =
+            serde_json::from_str(&endpoint.allowed_cidrs).unwrap_or_default();
+        let allowlist = match IpAllowlist::parse(&cidr_list) {
+            Ok(list) => list,
+            Err(e) => {
+                self.stop_service_locked(service_id).await;
+                self.persist_last_error(endpoint, Some(e.to_string())).await;
+                return Err(PublicGatewayError::Protocol(e));
+            }
+        };
+
+        // Fail-closed: immediately tighten allowlists & evict revoked sessions on
+        // BOTH direct and pooled listeners BEFORE any fallible bind or Docker step.
+        self.tighten_active_listeners_fail_closed(service_id, &allowlist)
+            .await;
 
         let protocol = match self.check_eligibility(&service) {
             Ok(p) => p,
             Err(e) => {
-                self.stop_service(service_id).await;
+                self.stop_service_locked(service_id).await;
                 self.persist_last_error(endpoint, Some(e.to_string())).await;
                 return Err(e);
             }
@@ -1407,7 +1744,7 @@ impl PublicDatabaseGateway {
         // Re-verify Redis password strength on every reconcile (fixes ZCode P0-1).
         if protocol == PublicProtocol::RedisImplicitTls {
             if let Err(e) = self.verify_redis_strong_password(&service) {
-                self.stop_service(service_id).await;
+                self.stop_service_locked(service_id).await;
                 self.persist_last_error(endpoint, Some(e.to_string())).await;
                 return Err(e);
             }
@@ -1415,29 +1752,46 @@ impl PublicDatabaseGateway {
 
         if protocol == PublicProtocol::PostgresStartTls {
             if let Err(e) = self.verify_postgres_upstream_tls_compatible(&service).await {
-                self.stop_service(service_id).await;
+                self.stop_service_locked(service_id).await;
                 self.persist_last_error(endpoint, Some(e.to_string())).await;
                 return Err(e);
             }
         }
 
+        let upstream_connector = if protocol == PublicProtocol::MariaDbStartTls {
+            if let Err(e) = self.verify_mariadb_server_tls_enabled(&service).await {
+                self.stop_service_locked(service_id).await;
+                self.persist_last_error(endpoint, Some(e.to_string())).await;
+                return Err(e);
+            }
+            let authority = self.managed_tls.ensure_authority().await.map_err(|e| {
+                PublicGatewayError::TlsCertificate {
+                    service_id,
+                    reason: format!("managed-services CA unavailable for MariaDB upstream TLS: {e}"),
+                }
+            })?;
+            let connector =
+                build_upstream_tls_connector(&authority.record.certificate_pem).map_err(|reason| {
+                    PublicGatewayError::TlsCertificate { service_id, reason }
+                })?;
+            Some(connector)
+        } else {
+            None
+        };
+
         let upstream_port = self.extract_local_service_port(&service)?;
         let Some(public_port) = endpoint.direct_port.and_then(|p| u16::try_from(p).ok()) else {
-            self.stop_service(service_id).await;
+            self.stop_service_locked(service_id).await;
             return Err(PublicGatewayError::Validation {
                 reason: "Public endpoint is enabled but has no leased direct_port".to_string(),
             });
         };
 
-        let cidr_list: Vec<String> =
-            serde_json::from_str(&endpoint.allowed_cidrs).unwrap_or_default();
-        let allowlist = IpAllowlist::parse(&cidr_list)?;
-
         let (Some(cert_pem), Some(key_enc)) = (
             endpoint.gateway_cert_pem.as_deref(),
             endpoint.gateway_key_encrypted.as_deref(),
         ) else {
-            self.stop_service(service_id).await;
+            self.stop_service_locked(service_id).await;
             return Err(PublicGatewayError::TlsCertificate {
                 service_id,
                 reason: "Gateway certificate missing from endpoint record".to_string(),
@@ -1459,24 +1813,155 @@ impl PublicDatabaseGateway {
                 MAX_SERVICE_CONNECTIONS as usize,
             );
 
-        let result = self
+        let direct_result = self
             .start_or_update_listener(
                 service_id,
+                ListenerKind::Direct,
                 protocol,
                 public_port,
                 upstream_port,
-                allowlist,
+                allowlist.clone(),
                 max_conns,
                 cert_pem,
                 &key_pem,
+                upstream_connector,
                 endpoint.config_version,
             )
             .await;
 
-        self.persist_last_error(endpoint, result.as_ref().err().map(ToString::to_string))
-            .await;
+        let final_result = if direct_result.is_ok() && protocol == PublicProtocol::PostgresStartTls
+        {
+            if endpoint.pooled_enabled {
+                let res = self
+                    .reconcile_pgdog_pooler(
+                        &service,
+                        &endpoint,
+                        allowlist,
+                        max_conns,
+                        cert_pem,
+                        &key_pem,
+                    )
+                    .await;
+                if res.is_err() {
+                    // Fail-closed: never leave a stale pooled listener running on failure.
+                    self.stop_listener_kind(service_id, ListenerKind::Pooled)
+                        .await;
+                }
+                res
+            } else {
+                self.stop_listener_kind(service_id, ListenerKind::Pooled)
+                    .await;
+                if let Some(pooler) = &self.pooler {
+                    let _ = pooler
+                        .stop_and_cleanup(service_id, Some(&postgres_container_name(&service.name)))
+                        .await;
+                }
+                Ok(())
+            }
+        } else {
+            direct_result
+        };
 
-        result
+        self.persist_last_error(
+            endpoint,
+            final_result.as_ref().err().map(ToString::to_string),
+        )
+        .await;
+
+        final_result
+    }
+
+    async fn reconcile_pgdog_pooler(
+        &self,
+        service: &external_services::Model,
+        endpoint: &external_service_public_endpoints::Model,
+        allowlist: IpAllowlist,
+        max_conns: usize,
+        cert_pem: &str,
+        key_pem: &str,
+    ) -> Result<(), PublicGatewayError> {
+        let Some(pooler) = &self.pooler else {
+            return Err(PublicGatewayError::Validation {
+                reason: "Docker is unavailable on this node; cannot start PgDog connection pooler."
+                    .to_string(),
+            });
+        };
+        let Some(pooled_port) = endpoint.pooled_port.and_then(|p| u16::try_from(p).ok()) else {
+            return Err(PublicGatewayError::Validation {
+                reason: "Pooled endpoint is enabled but has no leased pooled_port.".to_string(),
+            });
+        };
+        let (Some(role_name), Some(pw_enc)) = (
+            endpoint.public_role_name.as_deref(),
+            endpoint.public_role_password_encrypted.as_deref(),
+        ) else {
+            return Err(PublicGatewayError::Validation {
+                reason: "Generate or rotate the dedicated public PostgreSQL credential before enabling PgDog pooling.".to_string(),
+            });
+        };
+        let role_password = self.encryption_service.decrypt_string(pw_enc).map_err(|e| {
+            PublicGatewayError::Validation {
+                reason: format!("Failed to decrypt public role password for PgDog: {e}"),
+            }
+        })?;
+        let params = self.decrypt_service_config(service)?;
+        let database_name = params
+            .get("database")
+            .and_then(|v| v.as_str())
+            .unwrap_or("postgres")
+            .to_string();
+        let pool_mode = PoolMode::parse(&endpoint.pool_mode)?;
+        let pool_size = validate_pool_size(endpoint.default_pool_size)?;
+
+        let spec = PoolerSpec {
+            service_id: service.id,
+            postgres_container_name: postgres_container_name(&service.name),
+            database_name,
+            role_name: role_name.to_string(),
+            role_password,
+            pool_mode,
+            default_pool_size: pool_size,
+            max_client_connections: endpoint.max_client_connections,
+        };
+
+        let pgdog_addr = pooler.ensure_running(&spec).await?;
+        self.start_or_update_listener(
+            service.id,
+            ListenerKind::Pooled,
+            PublicProtocol::PostgresPooledStartTls,
+            pooled_port,
+            pgdog_addr.port(),
+            allowlist,
+            max_conns,
+            cert_pem,
+            key_pem,
+            None,
+            endpoint.config_version,
+        )
+        .await
+    }
+
+    async fn verify_mariadb_server_tls_enabled(
+        &self,
+        service: &external_services::Model,
+    ) -> Result<(), PublicGatewayError> {
+        let tls_row = external_service_tls::Entity::find()
+            .filter(external_service_tls::Column::ServiceId.eq(service.id))
+            .one(self.db.as_ref())
+            .await
+            .map_err(|source| PublicGatewayError::Database {
+                service_id: service.id,
+                source,
+            })?;
+        let offers_tls = tls_row
+            .as_ref()
+            .is_some_and(|r| r.mode == "available" || r.mode == "required");
+        if !offers_tls {
+            return Err(PublicGatewayError::Validation {
+                reason: "Enable managed Server TLS ('available' or 'required') on this MariaDB service first so the public gateway can enforce end-to-end STARTTLS.".to_string(),
+            });
+        }
+        Ok(())
     }
 
     async fn persist_last_error(
@@ -1694,17 +2179,74 @@ fn build_tls_acceptor(cert_pem: &str, key_pem: &str) -> Result<Arc<TlsAcceptor>,
     Ok(Arc::new(TlsAcceptor::from(Arc::new(server_config))))
 }
 
+fn build_upstream_tls_connector(ca_pem: &str) -> Result<TlsConnector, String> {
+    let mut reader = Cursor::new(ca_pem.as_bytes());
+    let ca_certs: Vec<CertificateDer<'static>> = rustls_pemfile::certs(&mut reader)
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|e| format!("failed parsing managed CA PEM: {e}"))?;
+    if ca_certs.is_empty() {
+        return Err("managed CA PEM contains no certificates".to_string());
+    }
+    let mut roots = rustls::RootCertStore::empty();
+    for cert in ca_certs {
+        roots
+            .add(cert)
+            .map_err(|e| format!("failed adding managed CA certificate to trust store: {e}"))?;
+    }
+    let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
+    let client_config = rustls::ClientConfig::builder_with_provider(provider)
+        .with_safe_default_protocol_versions()
+        .map_err(|e| format!("failed configuring upstream TLS versions: {e}"))?
+        .with_root_certificates(roots)
+        .with_no_client_auth();
+    Ok(TlsConnector::from(Arc::new(client_config)))
+}
+
 async fn handle_public_connection(
     client_stream: TcpStream,
     protocol: PublicProtocol,
     acceptor: Arc<TlsAcceptor>,
+    upstream_connector: Option<TlsConnector>,
     upstream_port: u16,
     cancel: CancellationToken,
 ) -> Result<(), String> {
     let _ = client_stream.set_nodelay(true);
+    let upstream_addr = SocketAddr::from(([127, 0, 0, 1], upstream_port));
+
+    if protocol == PublicProtocol::MariaDbStartTls {
+        let connector = upstream_connector
+            .ok_or_else(|| "missing upstream TLS connector for MariaDB".to_string())?;
+        let upstream = tokio::select! {
+            _ = cancel.cancelled() => return Ok(()),
+            res = timeout(UPSTREAM_CONNECT_TIMEOUT, TcpStream::connect(upstream_addr)) => {
+                res.map_err(|_| format!("upstream loopback connect to {upstream_addr} timed out"))?
+                   .map_err(|e| format!("upstream loopback connect to {upstream_addr} failed: {e}"))?
+            }
+        };
+        let _ = upstream.set_nodelay(true);
+        let server_name = ServerName::try_from("localhost")
+            .map_err(|e| format!("invalid upstream server name: {e}"))?;
+        let (mut client_tls, mut upstream_tls) = accept_mariadb_starttls(
+            client_stream,
+            upstream,
+            acceptor,
+            connector,
+            server_name,
+            &cancel,
+        )
+        .await
+        .map_err(|e| e.to_string())?;
+
+        return tokio::select! {
+            _ = cancel.cancelled() => Ok(()),
+            res = copy_bidirectional(&mut client_tls, &mut upstream_tls) => {
+                res.map(|_| ()).map_err(|e| format!("stream relay error: {e}"))
+            }
+        };
+    }
 
     let mut tls_stream = match protocol {
-        PublicProtocol::PostgresStartTls => {
+        PublicProtocol::PostgresStartTls | PublicProtocol::PostgresPooledStartTls => {
             accept_postgres_starttls(client_stream, acceptor, &cancel)
                 .await
                 .map_err(|e| e.to_string())?
@@ -1712,9 +2254,19 @@ async fn handle_public_connection(
         PublicProtocol::RedisImplicitTls => accept_implicit_tls(client_stream, acceptor, &cancel)
             .await
             .map_err(|e| e.to_string())?,
+        PublicProtocol::MariaDbStartTls => unreachable!(),
     };
 
-    let upstream_addr = SocketAddr::from(([127, 0, 0, 1], upstream_port));
+    let initial_pg_startup = if protocol == PublicProtocol::PostgresPooledStartTls {
+        Some(
+            inspect_and_filter_pg_startup(&mut tls_stream, &cancel)
+                .await
+                .map_err(|e| e.to_string())?,
+        )
+    } else {
+        None
+    };
+
     let mut upstream = tokio::select! {
         _ = cancel.cancelled() => return Ok(()),
         res = timeout(UPSTREAM_CONNECT_TIMEOUT, TcpStream::connect(upstream_addr)) => {
@@ -1723,6 +2275,17 @@ async fn handle_public_connection(
         }
     };
     let _ = upstream.set_nodelay(true);
+
+    if let Some(startup_bytes) = initial_pg_startup {
+        upstream
+            .write_all(&startup_bytes)
+            .await
+            .map_err(|e| format!("failed forwarding PostgreSQL startup to PgDog: {e}"))?;
+        upstream
+            .flush()
+            .await
+            .map_err(|e| format!("failed flushing PostgreSQL startup to PgDog: {e}"))?;
+    }
 
     tokio::select! {
         _ = cancel.cancelled() => Ok(()),

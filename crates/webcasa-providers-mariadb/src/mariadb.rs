@@ -329,6 +329,35 @@ pub fn mariadb_server_command(
     args
 }
 
+/// Container mount target for the dedicated MariaDB server TLS volume.
+const MARIADB_TLS_MOUNT_TARGET: &str = "/etc/mysql/tls";
+/// Subdirectory symlink inside `MARIADB_TLS_MOUNT_TARGET` written by `install_tls_directory`.
+const MARIADB_TLS_DIR_NAME: &str = "current";
+
+/// Server CLI flags enabling managed TLS on a standalone MariaDB container.
+pub fn mariadb_server_tls_args(
+    mode: Option<crate::externalsvc::server_tls::ServerTlsMode>,
+    has_tls: bool,
+) -> Vec<String> {
+    if !has_tls {
+        return Vec::new();
+    }
+    let mut args = vec![
+        format!(
+            "--ssl-cert={MARIADB_TLS_MOUNT_TARGET}/{MARIADB_TLS_DIR_NAME}/{}",
+            crate::externalsvc::server_tls::SERVER_CERT_FILE
+        ),
+        format!(
+            "--ssl-key={MARIADB_TLS_MOUNT_TARGET}/{MARIADB_TLS_DIR_NAME}/{}",
+            crate::externalsvc::server_tls::SERVER_KEY_FILE
+        ),
+    ];
+    if mode == Some(crate::externalsvc::server_tls::ServerTlsMode::Required) {
+        args.push("--require-secure-transport=ON".to_string());
+    }
+    args
+}
+
 /// Why a MariaDB in `container_name` has no binary logs to archive: it was
 /// created without `--log-bin`, which only a container's creation sets.
 /// Services created since binary logging became part of the server command
@@ -575,6 +604,25 @@ pub struct MariaDbConfig {
     /// against [`crate::env_overrides::MARIADB_ENV_POLICY`] when stored.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub env_overrides: BTreeMap<String, String>,
+    /// Transient managed server TLS mode injected by the control plane.
+    #[serde(default, skip_serializing)]
+    pub server_tls_mode: Option<crate::externalsvc::server_tls::ServerTlsMode>,
+    /// Transient managed server TLS certificate/key injected by the control plane.
+    #[serde(default, skip_serializing)]
+    pub server_tls_material: Option<crate::externalsvc::server_tls::ServerTlsMaterial>,
+}
+
+impl MariaDbConfig {
+    /// Returns the TLS material to install when managed server TLS is active.
+    pub fn effective_server_tls(
+        &self,
+    ) -> Option<&crate::externalsvc::server_tls::ServerTlsMaterial> {
+        let mode = self.server_tls_mode?;
+        if !mode.offers_tls() {
+            return None;
+        }
+        self.server_tls_material.as_ref()
+    }
 }
 
 /// Environment of a MariaDB container: what Temps sets, then the operator's
@@ -615,6 +663,8 @@ impl From<MariaDbInputConfig> for MariaDbConfig {
             size_profile: input.size_profile,
             binlog_archive_interval: input.binlog_archive_interval,
             env_overrides: crate::env_overrides::stored_overrides(input.env.as_ref()),
+            server_tls_mode: None,
+            server_tls_material: None,
         }
     }
 }
@@ -1083,7 +1133,24 @@ impl MariaDbService {
                     format!("Failed to parse MariaDB configuration: {}", e),
                 )
             })?;
-        let config = MariaDbConfig::from(input_config);
+        let mut config = MariaDbConfig::from(input_config);
+        if let Some(params_obj) = service_config.parameters.as_object() {
+            if let Some(mode_str) = params_obj
+                .get(crate::externalsvc::server_tls::SERVER_TLS_MODE_PARAM)
+                .and_then(|v| v.as_str())
+            {
+                if let Ok(mode) = mode_str.parse() {
+                    config.server_tls_mode = Some(mode);
+                }
+            }
+            if let Some(material_val) =
+                params_obj.get(crate::externalsvc::server_tls::SERVER_TLS_MATERIAL_PARAM)
+            {
+                if let Ok(material) = serde_json::from_value(material_val.clone()) {
+                    config.server_tls_material = Some(material);
+                }
+            }
+        }
 
         Self::validate_identifier("database", &config.database)?;
         Self::validate_identifier("username", &config.username)?;
@@ -1254,7 +1321,7 @@ impl MariaDbService {
 
         let service_label_key = format!("{}service_type", webcasa_core::DOCKER_LABEL_PREFIX);
         let name_label_key = format!("{}service_name", webcasa_core::DOCKER_LABEL_PREFIX);
-        let container_labels = HashMap::from([
+        let mut container_labels = HashMap::from([
             (service_label_key, "mariadb".to_string()),
             (name_label_key, self.name.clone()),
             crate::env_overrides::container_label(&config.env_overrides),
@@ -1276,14 +1343,91 @@ impl MariaDbService {
                 )
             })?;
 
+        let mut mounts = vec![bollard::models::Mount {
+            target: Some("/var/lib/mysql".to_string()),
+            source: Some(volume_name),
+            typ: Some(bollard::models::MountType::VOLUME),
+            ..Default::default()
+        }];
+
+        let mut server_cmd = mariadb_server_command(
+            &self.name,
+            config.size_profile,
+            config.binlog_archive_interval,
+        );
+
+        if let Some(material) = config.effective_server_tls() {
+            let tls_volume_name = format!("mariadb_tls_{}", self.name);
+            docker
+                .create_volume(bollard::models::VolumeCreateRequest {
+                    name: Some(tls_volume_name.clone()),
+                    ..Default::default()
+                })
+                .await
+                .map_err(|e| {
+                    EngineError::failed(
+                        &self.name,
+                        format!("Failed to create MariaDB TLS volume: {}", e),
+                    )
+                })?;
+
+            crate::externalsvc::server_tls::install_tls_directory(
+                docker,
+                crate::externalsvc::server_tls::TlsInstallTarget {
+                    service_name: &self.name,
+                    image: &config.docker_image,
+                    volume: &tls_volume_name,
+                    mount_target: MARIADB_TLS_MOUNT_TARGET,
+                    dir: MARIADB_TLS_DIR_NAME,
+                    owner_user: "mysql",
+                },
+                material,
+            )
+            .await
+            .map_err(|e| EngineError::failed(&self.name, e.to_string()))?;
+
+            container_labels.insert(
+                crate::externalsvc::server_tls::SERVER_TLS_FINGERPRINT_LABEL.to_string(),
+                material.fingerprint_sha256.clone(),
+            );
+            mounts.push(bollard::models::Mount {
+                target: Some(MARIADB_TLS_MOUNT_TARGET.to_string()),
+                source: Some(tls_volume_name),
+                typ: Some(bollard::models::MountType::VOLUME),
+                read_only: Some(true),
+                ..Default::default()
+            });
+            server_cmd.extend(mariadb_server_tls_args(config.server_tls_mode, true));
+            info!(
+                service = %self.name,
+                fingerprint = %material.fingerprint_sha256,
+                "Installed managed server TLS certificate for MariaDB container {}",
+                container_name
+            );
+        } else if config
+            .server_tls_mode
+            .is_some_and(crate::externalsvc::server_tls::ServerTlsMode::offers_tls)
+            && config.container_name.is_none()
+        {
+            if config.server_tls_mode
+                == Some(crate::externalsvc::server_tls::ServerTlsMode::Required)
+            {
+                return Err(EngineError::failed(
+                    &self.name,
+                    "Refusing to create MariaDB container with server_tls_mode=required without TLS certificate material".to_string(),
+                ));
+            }
+            warn!(
+                service = %self.name,
+                mode = ?config.server_tls_mode,
+                "MariaDB service asks for server TLS but no certificate material was supplied; creating container {} without TLS",
+                container_name
+            );
+        }
+
         let mut host_config = bollard::models::HostConfig {
             port_bindings: Some(crate::utils::local_port_binding("3306/tcp", &config.port)),
-            mounts: Some(vec![bollard::models::Mount {
-                target: Some("/var/lib/mysql".to_string()),
-                source: Some(volume_name),
-                typ: Some(bollard::models::MountType::VOLUME),
-                ..Default::default()
-            }]),
+            mounts: Some(mounts),
             log_config: Some(crate::utils::default_service_log_config()),
             security_opt: Some(vec!["no-new-privileges:true".to_string()]),
             pids_limit: Some(512),
@@ -1319,11 +1463,7 @@ impl MariaDbService {
             // server start, so existing containers created before this adopt it
             // on their next recreate (e.g. image upgrade); we do not force a
             // disruptive recreate of a healthy running container here.
-            cmd: Some(mariadb_server_command(
-                &self.name,
-                config.size_profile,
-                config.binlog_archive_interval,
-            )),
+            cmd: Some(server_cmd),
             host_config: Some(bollard::models::HostConfig {
                 restart_policy: Some(bollard::models::RestartPolicy {
                     name: Some(bollard::models::RestartPolicyNameEnum::ALWAYS),
@@ -6269,6 +6409,8 @@ mod tests {
             size_profile: MariaDbSizeProfile::Small,
             binlog_archive_interval: BinlogArchiveInterval::Min5,
             env_overrides: BTreeMap::new(),
+            server_tls_mode: None,
+            server_tls_material: None,
         };
 
         let error = service
@@ -6296,6 +6438,8 @@ mod tests {
             size_profile: MariaDbSizeProfile::Small,
             binlog_archive_interval: BinlogArchiveInterval::Min5,
             env_overrides: BTreeMap::new(),
+            server_tls_mode: None,
+            server_tls_material: None,
         };
         let without = MariaDbService::new_service_result(&config).expect("result");
         assert!(!without.parameters.contains_key("env"));
@@ -6307,6 +6451,21 @@ mod tests {
             crate::env_overrides::stored_overrides(Some(&stored)),
             config.env_overrides
         );
+    }
+
+    #[test]
+    fn mariadb_server_tls_args_emits_cert_key_and_required_flag() {
+        use crate::externalsvc::server_tls::ServerTlsMode;
+
+        assert!(mariadb_server_tls_args(Some(ServerTlsMode::Available), false).is_empty());
+
+        let avail = mariadb_server_tls_args(Some(ServerTlsMode::Available), true);
+        assert!(avail.iter().any(|a| a.starts_with("--ssl-cert=")));
+        assert!(avail.iter().any(|a| a.starts_with("--ssl-key=")));
+        assert!(!avail.iter().any(|a| a.contains("require-secure-transport")));
+
+        let req = mariadb_server_tls_args(Some(ServerTlsMode::Required), true);
+        assert!(req.iter().any(|a| a == "--require-secure-transport=ON"));
     }
 
     #[test]

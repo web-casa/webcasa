@@ -103,7 +103,7 @@ impl TempsPlugin for ProvidersPlugin {
             let data_import_service = Arc::new(crate::data_import::DataImportService::new(
                 db.clone(),
                 external_service_manager.clone(),
-                docker_handle,
+                docker_handle.clone(),
             ));
             context.register_service(data_import_service.clone());
 
@@ -160,10 +160,17 @@ impl TempsPlugin for ProvidersPlugin {
                 db.clone(),
                 encryption_service.clone(),
             ));
+            let pooler_for_gateway: Option<
+                Arc<dyn crate::public_gateway::pooler::PoolerEngine>,
+            > = docker_handle.cloned().map(|docker| {
+                Arc::new(crate::public_gateway::pooler::PgDogPooler::new(docker))
+                    as Arc<dyn crate::public_gateway::pooler::PoolerEngine>
+            });
             let public_gateway = Arc::new(crate::public_gateway::PublicDatabaseGateway::new(
                 db.clone(),
                 encryption_service.clone(),
                 managed_tls_for_gateway,
+                pooler_for_gateway,
                 local_workloads.local_workloads_enabled(),
             ));
             external_service_manager.set_public_gateway(public_gateway.clone());

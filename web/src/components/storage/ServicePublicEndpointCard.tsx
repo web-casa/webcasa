@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2024-2026 Temps Contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   AlertTriangle,
@@ -56,8 +56,20 @@ interface PublicEndpointStatus {
   allows_all_ipv6: boolean
   tls_mode: string
   public_role_name?: string | null
+  has_public_role_password: boolean
   direct_url_template?: string | null
   verified_url_template?: string | null
+  pooled_supported: boolean
+  pooled_enabled: boolean
+  pooled_listening: boolean
+  pooled_port?: number | null
+  pooler_engine: string
+  pool_mode: string
+  default_pool_size: number
+  pooled_url_template?: string | null
+  pooled_verified_url_template?: string | null
+  pooled_active_connections: number
+  pooled_rejected_connections: number
   cert_fingerprint_sha256?: string | null
   cert_subject_alt_names: string[]
   cert_not_after?: string | null
@@ -73,6 +85,9 @@ interface MintCredentialResult {
   password: string
   direct_url?: string | null
   verified_url?: string | null
+  pooled_url?: string | null
+  pooled_verified_url?: string | null
+  pooler_sync_warning?: string | null
   note: string
 }
 
@@ -88,6 +103,13 @@ interface ServicePublicEndpointCardProps {
   serviceName: string
   serviceType: string
   serviceStatus: string
+}
+
+function parseStrictUint(raw: string): number | null {
+  const trimmed = raw.trim()
+  if (!trimmed) return null
+  if (!/^\d+$/.test(trimmed)) return Number.NaN
+  return Number.parseInt(trimmed, 10)
 }
 
 function parseCidrLines(raw: string): string[] {
@@ -132,7 +154,16 @@ export function ServicePublicEndpointCard({
   const [directPort, setDirectPort] = useState('')
   const [maxConns, setMaxConns] = useState('100')
   const [cidrsText, setCidrsText] = useState('')
+  const [pooledEnabled, setPooledEnabled] = useState(false)
+  const [pooledPort, setPooledPort] = useState('')
+  const [poolMode, setPoolMode] = useState<'transaction' | 'session'>('transaction')
+  const [defaultPoolSize, setDefaultPoolSize] = useState('20')
   const [isDirty, setIsDirty] = useState(false)
+  const formVersionRef = useRef(0)
+  const markDirty = () => {
+    formVersionRef.current += 1
+    setIsDirty(true)
+  }
   const [copiedKey, setCopiedKey] = useState<string | null>(null)
   const [mintedCred, setMintedCred] = useState<MintCredentialResult | null>(null)
   const [confirmRotateOpen, setConfirmRotateOpen] = useState(false)
@@ -152,18 +183,51 @@ export function ServicePublicEndpointCard({
     setDirectPort(data.direct_port ? String(data.direct_port) : '')
     setMaxConns(String(data.max_client_connections ?? 100))
     setCidrsText((data.allowed_cidrs ?? []).join('\n'))
+    setPooledEnabled(Boolean(data.pooled_enabled))
+    setPooledPort(data.pooled_port ? String(data.pooled_port) : '')
+    setPoolMode(data.pool_mode === 'session' ? 'session' : 'transaction')
+    setDefaultPoolSize(String(data.default_pool_size ?? 20))
   }, [data, isDirty])
 
   const saveMutation = useMutation({
     mutationFn: async () => {
+      const submittedVersion = formVersionRef.current
       const cidrs = parseCidrLines(cidrsText)
-      const trimmedPort = directPort.trim()
-      const parsedPort = trimmedPort ? Number.parseInt(trimmedPort, 10) : null
+      const parsedPort = parseStrictUint(directPort)
+      if (parsedPort !== null && (Number.isNaN(parsedPort) || parsedPort < 15000 || parsedPort > 25000)) {
+        throw new Error(
+          isZh ? '直连端口必须是 15000–25000 之间的整数' : 'Direct port must be an integer between 15000 and 25000'
+        )
+      }
       const portChanged =
-        parsedPort !== null &&
-        !Number.isNaN(parsedPort) &&
-        parsedPort !== (data?.direct_port ?? null)
-      const parsedMax = Number.parseInt(maxConns.trim(), 10)
+        parsedPort !== null && parsedPort !== (data?.direct_port ?? null)
+      const parsedPooledPort = parseStrictUint(pooledPort)
+      if (
+        parsedPooledPort !== null &&
+        (Number.isNaN(parsedPooledPort) || parsedPooledPort < 15000 || parsedPooledPort > 25000)
+      ) {
+        throw new Error(
+          isZh ? '连接池端口必须是 15000–25000 之间的整数' : 'Pooled port must be an integer between 15000 and 25000'
+        )
+      }
+      const pooledPortChanged =
+        parsedPooledPort !== null && parsedPooledPort !== (data?.pooled_port ?? null)
+      const parsedMax = parseStrictUint(maxConns)
+      if (parsedMax === null || Number.isNaN(parsedMax) || parsedMax < 10 || parsedMax > 500) {
+        throw new Error(
+          isZh ? '最大并发连接必须是 10–500 之间的整数' : 'Max connections must be an integer between 10 and 500'
+        )
+      }
+      const parsedPoolSize = parseStrictUint(defaultPoolSize)
+      if (
+        serviceType === 'postgres' &&
+        pooledEnabled &&
+        (parsedPoolSize === null || Number.isNaN(parsedPoolSize) || parsedPoolSize < 5 || parsedPoolSize > 100)
+      ) {
+        throw new Error(
+          isZh ? '后端连接池大小必须是 5–100 之间的整数' : 'Pool size must be an integer between 5 and 100'
+        )
+      }
       const res = await client.put<PublicEndpointStatus>({
         url: '/external-services/{id}/public-endpoint',
         path: { id: serviceId },
@@ -171,8 +235,16 @@ export function ServicePublicEndpointCard({
           enabled,
           host_override: hostOverride.trim() || null,
           direct_port: portChanged ? parsedPort : null,
-          max_client_connections: !Number.isNaN(parsedMax) ? parsedMax : 100,
+          max_client_connections: parsedMax,
           allowed_cidrs: cidrs,
+          ...(serviceType === 'postgres'
+            ? {
+                pooled_enabled: pooledEnabled,
+                pooled_port: pooledPortChanged ? parsedPooledPort : null,
+                pool_mode: poolMode,
+                default_pool_size: parsedPoolSize ?? 20,
+              }
+            : {}),
         },
       })
       if (res.error || !res.data) {
@@ -184,10 +256,12 @@ export function ServicePublicEndpointCard({
               : 'Failed to update public endpoint'
         throw new Error(detail)
       }
-      return res.data
+      return { updated: res.data, submittedVersion }
     },
-    onSuccess: (updated) => {
-      setIsDirty(false)
+    onSuccess: ({ updated, submittedVersion }) => {
+      if (formVersionRef.current === submittedVersion) {
+        setIsDirty(false)
+      }
       queryClient.setQueryData(queryKey, updated)
       toast.success(
         isZh ? '公网访问配置已保存并生效' : 'Public TLS endpoint saved and reconciled'
@@ -304,12 +378,19 @@ export function ServicePublicEndpointCard({
               {data?.listening ? (
                 <Badge variant="default" className="bg-emerald-600 text-white">
                   {isZh
-                    ? `监听中 :${data.direct_port}`
-                    : `Listening :${data.direct_port}`}
+                    ? `直连监听 :${data.direct_port}`
+                    : `Direct :${data.direct_port}`}
                 </Badge>
               ) : (
                 <Badge variant="outline">
                   {isZh ? '未对外暴露' : 'Private Only'}
+                </Badge>
+              )}
+              {data?.pooled_listening && data.pooled_port && (
+                <Badge variant="secondary" className="bg-sky-600 text-white">
+                  {isZh
+                    ? `PgDog 连接池 :${data.pooled_port}`
+                    : `Pooled :${data.pooled_port}`}
                 </Badge>
               )}
             </CardTitle>
@@ -329,7 +410,7 @@ export function ServicePublicEndpointCard({
                 checked={enabled}
                 onCheckedChange={(v) => {
                   setEnabled(v)
-                  setIsDirty(true)
+                  markDirty()
                 }}
               />
             </div>
@@ -383,7 +464,7 @@ export function ServicePublicEndpointCard({
                   value={hostOverride}
                   onChange={(e) => {
                     setHostOverride(e.target.value)
-                    setIsDirty(true)
+                    markDirty()
                   }}
                 />
               </div>
@@ -400,7 +481,7 @@ export function ServicePublicEndpointCard({
                   value={directPort}
                   onChange={(e) => {
                     setDirectPort(e.target.value)
-                    setIsDirty(true)
+                    markDirty()
                   }}
                 />
               </div>
@@ -416,7 +497,7 @@ export function ServicePublicEndpointCard({
                   value={maxConns}
                   onChange={(e) => {
                     setMaxConns(e.target.value)
-                    setIsDirty(true)
+                    markDirty()
                   }}
                 />
               </div>
@@ -435,7 +516,7 @@ export function ServicePublicEndpointCard({
                     variant="outline"
                     size="sm"
                     onClick={() => {
-                      setIsDirty(true)
+                      markDirty()
                       setCidrsText((prev) =>
                         prev.includes('0.0.0.0/0')
                           ? prev
@@ -452,7 +533,7 @@ export function ServicePublicEndpointCard({
                     variant="outline"
                     size="sm"
                     onClick={() => {
-                      setIsDirty(true)
+                      markDirty()
                       setCidrsText((prev) =>
                         prev.includes('::/0')
                           ? prev
@@ -474,7 +555,7 @@ export function ServicePublicEndpointCard({
                 value={cidrsText}
                 onChange={(e) => {
                   setCidrsText(e.target.value)
-                  setIsDirty(true)
+                  markDirty()
                 }}
               />
               {hasWildcardCidr && (
@@ -485,6 +566,122 @@ export function ServicePublicEndpointCard({
                 </p>
               )}
             </div>
+
+            {serviceType === 'postgres' && data?.pooled_supported && (
+              <div className="space-y-3 rounded-lg border border-border/80 bg-muted/20 p-3.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="space-y-0.5">
+                    <div className="flex items-center gap-2 text-sm font-medium">
+                      <span>
+                        {isZh
+                          ? 'PgDog 隔离连接池（Vercel / Serverless 推荐）'
+                          : 'PgDog Isolated Connection Pooler (Serverless Ready)'}
+                      </span>
+                      <Badge variant="outline" className="font-mono text-[11px]">
+                        pgdog
+                      </Badge>
+                    </div>
+                    <p className="text-xs text-muted-foreground">
+                      {isZh
+                        ? '独立 Docker 网络隔离运行，提供高并发 Pooled (DATABASE_URL) + 迁移专用 Direct (DIRECT_URL) 双连接串。'
+                        : 'Runs in a dedicated per-service isolated Docker network, exposing Pooled (DATABASE_URL) + Direct (DIRECT_URL) dual connection strings.'}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Label
+                      htmlFor={`pub-pool-enable-${serviceId}`}
+                      className="text-xs text-muted-foreground"
+                    >
+                      {pooledEnabled
+                        ? isZh
+                          ? '已开启'
+                          : 'Enabled'
+                        : isZh
+                          ? '已关闭'
+                          : 'Disabled'}
+                    </Label>
+                    <Switch
+                      id={`pub-pool-enable-${serviceId}`}
+                      checked={pooledEnabled}
+                      disabled={!enabled}
+                      onCheckedChange={(v) => {
+                        setPooledEnabled(v)
+                        markDirty()
+                      }}
+                    />
+                  </div>
+                </div>
+
+                {pooledEnabled && !data.has_public_role_password && (
+                  <p className="text-xs text-amber-600 dark:text-amber-400">
+                    {isZh
+                      ? '开启连接池前请先点击下方「签发独立公网角色」生成最小权限账号。'
+                      : 'Mint a dedicated public role below before enabling the PgDog connection pooler.'}
+                  </p>
+                )}
+
+                {pooledEnabled && (
+                  <div className="grid gap-3 sm:grid-cols-3">
+                    <div className="space-y-1.5">
+                      <Label htmlFor={`pub-pool-mode-${serviceId}`}>
+                        {isZh ? '池化模式' : 'Pool Mode'}
+                      </Label>
+                      <select
+                        id={`pub-pool-mode-${serviceId}`}
+                        className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-xs"
+                        value={poolMode}
+                        onChange={(e) => {
+                          setPoolMode(
+                            e.target.value === 'session' ? 'session' : 'transaction'
+                          )
+                          markDirty()
+                        }}
+                      >
+                        <option value="transaction">
+                          {isZh ? 'transaction（推荐 Serverless）' : 'transaction (Serverless)'}
+                        </option>
+                        <option value="session">
+                          {isZh ? 'session（兼容预处理/会话变量）' : 'session'}
+                        </option>
+                      </select>
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label htmlFor={`pub-pool-size-${serviceId}`}>
+                        {isZh ? '后端连接池大小（5–100）' : 'Pool Size (5–100)'}
+                      </Label>
+                      <Input
+                        id={`pub-pool-size-${serviceId}`}
+                        type="number"
+                        min={5}
+                        max={100}
+                        value={defaultPoolSize}
+                        onChange={(e) => {
+                          setDefaultPoolSize(e.target.value)
+                          markDirty()
+                        }}
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label htmlFor={`pub-pool-port-${serviceId}`}>
+                        {isZh ? 'Pooled 端口（可选）' : 'Pooled Port (Optional)'}
+                      </Label>
+                      <Input
+                        id={`pub-pool-port-${serviceId}`}
+                        type="number"
+                        min={15000}
+                        max={25000}
+                        placeholder={isZh ? '留空自动分配' : 'Auto-assign'}
+                        value={pooledPort}
+                        onChange={(e) => {
+                          setPooledPort(e.target.value)
+                          markDirty()
+                        }}
+                      />
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
 
             <div className="flex flex-wrap items-center gap-2">
               <Button
@@ -565,8 +762,16 @@ export function ServicePublicEndpointCard({
                 <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
                   <span>
                     {isZh
-                      ? `活跃连接：${data.active_connections} · 已拦截：${data.rejected_connections}`
-                      : `Active: ${data.active_connections} · Rejected: ${data.rejected_connections}`}
+                      ? `直连活跃：${data.active_connections} · 已拦截：${data.rejected_connections}${
+                          data.pooled_enabled
+                            ? ` ｜ 连接池活跃：${data.pooled_active_connections} · 已拦截：${data.pooled_rejected_connections}`
+                            : ''
+                        }`
+                      : `Direct active: ${data.active_connections} · rejected: ${data.rejected_connections}${
+                          data.pooled_enabled
+                            ? ` | Pooled active: ${data.pooled_active_connections} · rejected: ${data.pooled_rejected_connections}`
+                            : ''
+                        }`}
                   </span>
                   {data.cert_fingerprint_sha256 && (
                     <span className="font-mono">
@@ -575,12 +780,77 @@ export function ServicePublicEndpointCard({
                   )}
                 </div>
 
+                {serviceType === 'postgres' &&
+                  data.pooled_enabled &&
+                  data.pooled_verified_url_template && (
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-medium text-sky-700 dark:text-sky-400">
+                          {isZh
+                            ? 'Pooled 连接池模板 — DATABASE_URL（推荐 Vercel / Prisma / Drizzle）'
+                            : 'Pooled Connection Template — DATABASE_URL (Recommended for Serverless)'}
+                        </span>
+                        <div className="flex items-center gap-1">
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            className="h-7 px-2 text-xs"
+                            onClick={() =>
+                              handleCopy(
+                                'env-dual',
+                                `DATABASE_URL="${data.pooled_verified_url_template}"\nDIRECT_URL="${data.verified_url_template ?? data.direct_url_template ?? ''}"`
+                              )
+                            }
+                          >
+                            {copiedKey === 'env-dual' ? (
+                              <Check className="mr-1 h-3 w-3 text-emerald-600" />
+                            ) : (
+                              <Copy className="mr-1 h-3 w-3" />
+                            )}
+                            {isZh ? '复制 .env 双变量' : 'Copy .env Pair'}
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            className="h-7 px-2 text-xs"
+                            onClick={() =>
+                              handleCopy(
+                                'pooled-verified',
+                                data.pooled_verified_url_template ?? ''
+                              )
+                            }
+                          >
+                            {copiedKey === 'pooled-verified' ? (
+                              <Check className="mr-1 h-3 w-3 text-emerald-600" />
+                            ) : (
+                              <Copy className="mr-1 h-3 w-3" />
+                            )}
+                            {isZh ? '复制' : 'Copy'}
+                          </Button>
+                        </div>
+                      </div>
+                      <code className="block overflow-x-auto rounded bg-background px-2.5 py-2 font-mono text-xs">
+                        {data.pooled_verified_url_template}
+                      </code>
+                    </div>
+                  )}
+
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-medium">
-                      {isZh
-                        ? '加密连接串模板（sslmode=require，密码已脱敏）'
-                        : 'Encrypted Connection Template (masked)'}
+                      {serviceType === 'mariadb'
+                        ? isZh
+                          ? 'MariaDB 强制 TLS 模板（ssl-mode=REQUIRED，密码已脱敏）'
+                          : 'MariaDB TLS Template (ssl-mode=REQUIRED, masked)'
+                        : data.pooled_enabled
+                          ? isZh
+                            ? 'Direct 直连模板 — DIRECT_URL（用于数据库迁移）'
+                            : 'Direct Connection Template — DIRECT_URL (for migrations)'
+                          : isZh
+                            ? '加密连接串模板（sslmode=require，密码已脱敏）'
+                            : 'Encrypted Connection Template (masked)'}
                     </span>
                     <Button
                       type="button"
@@ -604,36 +874,41 @@ export function ServicePublicEndpointCard({
                   </code>
                 </div>
 
-                {serviceType === 'postgres' && data.verified_url_template && (
-                  <div className="space-y-1.5">
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-medium">
-                        {isZh
-                          ? 'CA 严格校验模板（推荐：verify-full，防中间人）'
-                          : 'CA-Verified Template (Recommended: verify-full)'}
-                      </span>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        className="h-7 px-2 text-xs"
-                        onClick={() =>
-                          handleCopy('verified', data.verified_url_template ?? '')
-                        }
-                      >
-                        {copiedKey === 'verified' ? (
-                          <Check className="mr-1 h-3 w-3 text-emerald-600" />
-                        ) : (
-                          <Copy className="mr-1 h-3 w-3" />
-                        )}
-                        {isZh ? '复制' : 'Copy'}
-                      </Button>
+                {(serviceType === 'postgres' || serviceType === 'mariadb') &&
+                  data.verified_url_template && (
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-medium">
+                          {serviceType === 'mariadb'
+                            ? isZh
+                              ? 'CA 严格校验模板（推荐：VERIFY_IDENTITY，防中间人）'
+                              : 'CA-Verified Template (Recommended: VERIFY_IDENTITY)'
+                            : isZh
+                              ? 'Direct CA 严格校验模板（推荐：verify-full，防中间人）'
+                              : 'Direct CA-Verified Template (Recommended: verify-full)'}
+                        </span>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          className="h-7 px-2 text-xs"
+                          onClick={() =>
+                            handleCopy('verified', data.verified_url_template ?? '')
+                          }
+                        >
+                          {copiedKey === 'verified' ? (
+                            <Check className="mr-1 h-3 w-3 text-emerald-600" />
+                          ) : (
+                            <Copy className="mr-1 h-3 w-3" />
+                          )}
+                          {isZh ? '复制' : 'Copy'}
+                        </Button>
+                      </div>
+                      <code className="block overflow-x-auto rounded bg-background px-2.5 py-2 font-mono text-xs">
+                        {data.verified_url_template}
+                      </code>
                     </div>
-                    <code className="block overflow-x-auto rounded bg-background px-2.5 py-2 font-mono text-xs">
-                      {data.verified_url_template}
-                    </code>
-                  </div>
-                )}
+                  )}
               </div>
             )}
           </>
@@ -662,6 +937,17 @@ export function ServicePublicEndpointCard({
           </DialogHeader>
           {mintedCred && (
             <div className="space-y-3 py-2">
+              {mintedCred.pooler_sync_warning && (
+                <Alert variant="destructive">
+                  <AlertTriangle className="h-4 w-4" />
+                  <AlertTitle>
+                    {isZh ? '连接池同步告警（新密码已生效）' : 'Pooler Sync Warning (Password Active)'}
+                  </AlertTitle>
+                  <AlertDescription className="text-xs">
+                    {mintedCred.pooler_sync_warning}
+                  </AlertDescription>
+                </Alert>
+              )}
               <div className="space-y-1">
                 <Label className="text-xs">{isZh ? '角色名' : 'Role'}</Label>
                 <code className="block rounded bg-muted px-2.5 py-1.5 font-mono text-xs">
@@ -690,13 +976,50 @@ export function ServicePublicEndpointCard({
                   {mintedCred.password}
                 </code>
               </div>
+              {mintedCred.pooled_verified_url && (
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between">
+                    <Label className="text-xs text-sky-700 dark:text-sky-400">
+                      {isZh
+                        ? 'DATABASE_URL（Pooled 连接池 · verify-full，推荐）'
+                        : 'DATABASE_URL (Pooled · verify-full, Recommended)'}
+                    </Label>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      className="h-6 px-2 text-xs"
+                      onClick={() =>
+                        handleCopy(
+                          'minted-pooled-verified',
+                          mintedCred.pooled_verified_url ?? ''
+                        )
+                      }
+                    >
+                      {copiedKey === 'minted-pooled-verified' ? (
+                        <Check className="mr-1 h-3 w-3 text-emerald-600" />
+                      ) : (
+                        <Copy className="mr-1 h-3 w-3" />
+                      )}
+                      {isZh ? '复制' : 'Copy'}
+                    </Button>
+                  </div>
+                  <code className="block break-all rounded bg-muted px-2.5 py-1.5 font-mono text-xs">
+                    {mintedCred.pooled_verified_url}
+                  </code>
+                </div>
+              )}
               {mintedCred.verified_url && (
                 <div className="space-y-1">
                   <div className="flex items-center justify-between">
                     <Label className="text-xs">
-                      {isZh
-                        ? 'DATABASE_URL（推荐：verify-full CA 严格校验）'
-                        : 'DATABASE_URL (Recommended: verify-full)'}
+                      {mintedCred.pooled_verified_url
+                        ? isZh
+                          ? 'DIRECT_URL（直连迁移 · verify-full）'
+                          : 'DIRECT_URL (Direct Migrations · verify-full)'
+                        : isZh
+                          ? 'DATABASE_URL（推荐：verify-full CA 严格校验）'
+                          : 'DATABASE_URL (Recommended: verify-full)'}
                     </Label>
                     <Button
                       type="button"
@@ -719,6 +1042,29 @@ export function ServicePublicEndpointCard({
                     {mintedCred.verified_url}
                   </code>
                 </div>
+              )}
+              {mintedCred.pooled_verified_url && mintedCred.verified_url && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="w-full"
+                  onClick={() =>
+                    handleCopy(
+                      'minted-env-pair',
+                      `DATABASE_URL="${mintedCred.pooled_verified_url}"\nDIRECT_URL="${mintedCred.verified_url}"`
+                    )
+                  }
+                >
+                  {copiedKey === 'minted-env-pair' ? (
+                    <Check className="mr-1.5 h-3.5 w-3.5 text-emerald-600" />
+                  ) : (
+                    <Copy className="mr-1.5 h-3.5 w-3.5" />
+                  )}
+                  {isZh
+                    ? '一键复制 Vercel / Prisma .env 双变量（含密码）'
+                    : 'Copy Vercel / Prisma .env Pair (with password)'}
+                </Button>
               )}
               {mintedCred.direct_url && (
                 <div className="space-y-1">

@@ -18,7 +18,9 @@ use crate::services::*;
 use std::collections::HashMap;
 use std::time::Duration;
 use webcasa_entities::external_services;
-use webcasa_providers_core::externalsvc::naming::postgres_container_name;
+use webcasa_providers_core::externalsvc::naming::{
+    mariadb_container_name, postgres_container_name,
+};
 use webcasa_providers_core::externalsvc::server_tls::{
     ServerTlsMaterial, ServerTlsMode, SERVER_TLS_FINGERPRINT_LABEL, SERVER_TLS_MATERIAL_PARAM,
     SERVER_TLS_MODE_PARAM,
@@ -188,13 +190,21 @@ pub(crate) fn server_tls_unsupported_reason(
     service: &external_services::Model,
     parameters: &HashMap<String, serde_json::Value>,
 ) -> Option<String> {
-    if service.service_type != "postgres" {
+    let is_postgres = service.service_type == "postgres";
+    let is_mariadb = service.service_type == "mariadb";
+    if !is_postgres && !is_mariadb {
         return Some(format!(
-            "managed server TLS is available for PostgreSQL first; {} follows in a later release",
+            "managed server TLS is available for PostgreSQL and MariaDB; {} follows in a later release",
             service.service_type
         ));
     }
     if service.topology == "cluster" {
+        if !is_postgres {
+            return Some(format!(
+                "managed server TLS for clustered {} is not supported yet",
+                service.service_type
+            ));
+        }
         // Applied to each data node in place, wherever it runs.
         return None;
     }
@@ -224,9 +234,18 @@ pub(crate) fn default_tls_mode_for_new_service(
     node_id: Option<i32>,
     parameters: &HashMap<String, serde_json::Value>,
 ) -> Option<ServerTlsMode> {
-    let eligible = matches!(service_type, ServiceType::Postgres)
-        && (topology == "cluster"
-            || (node_id.is_none() && !parameters.contains_key("container_name")));
+    let eligible = match service_type {
+        ServiceType::Postgres => {
+            topology == "cluster"
+                || (node_id.is_none() && !parameters.contains_key("container_name"))
+        }
+        ServiceType::Mariadb => {
+            topology != "cluster"
+                && node_id.is_none()
+                && !parameters.contains_key("container_name")
+        }
+        _ => false,
+    };
     eligible.then_some(ServerTlsMode::Available)
 }
 
@@ -250,11 +269,19 @@ pub(super) async fn record_initial_tls_mode<C: sea_orm::ConnectionTrait>(
         })
 }
 
-/// The names a managed PostgreSQL service is reached at: its container name
-/// on the `temps` network, its overlay name, and loopback for host clients
+/// Container name for a standalone service that supports managed server TLS.
+pub(crate) fn standalone_tls_container_name(service: &external_services::Model) -> String {
+    match service.service_type.as_str() {
+        "mariadb" => mariadb_container_name(&service.name),
+        _ => postgres_container_name(&service.name),
+    }
+}
+
+/// The names a managed PostgreSQL/MariaDB service is reached at: its container
+/// name on the `temps` network, its overlay name, and loopback for host clients
 /// (the published port binds 127.0.0.1 only).
 pub(crate) fn postgres_subject_alt_names(service: &external_services::Model) -> Vec<String> {
-    let mut names = vec![postgres_container_name(&service.name)];
+    let mut names = vec![standalone_tls_container_name(service)];
     if let Some(fqdn) =
         crate::service_dns::standalone_service_fqdn(&service.name, service.slug.as_deref())
     {
@@ -322,13 +349,27 @@ impl ClusterTlsApplyReport {
 }
 
 /// TLS state of a container from its inspected CMD and labels.
+/// Recognizes PostgreSQL (`ssl=on`) and MariaDB (paired `--ssl-cert=` + `--ssl-key=`).
 pub(crate) fn container_tls_state(
     cmd: &[String],
     labels: Option<&HashMap<String, String>>,
 ) -> ContainerTlsState {
-    let ssl_on = cmd
+    let pg_ssl_on = cmd
         .iter()
         .any(|token| token.trim().eq_ignore_ascii_case("ssl=on"));
+    let mariadb_has_cert = cmd.iter().any(|token| {
+        token
+            .trim()
+            .strip_prefix("--ssl-cert=")
+            .is_some_and(|v| !v.is_empty())
+    });
+    let mariadb_has_key = cmd.iter().any(|token| {
+        token
+            .trim()
+            .strip_prefix("--ssl-key=")
+            .is_some_and(|v| !v.is_empty())
+    });
+    let ssl_on = pg_ssl_on || (mariadb_has_cert && mariadb_has_key);
     if !ssl_on {
         return ContainerTlsState::Off;
     }
@@ -381,7 +422,7 @@ impl ExternalServiceManager {
             let material = tls
                 .ensure_server_certificate(
                     service.id,
-                    &postgres_container_name(&service.name),
+                    &standalone_tls_container_name(service),
                     &postgres_subject_alt_names(service),
                 )
                 .await
@@ -462,7 +503,7 @@ impl ExternalServiceManager {
                 .await?;
             agreed_member_state(&members)
         } else {
-            self.inspect_container_tls(&postgres_container_name(&service.name))
+            self.inspect_container_tls(&standalone_tls_container_name(service))
                 .await
         };
         Ok(ServiceTlsStatus {
@@ -1608,6 +1649,25 @@ mod tests {
         );
         assert_eq!(
             container_tls_state(&["postgres".into()], Some(&labels)),
+            ContainerTlsState::Off
+        );
+        assert_eq!(
+            container_tls_state(
+                &[
+                    "--ssl-cert=/etc/mysql/tls/current/server.crt".into(),
+                    "--ssl-key=/etc/mysql/tls/current/server.key".into(),
+                ],
+                Some(&labels)
+            ),
+            ContainerTlsState::On {
+                fingerprint_sha256: Some("fp".into())
+            }
+        );
+        assert_eq!(
+            container_tls_state(
+                &["--ssl-cert=/etc/mysql/tls/current/server.crt".into()],
+                Some(&labels)
+            ),
             ContainerTlsState::Off
         );
     }

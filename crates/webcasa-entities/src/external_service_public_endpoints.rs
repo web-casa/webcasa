@@ -24,6 +24,19 @@ pub struct Model {
     pub tls_mode: String,
     /// Dedicated least-privilege PostgreSQL role minted for public access (e.g. `wc_pub_<id>`).
     pub public_role_name: Option<String>,
+    /// AES-256-GCM encrypted password for `public_role_name`, used solely to render
+    /// PgDog `users.toml` inside the isolated pooler sidecar (never returned by APIs).
+    pub public_role_password_encrypted: Option<String>,
+    /// Whether the isolated PgDog connection pooler sidecar is enabled (PostgreSQL only).
+    pub pooled_enabled: bool,
+    /// Public host port leased for the pooled TLS endpoint (`kind = 'pooled'`).
+    pub pooled_port: Option<i32>,
+    /// Pooler engine identifier (currently `"pgdog"`).
+    pub pooler_engine: String,
+    /// Pooling mode: `"transaction"` (default, Neon/Vercel recommended) or `"session"`.
+    pub pool_mode: String,
+    /// Maximum server connections per database pool (`5..=100`, default `20`).
+    pub default_pool_size: i32,
     /// Independent gateway leaf certificate PEM (kept separate from internal DB TLS).
     pub gateway_cert_pem: Option<String>,
     /// AES-256-GCM encrypted gateway leaf private key PEM.

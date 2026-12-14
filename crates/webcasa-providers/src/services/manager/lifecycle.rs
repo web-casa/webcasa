@@ -576,7 +576,12 @@ impl ExternalServiceManager {
                 service_instance.force_recreate(service_config).await
             } else {
                 // With the stored configuration loaded, so changed
-                // environment overrides are reconciled on start.
+                // environment overrides and managed server TLS (e.g. MariaDB)
+                // are reconciled on start and container recreate.
+                let mut parameters = parameters.clone();
+                for (key, value) in self.server_tls_parameters(&service, &parameters).await? {
+                    parameters.insert(key, value);
+                }
                 let service_config = ServiceConfig {
                     name: service.name.clone(),
                     service_type: service_type_enum,

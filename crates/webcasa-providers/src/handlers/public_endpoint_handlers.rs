@@ -46,6 +46,10 @@ struct ExternalServicePublicEndpointUpdatedAudit {
     previous_enabled: bool,
     new_enabled: bool,
     direct_port: Option<i32>,
+    pooled_enabled: bool,
+    pooled_port: Option<i32>,
+    pool_mode: String,
+    default_pool_size: i32,
     allowed_cidrs: Vec<String>,
     max_client_connections: i32,
 }
@@ -143,10 +147,25 @@ pub struct PublicEndpointStatusResponse {
     pub tls_mode: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub public_role_name: Option<String>,
+    pub has_public_role_password: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub direct_url_template: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub verified_url_template: Option<String>,
+    pub pooled_supported: bool,
+    pub pooled_enabled: bool,
+    pub pooled_listening: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pooled_port: Option<u16>,
+    pub pooler_engine: String,
+    pub pool_mode: String,
+    pub default_pool_size: i32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pooled_url_template: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pooled_verified_url_template: Option<String>,
+    pub pooled_active_connections: u64,
+    pub pooled_rejected_connections: u64,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cert_fingerprint_sha256: Option<String>,
     pub cert_subject_alt_names: Vec<String>,
@@ -171,6 +190,14 @@ pub struct UpdatePublicEndpointRequest {
     pub max_client_connections: Option<i32>,
     #[serde(default)]
     pub allowed_cidrs: Vec<String>,
+    #[serde(default)]
+    pub pooled_enabled: Option<bool>,
+    #[serde(default)]
+    pub pooled_port: Option<u16>,
+    #[serde(default)]
+    pub pool_mode: Option<String>,
+    #[serde(default)]
+    pub default_pool_size: Option<i32>,
 }
 
 #[derive(Debug, Clone, Serialize, ToSchema)]
@@ -182,6 +209,12 @@ pub struct PublicCredentialMintResponse {
     pub direct_url: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub verified_url: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pooled_url: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pooled_verified_url: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pooler_sync_warning: Option<String>,
     pub note: String,
 }
 
@@ -227,6 +260,23 @@ impl From<PublicGatewayError> for Problem {
                     .detail(err.to_string())
                     .build()
             }
+            PublicGatewayError::Pooler(ref pe) => match pe {
+                crate::public_gateway::pooler::PoolerError::InvalidPoolMode { .. }
+                | crate::public_gateway::pooler::PoolerError::InvalidPoolSize { .. }
+                | crate::public_gateway::pooler::PoolerError::InvalidConfig { .. } => {
+                    ErrorBuilder::new(StatusCode::BAD_REQUEST)
+                        .title("Invalid Pooler Configuration")
+                        .detail(err.to_string())
+                        .build()
+                }
+                crate::public_gateway::pooler::PoolerError::Docker { .. }
+                | crate::public_gateway::pooler::PoolerError::StartupTimeout { .. } => {
+                    ErrorBuilder::new(StatusCode::BAD_GATEWAY)
+                        .title("Connection Pooler Error")
+                        .detail(err.to_string())
+                        .build()
+                }
+            },
             PublicGatewayError::BindFailed { .. }
             | PublicGatewayError::TlsCertificate { .. }
             | PublicGatewayError::Database { .. } => {
@@ -321,6 +371,14 @@ fn build_masked_templates(
             let direct = format!("rediss://:***@{h}:{port}/0");
             (Some(direct.clone()), Some(direct))
         }
+        "mariadb" => {
+            let db = urlencoding::encode(database.unwrap_or("app"));
+            let direct = format!("mysql://<USER>:***@{h}:{port}/{db}?ssl-mode=REQUIRED");
+            let verified = format!(
+                "mysql://<USER>:***@{h}:{port}/{db}?ssl-mode=VERIFY_IDENTITY&ssl-ca=./webcasa-ca.pem"
+            );
+            (Some(direct), Some(verified))
+        }
         _ => (None, None),
     }
 }
@@ -340,6 +398,17 @@ fn snapshot_to_response(
         snap.database_name.as_deref(),
         snap.public_role_name.as_deref(),
     );
+    let (pooled_url_template, pooled_verified_url_template) = if snap.pooled_enabled {
+        build_masked_templates(
+            &snap.service_type,
+            &effective_host,
+            snap.pooled_port,
+            snap.database_name.as_deref(),
+            snap.public_role_name.as_deref(),
+        )
+    } else {
+        (None, None)
+    };
     PublicEndpointStatusResponse {
         service_id: snap.service_id,
         service_type: snap.service_type,
@@ -356,8 +425,20 @@ fn snapshot_to_response(
         allows_all_ipv6: snap.allows_all_ipv6,
         tls_mode: snap.tls_mode,
         public_role_name: snap.public_role_name,
+        has_public_role_password: snap.has_public_role_password,
         direct_url_template,
         verified_url_template,
+        pooled_supported: snap.pooled_supported,
+        pooled_enabled: snap.pooled_enabled,
+        pooled_listening: snap.pooled_listening,
+        pooled_port: snap.pooled_port,
+        pooler_engine: snap.pooler_engine,
+        pool_mode: snap.pool_mode,
+        default_pool_size: snap.default_pool_size,
+        pooled_url_template,
+        pooled_verified_url_template,
+        pooled_active_connections: snap.pooled_active_connections,
+        pooled_rejected_connections: snap.pooled_rejected_connections,
         cert_fingerprint_sha256: snap.cert_fingerprint_sha256,
         cert_subject_alt_names: snap.cert_subject_alt_names,
         cert_not_after: snap.cert_not_after,
@@ -438,6 +519,10 @@ pub async fn update_public_endpoint(
                 direct_port: req.direct_port,
                 max_client_connections: req.max_client_connections,
                 allowed_cidrs: req.allowed_cidrs,
+                pooled_enabled: req.pooled_enabled,
+                pooled_port: req.pooled_port,
+                pool_mode: req.pool_mode,
+                default_pool_size: req.default_pool_size,
                 is_instance_admin: auth.is_instance_admin(),
                 fallback_host: fallback_host.clone(),
             },
@@ -455,6 +540,10 @@ pub async fn update_public_endpoint(
         previous_enabled: outcome.previous_enabled,
         new_enabled: outcome.new_enabled,
         direct_port: outcome.direct_port,
+        pooled_enabled: outcome.pooled_enabled,
+        pooled_port: outcome.pooled_port,
+        pool_mode: outcome.pool_mode,
+        default_pool_size: outcome.default_pool_size,
         allowed_cidrs: outcome.allowed_cidrs,
         max_client_connections: outcome.max_client_connections,
     };
@@ -507,11 +596,26 @@ pub async fn mint_public_postgres_credential(
         .as_deref()
         .unwrap_or(&fallback_host);
 
+    let h = format_host_for_uri(effective_host);
+    let u = urlencoding::encode(&minted.role_name);
+    let p = urlencoding::encode(&minted.password);
+    let d = urlencoding::encode(&minted.database_name);
+
     let (direct_url, verified_url) = if let Some(port) = minted.direct_port {
-        let h = format_host_for_uri(effective_host);
-        let u = urlencoding::encode(&minted.role_name);
-        let p = urlencoding::encode(&minted.password);
-        let d = urlencoding::encode(&minted.database_name);
+        (
+            Some(format!("postgresql://{u}:{p}@{h}:{port}/{d}?sslmode=require")),
+            Some(format!(
+                "postgresql://{u}:{p}@{h}:{port}/{d}?sslmode=verify-full&sslrootcert=./webcasa-ca.pem"
+            )),
+        )
+    } else {
+        (None, None)
+    };
+
+    let (pooled_url, pooled_verified_url) = if let Some(port) = minted
+        .pooled_port
+        .filter(|_| minted.pooled_enabled)
+    {
         (
             Some(format!("postgresql://{u}:{p}@{h}:{port}/{d}?sslmode=require")),
             Some(format!(
@@ -556,6 +660,9 @@ pub async fn mint_public_postgres_credential(
             password: minted.password,
             direct_url,
             verified_url,
+            pooled_url,
+            pooled_verified_url,
+            pooler_sync_warning: minted.pooler_sync_warning,
             note: "Save this password now — it is shown once and cannot be retrieved again. Rotate to generate a new one.".to_string(),
         }),
     ))
@@ -705,6 +812,10 @@ pub struct PublicEndpointApiDoc;
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::public_gateway::{
+        DEFAULT_SERVICE_CONNECTIONS, MAX_SERVICE_CONNECTIONS, MIN_SERVICE_CONNECTIONS,
+        PUBLIC_PORT_MAX, PUBLIC_PORT_MIN,
+    };
 
     #[test]
     fn host_override_enforces_strict_rfc1123_or_ip() {
