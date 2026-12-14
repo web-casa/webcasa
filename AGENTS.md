@@ -379,6 +379,12 @@ FORCE_WEB_BUILD=1 cargo build                # debug build with the web UI
 - **Generated docs** are checked in CI: `python3 scripts/crate_map.py --check`
   (crate map and Cargo descriptions) and `python3 scripts/adr_index.py --check`
   (unique ADR numbers and the index).
+- **Release version sync (website & docs)**: whenever cutting a new release tag
+  (e.g. `v2.0.0-rc.x`, `v2.0.0`), always update the release tag across the
+  companion website and Starlight documentation (`site-content.ts`, footer,
+  `InstallGuideView.tsx`, `public/llms.txt`, and all `zh`/`en` docs install
+  commands and badges), rebuild to regenerate `shiki-cache.ts`, and verify with
+  `rg` that no stale previous pre-release tag remains.
 
 ## Commits and pull requests
 
