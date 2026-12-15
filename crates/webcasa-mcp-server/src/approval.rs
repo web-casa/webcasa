@@ -319,9 +319,12 @@ impl AiApprovalService {
         Ok(count)
     }
 
-    /// Sweep expired pending rows and wipe their encrypted payloads.
+    /// Sweep expired pending rows and reconcile stale in-flight (`approved` /
+    /// `executing`) rows whose execution lease exceeded 10 minutes into
+    /// `unknown`, wiping encrypted payloads in both cases.
     pub async fn expire_stale_pending(&self) -> Result<u64, AiApprovalError> {
-        let now = Utc::now().to_rfc3339();
+        let now_dt = Utc::now();
+        let now = now_dt.to_rfc3339();
         let res = self
             .db
             .execute_raw(Statement::from_sql_and_values(
@@ -331,10 +334,31 @@ impl AiApprovalService {
                      encrypted_payload = NULL, \
                      updated_at = ?1 \
                  WHERE status = 'pending' AND expires_at <= ?1",
-                [now.into()],
+                [now.clone().into()],
             ))
             .await?;
-        Ok(res.rows_affected())
+
+        let stale_cutoff = (now_dt - chrono::Duration::minutes(10)).to_rfc3339();
+        let stale = self
+            .db
+            .execute_raw(Statement::from_sql_and_values(
+                DbBackend::Sqlite,
+                "UPDATE ai_action_approvals \
+                 SET status = 'unknown', \
+                     encrypted_payload = NULL, \
+                     result_summary = 'Execution lease timed out; outcome unknown and never auto-replayed', \
+                     updated_at = ?1 \
+                 WHERE status IN ('approved', 'executing') AND updated_at <= ?2",
+                [now.into(), stale_cutoff.into()],
+            ))
+            .await?;
+        if stale.rows_affected() > 0 {
+            warn!(
+                reconciled = stale.rows_affected(),
+                "Reconciled stale in-flight AI action approvals to unknown after lease timeout"
+            );
+        }
+        Ok(res.rows_affected() + stale.rows_affected())
     }
 
     /// Persist a guarded AI write into `ai_action_approvals` for out-of-band
@@ -719,15 +743,23 @@ impl AiApprovalService {
             });
         }
 
-        // Transition approved -> executing.
-        let _ = self
+        // Transition approved -> executing with explicit CAS check.
+        let exec_claim = self
             .db
             .execute_raw(Statement::from_sql_and_values(
                 DbBackend::Sqlite,
-                "UPDATE ai_action_approvals SET status = 'executing', updated_at = ?1 WHERE id = ?2",
+                "UPDATE ai_action_approvals \
+                 SET status = 'executing', updated_at = ?1 \
+                 WHERE id = ?2 AND status = 'approved'",
                 [Utc::now().to_rfc3339().into(), id.to_string().into()],
             ))
-            .await;
+            .await?;
+        if exec_claim.rows_affected() != 1 {
+            return Err(AiApprovalError::Conflict {
+                id: id.to_string(),
+                reason: "approval could not transition from approved to executing".to_string(),
+            });
+        }
 
         let caller = match self.write_api_tools.get() {
             Some(c) => c,

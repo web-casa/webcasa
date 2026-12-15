@@ -72,6 +72,7 @@ const DOCKER_PING_TIMEOUT: Duration = Duration::from_secs(5);
 
 const FILE_PREFIX: &str = "temps-pre-migration-";
 const DUMP_EXTENSION: &str = "dump";
+const TURSO_DUMP_EXTENSION: &str = "turso.db.gz";
 const MANIFEST_EXTENSION: &str = "json";
 const PARTIAL_SUFFIX: &str = ".partial";
 const ENGINE_LABEL: &str = "pre_migration";
@@ -204,6 +205,8 @@ pub enum DumpMethod {
     HostPgDump { binary: PathBuf, major: u32 },
     /// A one-shot container of this image.
     Docker { image: String },
+    /// Embedded Turso / SQLite WAL-checkpoint + gzip file snapshot.
+    TursoSnapshot { db_path: PathBuf },
 }
 
 impl std::fmt::Display for DumpMethod {
@@ -213,6 +216,9 @@ impl std::fmt::Display for DumpMethod {
                 write!(f, "pg_dump {major} ({})", binary.display())
             }
             DumpMethod::Docker { image } => write!(f, "pg_dump in a {image} container"),
+            DumpMethod::TursoSnapshot { db_path } => {
+                write!(f, "turso_wal_checkpoint_snapshot ({})", db_path.display())
+            }
         }
     }
 }
@@ -257,11 +263,64 @@ pub fn pre_migration_backup_dir(data_dir: &Path) -> PathBuf {
     data_dir.join(PRE_MIGRATION_BACKUP_DIR)
 }
 
+/// Extract the local database file path when `database_url` points to an
+/// embedded Turso / SQLite database (`turso://`, `sqlite://`, `sqlite:`, or
+/// `file://`). Returns `None` for PostgreSQL URLs, `:memory:`, or empty paths.
+pub fn parse_turso_db_path(database_url: &str) -> Option<PathBuf> {
+    let trimmed = database_url.trim();
+    let rest = trimmed
+        .strip_prefix("turso://")
+        .or_else(|| trimmed.strip_prefix("sqlite://"))
+        .or_else(|| trimmed.strip_prefix("sqlite:"))
+        .or_else(|| trimmed.strip_prefix("file://"))?;
+    let without_query = rest.split('?').next().unwrap_or(rest).trim();
+    if without_query.is_empty() || without_query == ":memory:" {
+        return None;
+    }
+    Some(PathBuf::from(without_query))
+}
+
+/// Checkpoint the embedded Turso / SQLite WAL into the main database file and
+/// stream-compress it to `dst_gz`.
+pub async fn snapshot_turso_to_gzip(
+    db: &DatabaseConnection,
+    db_path: &Path,
+    dst_gz: &Path,
+) -> Result<u64, std::io::Error> {
+    if db.get_database_backend() == sea_orm::DatabaseBackend::Sqlite {
+        db.execute_unprepared("PRAGMA wal_checkpoint(TRUNCATE)")
+            .await
+            .map_err(|error| {
+                std::io::Error::other(format!(
+                    "PRAGMA wal_checkpoint(TRUNCATE) failed before snapshotting {}: {error}",
+                    db_path.display()
+                ))
+            })?;
+    }
+
+    let src_path = db_path.to_path_buf();
+    let out_path = dst_gz.to_path_buf();
+    tokio::task::spawn_blocking(move || -> Result<u64, std::io::Error> {
+        let mut src = std::fs::File::open(&src_path)?;
+        let out_file = std::fs::File::create(&out_path)?;
+        let mut encoder = flate2::write::GzEncoder::new(out_file, flate2::Compression::default());
+        std::io::copy(&mut src, &mut encoder)?;
+        let out_file = encoder.finish()?;
+        out_file.sync_all()?;
+        Ok(out_file.metadata()?.len())
+    })
+    .await
+    .map_err(|error| std::io::Error::other(format!("Turso snapshot task failed: {error}")))?
+}
+
 /// Take the pre-migration backup, then apply retention.
 pub async fn create_pre_migration_backup(
     request: PreMigrationBackupRequest<'_>,
 ) -> Result<PreMigrationBackup, PreMigrationBackupError> {
     let started = Instant::now();
+    if let Some(turso_path) = parse_turso_db_path(request.database_url) {
+        return create_turso_pre_migration_backup(request, turso_path, started).await;
+    }
     let connection = DumpConnection::from_database_url(request.database_url)?;
     let dir = pre_migration_backup_dir(request.data_dir);
     prepare_directory(&dir)?;
@@ -329,6 +388,16 @@ pub async fn create_pre_migration_backup(
             )
             .await
         }
+        DumpMethod::TursoSnapshot { db_path } => {
+            snapshot_turso_to_gzip(request.db, db_path, &partial_path)
+                .await
+                .map(|_| ())
+                .map_err(|error| PreMigrationBackupError::DumpLaunch {
+                    method: method.to_string(),
+                    path: dump_path.clone(),
+                    reason: error.to_string(),
+                })
+        }
     };
     if let Err(error) = dump_result {
         remove_quietly(&partial_path).await;
@@ -388,6 +457,115 @@ pub async fn create_pre_migration_backup(
             Err(error) => {
                 // Retention is housekeeping: the new backup exists, so a failed
                 // cleanup must not block the upgrade it protects.
+                warn!(
+                    dir = %dir.display(),
+                    "Could not prune old pre-migration backups: {error}"
+                );
+                Vec::new()
+            }
+        };
+
+    Ok(PreMigrationBackup {
+        dump_path,
+        manifest_path,
+        size_bytes,
+        method,
+        elapsed: started.elapsed(),
+        pruned,
+    })
+}
+
+async fn create_turso_pre_migration_backup(
+    request: PreMigrationBackupRequest<'_>,
+    turso_path: PathBuf,
+    started: Instant,
+) -> Result<PreMigrationBackup, PreMigrationBackupError> {
+    let dir = pre_migration_backup_dir(request.data_dir);
+    prepare_directory(&dir)?;
+    let _backup_lock = acquire_backup_lock(&dir)?;
+    remove_incomplete_backups(&dir);
+
+    let created_at = Utc::now();
+    let stem = format!(
+        "{}-{}",
+        backup_file_stem(created_at, request.binary_version),
+        uuid::Uuid::new_v4()
+    );
+    let dump_name = format!("{stem}.{TURSO_DUMP_EXTENSION}");
+    let partial_name = format!("{dump_name}{PARTIAL_SUFFIX}");
+    let dump_path = dir.join(&dump_name);
+    let partial_path = dir.join(&partial_name);
+    let method = DumpMethod::TursoSnapshot {
+        db_path: turso_path.clone(),
+    };
+
+    info!(
+        path = %dump_path.display(),
+        source = %turso_path.display(),
+        pending_migrations = request.pending_migrations.len(),
+        "Taking embedded Turso pre-migration database backup"
+    );
+
+    let size_bytes = match snapshot_turso_to_gzip(request.db, &turso_path, &partial_path).await {
+        Ok(size) if size > 0 => size,
+        Ok(_) => {
+            remove_quietly(&partial_path).await;
+            return Err(PreMigrationBackupError::EmptyDump {
+                method: method.to_string(),
+                path: dump_path,
+            });
+        }
+        Err(error) => {
+            remove_quietly(&partial_path).await;
+            return Err(PreMigrationBackupError::DumpLaunch {
+                method: method.to_string(),
+                path: dump_path,
+                reason: error.to_string(),
+            });
+        }
+    };
+
+    tokio::fs::rename(&partial_path, &dump_path)
+        .await
+        .map_err(|source| PreMigrationBackupError::Finalize {
+            path: dump_path.clone(),
+            source,
+        })?;
+
+    let manifest_path = dir.join(format!("{stem}.{MANIFEST_EXTENSION}"));
+    let manifest = PreMigrationManifest {
+        format_version: 1,
+        created_at: created_at.to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
+        binary_version: request.binary_version,
+        previous_version: request.previous_version,
+        server_version_num: 0,
+        applied_migrations: request.applied_migrations,
+        pending_migrations: request.pending_migrations,
+        dump_file: dump_name,
+        dump_format: "turso sqlite gzip snapshot",
+        size_bytes,
+        method: method.to_string(),
+        excluded_table_data: &[],
+    };
+    let manifest_json = serde_json::to_vec_pretty(&manifest).map_err(|error| {
+        PreMigrationBackupError::Finalize {
+            path: manifest_path.clone(),
+            source: std::io::Error::other(error),
+        }
+    })?;
+    tokio::fs::write(&manifest_path, manifest_json)
+        .await
+        .map_err(|source| PreMigrationBackupError::Finalize {
+            path: manifest_path.clone(),
+            source,
+        })?;
+    restrict_file_permissions(&dump_path);
+    restrict_file_permissions(&manifest_path);
+
+    let pruned =
+        match prune_old_backups_preserving(&dir, PRE_MIGRATION_BACKUPS_KEPT, Some(&dump_path)) {
+            Ok(pruned) => pruned,
+            Err(error) => {
                 warn!(
                     dir = %dir.display(),
                     "Could not prune old pre-migration backups: {error}"
@@ -1220,18 +1398,26 @@ fn prune_old_backups_preserving(
     protected: Option<&Path>,
 ) -> std::io::Result<Vec<PathBuf>> {
     let dump_suffix = format!(".{DUMP_EXTENSION}");
-    let mut stems: Vec<String> = std::fs::read_dir(dir)?
+    let turso_suffix = format!(".{TURSO_DUMP_EXTENSION}");
+    let mut entries: Vec<(String, &'static str)> = std::fs::read_dir(dir)?
         .filter_map(Result::ok)
         .filter_map(|entry| {
             let name = entry.file_name().to_string_lossy().into_owned();
-            let stem = name.strip_suffix(&dump_suffix)?;
-            stem.starts_with(FILE_PREFIX).then(|| stem.to_string())
+            if let Some(stem) = name.strip_suffix(&dump_suffix) {
+                stem.starts_with(FILE_PREFIX)
+                    .then(|| (stem.to_string(), DUMP_EXTENSION))
+            } else if let Some(stem) = name.strip_suffix(&turso_suffix) {
+                stem.starts_with(FILE_PREFIX)
+                    .then(|| (stem.to_string(), TURSO_DUMP_EXTENSION))
+            } else {
+                None
+            }
         })
         .collect();
     // A UUID does not order retries made in the same second. Preserve the
     // just-completed dump unconditionally, then compare completion mtimes.
-    stems.sort_unstable_by_key(|stem| {
-        let path = dir.join(format!("{stem}.{DUMP_EXTENSION}"));
+    entries.sort_unstable_by_key(|(stem, ext)| {
+        let path = dir.join(format!("{stem}.{ext}"));
         let modified = std::fs::metadata(&path)
             .and_then(|meta| meta.modified())
             .ok();
@@ -1239,8 +1425,8 @@ fn prune_old_backups_preserving(
     });
 
     let mut pruned = Vec::new();
-    for stem in stems.into_iter().skip(keep) {
-        let dump = dir.join(format!("{stem}.{DUMP_EXTENSION}"));
+    for (stem, ext) in entries.into_iter().skip(keep) {
+        let dump = dir.join(format!("{stem}.{ext}"));
         std::fs::remove_file(&dump)?;
         let manifest = dir.join(format!("{stem}.{MANIFEST_EXTENSION}"));
         match std::fs::remove_file(&manifest) {
@@ -1705,5 +1891,86 @@ mod tests {
             backup_dir_identity(&dir)
         );
         assert!(Path::new(&backup_dir_identity(&dir)).is_absolute());
+    }
+
+    #[test]
+    fn parse_turso_db_path_recognizes_embedded_urls_and_rejects_postgres() {
+        assert_eq!(
+            parse_turso_db_path("turso:///var/lib/webcasa/control-plane.db"),
+            Some(PathBuf::from("/var/lib/webcasa/control-plane.db"))
+        );
+        assert_eq!(
+            parse_turso_db_path("sqlite:///tmp/test.db?mode=rwc"),
+            Some(PathBuf::from("/tmp/test.db"))
+        );
+        assert_eq!(
+            parse_turso_db_path("sqlite:/tmp/direct.db"),
+            Some(PathBuf::from("/tmp/direct.db"))
+        );
+        assert_eq!(
+            parse_turso_db_path("file:///tmp/file.db"),
+            Some(PathBuf::from("/tmp/file.db"))
+        );
+        assert_eq!(parse_turso_db_path("sqlite://:memory:"), None);
+        assert_eq!(
+            parse_turso_db_path("postgres://user:pass@localhost:5432/webcasa"),
+            None
+        );
+        assert_eq!(
+            parse_turso_db_path("postgresql://user:pass@localhost:5432/webcasa"),
+            None
+        );
+    }
+
+    #[tokio::test]
+    async fn create_pre_migration_backup_snapshots_embedded_turso_database() {
+        use std::io::Read;
+
+        let data_dir = tempfile::tempdir().expect("temp data dir");
+        let db_file = data_dir.path().join("control-plane.db");
+        let payload = b"SQLite format 3\0embedded-turso-test-payload";
+        std::fs::write(&db_file, payload).expect("write fake sqlite file");
+
+        let mock_db = sea_orm::MockDatabase::new(sea_orm::DatabaseBackend::Sqlite)
+            .append_exec_results([sea_orm::MockExecResult {
+                last_insert_id: 0,
+                rows_affected: 0,
+            }])
+            .into_connection();
+
+        let url = format!("turso://{}", db_file.display());
+        let pending = vec!["m20261215_000001_test".to_string()];
+        let backup = create_pre_migration_backup(PreMigrationBackupRequest {
+            db: &mock_db,
+            database_url: &url,
+            data_dir: data_dir.path(),
+            binary_version: "2.0.0-rc.4",
+            previous_version: Some("2.0.0-rc.3"),
+            applied_migrations: 12,
+            pending_migrations: &pending,
+        })
+        .await
+        .expect("turso pre-migration backup succeeds");
+
+        assert!(backup.dump_path.exists());
+        assert!(backup.manifest_path.exists());
+        assert!(backup
+            .dump_path
+            .file_name()
+            .and_then(|n| n.to_str())
+            .is_some_and(|n| n.ends_with(".turso.db.gz")));
+        assert!(matches!(backup.method, DumpMethod::TursoSnapshot { .. }));
+
+        let gz_bytes = std::fs::read(&backup.dump_path).expect("read gzip backup");
+        let mut decoder = flate2::read::GzDecoder::new(&gz_bytes[..]);
+        let mut decoded = Vec::new();
+        decoder
+            .read_to_end(&mut decoded)
+            .expect("decompress gzip backup");
+        assert_eq!(decoded, payload);
+
+        let manifest_text = std::fs::read_to_string(&backup.manifest_path).expect("read manifest");
+        assert!(manifest_text.contains("turso sqlite gzip snapshot"));
+        assert!(manifest_text.contains("turso_wal_checkpoint_snapshot"));
     }
 }

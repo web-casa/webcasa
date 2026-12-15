@@ -33,6 +33,7 @@
 //! LISTEN, etc. without touching engine code).
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use webcasa_core::{Job, JobReceiver};
 use tracing::{debug, error, info, warn};
@@ -66,24 +67,67 @@ impl BackupJobProcessor {
         self,
         mut receiver: Box<dyn JobReceiver>,
     ) -> Result<(), BackupJobProcessorError> {
-        info!("BackupJobProcessor: starting consumer loop");
-        loop {
-            let job = match receiver.recv().await {
-                Ok(j) => j,
-                Err(webcasa_core::QueueError::ChannelClosed) => {
-                    info!("BackupJobProcessor: channel closed, exiting");
-                    return Err(BackupJobProcessorError::ChannelClosed);
-                }
-                Err(e) => {
-                    // Broadcast lag / other transient errors: log and keep
-                    // going. The next recv() will return the next available
-                    // job.
-                    warn!("BackupJobProcessor: receive error (continuing): {}", e);
-                    continue;
-                }
-            };
+        const RECONCILE_INTERVAL: Duration = Duration::from_secs(60);
+        const PENDING_RECONCILE_MIN_AGE: Duration = Duration::from_secs(30);
 
-            self.handle_job(job).await;
+        info!("BackupJobProcessor: starting consumer loop");
+        let mut reconcile_tick = tokio::time::interval(RECONCILE_INTERVAL);
+        reconcile_tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+        // Skip the immediate first tick; boot-time orphan reconcile already ran.
+        reconcile_tick.tick().await;
+
+        loop {
+            tokio::select! {
+                recv_res = receiver.recv() => {
+                    let job = match recv_res {
+                        Ok(j) => j,
+                        Err(webcasa_core::QueueError::ChannelClosed) => {
+                            info!("BackupJobProcessor: channel closed, exiting");
+                            return Err(BackupJobProcessorError::ChannelClosed);
+                        }
+                        Err(e) => {
+                            // Broadcast lag / other transient errors: immediately sweep
+                            // durable `pending` rows so any dropped BackupRequested is
+                            // recovered without waiting for the next periodic tick.
+                            warn!("BackupJobProcessor: receive error (reconciling pending backups): {}", e);
+                            if let Err(reconcile_err) = self
+                                .executor
+                                .reconcile_pending_backups(Duration::from_secs(0))
+                                .await
+                            {
+                                warn!(
+                                    error = %reconcile_err,
+                                    "BackupJobProcessor: pending backup reconcile after receive error failed",
+                                );
+                            }
+                            continue;
+                        }
+                    };
+
+                    self.handle_job(job).await;
+                }
+                _ = reconcile_tick.tick() => {
+                    match self
+                        .executor
+                        .reconcile_pending_backups(PENDING_RECONCILE_MIN_AGE)
+                        .await
+                    {
+                        Ok(requeued) if requeued > 0 => {
+                            info!(
+                                requeued,
+                                "BackupJobProcessor: periodic compensation sweep re-dispatched stranded pending backups",
+                            );
+                        }
+                        Ok(_) => {}
+                        Err(reconcile_err) => {
+                            warn!(
+                                error = %reconcile_err,
+                                "BackupJobProcessor: periodic pending backup compensation sweep failed",
+                            );
+                        }
+                    }
+                }
+            }
         }
     }
 

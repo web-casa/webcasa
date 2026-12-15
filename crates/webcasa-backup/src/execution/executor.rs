@@ -396,6 +396,90 @@ impl BackupExecutor {
         Ok(backups)
     }
 
+    /// Durable outbox compensation sweep: find `backups` rows that remain in
+    /// `pending` past `min_age` while not present in `in_flight` (e.g., because
+    /// the in-process broadcast queue lagged or `queue.send` failed after commit)
+    /// and re-dispatch them using the durable `dispatch` metadata stored on the
+    /// row. Legacy/orphan `pending` rows without dispatch metadata older than 5
+    /// minutes are transitioned to `failed` so they never stay stuck forever.
+    ///
+    /// Returns the number of rows re-dispatched.
+    pub async fn reconcile_pending_backups(
+        &self,
+        min_age: Duration,
+    ) -> Result<usize, sea_orm::DbErr> {
+        use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QueryOrder, QuerySelect};
+
+        let now = chrono::Utc::now();
+        let cutoff = now - chrono::Duration::from_std(min_age).unwrap_or_default();
+        let orphan_cutoff = now - chrono::Duration::minutes(5);
+
+        let pending_rows = webcasa_entities::backups::Entity::find()
+            .filter(webcasa_entities::backups::Column::State.eq("pending"))
+            .filter(webcasa_entities::backups::Column::StartedAt.lte(cutoff))
+            .order_by_asc(webcasa_entities::backups::Column::StartedAt)
+            .limit(50)
+            .all(self.inner.db.as_ref())
+            .await?;
+
+        let mut requeued = 0usize;
+        for row in pending_rows {
+            if self.inner.in_flight.lock().await.contains_key(&row.id) {
+                continue;
+            }
+            if let Some(params) = parse_dispatch_metadata(row.id, &row.metadata) {
+                match self.spawn(params).await {
+                    Ok(()) => {
+                        requeued += 1;
+                        info!(
+                            backup_id = row.id,
+                            "BackupExecutor: re-dispatched stranded pending backup from durable metadata",
+                        );
+                    }
+                    Err(SpawnError::AlreadyInFlight { .. }) => {}
+                    Err(SpawnError::UnknownEngine { engine, .. }) => {
+                        warn!(
+                            backup_id = row.id,
+                            engine = %engine,
+                            "BackupExecutor: pending backup references unknown engine; marked failed",
+                        );
+                    }
+                    Err(SpawnError::EngineUnavailableHere { engine, reason, .. }) => {
+                        warn!(
+                            backup_id = row.id,
+                            engine = %engine,
+                            reason = %reason,
+                            "BackupExecutor: pending backup engine unavailable here; marked failed",
+                        );
+                    }
+                    Err(SpawnError::Database(error)) => {
+                        warn!(
+                            backup_id = row.id,
+                            error = %error,
+                            "BackupExecutor: database error while re-dispatching pending backup",
+                        );
+                    }
+                }
+            } else if row.started_at <= orphan_cutoff {
+                let reason = "Backup remained pending without durable dispatch metadata; marking failed";
+                if let Err(error) = fail_live_backup(self.inner.db.as_ref(), row.id, reason).await {
+                    warn!(
+                        backup_id = row.id,
+                        error = %error,
+                        "BackupExecutor: failed to expire stranded pending backup without dispatch metadata",
+                    );
+                } else {
+                    warn!(
+                        backup_id = row.id,
+                        "BackupExecutor: marked stranded pending backup without dispatch metadata as failed",
+                    );
+                }
+            }
+        }
+
+        Ok(requeued)
+    }
+
     // ── Internal ──────────────────────────────────────────────────────────
 
     fn spawn_task(
@@ -907,6 +991,32 @@ async fn run_with_retries(
     Err(last_err.unwrap_or_else(|| BackupError::Failed {
         reason: "Engine retries exhausted with no recorded error".to_string(),
     }))
+}
+
+/// Parse durable `dispatch` parameters embedded in `backups.metadata`.
+fn parse_dispatch_metadata(backup_id: i32, metadata: &str) -> Option<SpawnParams> {
+    let root: serde_json::Value = serde_json::from_str(metadata).ok()?;
+    let dispatch = root.get("dispatch")?.as_object()?;
+    let engine = dispatch.get("engine")?.as_str()?.trim();
+    if engine.is_empty() {
+        return None;
+    }
+    let params = dispatch
+        .get("params")
+        .cloned()
+        .unwrap_or_else(|| serde_json::json!({}));
+    let max_runtime_secs = dispatch
+        .get("max_runtime_secs")
+        .and_then(|v| v.as_i64())
+        .filter(|&v| v > 0)
+        .unwrap_or(4 * 60 * 60);
+
+    Some(SpawnParams {
+        backup_id,
+        engine: engine.to_string(),
+        params,
+        max_runtime_secs,
+    })
 }
 
 #[cfg(test)]
@@ -2370,5 +2480,27 @@ pub(super) mod tests {
         );
         assert_eq!(parent_of(finished.id).state, "completed");
         assert_eq!(child_of(finished_child.id).state, "completed");
+    }
+
+    #[test]
+    fn parse_dispatch_metadata_extracts_valid_payload_and_rejects_missing() {
+        let valid = serde_json::json!({
+            "engine": "control_plane",
+            "dispatch": {
+                "engine": "control_plane",
+                "params": { "s3_source_id": 7, "schedule_id": 3 },
+                "max_runtime_secs": 3600
+            }
+        })
+        .to_string();
+        let parsed = parse_dispatch_metadata(42, &valid).expect("valid dispatch metadata");
+        assert_eq!(parsed.backup_id, 42);
+        assert_eq!(parsed.engine, "control_plane");
+        assert_eq!(parsed.params["s3_source_id"], 7);
+        assert_eq!(parsed.max_runtime_secs, 3600);
+
+        let missing = serde_json::json!({ "engine": "control_plane" }).to_string();
+        assert!(parse_dispatch_metadata(42, &missing).is_none());
+        assert!(parse_dispatch_metadata(42, "not-json").is_none());
     }
 }

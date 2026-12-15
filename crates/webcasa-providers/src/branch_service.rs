@@ -852,11 +852,90 @@ impl DatabaseBranchService {
         })
     }
 
+    /// Reconcile stale interrupted `creating` / `reaping` branch rows whose
+    /// lease exceeded 15 minutes (well past `CLONE_TIMEOUT = 5m`) so crash or
+    /// task cancellation never leaves rows permanently stuck.
+    async fn reconcile_interrupted_branches(&self, now: DateTime<Utc>) {
+        let stale_cutoff = now - ChronoDuration::minutes(15);
+
+        // 1. Stale `reaping` rows: if the underlying service is already gone,
+        //    delete the branch row; otherwise revert to `ready` so the reaper retries.
+        if let Ok(stale_reaping) = external_service_branches::Entity::find()
+            .filter(external_service_branches::Column::Status.eq("reaping"))
+            .filter(external_service_branches::Column::UpdatedAt.lte(stale_cutoff))
+            .all(self.db.as_ref())
+            .await
+        {
+            for row in stale_reaping {
+                let svc_exists = external_services::Entity::find_by_id(row.service_id)
+                    .one(self.db.as_ref())
+                    .await
+                    .ok()
+                    .flatten()
+                    .is_some();
+                if !svc_exists {
+                    let _ = external_service_branches::Entity::delete_by_id(row.id)
+                        .exec(self.db.as_ref())
+                        .await;
+                    info!(
+                        service_id = row.service_id,
+                        branch_name = %row.branch_name,
+                        "Cleaned up stale reaping branch row whose service was already deleted"
+                    );
+                } else {
+                    let _ = external_service_branches::Entity::update_many()
+                        .col_expr(
+                            external_service_branches::Column::Status,
+                            sea_orm::sea_query::Expr::value("ready"),
+                        )
+                        .col_expr(
+                            external_service_branches::Column::UpdatedAt,
+                            sea_orm::sea_query::Expr::value(now),
+                        )
+                        .filter(external_service_branches::Column::Id.eq(row.id))
+                        .filter(external_service_branches::Column::Status.eq("reaping"))
+                        .exec(self.db.as_ref())
+                        .await;
+                    warn!(
+                        service_id = row.service_id,
+                        branch_name = %row.branch_name,
+                        "Reverted stale reaping branch row back to ready for retry"
+                    );
+                }
+            }
+        }
+
+        // 2. Stale `creating` rows: mark `failed` instead of blindly deleting an
+        //    uncertain service so operators can inspect or remove it explicitly.
+        if let Ok(res) = external_service_branches::Entity::update_many()
+            .col_expr(
+                external_service_branches::Column::Status,
+                sea_orm::sea_query::Expr::value("failed"),
+            )
+            .col_expr(
+                external_service_branches::Column::UpdatedAt,
+                sea_orm::sea_query::Expr::value(now),
+            )
+            .filter(external_service_branches::Column::Status.eq("creating"))
+            .filter(external_service_branches::Column::UpdatedAt.lte(stale_cutoff))
+            .exec(self.db.as_ref())
+            .await
+        {
+            if res.rows_affected > 0 {
+                warn!(
+                    count = res.rows_affected,
+                    "Marked stale interrupted creating database branch rows as failed"
+                );
+            }
+        }
+    }
+
     /// Reap all expired branches (`status = 'ready' AND expires_at <= now()`)
     /// using an atomic conditional claim (`status = 'reaping'`) so concurrent
     /// extend/promote calls can never lose data.
     pub async fn reap_expired_branches(&self) -> usize {
         let now = Utc::now();
+        self.reconcile_interrupted_branches(now).await;
         let expired = match external_service_branches::Entity::find()
             .filter(external_service_branches::Column::Status.eq("ready"))
             .filter(external_service_branches::Column::ExpiresAt.is_not_null())

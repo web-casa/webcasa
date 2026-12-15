@@ -1208,46 +1208,51 @@ impl SshClientPool {
             let mut partial = String::new();
             let deadline = tokio::time::Instant::now() + max_duration;
 
-            loop {
-                let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
-                if remaining.is_zero() {
+            'stream: loop {
+                if tokio::time::Instant::now() >= deadline {
                     break;
                 }
-                match tokio::time::timeout(remaining, channel.wait()).await {
-                    Ok(Some(ChannelMsg::Data { data }))
-                    | Ok(Some(ChannelMsg::ExtendedData { data, .. })) => {
+                let msg = tokio::select! {
+                    biased;
+                    _ = tx.closed() => break 'stream,
+                    _ = tokio::time::sleep_until(deadline) => break 'stream,
+                    m = channel.wait() => m,
+                };
+                match msg {
+                    Some(ChannelMsg::Data { data })
+                    | Some(ChannelMsg::ExtendedData { data, .. }) => {
                         let text = String::from_utf8_lossy(&data);
                         partial.push_str(&text);
                         while let Some(pos) = partial.find('\n') {
                             let line: String = partial.drain(..=pos).collect();
                             let clean = redactor.redact(line.trim_end_matches(&['\r', '\n'][..]));
-                            if tx.send(clean).await.is_err() {
-                                let _ = channel.close().await;
-                                let _ = handle
-                                    .disconnect(russh::Disconnect::ByApplication, "", "en")
-                                    .await;
-                                return;
+                            match tokio::time::timeout_at(deadline, tx.send(clean)).await {
+                                Ok(Ok(())) => {}
+                                _ => break 'stream,
                             }
                         }
                         // Prevent unbounded growth on a single line without newline.
                         if partial.len() > 16 * 1024 {
                             let chunk = std::mem::take(&mut partial);
-                            if tx.send(redactor.redact(&chunk)).await.is_err() {
-                                break;
+                            match tokio::time::timeout_at(deadline, tx.send(redactor.redact(&chunk))).await {
+                                Ok(Ok(())) => {}
+                                _ => break 'stream,
                             }
                         }
                     }
-                    Ok(Some(ChannelMsg::Close)) | Ok(None) | Err(_) => break,
-                    Ok(Some(_)) => {}
+                    Some(ChannelMsg::Close) | None => break 'stream,
+                    Some(_) => {}
                 }
             }
-            if !partial.is_empty() {
-                let _ = tx.send(redactor.redact(&partial)).await;
+            if !partial.is_empty() && tokio::time::Instant::now() < deadline {
+                let _ = tokio::time::timeout_at(deadline, tx.send(redactor.redact(&partial))).await;
             }
-            let _ = channel.close().await;
-            let _ = handle
-                .disconnect(russh::Disconnect::ByApplication, "", "en")
-                .await;
+            let _ = tokio::time::timeout(Duration::from_secs(2), channel.close()).await;
+            let _ = tokio::time::timeout(
+                Duration::from_secs(2),
+                handle.disconnect(russh::Disconnect::ByApplication, "", "en"),
+            )
+            .await;
         });
 
         Ok(rx)

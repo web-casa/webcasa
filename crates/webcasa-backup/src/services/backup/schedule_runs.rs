@@ -762,6 +762,12 @@ RETURNING id
         // ──         opts out of control-plane coverage). ─────────────────────
         if schedule.include_control_plane {
             let cp_uuid = Uuid::new_v4().to_string();
+            let cp_params = serde_json::json!({
+                "s3_source_id": schedule.s3_source_id,
+                "schedule_id": schedule.id,
+                "run_id": run_id,
+            });
+            let cp_max_runtime_secs = schedule.max_runtime_secs.unwrap_or(4 * 60 * 60);
             let cp_backup = webcasa_entities::backups::ActiveModel {
                 id: sea_orm::NotSet,
                 name: Set(format!("Backup {}", cp_uuid)),
@@ -790,6 +796,11 @@ RETURNING id
                     "run_id": run_id,
                     "expected_service_ids": expected_service_ids,
                     "timestamp": now.to_rfc3339(),
+                    "dispatch": {
+                        "engine": "control_plane",
+                        "params": cp_params,
+                        "max_runtime_secs": cp_max_runtime_secs,
+                    },
                 })
                 .to_string()),
             };
@@ -799,12 +810,8 @@ RETURNING id
             deferred_messages.push(webcasa_core::BackupRequestedJob {
                 backup_id: cp_backup_row.id,
                 engine: "control_plane".to_string(),
-                params: serde_json::json!({
-                    "s3_source_id": schedule.s3_source_id,
-                    "schedule_id": schedule.id,
-                    "run_id": run_id,
-                }),
-                max_runtime_secs: schedule.max_runtime_secs.unwrap_or(4 * 60 * 60),
+                params: cp_params,
+                max_runtime_secs: cp_max_runtime_secs,
             });
             jobs.push(EnqueuedJob {
                 backup_id: cp_backup_row.id,
@@ -902,7 +909,7 @@ RETURNING id
                     schedule_id = schedule.id,
                     backup_id,
                     error = %e,
-                    "enqueue_scheduled_run: queue.send failed (row committed but not dispatched)",
+                    "enqueue_scheduled_run: queue.send failed; pending row carries durable dispatch metadata for BackupJobProcessor compensation sweep",
                 );
             }
         }
@@ -942,6 +949,7 @@ RETURNING id
 
         let backup_uuid = Uuid::new_v4().to_string();
         let now = chrono::Utc::now();
+        let max_runtime_secs = trigger.max_runtime_secs.unwrap_or(4 * 60 * 60);
         let new_backup = webcasa_entities::backups::ActiveModel {
             id: sea_orm::NotSet,
             name: Set(format!("Backup {}", backup_uuid)),
@@ -966,6 +974,11 @@ RETURNING id
                 "engine": trigger.engine,
                 "async_runner": true,
                 "timestamp": now.to_rfc3339(),
+                "dispatch": {
+                    "engine": trigger.engine,
+                    "params": trigger.params,
+                    "max_runtime_secs": max_runtime_secs,
+                },
             })
             .to_string()),
         };
@@ -973,9 +986,9 @@ RETURNING id
         let backup = new_backup.insert(self.db.as_ref()).await?;
         let backup_id = backup.id;
 
-        // Publish to the queue. If publish fails the row is left in
-        // `pending`; the next boot's reconcile will flip it to `failed`.
-        let max_runtime_secs = trigger.max_runtime_secs.unwrap_or(4 * 60 * 60);
+        // Publish to the queue. If publish fails the row carries durable
+        // dispatch metadata so BackupJobProcessor's compensation sweep picks
+        // it up without losing the request.
         if let Err(e) = self
             .queue
             .send(webcasa_core::Job::BackupRequested(
@@ -1064,6 +1077,14 @@ RETURNING id
         backups_metadata.insert(
             "timestamp".to_string(),
             serde_json::Value::String(now.to_rfc3339()),
+        );
+        backups_metadata.insert(
+            "dispatch".to_string(),
+            serde_json::json!({
+                "engine": trigger.engine,
+                "params": trigger.params,
+                "max_runtime_secs": trigger.max_runtime_secs.unwrap_or(4 * 60 * 60),
+            }),
         );
         if let Some(ctx) = schedule_ctx {
             backups_metadata.insert(

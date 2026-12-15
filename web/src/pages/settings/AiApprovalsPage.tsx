@@ -55,12 +55,30 @@ interface SshApprovalItem {
   id: string
   server_id: number
   action_type: string
+  summary?: Record<string, unknown> | null
   summary_json?: string
   requested_by_user_id: number
   requested_via: string
   status: string
   expires_at: string
   created_at: string
+}
+
+function parseSshSummary(item: SshApprovalItem): Record<string, unknown> | null {
+  if (item.summary && typeof item.summary === 'object' && !Array.isArray(item.summary)) {
+    return Object.keys(item.summary).length > 0 ? item.summary : null
+  }
+  if (typeof item.summary_json === 'string' && item.summary_json.trim()) {
+    try {
+      const parsed = JSON.parse(item.summary_json)
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        return Object.keys(parsed).length > 0 ? (parsed as Record<string, unknown>) : null
+      }
+    } catch {
+      return null
+    }
+  }
+  return null
 }
 
 interface SshApprovalListResponse {
@@ -496,60 +514,85 @@ export function AiApprovalsPage() {
               {t('settings.aiApprovals.emptySsh')}
             </p>
           ) : (
-            sshRows.map((item) => (
-              <div
-                key={item.id}
-                className="flex flex-col gap-3 rounded-lg border p-4 sm:flex-row sm:items-center sm:justify-between"
-              >
-                <div className="space-y-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <code className="text-sm font-semibold">
-                      {item.action_type}
-                    </code>
-                    <Badge variant="secondary">
-                      {t('settings.aiApprovals.serverLabel', {
-                        id: String(item.server_id),
+            sshRows.map((item) => {
+              const summaryObj = parseSshSummary(item)
+              return (
+                <div
+                  key={item.id}
+                  className="flex flex-col gap-3 rounded-lg border p-4 sm:flex-row sm:items-start sm:justify-between"
+                >
+                  <div className="min-w-0 flex-1 space-y-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <code className="text-sm font-semibold">
+                        {item.action_type}
+                      </code>
+                      <Badge variant="secondary">
+                        {t('settings.aiApprovals.serverLabel', {
+                          id: String(item.server_id),
+                        })}
+                      </Badge>
+                      <Badge variant="outline">{item.requested_via}</Badge>
+                    </div>
+                    {summaryObj ? (
+                      <div className="rounded-md bg-muted/50 px-3 py-2 text-xs">
+                        <div className="grid gap-1 sm:grid-cols-2">
+                          {Object.entries(summaryObj).map(([k, v]) => (
+                            <div key={k} className="truncate">
+                              <span className="font-medium text-muted-foreground">
+                                {k}:{' '}
+                              </span>
+                              <code className="text-foreground">
+                                {typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean'
+                                  ? String(v)
+                                  : JSON.stringify(v)}
+                              </code>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="rounded-md border border-destructive/40 bg-destructive/5 px-3 py-1.5 text-xs text-destructive">
+                        缺少可核验的操作目标摘要，已禁止直接批准。
+                      </div>
+                    )}
+                    <div className="text-xs text-muted-foreground">
+                      {t('settings.aiApprovals.expiresAt', {
+                        time: new Date(item.expires_at).toLocaleString(),
                       })}
-                    </Badge>
-                    <Badge variant="outline">{item.requested_via}</Badge>
+                    </div>
                   </div>
-                  <div className="text-xs text-muted-foreground">
-                    {t('settings.aiApprovals.expiresAt', {
-                      time: new Date(item.expires_at).toLocaleString(),
-                    })}
+                  <div className="flex items-center gap-2 shrink-0">
+                    <Button
+                      size="sm"
+                      disabled={sshDecisionMutation.isPending || !summaryObj}
+                      onClick={() =>
+                        sshDecisionMutation.mutate({
+                          id: item.id,
+                          decision: 'approve',
+                        })
+                      }
+                    >
+                      <CheckCircle2 className="mr-1.5 h-4 w-4" />
+                      {t('settings.aiApprovals.approveBtn')}
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={sshDecisionMutation.isPending}
+                      onClick={() =>
+                        sshDecisionMutation.mutate({
+                          id: item.id,
+                          decision: 'reject',
+                        })
+                      }
+                    >
+                      <XCircle className="mr-1.5 h-4 w-4" />
+                      {t('settings.aiApprovals.rejectBtn')}
+                    </Button>
                   </div>
                 </div>
-                <div className="flex items-center gap-2 shrink-0">
-                  <Button
-                    size="sm"
-                    disabled={sshDecisionMutation.isPending}
-                    onClick={() =>
-                      sshDecisionMutation.mutate({
-                        id: item.id,
-                        decision: 'approve',
-                      })
-                    }
-                  >
-                    <CheckCircle2 className="mr-1.5 h-4 w-4" />
-                    {t('settings.aiApprovals.approveBtn')}
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    disabled={sshDecisionMutation.isPending}
-                    onClick={() =>
-                      sshDecisionMutation.mutate({
-                        id: item.id,
-                        decision: 'reject',
-                      })
-                    }
-                  >
-                    <XCircle className="mr-1.5 h-4 w-4" />
-                    {t('settings.aiApprovals.rejectBtn')}
-                  </Button>
-                </div>
-              </div>
-            ))
+              )
+            })
           )}
         </CardContent>
       </Card>

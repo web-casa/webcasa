@@ -163,6 +163,11 @@ impl BackupEngine for ControlPlaneEngine {
         // ── Params + S3 client ───────────────────────────────────────────────
         let s3_source_id = v2_common::require_i32_param(&ctx.params, "s3_source_id")?;
 
+        let database_url = deps.config_service.get_database_url();
+        if let Some(turso_path) = crate::pre_migration::parse_turso_db_path(&database_url) {
+            return run_turso_control_plane_backup(ctx, &deps, s3_source_id, &turso_path).await;
+        }
+
         // Match the running server's major so the dump tools are
         // version-compatible, and settle how the dump runs before any other
         // work: without Docker and without a usable client nothing below can
@@ -383,6 +388,124 @@ impl BackupEngine for ControlPlaneEngine {
             compression: "gzip".to_string(),
         })
     }
+}
+
+/// Embedded Turso / SQLite control-plane backup path: checkpoints WAL,
+/// stream-gzips the local database file, and uploads it to S3 with its
+/// metadata companion without requiring Docker or `pg_dump`.
+async fn run_turso_control_plane_backup(
+    ctx: &BackupContext,
+    deps: &ControlPlaneDeps,
+    s3_source_id: i32,
+    turso_path: &std::path::Path,
+) -> Result<BackupOutcome, BackupError> {
+    let backup_id = ctx.backup_id;
+    let (s3_source, s3_client) = v2_common::load_and_build_s3_client(
+        deps.db.as_ref(),
+        &deps.encryption_service,
+        s3_source_id,
+        "control-plane-engine-turso",
+    )
+    .await?;
+    v2_common::assert_bucket_reachable(&s3_client, &s3_source.bucket_name).await?;
+
+    let backup_uuid = v2_common::load_backup_uuid(deps.db.as_ref(), backup_id).await?;
+    let s3_key = v2_common::build_dump_s3_key(&s3_source.bucket_path, &backup_uuid, "turso.db.gz");
+
+    info!(
+        backup_id,
+        s3_key = %s3_key,
+        bucket = %s3_source.bucket_name,
+        source = %turso_path.display(),
+        "ControlPlaneEngine: S3 validated, snapshotting embedded Turso database",
+    );
+
+    let backup_dir = v2_common::ensure_backup_tmpdir(&deps.config_service).await?;
+    let attempt =
+        DumpAttempt::new_in(&backup_dir, CONTROL_PLANE_TOOL, ENGINE_KEY, &backup_uuid)?;
+    let host_dump_path = attempt.host_path("control-plane.turso.db.gz");
+
+    let file_size = crate::pre_migration::snapshot_turso_to_gzip(
+        deps.db.as_ref(),
+        turso_path,
+        &host_dump_path,
+    )
+    .await
+    .map_err(|error| BackupError::Failed {
+        reason: format!(
+            "embedded Turso snapshot failed for {} (backup {backup_id}): {error}",
+            turso_path.display()
+        ),
+    })?;
+
+    if file_size == 0 {
+        return Err(BackupError::Failed {
+            reason: format!(
+                "embedded Turso snapshot for {} (backup {backup_id}) produced 0 bytes",
+                turso_path.display()
+            ),
+        });
+    }
+
+    let file_size = i64::try_from(file_size).map_err(|_| BackupError::Failed {
+        reason: format!(
+            "embedded Turso snapshot for backup {backup_id} is larger than i64::MAX bytes"
+        ),
+    })?;
+    let host_dump_path_str = host_dump_path.to_string_lossy().into_owned();
+
+    if ctx.cancel.is_cancelled() {
+        return Err(BackupError::Cancelled);
+    }
+
+    let tags = v2_common::BackupTags::load_for_backup(&ctx.db, ctx.backup_id).await;
+    v2_common::upload_file(
+        &s3_client,
+        &s3_source.bucket_name,
+        &s3_key,
+        &host_dump_path_str,
+        "application/x-gzip",
+        file_size,
+        Some(&tags),
+        &ctx.cancel,
+    )
+    .await
+    .map_err(|error| {
+        DumpCaptureError::upload(CONTROL_PLANE_TOOL, &s3_source.bucket_name, &s3_key, error)
+    })?;
+    drop(attempt);
+
+    info!(
+        backup_id,
+        bucket = %s3_source.bucket_name,
+        key = %s3_key,
+        size_bytes = file_size,
+        "ControlPlaneEngine: embedded Turso snapshot uploaded",
+    );
+
+    let metadata_key = v2_common::derive_metadata_key(&s3_key);
+    v2_common::write_metadata_companion(
+        &s3_client,
+        &s3_source.bucket_name,
+        &metadata_key,
+        ENGINE_KEY,
+        &backup_uuid,
+        &s3_key,
+        file_size,
+        s3_source_id,
+        "gzip",
+        Some(serde_json::json!({
+            "backend": "turso",
+            "method": "turso_wal_checkpoint_snapshot",
+        })),
+    )
+    .await?;
+
+    Ok(BackupOutcome {
+        location: s3_key,
+        size_bytes: Some(file_size),
+        compression: "gzip".to_string(),
+    })
 }
 
 /// What control-plane backups will do on a server without Docker, for the
