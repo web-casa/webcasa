@@ -1234,7 +1234,14 @@ pub fn validate_node_private_address(addr: &str) -> Result<std::net::IpAddr, Nod
         addr: addr.to_string(),
     })?;
 
-    match ip {
+    // Normalize IPv4-mapped IPv6 addresses (e.g. `::ffff:127.0.0.1`,
+    // `::ffff:169.254.169.254`) so they are checked by the IPv4 ruleset.
+    let normalized_ip = match ip {
+        IpAddr::V6(v6) => v6.to_ipv4_mapped().map(IpAddr::V4).unwrap_or(ip),
+        other => other,
+    };
+
+    match normalized_ip {
         IpAddr::V4(v4) => {
             if v4.is_loopback() {
                 return Err(NodeAddressError::ReservedRange {
@@ -1327,45 +1334,90 @@ fn node_registration_uses_mtls(cluster_requires_mtls: bool, csr_present: bool) -
 }
 
 /// Validate that an api_address is a safe host:port pair.
-/// Rejects cloud metadata IPs, loopback, and link-local ranges to prevent SSRF.
+/// Rejects cloud metadata IPs, loopback, link-local, multicast, and known
+/// internal/metadata hostnames (including bracketed IPv6 and IPv4-mapped IPv6)
+/// to prevent SSRF.
 fn is_safe_api_address(addr: &str) -> bool {
-    // Must be host:port format
-    let Some((host, port_str)) = addr.rsplit_once(':') else {
+    let trimmed = addr.trim();
+    // Must be host:port format (supports `[ipv6]:port`)
+    let Some((raw_host, port_str)) = trimmed.rsplit_once(':') else {
         return false;
     };
-    // Port must be a valid number
-    if port_str.parse::<u16>().is_err() {
+    if raw_host.is_empty() || port_str.parse::<u16>().is_err() {
         return false;
     }
-    // Reject if host contains path separators (injection attempt)
-    if host.contains('/') || host.contains('@') || host.contains('#') {
+    // Reject if host contains URL/path delimiters or whitespace
+    if raw_host.contains('/')
+        || raw_host.contains('@')
+        || raw_host.contains('#')
+        || raw_host.contains('?')
+        || raw_host.contains('\\')
+        || raw_host.chars().any(char::is_whitespace)
+    {
         return false;
     }
-    // Check IP-based addresses against blocklist
+
+    // Unwrap bracketed IPv6 literals like `[::1]`
+    let host = if raw_host.starts_with('[') || raw_host.ends_with(']') {
+        match raw_host
+            .strip_prefix('[')
+            .and_then(|s| s.strip_suffix(']'))
+        {
+            Some(inner) if !inner.is_empty() => inner,
+            _ => return false,
+        }
+    } else {
+        raw_host
+    };
+
+    // Check IP-based addresses (normalizing IPv4-mapped IPv6 first)
     if let Ok(ip) = host.parse::<std::net::IpAddr>() {
         use std::net::IpAddr;
-        match ip {
+        let normalized = match ip {
+            IpAddr::V6(v6) => v6.to_ipv4_mapped().map(IpAddr::V4).unwrap_or(ip),
+            other => other,
+        };
+        match normalized {
             IpAddr::V4(v4) => {
-                // Block cloud metadata (169.254.169.254), link-local, loopback
                 if v4.is_loopback()
                     || v4.is_link_local()
                     || v4.is_broadcast()
                     || v4.is_unspecified()
+                    || v4.is_multicast()
                 {
                     return false;
                 }
-                // Block AWS/GCP/Azure metadata endpoint specifically
                 let octets = v4.octets();
                 if octets[0] == 169 && octets[1] == 254 {
                     return false;
                 }
             }
             IpAddr::V6(v6) => {
-                if v6.is_loopback() || v6.is_unspecified() {
+                let seg = v6.segments();
+                let is_link_local = (seg[0] & 0xffc0) == 0xfe80;
+                if v6.is_loopback() || v6.is_unspecified() || v6.is_multicast() || is_link_local {
                     return false;
                 }
             }
         }
+        return true;
+    }
+
+    // Reject bracketed non-IP hosts
+    if raw_host.starts_with('[') {
+        return false;
+    }
+
+    // Reject known loopback and cloud metadata hostnames
+    let lower = host.trim_end_matches('.').to_ascii_lowercase();
+    if lower == "localhost"
+        || lower.ends_with(".localhost")
+        || lower == "metadata.google.internal"
+        || lower == "metadata.goog"
+        || lower == "instance-data"
+        || lower.ends_with(".internal")
+    {
+        return false;
     }
     true
 }
@@ -4382,6 +4434,8 @@ async fn proxy_edge_query(
 
     let client = reqwest::Client::builder()
         .timeout(std::time::Duration::from_secs(10))
+        .redirect(reqwest::redirect::Policy::none())
+        .no_proxy()
         .build()
         .map_err(|e| {
             problemdetails::new(StatusCode::INTERNAL_SERVER_ERROR)
@@ -4393,10 +4447,7 @@ async fn proxy_edge_query(
 
     for node in &edge_nodes {
         let api_address = match node.labels.get("api_address").and_then(|v| v.as_str()) {
-            Some(addr) => {
-                // Replace 0.0.0.0 with 127.0.0.1 — 0.0.0.0 is a listen address, not routable
-                addr.replace("0.0.0.0", "127.0.0.1")
-            }
+            Some(addr) => addr.trim().to_string(),
             None => {
                 warn!(
                     "Edge node {} has no api_address in labels, skipping",

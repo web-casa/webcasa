@@ -135,8 +135,10 @@
     </div>
 
     <script type="module">
-        // Import WASM module for high-performance PoW solving
-        import init, { solve_challenge, verify_solution } from '/api/__temps/temps_captcha_wasm.js';
+        // Dynamically load the optional WASM solver so an empty/missing WASM
+        // bundle never breaks module linking and always falls back to the
+        // built-in pure JavaScript WebCrypto SHA-256 solver below.
+        const WASM_SOLVER_URL = '/api/__temps/temps_captcha_wasm.js';
 
         // The server-signed token is the proof-of-work input. Values come
         // from escaped data attributes, never from inline script literals.
@@ -162,26 +164,23 @@
             }
         }
 
-        // Solve the proof-of-work challenge using WASM
+        // Solve the proof-of-work challenge using WASM when available, else JS fallback
         async function solveChallenge(challenge, difficulty) {
             const startTime = Date.now();
 
             try {
-                // Initialize WASM module
-                await init();
-                console.log('✅ WASM module loaded successfully');
-
-                // Call WASM solver with progress callback
-                const nonce = await solve_challenge(challenge, difficulty, onProgress);
+                const wasmMod = await import(WASM_SOLVER_URL);
+                if (typeof wasmMod?.default !== 'function' || typeof wasmMod?.solve_challenge !== 'function') {
+                    throw new Error('WASM solver exports unavailable');
+                }
+                await wasmMod.default();
+                const nonce = await wasmMod.solve_challenge(challenge, difficulty, onProgress);
                 const elapsedTime = Date.now() - startTime;
 
                 console.log(`✅ Solution found in ${elapsedTime}ms using WASM! Nonce: ${nonce}`);
                 return nonce.toString();
             } catch (error) {
-                console.error('❌ WASM solver error:', error);
-                console.log('⚠️ Falling back to pure JavaScript solver...');
-
-                // Fallback to pure JavaScript implementation
+                console.warn('⚠️ WASM solver unavailable, falling back to pure JavaScript solver:', error);
                 return await solveChallengeFallback(challenge, difficulty);
             }
         }

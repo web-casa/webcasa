@@ -497,6 +497,7 @@ export function ServiceDataBrowser() {
       sortField?: string
       sortOrder?: 'asc' | 'desc'
       page?: number
+      offset?: number
       commitToActiveTab?: boolean
     }
   ) => {
@@ -513,20 +514,17 @@ export function ServiceDataBrowser() {
     const nextSortField = opts?.sortField ?? ''
     const nextSortOrder = opts?.sortOrder ?? 'asc'
     const nextPage = opts?.page ?? 1
+    const nextOffset =
+      typeof opts?.offset === 'number' && Number.isFinite(opts.offset) && opts.offset >= 0
+        ? opts.offset
+        : (nextPage - 1) * pageSize
 
     setDataFilter(nextFilter)
     setDataFilterInput(nextFilterInput)
     setDataSortField(nextSortField)
     setDataSortOrder(nextSortOrder)
     setPage(nextPage)
-    // Restoring a tab is the one path that sets a page other than 1, so the
-    // `page === 1` reset effect does not cover it. Without this, reopening a
-    // tab saved at page 5 kept whatever offset the previous tab left behind and
-    // the header labelled unrelated rows "Page 5 • Rows 1–20" — the same
-    // silently-wrong-data failure the paging fix exists to remove. Uniform
-    // pages are the right assumption *here*, because a restore has no earlier
-    // response to have been truncated.
-    setDataOffset((nextPage - 1) * pageSize)
+    setDataOffset(nextOffset)
 
     if (opts?.commitToActiveTab !== false) {
       commitActiveTab({
@@ -536,6 +534,7 @@ export function ServiceDataBrowser() {
         sortField: nextSortField || undefined,
         sortOrder: nextSortField ? nextSortOrder : undefined,
         page: nextPage,
+        offset: nextOffset,
       })
     }
   }
@@ -543,6 +542,7 @@ export function ServiceDataBrowser() {
   // Tab handlers. We pass `commitToActiveTab: false` so navigateTo does not
   // clobber the target tab with the (still reconciling) outgoing state.
   const handleActivateTab = (tabId: string) => {
+    if (tabId === activeTabId) return
     const tab = tabs.find((t) => t.id === tabId)
     if (!tab) return
     setActiveTabId(tabId)
@@ -551,6 +551,7 @@ export function ServiceDataBrowser() {
       sortField: tab.sortField,
       sortOrder: tab.sortOrder,
       page: tab.page,
+      offset: tab.offset,
       commitToActiveTab: false,
     })
   }
@@ -1091,6 +1092,7 @@ export function ServiceDataBrowser() {
     selectedEntity,
     selectedPath,
     page,
+    dataOffset,
     id,
     pageSize,
     dataSortField,
@@ -2113,18 +2115,16 @@ export function ServiceDataBrowser() {
                   // them without a trace. Going back steps by pageSize, which can
                   // re-show a few rows after a truncated page — harmless, whereas
                   // the other direction loses data.
-                  setDataOffset((prev) => {
-                    if (p <= 1) return 0
-                    if (p > page) {
-                      return (
-                        prev +
-                        (queryEntityData.data?.returned_count ?? pageSize)
-                      )
-                    }
-                    return Math.max(0, prev - pageSize)
-                  })
+                  const nextOffset =
+                    p <= 1
+                      ? 0
+                      : p > page
+                        ? dataOffset +
+                          (queryEntityData.data?.returned_count ?? pageSize)
+                        : Math.max(0, dataOffset - pageSize)
+                  setDataOffset(nextOffset)
                   setPage(p)
-                  commitActiveTab({ page: p })
+                  commitActiveTab({ page: p, offset: nextOffset })
                 }}
                 dataFilterInput={dataFilterInput}
                 onDataFilterInputChange={setDataFilterInput}

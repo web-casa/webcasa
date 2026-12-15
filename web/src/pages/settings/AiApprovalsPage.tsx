@@ -25,6 +25,7 @@ import {
 } from '@/components/ui/card'
 import { useI18n } from '@/i18n'
 import { usePageTitle } from '@/hooks/usePageTitle'
+import { useSensitiveActionVerification } from '@/hooks/useSensitiveActionVerification'
 
 interface AiApprovalItem {
   id: string
@@ -100,21 +101,32 @@ type StatusFilter = (typeof STATUS_FILTERS)[number]
 async function fetchJson<T>(url: string, init?: RequestInit): Promise<T> {
   const res = await fetch(url, {
     credentials: 'include',
+    ...init,
     headers: {
       'Content-Type': 'application/json',
       ...(init?.headers ?? {}),
     },
-    ...init,
   })
   if (!res.ok) {
-    let detail = `HTTP ${res.status}`
+    let body: Record<string, unknown> | null = null
     try {
-      const body = (await res.json()) as { detail?: string; title?: string }
-      detail = body.detail || body.title || detail
+      const parsed: unknown = await res.json()
+      if (parsed && typeof parsed === 'object') {
+        body = parsed as Record<string, unknown>
+      }
     } catch {
       // keep status text
     }
-    throw new Error(detail)
+    if (body) {
+      // Preserve RFC 7807 Problem Details fields (error_code, extensions, detail)
+      // so useSensitiveActionVerification / isStepUpRequired can inspect them.
+      const detail =
+        (typeof body.detail === 'string' && body.detail) ||
+        (typeof body.title === 'string' && body.title) ||
+        `HTTP ${res.status}`
+      throw Object.assign(new Error(detail), body, { status: res.status })
+    }
+    throw new Error(`HTTP ${res.status}`)
   }
   return (await res.json()) as T
 }
@@ -141,6 +153,8 @@ export function AiApprovalsPage() {
   const { t } = useI18n()
   usePageTitle(t('settings.aiApprovals.title'))
   const queryClient = useQueryClient()
+  const { handleSensitiveActionError, verificationDialog } =
+    useSensitiveActionVerification()
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('pending')
   const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>({})
 
@@ -174,8 +188,13 @@ export function AiApprovalsPage() {
         queryKey: ['dashboard-ai-approvals-pending'],
       })
     },
-    onError: (err: Error) => {
-      toast.error(err.message || t('settings.aiApprovals.toast.failed'))
+    onError: (err: unknown, id: string) => {
+      if (handleSensitiveActionError(err, () => aiApproveMutation.mutate(id))) {
+        return
+      }
+      toast.error(
+        err instanceof Error ? err.message : t('settings.aiApprovals.toast.failed')
+      )
     },
   })
 
@@ -192,8 +211,13 @@ export function AiApprovalsPage() {
         queryKey: ['dashboard-ai-approvals-pending'],
       })
     },
-    onError: (err: Error) => {
-      toast.error(err.message || t('settings.aiApprovals.toast.failed'))
+    onError: (err: unknown, id: string) => {
+      if (handleSensitiveActionError(err, () => aiRejectMutation.mutate(id))) {
+        return
+      }
+      toast.error(
+        err instanceof Error ? err.message : t('settings.aiApprovals.toast.failed')
+      )
     },
   })
 
@@ -222,8 +246,15 @@ export function AiApprovalsPage() {
         queryKey: ['dashboard-ai-approvals-pending'],
       })
     },
-    onError: (err: Error) => {
-      toast.error(err.message || t('settings.aiApprovals.toast.failed'))
+    onError: (err: unknown, vars) => {
+      if (
+        handleSensitiveActionError(err, () => sshDecisionMutation.mutate(vars))
+      ) {
+        return
+      }
+      toast.error(
+        err instanceof Error ? err.message : t('settings.aiApprovals.toast.failed')
+      )
     },
   })
 
@@ -596,6 +627,7 @@ export function AiApprovalsPage() {
           )}
         </CardContent>
       </Card>
+      {verificationDialog}
     </div>
   )
 }

@@ -14,6 +14,7 @@ export interface BrowserTab {
   sortOrder?: 'asc' | 'desc'
   filter?: unknown
   page?: number
+  offset?: number
 }
 
 interface DataBrowserTabsProps {

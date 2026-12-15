@@ -280,27 +280,62 @@ pub fn parse_turso_db_path(database_url: &str) -> Option<PathBuf> {
     Some(PathBuf::from(without_query))
 }
 
-/// Checkpoint the embedded Turso / SQLite WAL into the main database file and
+/// Create a consistent snapshot of the embedded Turso / SQLite database and
 /// stream-compress it to `dst_gz`.
+///
+/// Prefers `VACUUM INTO` (atomic, transactionally consistent copy independent
+/// of concurrent writers). When the engine does not support `VACUUM INTO`
+/// (e.g. MockDatabase or an embedded driver lacking it), falls back to
+/// `PRAGMA wal_checkpoint(TRUNCATE)` and verifies `busy == 0` before copying.
 pub async fn snapshot_turso_to_gzip(
     db: &DatabaseConnection,
     db_path: &Path,
     dst_gz: &Path,
 ) -> Result<u64, std::io::Error> {
+    let mut vacuum_tmp_path: Option<PathBuf> = None;
+
     if db.get_database_backend() == sea_orm::DatabaseBackend::Sqlite {
-        db.execute_unprepared("PRAGMA wal_checkpoint(TRUNCATE)")
-            .await
-            .map_err(|error| {
-                std::io::Error::other(format!(
-                    "PRAGMA wal_checkpoint(TRUNCATE) failed before snapshotting {}: {error}",
-                    db_path.display()
-                ))
-            })?;
+        let candidate_tmp = dst_gz.with_extension("vacuum.tmp");
+        let _ = tokio::fs::remove_file(&candidate_tmp).await;
+        let escaped = candidate_tmp.to_string_lossy().replace('\'', "''");
+        let vacuum_sql = format!("VACUUM INTO '{escaped}'");
+        match db.execute_unprepared(&vacuum_sql).await {
+            Ok(_) if tokio::fs::metadata(&candidate_tmp).await.is_ok_and(|m| m.len() > 0) => {
+                vacuum_tmp_path = Some(candidate_tmp);
+            }
+            Ok(_) | Err(_) => {
+                let _ = tokio::fs::remove_file(&candidate_tmp).await;
+                let row = db
+                    .query_one_raw(Statement::from_string(
+                        sea_orm::DatabaseBackend::Sqlite,
+                        "PRAGMA wal_checkpoint(TRUNCATE)".to_string(),
+                    ))
+                    .await
+                    .map_err(|error| {
+                        std::io::Error::other(format!(
+                            "PRAGMA wal_checkpoint(TRUNCATE) failed before snapshotting {}: {error}",
+                            db_path.display()
+                        ))
+                    })?;
+                if let Some(row) = row {
+                    if let Ok(busy) = row.try_get_by_index::<i64>(0) {
+                        if busy != 0 {
+                            return Err(std::io::Error::other(format!(
+                                "PRAGMA wal_checkpoint(TRUNCATE) reported busy={busy} for {}; refusing to copy an inconsistent database file",
+                                db_path.display()
+                            )));
+                        }
+                    }
+                }
+            }
+        }
     }
 
-    let src_path = db_path.to_path_buf();
+    let src_path = vacuum_tmp_path
+        .clone()
+        .unwrap_or_else(|| db_path.to_path_buf());
     let out_path = dst_gz.to_path_buf();
-    tokio::task::spawn_blocking(move || -> Result<u64, std::io::Error> {
+    let copy_res = tokio::task::spawn_blocking(move || -> Result<u64, std::io::Error> {
         let mut src = std::fs::File::open(&src_path)?;
         let out_file = std::fs::File::create(&out_path)?;
         let mut encoder = flate2::write::GzEncoder::new(out_file, flate2::Compression::default());
@@ -310,7 +345,13 @@ pub async fn snapshot_turso_to_gzip(
         Ok(out_file.metadata()?.len())
     })
     .await
-    .map_err(|error| std::io::Error::other(format!("Turso snapshot task failed: {error}")))?
+    .map_err(|error| std::io::Error::other(format!("Turso snapshot task failed: {error}")))?;
+
+    if let Some(tmp) = vacuum_tmp_path {
+        let _ = tokio::fs::remove_file(tmp).await;
+    }
+
+    copy_res
 }
 
 /// Take the pre-migration backup, then apply retention.

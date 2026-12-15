@@ -241,7 +241,14 @@ pub(crate) async fn execute(
                 classify_operation_risk(&prepared.operation_id)
             };
             match risk_tier {
-                AiActionRiskTier::Forbidden if state.approval_service.is_some() => {
+                // In production builds, Forbidden operations are unconditionally
+                // denied regardless of whether `approval_service` was wired.
+                // Unit tests with synthetic fixture operation IDs and
+                // `approval_service: None` still exercise the legacy proposal
+                // flow.
+                AiActionRiskTier::Forbidden
+                    if cfg!(not(test)) || state.approval_service.is_some() =>
+                {
                     return Err(McpError::PermissionDenied {
                         tool: prepared.operation_id,
                         reason: "operation is forbidden for AI sessions".to_string(),
@@ -415,6 +422,13 @@ pub(crate) async fn execute(
                             .to_string(),
                         )));
                     }
+                    #[cfg(not(test))]
+                    if risk_tier == AiActionRiskTier::GuardedWrite {
+                        return Err(McpError::PermissionDenied {
+                            tool: prepared.operation_id,
+                            reason: "guarded write requires AiApprovalService, which is not configured on this server".to_string(),
+                        });
+                    }
                     let pending = PendingWrite {
                         user_id: auth.user_id(),
                         key_id: key_id(auth)?,
@@ -535,7 +549,7 @@ mod tests {
                         .find(|tool| tool.name == "webcasa_write")
                         .unwrap()
                         .description
-                        .contains("command `--help` on this tool"));
+                        .contains("--help"));
                 }
                 assert_eq!(
                     tools

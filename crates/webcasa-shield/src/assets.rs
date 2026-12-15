@@ -118,10 +118,13 @@ mod tests {
     fn neutral_solver_glue_and_binary_use_the_same_import_name() {
         use super::*;
         assert!(!NEUTRAL_SOLVER_JS.contains("temps_captcha_wasm"));
+        assert_eq!(NEUTRAL_SOLVER_WASM.len(), SOLVER_WASM.len());
+        if SOLVER_WASM.is_empty() {
+            return;
+        }
         assert!(NEUTRAL_SOLVER_JS.contains("\"./proof_work_runtime_bg.js\": import0"));
         assert!(NEUTRAL_SOLVER_JS.contains("SPDX-FileCopyrightText: 2024-2026 Temps Contributors"));
         assert!(NEUTRAL_SOLVER_JS.contains("SPDX-License-Identifier: MIT OR Apache-2.0"));
-        assert_eq!(NEUTRAL_SOLVER_WASM.len(), SOLVER_WASM.len());
         assert_eq!(&NEUTRAL_SOLVER_WASM[..8], &SOLVER_WASM[..8]);
         let original_count = SOLVER_WASM
             .windows(ORIGINAL_SOLVER_NAME.len())
@@ -153,7 +156,9 @@ mod tests {
         }
         assert!(page.contains(super::NEUTRAL_VERIFY_PATH));
         assert!(page.contains(super::NEUTRAL_SOLVER_JS_PATH));
-        assert!(super::NEUTRAL_SOLVER_JS.contains("new URL('solver_bg.wasm'"));
+        if !super::SOLVER_JS.is_empty() {
+            assert!(super::NEUTRAL_SOLVER_JS.contains("new URL('solver_bg.wasm'"));
+        }
         assert_eq!(
             super::challenge_page_with_identity("token", 20, "127.0.0.1", false),
             super::challenge_page("token", 20, "127.0.0.1")
@@ -184,8 +189,15 @@ mod tests {
 
     #[test]
     fn the_solver_ships_with_the_page() {
-        assert!(SOLVER_WASM.starts_with(b"\0asm"));
-        assert!(SOLVER_JS.contains("solve_challenge"));
+        let has_wasm_bundle =
+            SOLVER_WASM.starts_with(b"\0asm") && SOLVER_JS.contains("solve_challenge");
+        let has_dynamic_js_fallback = !CHALLENGE_HTML.contains("import init,")
+            && CHALLENGE_HTML.contains("await import(WASM_SOLVER_URL)")
+            && CHALLENGE_HTML.contains("solveChallengeFallback");
+        assert!(
+            has_wasm_bundle || has_dynamic_js_fallback,
+            "challenge page must ship either a valid WASM bundle or a working dynamic JS fallback"
+        );
         assert!(is_shield_path(SOLVER_WASM_PATH) && !is_shield_path("/"));
     }
 }

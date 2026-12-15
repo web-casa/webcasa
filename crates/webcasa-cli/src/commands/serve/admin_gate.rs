@@ -32,6 +32,17 @@ pub use webcasa_core::admin_gate::{
     AdminGateConfig, AdminGateConfigError, AdminGateHandle, AdminGateSource,
 };
 
+fn normalize_ip(ip: IpAddr) -> IpAddr {
+    match ip {
+        IpAddr::V6(v6) => v6.to_ipv4_mapped().map(IpAddr::V4).unwrap_or(ip),
+        other => other,
+    }
+}
+
+fn peer_is_loopback(peer: IpAddr) -> bool {
+    normalize_ip(peer).is_loopback()
+}
+
 /// Resolve the effective client IP for gating purposes. When
 /// `trust_forwarded_for` is true and the immediate peer is loopback, the
 /// rightmost address in `X-Forwarded-For` wins; otherwise the peer's address
@@ -42,7 +53,8 @@ pub(crate) fn effective_client_ip(
     peer: IpAddr,
     trust_forwarded_for: bool,
 ) -> Result<IpAddr, InvalidForwardedFor> {
-    if !trust_forwarded_for || !peer.is_loopback() {
+    let peer = normalize_ip(peer);
+    if !trust_forwarded_for || !peer_is_loopback(peer) {
         return Ok(peer);
     }
     Ok(trusted_forwarded_client_ip(headers, peer)?.unwrap_or(peer))
@@ -58,7 +70,7 @@ pub(crate) fn trusted_forwarded_client_ip(
     headers: &HeaderMap,
     peer: IpAddr,
 ) -> Result<Option<IpAddr>, InvalidForwardedFor> {
-    if !peer.is_loopback() {
+    if !peer_is_loopback(peer) {
         return Ok(None);
     }
     let Some(value) = headers.get("x-forwarded-for") else {
@@ -69,6 +81,7 @@ pub(crate) fn trusted_forwarded_client_ip(
         .rsplit(',')
         .next()
         .and_then(|s| s.trim().parse::<IpAddr>().ok())
+        .map(normalize_ip)
         .ok_or(InvalidForwardedFor)?;
     Ok(Some(ip))
 }

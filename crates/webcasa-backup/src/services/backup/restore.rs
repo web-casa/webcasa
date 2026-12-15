@@ -96,41 +96,71 @@ impl BackupService {
             decoder.finish()?;
         }
 
-        // Determine the SQLite database file path from server configuration
-        let database_url = &self.config_service.get_database_url();
-
-        // Accept sqlite://path or sqlite:path and derive the OS path
-        let db_path = if let Some(rem) = database_url.strip_prefix("sqlite://") {
-            rem.to_string()
-        } else if let Some(rem) = database_url.strip_prefix("sqlite:") {
-            rem.to_string()
-        } else {
-            return Err(BackupError::Unsupported(format!(
-                "Unsupported database URL for SQLite restore: {}",
-                database_url
-            )));
-        };
-
-        if db_path == ":memory:" {
-            return Err(BackupError::Unsupported(
-                "Cannot restore into an in-memory SQLite database".into(),
-            ));
+        // Validate that the decompressed payload is a non-empty SQLite3 database file
+        {
+            use std::io::{Read, Seek};
+            let mut file = temp_file.as_file();
+            file.seek(std::io::SeekFrom::Start(0))?;
+            let mut header = [0u8; 16];
+            file.read_exact(&mut header).map_err(|e| BackupError::Internal {
+                message: format!(
+                    "Decompressed SQLite/Turso backup is too small or unreadable: {}",
+                    e
+                ),
+            })?;
+            if &header != b"SQLite format 3\0" {
+                return Err(BackupError::Internal {
+                    message: "Decompressed backup does not have a valid SQLite3 file header".into(),
+                });
+            }
         }
 
-        // Ensure all WAL contents are checkpointed before file replacement
-        // so the on-disk main db is consistent.
-        let _ = self
-            .db
-            .execute_raw(Statement::from_string(
-                DatabaseBackend::Sqlite,
-                "PRAGMA wal_checkpoint(FULL)".to_string(),
-            ))
-            .await;
+        // Determine the SQLite / embedded Turso database file path using the
+        // same URL parser as backup creation (handles turso://, sqlite://,
+        // sqlite:, file://, strips ?query params, and rejects :memory:).
+        let database_url = self.config_service.get_database_url();
+        let db_path_buf = crate::pre_migration::parse_turso_db_path(&database_url).ok_or_else(
+            || {
+                BackupError::Unsupported(format!(
+                    "Unsupported database URL for SQLite/Turso restore: {}",
+                    database_url
+                ))
+            },
+        )?;
+        let db_path = db_path_buf.display().to_string();
 
-        info!("Replacing SQLite database file at {}", db_path);
+        // Flush and truncate WAL before replacing the file; refuse to proceed
+        // if active writers are still holding the WAL busy.
+        let checkpoint_row = self
+            .db
+            .query_one_raw(Statement::from_string(
+                DatabaseBackend::Sqlite,
+                "PRAGMA wal_checkpoint(TRUNCATE)".to_string(),
+            ))
+            .await
+            .map_err(|e| BackupError::Internal {
+                message: format!(
+                    "PRAGMA wal_checkpoint(TRUNCATE) failed before restoring {}: {}",
+                    db_path, e
+                ),
+            })?;
+        if let Some(row) = checkpoint_row {
+            if let Ok(busy) = row.try_get_by_index::<i64>(0) {
+                if busy != 0 {
+                    return Err(BackupError::Internal {
+                        message: format!(
+                            "Database {} is busy (wal_checkpoint busy={}); quiesce writes before restoring",
+                            db_path, busy
+                        ),
+                    });
+                }
+            }
+        }
+
+        info!("Replacing SQLite/Turso database file at {}", db_path);
 
         // Make a safety copy of the current DB file if it exists
-        let db_path_buf = std::path::PathBuf::from(&db_path);
+        let mut safety_path_used: Option<std::path::PathBuf> = None;
         if db_path_buf.exists() {
             let mut backup_suffix = 0usize;
             loop {
@@ -143,30 +173,75 @@ impl BackupService {
                     }
                 ));
                 if !safety_path.exists() {
-                    let _ = std::fs::copy(&db_path_buf, &safety_path);
+                    std::fs::copy(&db_path_buf, &safety_path).map_err(BackupError::Io)?;
+                    safety_path_used = Some(safety_path);
                     break;
                 }
                 backup_suffix += 1;
             }
         }
 
-        // Replace the DB file with the restored one
-        // Note: best-effort remove first to avoid cross-device rename issues
-        if db_path_buf.exists() {
-            let _ = std::fs::remove_file(&db_path_buf);
+        // Remove stale WAL/SHM sidecar files so the next open cannot replay
+        // frames from the old database onto the restored main file.
+        let wal_path = std::path::PathBuf::from(format!("{}-wal", db_path));
+        let shm_path = std::path::PathBuf::from(format!("{}-shm", db_path));
+        for sidecar in [&wal_path, &shm_path] {
+            if sidecar.exists() {
+                std::fs::remove_file(sidecar).map_err(BackupError::Io)?;
+            }
         }
-        std::fs::copy(temp_file.path(), &db_path_buf).map_err(BackupError::Io)?;
 
-        // Optionally run integrity check (best-effort)
-        let _ = self
-            .db
-            .execute_raw(Statement::from_string(
-                DatabaseBackend::Sqlite,
-                "PRAGMA integrity_check".to_string(),
-            ))
-            .await;
+        // Stage into a sibling file in the same directory and sync before
+        // atomic rename so replacement works across filesystems and is crash-safe.
+        let staged_path = db_path_buf.with_extension("restore.tmp");
+        std::fs::copy(temp_file.path(), &staged_path).map_err(BackupError::Io)?;
+        {
+            let staged_file = std::fs::OpenOptions::new()
+                .read(true)
+                .open(&staged_path)
+                .map_err(BackupError::Io)?;
+            staged_file.sync_all().map_err(BackupError::Io)?;
+        }
+        std::fs::rename(&staged_path, &db_path_buf).map_err(BackupError::Io)?;
 
-        info!("SQLite backup restored successfully");
+        // Verify integrity using a brand-new connection pointing at the
+        // replaced file (never the old pool handle bound to the unlinked inode).
+        let verify_url = format!("sqlite://{}?mode=ro", db_path_buf.display());
+        let integrity_ok = match sea_orm::Database::connect(&verify_url).await {
+            Ok(verify_conn) => {
+                let check = verify_conn
+                    .query_one_raw(Statement::from_string(
+                        DatabaseBackend::Sqlite,
+                        "PRAGMA integrity_check".to_string(),
+                    ))
+                    .await;
+                let _ = verify_conn.close().await;
+                match check {
+                    Ok(Some(row)) => row
+                        .try_get_by_index::<String>(0)
+                        .is_ok_and(|res| res.eq_ignore_ascii_case("ok")),
+                    _ => false,
+                }
+            }
+            Err(_) => false,
+        };
+
+        if !integrity_ok {
+            if let Some(safety_path) = safety_path_used {
+                let _ = std::fs::copy(&safety_path, &db_path_buf);
+            }
+            return Err(BackupError::Internal {
+                message: format!(
+                    "Restored SQLite/Turso database at {} failed PRAGMA integrity_check; rolled back to safety backup",
+                    db_path
+                ),
+            });
+        }
+
+        info!(
+            "SQLite/Turso backup restored and verified via fresh connection at {}; restart the control plane process to rebind the live connection pool",
+            db_path
+        );
         Ok(())
     }
 

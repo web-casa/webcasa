@@ -51,6 +51,7 @@ import {
 import { toast } from 'sonner'
 import { useBreadcrumbs } from '@/contexts/BreadcrumbContext'
 import { usePageTitle } from '@/hooks/usePageTitle'
+import { useSensitiveActionVerification } from '@/hooks/useSensitiveActionVerification'
 import { useI18n } from '@/i18n'
 
 export interface RemoteContainerSummary {
@@ -690,6 +691,9 @@ export function SshServersPage({ apiBase = '/api' }: SshServersPageProps) {
     }
   }
 
+  const { handleSensitiveActionError, verificationDialog } =
+    useSensitiveActionVerification()
+
   const handleApprovalDecision = async (
     approvalId: string,
     decision: 'approve' | 'reject'
@@ -704,7 +708,25 @@ export function SshServersPage({ apiBase = '/api' }: SshServersPageProps) {
         }
       )
       if (!res.ok) {
-        throw new Error(await readProblemDetail(res))
+        let problemBody: Record<string, unknown> | null = null
+        try {
+          const parsed: unknown = await res.json()
+          if (parsed && typeof parsed === 'object') {
+            problemBody = parsed as Record<string, unknown>
+          }
+        } catch {
+          // fallback below
+        }
+        if (problemBody) {
+          const detail =
+            (typeof problemBody.detail === 'string' && problemBody.detail) ||
+            (typeof problemBody.title === 'string' && problemBody.title) ||
+            `HTTP ${res.status}`
+          throw Object.assign(new Error(detail), problemBody, {
+            status: res.status,
+          })
+        }
+        throw new Error(`HTTP ${res.status}`)
       }
       toast.success(
         decision === 'approve'
@@ -713,6 +735,13 @@ export function SshServersPage({ apiBase = '/api' }: SshServersPageProps) {
       )
       await loadAll()
     } catch (err) {
+      if (
+        handleSensitiveActionError(err, () => {
+          void handleApprovalDecision(approvalId, decision)
+        })
+      ) {
+        return
+      }
       toast.error(
         err instanceof Error ? err.message : `Failed to ${decision} action`
       )
@@ -1837,6 +1866,7 @@ export function SshServersPage({ apiBase = '/api' }: SshServersPageProps) {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+      {verificationDialog}
     </PageContainer>
   )
 }
