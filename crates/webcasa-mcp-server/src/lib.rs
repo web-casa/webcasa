@@ -29,6 +29,7 @@
 
 pub mod approval;
 pub mod audit;
+pub mod diagnostics;
 pub mod error;
 pub mod handlers;
 pub mod plugin;
@@ -113,6 +114,8 @@ pub struct McpHandlerState {
     pub approval_service: Option<Arc<approval::AiApprovalService>>,
     /// Dynamically registered MCP tool extensions (thread-safe, test-isolated).
     pub(crate) extensions: ArcSwap<Vec<Arc<dyn McpToolExtension>>>,
+    /// Bounded in-memory telemetry for live MCP handshake, tool call, and skill detection.
+    pub telemetry: Arc<diagnostics::McpTelemetryTracker>,
 }
 
 impl McpHandlerState {

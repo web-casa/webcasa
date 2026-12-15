@@ -252,6 +252,16 @@ impl ProjectService {
         ceiling_enforcement: webcasa_config::CeilingEnforcement,
         caller: DeployCaller,
     ) -> Result<Project, ProjectError> {
+        let app_settings = if ceiling_enforcement == webcasa_config::CeilingEnforcement::Enforce {
+            Some(self.config_service.get_settings().await.map_err(|error| {
+                ProjectError::Other(format!(
+                    "Failed to read instance settings to check resource ceilings for project {project_id}: {error}"
+                ))
+            })?)
+        } else {
+            None
+        };
+
         let txn = self.db.begin().await?;
         let project = projects::Entity::find_by_id(project_id)
             .filter(projects::Column::IsDeleted.eq(false))
@@ -310,12 +320,7 @@ impl ProjectService {
             ProjectError::InvalidInput(format!("Invalid deployment config: {error}"))
         })?;
 
-        if ceiling_enforcement == webcasa_config::CeilingEnforcement::Enforce {
-            let app_settings = self.config_service.get_settings().await.map_err(|error| {
-                ProjectError::Other(format!(
-                    "Failed to read instance settings to check resource ceilings for project {project_id}: {error}"
-                ))
-            })?;
+        if let Some(app_settings) = app_settings {
             Self::enforce_tenant_ceilings(&deployment_config, &app_settings)?;
         }
 
@@ -350,6 +355,16 @@ impl ProjectService {
         ceiling_enforcement: webcasa_config::CeilingEnforcement,
         caller: DeployCaller,
     ) -> Result<Project, ProjectError> {
+        let app_settings = if ceiling_enforcement == webcasa_config::CeilingEnforcement::Enforce {
+            Some(self.config_service.get_settings().await.map_err(|error| {
+                ProjectError::Other(format!(
+                    "Failed to read instance settings to check resource ceilings for project {project_id}: {error}"
+                ))
+            })?)
+        } else {
+            None
+        };
+
         let txn = self.db.begin().await?;
         let project = projects::Entity::find_by_id(project_id)
             .filter(projects::Column::IsDeleted.eq(false))
@@ -564,12 +579,7 @@ impl ProjectService {
             ProjectError::InvalidInput(format!("Invalid target deployment config: {error}"))
         })?;
 
-        if ceiling_enforcement == webcasa_config::CeilingEnforcement::Enforce {
-            let app_settings = self.config_service.get_settings().await.map_err(|error| {
-                ProjectError::Other(format!(
-                    "Failed to read instance settings before upgrading project {project_id}: {error}"
-                ))
-            })?;
+        if let Some(app_settings) = app_settings {
             Self::enforce_tenant_ceilings(&deployment_config, &app_settings)?;
         }
 

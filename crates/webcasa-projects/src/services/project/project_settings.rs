@@ -589,7 +589,7 @@ impl ProjectService {
             if connection_id > 0 {
                 use webcasa_entities::git_provider_connections;
                 let connection = git_provider_connections::Entity::find_by_id(connection_id)
-                    .one(self.db.as_ref())
+                    .one(&txn)
                     .await?
                     .ok_or(ProjectError::GitProviderConnectionNotFound { connection_id })?;
 

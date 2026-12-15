@@ -652,6 +652,22 @@ impl TempsPlugin for BackupPlugin {
                 Err(e) => error!("BackupExecutor: orphan reconcile failed at startup: {}", e,),
             }
 
+            // Re-dispatch any durable outbox `pending` backups preserved across restart.
+            match executor
+                .reconcile_pending_backups(std::time::Duration::from_secs(0))
+                .await
+            {
+                Ok(n) if n > 0 => info!(
+                    redispatched = n,
+                    "BackupExecutor: re-dispatched durable pending backups on startup",
+                ),
+                Ok(_) => {}
+                Err(e) => error!(
+                    "BackupExecutor: pending outbox reconcile failed at startup: {}",
+                    e,
+                ),
+            }
+
             // Restore runs orphaned by the previous process. The snapshot is
             // taken here, before the API serves requests, so only runs with
             // no owner in this process are reconciled. Fencing (stopping a

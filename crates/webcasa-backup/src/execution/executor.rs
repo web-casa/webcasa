@@ -368,7 +368,8 @@ impl BackupExecutor {
                  SET state = 'failed', \
                      finished_at = COALESCE(finished_at, $1), \
                      error_message = COALESCE(error_message, 'Process restarted while backup was running') \
-                 WHERE state IN ('pending', 'running')",
+                 WHERE state = 'running' \
+                    OR (state = 'pending' AND (metadata IS NULL OR metadata NOT LIKE '%\"dispatch\":%'))",
                 vec![SValue::from(now)],
             ))
             .await?
@@ -380,7 +381,8 @@ impl BackupExecutor {
                  SET state = 'failed', \
                      finished_at = COALESCE(finished_at, $1), \
                      error_message = COALESCE(error_message, 'Process restarted while backup was running') \
-                 WHERE state IN ('pending', 'running')",
+                 WHERE state = 'running' \
+                    OR (state = 'pending' AND backup_id NOT IN (SELECT id FROM backups WHERE state = 'pending'))",
                 vec![SValue::from(now)],
             ))
             .await?
@@ -504,18 +506,32 @@ impl BackupExecutor {
 
             // Flip backup -> running so the UI sees the state transition
             // immediately. The engine can run for hours; we don't want
-            // the row stuck at `pending`.
-            if let Err(e) = executor.mark_backup_running(backup_id).await {
-                error!(
-                    backup_id,
-                    error = %e,
-                    "BackupExecutor: failed to mark backup as running; aborting before engine call",
-                );
-                executor
-                    .finalize_failed(backup_id, &params.engine, &format!("DB error: {}", e))
-                    .await;
-                executor.remove_from_in_flight(backup_id).await;
-                return;
+            // the row stuck at `pending`. If 0 rows were updated, another
+            // path already claimed or finalized this backup — do not run
+            // the engine a second time.
+            match executor.mark_backup_running(backup_id).await {
+                Ok(true) => {}
+                Ok(false) => {
+                    info!(
+                        backup_id,
+                        engine = %params.engine,
+                        "BackupExecutor: backup already claimed or terminal; skipping engine execution",
+                    );
+                    executor.remove_from_in_flight(backup_id).await;
+                    return;
+                }
+                Err(e) => {
+                    error!(
+                        backup_id,
+                        error = %e,
+                        "BackupExecutor: failed to mark backup as running; aborting before engine call",
+                    );
+                    executor
+                        .finalize_failed(backup_id, &params.engine, &format!("DB error: {}", e))
+                        .await;
+                    executor.remove_from_in_flight(backup_id).await;
+                    return;
+                }
             }
 
             // Publish a BackupStarted event for downstream consumers (e.g.
@@ -625,7 +641,7 @@ impl BackupExecutor {
         in_flight.remove(&backup_id);
     }
 
-    async fn mark_backup_running(&self, backup_id: i32) -> Result<(), sea_orm::DbErr> {
+    async fn mark_backup_running(&self, backup_id: i32) -> Result<bool, sea_orm::DbErr> {
         use sea_orm::TransactionTrait;
         let now = chrono::Utc::now();
         let txn = self.inner.db.begin().await?;
@@ -639,7 +655,8 @@ impl BackupExecutor {
                 vec![SValue::from(backup_id), SValue::from(now)],
             ))
             .await?;
-        if updated.rows_affected() > 0 {
+        let claimed = updated.rows_affected() > 0;
+        if claimed {
             txn.execute_raw(Statement::from_sql_and_values(
                 DatabaseBackend::Sqlite,
                 "UPDATE external_service_backups \
@@ -651,7 +668,7 @@ impl BackupExecutor {
             .await?;
         }
         txn.commit().await?;
-        Ok(())
+        Ok(claimed)
     }
 
     /// Atomically fail parent and child, reporting the parent transition even

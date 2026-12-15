@@ -657,9 +657,16 @@ pub async fn execute_http_sql(
 
                 while let Some(item) = row_stream.next().await {
                     let row = item.map_err(|e| HttpSqlExecError::QueryFailed(e.to_string()))?;
+                    if truncated {
+                        // Keep draining the cursor (without buffering or
+                        // serializing) so any trailing SQL runtime error
+                        // aborts and rolls back the transaction instead of
+                        // committing silently.
+                        continue;
+                    }
                     if rows.len() >= max_rows {
                         truncated = true;
-                        break;
+                        continue;
                     }
                     let json_row = row_to_json(&row)?;
                     let row_size = serde_json::to_vec(&json_row)
@@ -667,7 +674,7 @@ pub async fn execute_http_sql(
                         .unwrap_or(64);
                     if row_size > remaining_bytes {
                         truncated = true;
-                        break;
+                        continue;
                     }
                     remaining_bytes = remaining_bytes.saturating_sub(row_size);
                     rows.push(json_row);

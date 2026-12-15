@@ -76,6 +76,7 @@ impl TempsPlugin for McpServerPlugin {
                 audit_service,
                 approval_service: Some(approval_service.clone()),
                 extensions: arc_swap::ArcSwap::from_pointee(Vec::new()),
+                telemetry: Arc::new(crate::diagnostics::McpTelemetryTracker::new()),
             });
 
             context.register_service(approval_service);
@@ -117,15 +118,30 @@ impl TempsPlugin for McpServerPlugin {
 
     fn configure_routes(&self, context: &PluginContext) -> Option<PluginRoutes> {
         let approval_service = context.require_service::<AiApprovalService>();
-        let router: Router = Router::new()
+        let mcp_state = context.require_service::<McpHandlerState>();
+        let approvals_router: Router = Router::new()
             .route("/ai/approvals", get(list_ai_approvals))
             .route("/ai/approvals/{id}/approve", post(approve_ai_action))
             .route("/ai/approvals/{id}/reject", post(reject_ai_action))
             .with_state(approval_service);
-        Some(PluginRoutes::new(router))
+        let diagnostics_router: Router = Router::new()
+            .route(
+                "/ai/mcp/diagnostics",
+                get(crate::diagnostics::get_mcp_diagnostics),
+            )
+            .route(
+                "/ai/mcp/selftest",
+                post(crate::diagnostics::run_mcp_selftest),
+            )
+            .with_state(mcp_state);
+        Some(PluginRoutes::new(
+            approvals_router.merge(diagnostics_router),
+        ))
     }
 
     fn openapi_schema(&self) -> Option<OpenApi> {
-        Some(<AiApprovalsApiDoc as OpenApiTrait>::openapi())
+        let mut doc = <AiApprovalsApiDoc as OpenApiTrait>::openapi();
+        doc.merge(<crate::diagnostics::McpDiagnosticsApiDoc as OpenApiTrait>::openapi());
+        Some(doc)
     }
 }

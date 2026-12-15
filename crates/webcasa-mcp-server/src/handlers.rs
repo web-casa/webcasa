@@ -64,6 +64,7 @@ pub async fn mcp_post_handler(
     RequireAuth(auth): RequireAuth,
     State(state): State<Arc<McpHandlerState>>,
     Extension(metadata): Extension<RequestMetadata>,
+    headers: axum::http::HeaderMap,
     Query(query): Query<McpQuery>,
     Json(request): Json<JsonRpcRequest>,
 ) -> Result<impl IntoResponse, Problem> {
@@ -96,6 +97,7 @@ pub async fn mcp_post_handler(
     let response = dispatch(
         &auth,
         &metadata,
+        &headers,
         &state,
         &query,
         persistent_write_allowed,
@@ -183,6 +185,7 @@ pub async fn mcp_delete_handler(
 async fn dispatch(
     auth: &AuthContext,
     metadata: &RequestMetadata,
+    headers: &axum::http::HeaderMap,
     state: &Arc<McpHandlerState>,
     query: &McpQuery,
     persistent_write_allowed: bool,
@@ -199,17 +202,47 @@ async fn dispatch(
     // Write tools require BOTH persistent administrator opt-in (`mcp_server.write_enabled`)
     // AND per-request `?write=1` from the caller.
     let write_enabled = persistent_write_allowed && query.write_enabled();
+    let key_id = auth.api_key_info().map(|(_, id)| id);
+    let user_agent = headers
+        .get(header::USER_AGENT)
+        .and_then(|v| v.to_str().ok())
+        .or(Some(metadata.user_agent.as_str()));
 
     // Each handler returns a typed result; the single legitimate boundary
     // conversion to `serde_json::Value` happens here, once per arm, before the
     // value enters the JSON-RPC envelope's generic `result` field.
     match request.method.as_str() {
         "initialize" => {
+            let client_info = request
+                .params
+                .as_ref()
+                .and_then(|p| p.get("clientInfo"))
+                .and_then(serde_json::Value::as_object);
+            let client_name = client_info
+                .and_then(|o| o.get("name"))
+                .and_then(serde_json::Value::as_str);
+            let client_version = client_info
+                .and_then(|o| o.get("version"))
+                .and_then(serde_json::Value::as_str);
+            let skill_source =
+                crate::diagnostics::detect_skill_source(headers, client_name, user_agent);
+            state.telemetry.record_initialize(
+                auth.user_id(),
+                key_id,
+                client_name,
+                client_version,
+                write_enabled,
+                skill_source,
+            );
             let r = handle_initialize()?;
             serde_json::to_value(r).map_err(McpError::Serialization)
         }
 
         "tools/list" => {
+            let skill_source = crate::diagnostics::detect_skill_source(headers, None, user_agent);
+            state
+                .telemetry
+                .record_tools_list(auth.user_id(), key_id, write_enabled, skill_source);
             let r = handle_tools_list_with_state(state, &requested_groups, write_enabled)?;
             serde_json::to_value(r).map_err(McpError::Serialization)
         }
@@ -236,7 +269,8 @@ async fn dispatch(
                 .cloned()
                 .unwrap_or(serde_json::Value::Object(Default::default()));
 
-            let r = handle_tool_call(
+            let skill_source = crate::diagnostics::detect_skill_source(headers, None, user_agent);
+            let call_result = handle_tool_call(
                 auth,
                 metadata,
                 state,
@@ -245,8 +279,24 @@ async fn dispatch(
                 tool_name,
                 &args,
             )
-            .await?;
-            serde_json::to_value(r).map_err(McpError::Serialization)
+            .await;
+
+            match call_result {
+                Ok(r) => {
+                    state.telemetry.record_tool_call_success(
+                        auth.user_id(),
+                        key_id,
+                        tool_name,
+                        write_enabled,
+                        skill_source,
+                    );
+                    serde_json::to_value(r).map_err(McpError::Serialization)
+                }
+                Err(e) => {
+                    state.telemetry.record_tool_call_failure(auth.user_id(), key_id);
+                    Err(e)
+                }
+            }
         }
 
         other => {
@@ -256,6 +306,23 @@ async fn dispatch(
             })
         }
     }
+}
+
+pub(crate) fn handle_initialize_for_selftest() -> Result<McpInitializeResult, McpError> {
+    handle_initialize()
+}
+
+pub(crate) async fn execute_selftest_read_tool(
+    auth: &AuthContext,
+    metadata: &RequestMetadata,
+    state: &Arc<McpHandlerState>,
+) -> Result<String, McpError> {
+    let args = serde_json::json!({ "command": "--help" });
+    let result = handle_tool_call(auth, metadata, state, &[], false, "webcasa", &args).await?;
+    let preview_len: usize = result.content.iter().map(|c| c.text.len()).sum();
+    Ok(format!(
+        "webcasa --help succeeded ({preview_len} bytes returned)"
+    ))
 }
 
 fn handle_initialize() -> Result<McpInitializeResult, McpError> {
@@ -584,6 +651,7 @@ mod tests {
             audit_service: Arc::new(NoopAudit),
             approval_service: None,
             extensions: arc_swap::ArcSwap::from_pointee(Vec::new()),
+            telemetry: Arc::new(crate::diagnostics::McpTelemetryTracker::new()),
         })
     }
 
@@ -680,7 +748,8 @@ mod tests {
         };
 
         // Persistent write_enabled = false MUST hide ext_write & temps_write even with ?write=1.
-        let list_res = dispatch(&auth, &metadata, &state, &query, false, list_req)
+        let empty_headers = axum::http::HeaderMap::new();
+        let list_res = dispatch(&auth, &metadata, &empty_headers, &state, &query, false, list_req)
             .await
             .expect("tools/list");
         let names: Vec<&str> = list_res["tools"]
@@ -703,7 +772,7 @@ mod tests {
                 "arguments": {}
             })),
         };
-        let err = dispatch(&auth, &metadata, &state, &query, false, call_write)
+        let err = dispatch(&auth, &metadata, &empty_headers, &state, &query, false, call_write)
             .await
             .expect_err("write tool must be blocked when persistent write_enabled is false");
         assert!(matches!(err, McpError::UnknownTool { .. }));

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 import { ConnectAgentPanel } from '@/components/agent-handoff/ConnectAgentPanel'
+import { McpDiagnosticsCard } from '@/components/settings/McpDiagnosticsCard'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Card, CardContent } from '@/components/ui/card'
 import { CodeTabs, type CodeExample } from '@/components/ui/code-tabs'
@@ -13,6 +14,7 @@ import { useSettingsPage, useUpdateSettings } from '@/hooks/useSettings'
 import { useI18n } from '@/i18n'
 import { ReadFailure } from '@/components/ui/read-failure'
 import { isForbiddenRead } from '@/lib/read-failure'
+import { useQueryClient } from '@tanstack/react-query'
 import { Bot, ExternalLink } from 'lucide-react'
 import { useState } from 'react'
 import { toast } from 'sonner'
@@ -56,6 +58,7 @@ function connectExamples(baseUrl: string): CodeExample[] {
 
 export function McpServerCard() {
   const { t, locale } = useI18n()
+  const queryClient = useQueryClient()
   const { data: settings, isLoading, error, refetch } = useSettingsPage()
   const updateSettings = useUpdateSettings()
   const [connectClientId, setConnectClientId] = useState(MCP_CLIENTS[0].id)
@@ -97,12 +100,14 @@ export function McpServerCard() {
         },
       },
       {
-        onSuccess: () =>
+        onSuccess: () => {
           toast.success(
             checked
               ? t('settingsMcp.toastEnabled')
               : t('settingsMcp.toastDisabled')
-          ),
+          )
+          void queryClient.invalidateQueries({ queryKey: ['mcp-diagnostics'] })
+        },
       }
     )
   }
@@ -116,12 +121,14 @@ export function McpServerCard() {
         },
       },
       {
-        onSuccess: () =>
+        onSuccess: () => {
           toast.success(
             checked
               ? t('settingsMcp.toastWriteEnabled')
               : t('settingsMcp.toastWriteDisabled')
-          ),
+          )
+          void queryClient.invalidateQueries({ queryKey: ['mcp-diagnostics'] })
+        },
       }
     )
   }
@@ -130,7 +137,8 @@ export function McpServerCard() {
     MCP_CLIENTS.find((c) => c.id === connectClientId)?.label ?? ''
 
   return (
-    <Card>
+    <div className="space-y-4">
+      <Card>
       <CardContent className="space-y-4">
         <div className="flex items-start justify-between rounded-lg border p-3">
           <div className="space-y-0.5">
@@ -332,6 +340,8 @@ export function McpServerCard() {
           </Alert>
         )}
       </CardContent>
-    </Card>
+      </Card>
+      <McpDiagnosticsCard baseUrl={baseUrl} />
+    </div>
   )
 }

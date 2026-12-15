@@ -374,13 +374,13 @@ impl SshContainerDeployer {
 
         // Two small bounded channels keep memory footprint flat (< 2 MiB) on 2 GB control planes:
         //   async docker save stream -> raw_tx (cap 4) -> blocking GzEncoder -> gz_tx (cap 8) -> russh stdin
-        let (raw_tx, raw_rx) = std::sync::mpsc::sync_channel::<Result<bytes::Bytes, String>>(4);
+        let (raw_tx, mut raw_rx) = tokio::sync::mpsc::channel::<Result<bytes::Bytes, String>>(4);
         let (gz_tx, gz_rx) = tokio::sync::mpsc::channel::<Result<Vec<u8>, String>>(8);
 
         let producer = tokio::spawn(async move {
             while let Some(item) = tar_stream.next().await {
                 let mapped = item.map_err(|e| e.to_string());
-                if raw_tx.send(mapped).is_err() {
+                if raw_tx.send(mapped).await.is_err() {
                     break;
                 }
             }
@@ -424,7 +424,7 @@ impl SshContainerDeployer {
                 pending: Vec::with_capacity(GZIP_FLUSH_THRESHOLD_BYTES),
             };
             let mut encoder = GzEncoder::new(sink, Compression::fast());
-            for item in raw_rx {
+            while let Some(item) = raw_rx.blocking_recv() {
                 match item {
                     Ok(chunk) => {
                         if let Err(err) = encoder.write_all(&chunk) {

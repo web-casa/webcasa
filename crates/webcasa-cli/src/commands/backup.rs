@@ -459,7 +459,9 @@ impl BackupCommand {
         let metadata_key = backup.metadata_location.trim_start_matches('/').to_string();
         let binding = metadata_key
             .replace("backup.sql.gz", "metadata.json")
-            .replace("backup.postgresql.gz", "metadata.json");
+            .replace("backup.postgresql.gz", "metadata.json")
+            .replace("backup.turso.db.gz", "metadata.json")
+            .replace("backup.sqlite.gz", "metadata.json");
         let metadata_key = binding;
         let metadata_key = metadata_key.as_str();
         let metadata_data = rt.block_on(async {
@@ -522,9 +524,12 @@ impl BackupCommand {
             )?;
         }
 
-        if !database_url.starts_with("postgres://") && !database_url.starts_with("postgresql://") {
+        let is_postgres =
+            database_url.starts_with("postgres://") || database_url.starts_with("postgresql://");
+        let turso_db_path = webcasa_backup::pre_migration::parse_turso_db_path(&database_url);
+        if !is_postgres && turso_db_path.is_none() {
             return Err(anyhow::anyhow!(
-                "Only PostgreSQL databases are supported. Database URL must start with postgres:// or postgresql://"
+                "Unsupported control-plane database URL. Expected postgres://, postgresql://, turso://, or sqlite://"
             ));
         }
 
@@ -716,9 +721,21 @@ impl BackupCommand {
             backup_file_path.clone()
         };
 
-        println!("{}", "Restoring PostgreSQL database...".bright_white());
-        let is_plain_sql = backup_key.ends_with(".sql.gz") || backup_key.ends_with(".sql");
-        Self::restore_postgres(&rt, &database_url, &final_backup_path, is_plain_sql)?;
+        if let Some(target_db_path) = turso_db_path {
+            println!(
+                "{}",
+                format!(
+                    "Restoring embedded Turso/SQLite database to {}...",
+                    target_db_path.display()
+                )
+                .bright_white()
+            );
+            Self::restore_turso(&rt, &target_db_path, &final_backup_path)?;
+        } else {
+            println!("{}", "Restoring PostgreSQL database...".bright_white());
+            let is_plain_sql = backup_key.ends_with(".sql.gz") || backup_key.ends_with(".sql");
+            Self::restore_postgres(&rt, &database_url, &final_backup_path, is_plain_sql)?;
+        }
         drop(decompressed_backup);
 
         // The PostgreSQL restore is the primary mutation the operator
@@ -861,39 +878,68 @@ impl BackupCommand {
             .await
             .map_err(|error| anyhow::anyhow!("Docker is not reachable: {}", error))?;
 
-        println!(
-            "{}",
-            "Validating target TimescaleDB connection...".bright_white()
-        );
-        let db = Database::connect(webcasa_database::connect_options(database_url))
-            .await
-            .map_err(|error| {
+        if let Some(target_db_path) = webcasa_backup::pre_migration::parse_turso_db_path(database_url)
+        {
+            println!(
+                "{}",
+                format!(
+                    "Validating target embedded Turso/SQLite path '{}'...",
+                    target_db_path.display()
+                )
+                .bright_white()
+            );
+            let parent = target_db_path
+                .parent()
+                .filter(|p| !p.as_os_str().is_empty())
+                .unwrap_or_else(|| Path::new("."));
+            let parent_meta = std::fs::metadata(parent).map_err(|error| {
                 anyhow::anyhow!(
-                    "Failed to connect to target control-plane database: {}",
+                    "Target Turso/SQLite parent directory '{}' is not accessible: {}",
+                    parent.display(),
                     error
                 )
             })?;
-        db.query_one_raw(Statement::from_string(
-            DatabaseBackend::Postgres,
-            "SELECT 1".to_string(),
-        ))
-        .await
-        .map_err(|error| {
-            anyhow::anyhow!("Target control-plane database is not reachable: {}", error)
-        })?;
-        let timescale = db
-            .query_one_raw(Statement::from_string(
+            if parent_meta.permissions().readonly() {
+                return Err(anyhow::anyhow!(
+                    "Target Turso/SQLite parent directory '{}' is read-only",
+                    parent.display()
+                ));
+            }
+        } else {
+            println!(
+                "{}",
+                "Validating target TimescaleDB connection...".bright_white()
+            );
+            let db = Database::connect(webcasa_database::connect_options(database_url))
+                .await
+                .map_err(|error| {
+                    anyhow::anyhow!(
+                        "Failed to connect to target control-plane database: {}",
+                        error
+                    )
+                })?;
+            db.query_one_raw(Statement::from_string(
                 DatabaseBackend::Postgres,
-                "SELECT extversion FROM pg_extension WHERE extname = 'timescaledb'".to_string(),
+                "SELECT 1".to_string(),
             ))
             .await
             .map_err(|error| {
-                anyhow::anyhow!("Failed to inspect target TimescaleDB extension: {}", error)
+                anyhow::anyhow!("Target control-plane database is not reachable: {}", error)
             })?;
-        if timescale.is_none() {
-            return Err(anyhow::anyhow!(
-                "Target control-plane database does not have the TimescaleDB extension installed"
-            ));
+            let timescale = db
+                .query_one_raw(Statement::from_string(
+                    DatabaseBackend::Postgres,
+                    "SELECT extversion FROM pg_extension WHERE extname = 'timescaledb'".to_string(),
+                ))
+                .await
+                .map_err(|error| {
+                    anyhow::anyhow!("Failed to inspect target TimescaleDB extension: {}", error)
+                })?;
+            if timescale.is_none() {
+                return Err(anyhow::anyhow!(
+                    "Target control-plane database does not have the TimescaleDB extension installed"
+                ));
+            }
         }
 
         let secret_parent = Self::recovery_secret_parent(data_dir)?;
@@ -1280,6 +1326,179 @@ impl BackupCommand {
                 metadata.backup_id
             ));
         }
+        Ok(())
+    }
+
+    fn restore_turso(
+        rt: &tokio::runtime::Runtime,
+        target_db_path: &Path,
+        backup_file: &Path,
+    ) -> anyhow::Result<()> {
+        use sea_orm::{ConnectionTrait, Database, DatabaseBackend, Statement};
+        use std::io::Read;
+
+        // 1. Validate SQLite3 header magic before touching any live files.
+        {
+            let mut file = std::fs::File::open(backup_file).map_err(|e| {
+                anyhow::anyhow!(
+                    "Failed to open decompressed Turso/SQLite backup '{}': {}",
+                    backup_file.display(),
+                    e
+                )
+            })?;
+            let mut header = [0u8; 16];
+            file.read_exact(&mut header).map_err(|e| {
+                anyhow::anyhow!(
+                    "Decompressed Turso/SQLite backup '{}' is too small or unreadable: {}",
+                    backup_file.display(),
+                    e
+                )
+            })?;
+            if &header != b"SQLite format 3\0" {
+                return Err(anyhow::anyhow!(
+                    "Decompressed backup '{}' does not have a valid SQLite3 file header",
+                    backup_file.display()
+                ));
+            }
+        }
+
+        // 2. Run PRAGMA integrity_check on the candidate file *before* replacing
+        // the target file so a corrupt backup never disturbs the existing DB.
+        rt.block_on(async {
+            let candidate_url = format!("sqlite://{}?mode=ro", backup_file.display());
+            let verify_conn = Database::connect(&candidate_url).await.map_err(|e| {
+                anyhow::anyhow!(
+                    "Failed to open candidate Turso/SQLite backup '{}' for integrity verification: {}",
+                    backup_file.display(),
+                    e
+                )
+            })?;
+            let check = verify_conn
+                .query_one_raw(Statement::from_string(
+                    DatabaseBackend::Sqlite,
+                    "PRAGMA integrity_check".to_string(),
+                ))
+                .await;
+            let _ = verify_conn.close().await;
+            let integrity_ok = match check {
+                Ok(Some(row)) => row
+                    .try_get_by_index::<String>(0)
+                    .is_ok_and(|res| res.eq_ignore_ascii_case("ok")),
+                _ => false,
+            };
+            if !integrity_ok {
+                return Err(anyhow::anyhow!(
+                    "Candidate Turso/SQLite backup '{}' failed PRAGMA integrity_check; target '{}' was not modified",
+                    backup_file.display(),
+                    target_db_path.display()
+                ));
+            }
+            Ok::<(), anyhow::Error>(())
+        })?;
+
+        // 3. Create parent directory if missing and keep a safety `.bak` copy.
+        if let Some(parent) = target_db_path.parent().filter(|p| !p.as_os_str().is_empty()) {
+            std::fs::create_dir_all(parent).map_err(|e| {
+                anyhow::anyhow!(
+                    "Failed to create target directory '{}': {}",
+                    parent.display(),
+                    e
+                )
+            })?;
+        }
+        if target_db_path.exists() {
+            let mut backup_suffix = 0usize;
+            loop {
+                let safety_path = target_db_path.with_extension(format!(
+                    "bak{}",
+                    if backup_suffix == 0 {
+                        String::new()
+                    } else {
+                        format!(".{}", backup_suffix)
+                    }
+                ));
+                if !safety_path.exists() {
+                    std::fs::copy(target_db_path, &safety_path).map_err(|e| {
+                        anyhow::anyhow!(
+                            "Failed to create safety backup '{}' before Turso restore: {}",
+                            safety_path.display(),
+                            e
+                        )
+                    })?;
+                    println!(
+                        "{}",
+                        format!("Saved previous database to {}", safety_path.display())
+                            .bright_black()
+                    );
+                    break;
+                }
+                backup_suffix += 1;
+            }
+        }
+
+        // 4. Remove stale WAL/SHM sidecar files before atomically swapping the DB.
+        for suffix in ["-wal", "-shm"] {
+            let sidecar = std::path::PathBuf::from(format!("{}{}", target_db_path.display(), suffix));
+            if sidecar.exists() {
+                std::fs::remove_file(&sidecar).map_err(|e| {
+                    anyhow::anyhow!(
+                        "Failed to remove stale sidecar '{}': {}",
+                        sidecar.display(),
+                        e
+                    )
+                })?;
+            }
+        }
+
+        // 5. Stage in the same directory, fsync, then atomically rename into place.
+        let staged_path = target_db_path.with_extension("restore.tmp");
+        std::fs::copy(backup_file, &staged_path).map_err(|e| {
+            anyhow::anyhow!(
+                "Failed to stage Turso/SQLite restore file '{}': {}",
+                staged_path.display(),
+                e
+            )
+        })?;
+        {
+            let staged_file = std::fs::OpenOptions::new()
+                .read(true)
+                .open(&staged_path)
+                .map_err(|e| {
+                    anyhow::anyhow!(
+                        "Failed to open staged Turso/SQLite file '{}' for fsync: {}",
+                        staged_path.display(),
+                        e
+                    )
+                })?;
+            staged_file.sync_all().map_err(|e| {
+                anyhow::anyhow!(
+                    "Failed to fsync staged Turso/SQLite file '{}': {}",
+                    staged_path.display(),
+                    e
+                )
+            })?;
+        }
+        std::fs::rename(&staged_path, target_db_path).map_err(|e| {
+            anyhow::anyhow!(
+                "Failed to atomically replace '{}' with staged Turso/SQLite backup: {}",
+                target_db_path.display(),
+                e
+            )
+        })?;
+        if let Some(parent) = target_db_path.parent().filter(|p| !p.as_os_str().is_empty()) {
+            if let Ok(dir) = std::fs::File::open(parent) {
+                let _ = dir.sync_all();
+            }
+        }
+
+        println!(
+            "{}",
+            format!(
+                "✓ Turso/SQLite database restored and verified at {}",
+                target_db_path.display()
+            )
+            .bright_green()
+        );
         Ok(())
     }
 
@@ -2127,7 +2346,9 @@ impl BackupCommand {
         let metadata_key = backup.metadata_location.trim_start_matches('/').to_string();
         let binding = metadata_key
             .replace("backup.sql.gz", "metadata.json")
-            .replace("backup.postgresql.gz", "metadata.json");
+            .replace("backup.postgresql.gz", "metadata.json")
+            .replace("backup.turso.db.gz", "metadata.json")
+            .replace("backup.sqlite.gz", "metadata.json");
         let metadata_key = binding;
         let metadata_key = metadata_key.as_str();
 

@@ -317,15 +317,23 @@ pub async fn snapshot_turso_to_gzip(
                             db_path.display()
                         ))
                     })?;
-                if let Some(row) = row {
-                    if let Ok(busy) = row.try_get_by_index::<i64>(0) {
-                        if busy != 0 {
-                            return Err(std::io::Error::other(format!(
-                                "PRAGMA wal_checkpoint(TRUNCATE) reported busy={busy} for {}; refusing to copy an inconsistent database file",
-                                db_path.display()
-                            )));
-                        }
-                    }
+                let row = row.ok_or_else(|| {
+                    std::io::Error::other(format!(
+                        "PRAGMA wal_checkpoint(TRUNCATE) returned no row for {}; refusing to copy a potentially inconsistent database file",
+                        db_path.display()
+                    ))
+                })?;
+                let busy = row.try_get_by_index::<i64>(0).map_err(|error| {
+                    std::io::Error::other(format!(
+                        "PRAGMA wal_checkpoint(TRUNCATE) returned unreadable busy status for {}: {error}",
+                        db_path.display()
+                    ))
+                })?;
+                if busy != 0 {
+                    return Err(std::io::Error::other(format!(
+                        "PRAGMA wal_checkpoint(TRUNCATE) reported busy={busy} for {}; refusing to copy an inconsistent database file",
+                        db_path.display()
+                    )));
                 }
             }
         }
@@ -1972,11 +1980,17 @@ mod tests {
         let payload = b"SQLite format 3\0embedded-turso-test-payload";
         std::fs::write(&db_file, payload).expect("write fake sqlite file");
 
+        let mut checkpoint_row = std::collections::BTreeMap::new();
+        checkpoint_row.insert("busy".to_string(), sea_orm::Value::BigInt(Some(0)));
+        checkpoint_row.insert("log".to_string(), sea_orm::Value::BigInt(Some(0)));
+        checkpoint_row.insert("checkpointed".to_string(), sea_orm::Value::BigInt(Some(0)));
+
         let mock_db = sea_orm::MockDatabase::new(sea_orm::DatabaseBackend::Sqlite)
             .append_exec_results([sea_orm::MockExecResult {
                 last_insert_id: 0,
                 rows_affected: 0,
             }])
+            .append_query_results([vec![checkpoint_row]])
             .into_connection();
 
         let url = format!("turso://{}", db_file.display());

@@ -115,6 +115,39 @@ impl BackupService {
             }
         }
 
+        // Verify integrity on the candidate file *before* touching the live
+        // database file or its WAL/SHM sidecars so a corrupt backup never
+        // disturbs the running database.
+        {
+            let candidate_url = format!("sqlite://{}?mode=ro", temp_file.path().display());
+            let verify_conn = sea_orm::Database::connect(&candidate_url)
+                .await
+                .map_err(|e| BackupError::Internal {
+                    message: format!(
+                        "Failed to open decompressed SQLite/Turso backup for pre-replace integrity verification: {}",
+                        e
+                    ),
+                })?;
+            let check = verify_conn
+                .query_one_raw(Statement::from_string(
+                    DatabaseBackend::Sqlite,
+                    "PRAGMA integrity_check".to_string(),
+                ))
+                .await;
+            let _ = verify_conn.close().await;
+            let integrity_ok = match check {
+                Ok(Some(row)) => row
+                    .try_get_by_index::<String>(0)
+                    .is_ok_and(|res| res.eq_ignore_ascii_case("ok")),
+                _ => false,
+            };
+            if !integrity_ok {
+                return Err(BackupError::Internal {
+                    message: "Decompressed SQLite/Turso backup failed PRAGMA integrity_check before replacement; live database was not modified".into(),
+                });
+            }
+        }
+
         // Determine the SQLite / embedded Turso database file path using the
         // same URL parser as backup creation (handles turso://, sqlite://,
         // sqlite:, file://, strips ?query params, and rejects :memory:).
@@ -144,17 +177,27 @@ impl BackupService {
                     db_path, e
                 ),
             })?;
-        if let Some(row) = checkpoint_row {
-            if let Ok(busy) = row.try_get_by_index::<i64>(0) {
-                if busy != 0 {
-                    return Err(BackupError::Internal {
-                        message: format!(
-                            "Database {} is busy (wal_checkpoint busy={}); quiesce writes before restoring",
-                            db_path, busy
-                        ),
-                    });
-                }
-            }
+        let checkpoint_row = checkpoint_row.ok_or_else(|| BackupError::Internal {
+            message: format!(
+                "PRAGMA wal_checkpoint(TRUNCATE) returned no row before restoring {}; refusing to overwrite an uncheckpointed database",
+                db_path
+            ),
+        })?;
+        let busy = checkpoint_row
+            .try_get_by_index::<i64>(0)
+            .map_err(|e| BackupError::Internal {
+                message: format!(
+                    "PRAGMA wal_checkpoint(TRUNCATE) returned unreadable busy status for {}: {}",
+                    db_path, e
+                ),
+            })?;
+        if busy != 0 {
+            return Err(BackupError::Internal {
+                message: format!(
+                    "Database {} is busy (wal_checkpoint busy={}); quiesce writes before restoring",
+                    db_path, busy
+                ),
+            });
         }
 
         info!("Replacing SQLite/Turso database file at {}", db_path);
@@ -228,7 +271,16 @@ impl BackupService {
 
         if !integrity_ok {
             if let Some(safety_path) = safety_path_used {
-                let _ = std::fs::copy(&safety_path, &db_path_buf);
+                if let Err(rollback_err) = std::fs::copy(&safety_path, &db_path_buf) {
+                    return Err(BackupError::Internal {
+                        message: format!(
+                            "Restored SQLite/Turso database at {} failed PRAGMA integrity_check AND rollback from {} failed: {}",
+                            db_path,
+                            safety_path.display(),
+                            rollback_err
+                        ),
+                    });
+                }
             }
             return Err(BackupError::Internal {
                 message: format!(

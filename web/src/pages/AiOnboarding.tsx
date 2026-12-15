@@ -12,6 +12,7 @@ import {
   getAiHarnessStatusOptions,
 } from '@/api/client/@tanstack/react-query.gen'
 import { Button } from '@/components/ui/button'
+import { McpDiagnosticsCard } from '@/components/settings/McpDiagnosticsCard'
 import { ConfirmDeleteDialog } from '@/components/ui/confirm-delete-dialog'
 import { CopyButton } from '@/components/ui/copy-button'
 import { HighlightedCode } from '@/components/ui/code-block'
@@ -333,6 +334,8 @@ export function AiOnboarding() {
           />
         </Step>
       </ol>
+
+      <McpDiagnosticsCard compact />
 
       <section className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
