@@ -249,30 +249,34 @@ impl SshContainerDeployer {
                     None,
                 )
             } else {
-                let registry_arg = if registry.is_empty() {
-                    String::new()
-                } else {
-                    format!(" {}", shell_escape_single_quoted(registry))
-                };
-                let user_arg = if username.is_empty() {
-                    String::new()
-                } else {
-                    format!(" --username {}", shell_escape_single_quoted(username))
-                };
+                // Pass username, registry, image ref, and optional target tag as
+                // positional parameters outside the single-quoted `sh -euc` body
+                // so no nested-quote escaping is ever needed and arbitrary
+                // characters (including single quotes) cannot break out into shell
+                // commands.
+                let user_esc = shell_escape_single_quoted(username);
+                let reg_esc = shell_escape_single_quoted(registry);
                 let ref_esc = shell_escape_single_quoted(&image_ref);
-                let tag_step = if image_ref != tag {
-                    format!(
-                        " && DOCKER_CONFIG=\"$CFG\" docker tag -- {ref_esc} {}",
-                        shell_escape_single_quoted(&tag)
-                    )
+                let tag_esc = if image_ref != tag {
+                    shell_escape_single_quoted(&tag)
                 } else {
-                    String::new()
+                    "''".to_string()
                 };
                 let script = format!(
                     "sh -euc 'umask 077; CFG=$(mktemp -d); chmod 700 \"$CFG\"; \
                      trap \"rm -rf \\\"$CFG\\\"\" EXIT; \
-                     DOCKER_CONFIG=\"$CFG\" docker login{user_arg} --password-stdin{registry_arg} >/dev/null && \
-                     DOCKER_CONFIG=\"$CFG\" docker pull -- {ref_esc}{tag_step}'"
+                     if [ -n \"$1\" ] && [ -n \"$2\" ]; then \
+                       DOCKER_CONFIG=\"$CFG\" docker login --username \"$1\" --password-stdin \"$2\" >/dev/null; \
+                     elif [ -n \"$1\" ]; then \
+                       DOCKER_CONFIG=\"$CFG\" docker login --username \"$1\" --password-stdin >/dev/null; \
+                     elif [ -n \"$2\" ]; then \
+                       DOCKER_CONFIG=\"$CFG\" docker login --password-stdin \"$2\" >/dev/null; \
+                     else \
+                       DOCKER_CONFIG=\"$CFG\" docker login --password-stdin >/dev/null; \
+                     fi && \
+                     DOCKER_CONFIG=\"$CFG\" docker pull -- \"$3\" && \
+                     if [ -n \"$4\" ]; then DOCKER_CONFIG=\"$CFG\" docker tag -- \"$3\" \"$4\"; fi' \
+                     _ {user_esc} {reg_esc} {ref_esc} {tag_esc}"
                 );
                 let mut secrets = vec![secret.to_string()];
                 secrets.extend(target.extra_secrets.clone());

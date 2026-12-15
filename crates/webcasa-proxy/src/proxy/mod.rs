@@ -1452,6 +1452,9 @@ impl LoadBalancer {
                         "SNI hostname from TLS extension: {} for request_id={}",
                         ext_data.sni_hostname, ctx.request_id
                     );
+                    if !ext_data.sni_hostname.is_empty() {
+                        ctx.sni_hostname = Some(ext_data.sni_hostname.clone());
+                    }
                     direct_ja4 = ext_data.ja4;
                 }
 
@@ -3096,8 +3099,9 @@ impl LoadBalancer {
 
         // A valid platform-session grant is not a password guess and must
         // remain usable even if this IP previously hit the manual-login
-        // limiter.
-        if !valid_session_grant && self.preview_auth_limiter.is_blocked(limiter_ip, hex) {
+        // limiter. For manual password guesses, atomically claim an attempt
+        // BEFORE running Argon2 so concurrent bursts cannot slip past.
+        if !valid_session_grant && !self.preview_auth_limiter.try_admit_sandbox(limiter_ip, hex) {
             warn!(
                 sandbox = %hex,
                 client_ip = ?client_ip,
@@ -3124,29 +3128,46 @@ impl LoadBalancer {
 
         // Password reconciliation can update the sandbox row immediately
         // while this worker still has the previous hash in its short-lived
-        // lookup cache. The owner bridge already has the new password, so
-        // retry against a fresh row before showing a manual password wall.
+        // lookup cache. Run Argon2 on Tokio's blocking pool so it never stalls
+        // the Pingora worker thread, and only re-verify if the refreshed hash
+        // actually changed.
         let verified_hash = if let Some(password_hash) = grant_password_hash {
             Some(password_hash)
-        } else if verify_argon2(password, &stored_hash) {
-            Some(stored_hash)
         } else {
-            let fresh = self.sandbox_lookup_cache.lookup_fresh(hex).await;
-            let refreshed = fresh
-                .password_hash()
-                .filter(|password_hash| verify_argon2(password, password_hash))
-                .map(str::to_string);
-            if refreshed.is_some() {
-                debug!(
-                    sandbox = %hex,
-                    "preview-auth: login succeeded after refreshing stale password hash"
-                );
+            let pw = password.to_string();
+            let candidate_hash = stored_hash.clone();
+            let first_ok =
+                tokio::task::spawn_blocking(move || verify_argon2(&pw, &candidate_hash))
+                    .await
+                    .unwrap_or(false);
+            if first_ok {
+                Some(stored_hash)
+            } else {
+                let fresh = self.sandbox_lookup_cache.lookup_fresh(hex).await;
+                match fresh.password_hash() {
+                    Some(fresh_hash) if fresh_hash != stored_hash => {
+                        let pw2 = password.to_string();
+                        let fh = fresh_hash.to_string();
+                        let second_ok =
+                            tokio::task::spawn_blocking(move || verify_argon2(&pw2, &fh))
+                                .await
+                                .unwrap_or(false);
+                        if second_ok {
+                            debug!(
+                                sandbox = %hex,
+                                "preview-auth: login succeeded after refreshing stale password hash"
+                            );
+                            Some(fresh_hash.to_string())
+                        } else {
+                            None
+                        }
+                    }
+                    _ => None,
+                }
             }
-            refreshed
         };
 
         let Some(stored_hash) = verified_hash else {
-            self.preview_auth_limiter.record_failure(limiter_ip, hex);
             debug!(sandbox = %hex, "preview-auth: sandbox login failed (bad password)");
             let label = format!("sandbox sbx_{}", hex);
             let html = generate_preview_form_with_identity(

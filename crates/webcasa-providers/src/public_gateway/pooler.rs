@@ -160,6 +160,12 @@ pub trait PoolerEngine: Send + Sync {
     ) -> Result<(), PoolerError>;
     async fn cleanup_orphans(&self, active_service_ids: &HashSet<i32>)
         -> Result<usize, PoolerError>;
+    /// Inspect the sidecar container's current ephemeral loopback port if it is
+    /// running, so the public gateway can self-heal after an `UNLESS_STOPPED`
+    /// container restart that reassigned `host_port = 0`.
+    async fn current_loopback_port(&self, _service_id: i32) -> Option<u16> {
+        None
+    }
 }
 
 /// Deterministic container name for a service's PgDog sidecar.
@@ -812,6 +818,29 @@ impl PoolerEngine for PgDogPooler {
             "PgDog isolated sidecar pooler is ready"
         );
         Ok(addr)
+    }
+
+    async fn current_loopback_port(&self, service_id: i32) -> Option<u16> {
+        let container_name = pooler_container_name(service_id);
+        let info = self
+            .docker
+            .inspect_container(
+                &container_name,
+                Some(InspectContainerOptionsBuilder::new().build()),
+            )
+            .await
+            .ok()?;
+        let running = info.state.as_ref().and_then(|s| s.running).unwrap_or(false);
+        if !running {
+            return None;
+        }
+        let labels = info.config.as_ref().and_then(|c| c.labels.as_ref())?;
+        if labels.get(LABEL_COMPONENT).map(String::as_str) != Some(LABEL_COMPONENT_POOLER)
+            || labels.get(LABEL_SERVICE_ID).map(String::as_str) != Some(service_id.to_string().as_str())
+        {
+            return None;
+        }
+        extract_loopback_port(&info).map(|addr| addr.port())
     }
 
     async fn stop_and_cleanup(

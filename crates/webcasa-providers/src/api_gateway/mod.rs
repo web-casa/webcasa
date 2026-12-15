@@ -871,37 +871,81 @@ impl DbaasApiGatewayService {
             .map_err(|_| ApiGatewayError::RateLimited { service_id })?;
 
         let loopback_port = self.resolve_verified_postgrest_port(service_id).await?;
-        let url = match raw_query {
-            Some(q) if !q.is_empty() => format!("http://127.0.0.1:{loopback_port}{subpath}?{q}"),
-            _ => format!("http://127.0.0.1:{loopback_port}{subpath}"),
+        // Build upstream request; if the sidecar restarted under UNLESS_STOPPED
+        // and Docker assigned a new ephemeral loopback port, invalidate the
+        // cache, re-inspect the container, and retry once on connect failure.
+        let build_req = |port: u16| {
+            let url = match raw_query {
+                Some(q) if !q.is_empty() => format!("http://127.0.0.1:{port}{subpath}?{q}"),
+                _ => format!("http://127.0.0.1:{port}{subpath}"),
+            };
+            let mut req = self.http_client.request(method.clone(), &url);
+            for name in ALLOWED_FORWARD_REQUEST_HEADERS {
+                if let Some(val) = req_headers.get(*name) {
+                    req = req.header(*name, val);
+                }
+            }
+            if let Some(ref tok) = verified_bearer {
+                req = req.header(http::header::AUTHORIZATION, format!("Bearer {tok}"));
+            }
+            if !body.is_empty() {
+                req = req.body(body.clone());
+            }
+            req
         };
 
-        let mut upstream_req = self.http_client.request(method, &url);
-        for name in ALLOWED_FORWARD_REQUEST_HEADERS {
-            if let Some(val) = req_headers.get(*name) {
-                upstream_req = upstream_req.header(*name, val);
+        let first_attempt = build_req(loopback_port).send().await;
+        let upstream_resp = match first_attempt {
+            Ok(resp) => resp,
+            Err(e) if e.is_connect() => {
+                self.running_sidecars.write().await.remove(&service_id);
+                if let Ok(refreshed_port) = self.resolve_verified_postgrest_port(service_id).await {
+                    if refreshed_port != loopback_port {
+                        info!(
+                            service_id,
+                            old_port = loopback_port,
+                            new_port = refreshed_port,
+                            "PostgREST sidecar loopback port changed after restart; retrying upstream request"
+                        );
+                        build_req(refreshed_port).send().await.map_err(|retry_err| {
+                            if retry_err.is_timeout() {
+                                ApiGatewayError::Timeout {
+                                    service_id,
+                                    reason: "Upstream PostgREST timed out".to_string(),
+                                }
+                            } else {
+                                ApiGatewayError::Upstream {
+                                    service_id,
+                                    reason: format!("PostgREST upstream request failed: {retry_err}"),
+                                }
+                            }
+                        })?
+                    } else {
+                        return Err(ApiGatewayError::Upstream {
+                            service_id,
+                            reason: format!("PostgREST upstream request failed: {e}"),
+                        });
+                    }
+                } else {
+                    return Err(ApiGatewayError::Upstream {
+                        service_id,
+                        reason: format!("PostgREST upstream request failed: {e}"),
+                    });
+                }
             }
-        }
-        if let Some(tok) = verified_bearer {
-            upstream_req = upstream_req.header(http::header::AUTHORIZATION, format!("Bearer {tok}"));
-        }
-        if !body.is_empty() {
-            upstream_req = upstream_req.body(body);
-        }
-
-        let upstream_resp = upstream_req.send().await.map_err(|e| {
-            if e.is_timeout() {
-                ApiGatewayError::Timeout {
+            Err(e) if e.is_timeout() => {
+                return Err(ApiGatewayError::Timeout {
                     service_id,
                     reason: "Upstream PostgREST timed out".to_string(),
-                }
-            } else {
-                ApiGatewayError::Upstream {
+                });
+            }
+            Err(e) => {
+                return Err(ApiGatewayError::Upstream {
                     service_id,
                     reason: format!("PostgREST upstream request failed: {e}"),
-                }
+                });
             }
-        })?;
+        };
 
         let status = upstream_resp.status();
         let mut resp_headers = Vec::new();
@@ -1352,8 +1396,7 @@ async fn provision_postgrest_roles(
         let q = format!("\"{}\"", schema.replace('"', "\"\""));
         sql.push_str(&format!(
             " GRANT USAGE ON SCHEMA {q} TO {ROLE_ANON}, {ROLE_AUTHENTICATED}, {ROLE_SERVICE}; \
-              REVOKE EXECUTE ON ALL FUNCTIONS IN SCHEMA {q} FROM PUBLIC, {ROLE_ANON}, {ROLE_AUTHENTICATED}; \
-              ALTER DEFAULT PRIVILEGES IN SCHEMA {q} REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC; \
+              REVOKE EXECUTE ON ALL FUNCTIONS IN SCHEMA {q} FROM {ROLE_ANON}, {ROLE_AUTHENTICATED}; \
               GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA {q} TO {ROLE_SERVICE}; \
               GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA {q} TO {ROLE_SERVICE}; \
               GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA {q} TO {ROLE_SERVICE}; \
@@ -1418,8 +1461,7 @@ async fn provision_http_sql_role(
          END $$; \
          ALTER ROLE {role_name} SET statement_timeout = '{bounded_timeout}ms'; \
          REVOKE CREATE ON SCHEMA public FROM {role_name}; \
-         REVOKE EXECUTE ON ALL FUNCTIONS IN SCHEMA public FROM PUBLIC, {role_name}; \
-         ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC; \
+         REVOKE EXECUTE ON ALL FUNCTIONS IN SCHEMA public FROM {role_name}; \
          GRANT CONNECT ON DATABASE {quoted_db} TO {role_name}; \
          GRANT USAGE ON SCHEMA public TO {role_name}; \
          {grant_clause}"

@@ -7,6 +7,7 @@ import type { ProblemDetails } from '@/api/client'
 import { verifyMfaChallengeMutation } from '@/api/client/@tanstack/react-query.gen'
 import { WebCasaMark } from '@/components/brand/WebCasaMark'
 import { LanguageTogglePill } from '@/components/i18n/LanguageSwitcher'
+import { safeReturnTo } from '@/lib/safe-return-to'
 import { Button } from '@/components/ui/button'
 import {
   Form,
@@ -106,11 +107,7 @@ export const MfaVerify = () => {
       // start with `/`, must not be scheme-relative (`//`), and must
       // not contain `\` (Chrome/Edge normalise `/\evil.com` to
       // `//evil.com` and treat it as scheme-relative → open redirect).
-      const isSafeRelativePath = (p: string | null): p is string =>
-        !!p && p.startsWith('/') && !p.startsWith('//') && !p.includes('\\')
-      const target = isSafeRelativePath(queryReturnTo)
-        ? queryReturnTo
-        : consumeReturnTo('/dashboard')
+      const target = safeReturnTo(queryReturnTo) ?? consumeReturnTo('/dashboard')
       goToReturnTo(navigate, target)
     },
   })

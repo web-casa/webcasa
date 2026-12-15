@@ -824,6 +824,10 @@ pub fn configure_routes() -> Router<Arc<AuthState>> {
             "/auth/password-change-required",
             post(change_required_password),
         )
+        // Authenticated credential-verification endpoints must also be rate
+        // limited so a stolen session/key cannot brute-force the current password.
+        .route("/users/me/password", post(change_password_self))
+        .route("/users/me/mfa/setup", post(setup_mfa))
         // `Extension` must be added last (outermost) so it runs before
         // `auth_rate_limit_middleware` on the way in — Axum composes
         // `.layer()` calls like an onion, and the layer added last wraps
@@ -895,8 +899,6 @@ pub fn configure_routes() -> Router<Arc<AuthState>> {
         .route("/users", get(list_users))
         .route("/users", post(create_user))
         .route("/users/me", patch(update_self))
-        .route("/users/me/password", post(change_password_self))
-        .route("/users/me/mfa/setup", post(setup_mfa))
         .route("/users/me/mfa/verify", post(verify_and_enable_mfa))
         .route("/users/me/mfa", delete(disable_mfa))
         .route("/users/{user_id}", get(crate::user_read_handler::get_user))

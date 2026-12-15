@@ -187,6 +187,32 @@ fn ensure_caller_can_propose_write(
                 });
             }
         }
+        if let Some(allowed_env_id) = key_scope.environment_id {
+            let target_env_id = params
+                .get("environment_id")
+                .or_else(|| params.get("env_id"))
+                .and_then(Value::as_i64)
+                .and_then(|v| i32::try_from(v).ok());
+            match target_env_id {
+                Some(env_id) if env_id == allowed_env_id => {}
+                Some(env_id) => {
+                    return Err(McpError::PermissionDenied {
+                        tool: operation_id.to_string(),
+                        reason: format!(
+                            "API key is confined to environment {allowed_env_id}; cannot propose write for environment {env_id}"
+                        ),
+                    });
+                }
+                None => {
+                    return Err(McpError::PermissionDenied {
+                        tool: operation_id.to_string(),
+                        reason: format!(
+                            "API key is confined to environment {allowed_env_id}; write operation '{operation_id}' must explicitly target environment {allowed_env_id}"
+                        ),
+                    });
+                }
+            }
+        }
     }
 
     Ok(())

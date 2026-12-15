@@ -9,6 +9,7 @@ import {
 type McpAutonomyMode = NonNullable<CreateApiKeyRequest['mcp_autonomy_mode']>
 import { createApiKeyMutation } from '@/api/client/@tanstack/react-query.gen'
 import { useApiKeyPermissions } from '@/components/api-keys/useApiKeyPermissions'
+import { returnToFromSearch } from '@/lib/safe-return-to'
 import { PageHeader } from '@/components/layout/PageContainer'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
@@ -205,11 +206,7 @@ export default function ApiKeyCreate() {
   usePageTitle(t('apiKeyCreate.pageTitle'))
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
-  const requestedReturnTo = searchParams.get('returnTo')
-  const returnTo =
-    requestedReturnTo?.startsWith('/') && !requestedReturnTo.startsWith('//')
-      ? requestedReturnTo
-      : '/settings/keys'
+  const returnTo = returnToFromSearch(searchParams) ?? '/settings/keys'
   const isHarnessSetup = returnTo === '/setup/ai'
   const [step, setStep] = useState(1)
   const [keyName, setKeyName] = useState(searchParams.get('name') ?? '')

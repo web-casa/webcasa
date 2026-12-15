@@ -401,6 +401,33 @@ async fn handle_tool_call(
                     }
                     _ => {}
                 }
+                if let Some(allowed_env_id) = api_scope.environment_id {
+                    let target_env_id = args
+                        .get("environment_id")
+                        .or_else(|| args.get("env_id"))
+                        .and_then(serde_json::Value::as_i64)
+                        .and_then(|v| i32::try_from(v).ok());
+                    match target_env_id {
+                        Some(env_id) if env_id == allowed_env_id => {}
+                        Some(env_id) => {
+                            return Err(McpError::PermissionDenied {
+                                tool: tool_name.to_string(),
+                                reason: format!(
+                                    "API key is scoped to environment {allowed_env_id}, cannot access environment {env_id}"
+                                ),
+                            });
+                        }
+                        None if risk != webcasa_ai_api_tools::AiActionRiskTier::Read => {
+                            return Err(McpError::PermissionDenied {
+                                tool: tool_name.to_string(),
+                                reason: format!(
+                                    "environment-scoped API key (environment {allowed_env_id}) cannot invoke unscoped write tool '{tool_name}'"
+                                ),
+                            });
+                        }
+                        None => {}
+                    }
+                }
             }
             return ext
                 .call_tool(tool_name, args, auth, metadata, write_enabled)

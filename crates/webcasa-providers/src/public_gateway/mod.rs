@@ -1905,6 +1905,7 @@ impl PublicDatabaseGateway {
         let task_svc_permits = service_permits_swap.clone();
         let task_active = active_connections.clone();
         let task_rejected = rejected_connections.clone();
+        let task_pooler = self.pooler.clone();
 
         let task = tokio::spawn(async move {
             info!(
@@ -1967,6 +1968,8 @@ impl PublicDatabaseGateway {
                         let conn_connector = upstream_connector.clone();
                         let conn_active = task_active.clone();
                         let conn_rejected = task_rejected.clone();
+                        let conn_upstream_atomic = task_upstream.clone();
+                        let conn_pooler = task_pooler.clone();
 
                         tokio::spawn(async move {
                             let _ip_guard = ip_guard;
@@ -1988,6 +1991,30 @@ impl PublicDatabaseGateway {
                             if let Err(e) = outcome {
                                 conn_rejected.fetch_add(1, Ordering::Relaxed);
                                 debug!(service_id, ?kind, %peer_ip, error = %e, "Public database connection closed with error");
+                                // If the PgDog sidecar restarted under UNLESS_STOPPED and
+                                // Docker reassigned its ephemeral loopback port, refresh
+                                // the atomic target port so subsequent connections recover
+                                // without manual intervention.
+                                if kind == ListenerKind::Pooled {
+                                    if let Some(pooler) = conn_pooler {
+                                        if let Ok(Some(live_port)) = tokio::time::timeout(
+                                            Duration::from_secs(2),
+                                            pooler.current_loopback_port(service_id),
+                                        )
+                                        .await
+                                        {
+                                            if live_port != conn_upstream {
+                                                conn_upstream_atomic.store(live_port, Ordering::Relaxed);
+                                                info!(
+                                                    service_id,
+                                                    old_port = conn_upstream,
+                                                    new_port = live_port,
+                                                    "Refreshed PgDog upstream loopback port after sidecar restart"
+                                                );
+                                            }
+                                        }
+                                    }
+                                }
                             }
                         });
                     }

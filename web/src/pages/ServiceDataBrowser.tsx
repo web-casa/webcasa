@@ -1218,6 +1218,7 @@ export function ServiceDataBrowser() {
         try {
           const containersResponse = await listContainersAtPath({
             path: { service_id: parseInt(id!), path: nodePath },
+            throwOnError: true,
           })
           if (
             containersResponse.data &&
@@ -1240,6 +1241,7 @@ export function ServiceDataBrowser() {
         try {
           const entitiesResponse = await listEntities({
             path: { service_id: parseInt(id!), path: nodePath },
+            throwOnError: true,
           })
           // Handle paginated response - extract entities array
           if (entitiesResponse.data) {
@@ -2904,6 +2906,7 @@ function ContainerEntitiesView({
           limit: pageSize,
           token: nextToken || undefined,
         },
+        throwOnError: true,
       })
       return response.data
     },
@@ -2925,6 +2928,7 @@ function ContainerEntitiesView({
           path: containerPath,
           entity: selectedEntityForInfo,
         },
+        throwOnError: true,
       })
       return response.data
     },

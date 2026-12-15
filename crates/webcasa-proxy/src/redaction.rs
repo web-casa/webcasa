@@ -68,6 +68,13 @@ const SENSITIVE_HEADERS: &[&str] = &[
     "x-csrf-token",
     "x-refresh-token",
     "x-session-token",
+    "x-temps-preview-token",
+    "x-temps-shield-token",
+    "x-temps-user",
+    "x-temps-user-email",
+    "x-temps-user-login",
+    "x-temps-user-role",
+    "x-webcasa-shield-token",
     "x-xsrf-token",
 ];
 

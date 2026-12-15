@@ -9,6 +9,7 @@ import {
 } from '@/api/client'
 import { CloudflareTokenGuide } from '@/components/domains/CloudflareTokenGuide'
 import { requireDeliveryData } from '@/components/domains/delivery-errors'
+import { safeReturnTo } from '@/lib/safe-return-to'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import {
@@ -696,12 +697,8 @@ export function AddDnsProvider() {
       if (provider) {
         // Opened from a form that needs a provider (e.g. a tunnel's setup):
         // go back to it. Only paths inside this app.
-        const back = searchParams.get('return')
-        navigate(
-          back && back.startsWith('/') && !back.startsWith('//')
-            ? back
-            : `/dns-providers/${provider.id}`
-        )
+        const back = safeReturnTo(searchParams.get('return'))
+        navigate(back ?? `/dns-providers/${provider.id}`)
       }
     },
     onError: (err: Error) => {

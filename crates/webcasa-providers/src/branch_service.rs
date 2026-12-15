@@ -1143,13 +1143,23 @@ async fn stream_clone_database(
         _ => return Err(format!("Unsupported engine '{service_type}' for branch clone")),
     };
 
+    let timeout_secs = CLONE_TIMEOUT.as_secs();
+    let bounded_dump_cmd = format!(
+        "if command -v timeout >/dev/null 2>&1; then timeout -k 10 {timeout_secs} sh -c '{}'; else {dump_cmd}; fi",
+        dump_cmd.replace('\'', "'\\''")
+    );
+    let bounded_restore_cmd = format!(
+        "if command -v timeout >/dev/null 2>&1; then timeout -k 10 {timeout_secs} sh -c '{}'; else {restore_cmd}; fi",
+        restore_cmd.replace('\'', "'\\''")
+    );
+
     let dump_exec = docker
         .create_exec(
             src_container,
             CreateExecOptions {
                 attach_stdout: Some(true),
                 attach_stderr: Some(true),
-                cmd: Some(vec!["sh", "-c", dump_cmd]),
+                cmd: Some(vec!["sh", "-c", bounded_dump_cmd.as_str()]),
                 ..Default::default()
             },
         )
@@ -1163,7 +1173,7 @@ async fn stream_clone_database(
                 attach_stdin: Some(true),
                 attach_stdout: Some(true),
                 attach_stderr: Some(true),
-                cmd: Some(vec!["sh", "-c", restore_cmd]),
+                cmd: Some(vec!["sh", "-c", bounded_restore_cmd.as_str()]),
                 ..Default::default()
             },
         )

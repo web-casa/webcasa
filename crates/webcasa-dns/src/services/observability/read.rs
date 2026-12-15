@@ -535,31 +535,50 @@ impl DnsObservabilityService {
     /// plane publishes for every environment and database, whether or not
     /// they are published right now. Lowercase, no trailing dot.
     pub async fn expected_names(&self) -> Result<HashSet<String>, DnsObservabilityError> {
-        let rows = NameRow::find_by_statement(Statement::from_string(
-            DatabaseBackend::Postgres,
-            "WITH labels AS ( \
-                 SELECT lower(s.slug) AS label FROM external_services s \
-                  WHERE s.slug ~ '^[A-Za-z0-9-]+$' \
-                 UNION SELECT lower(s.name) FROM external_services s \
-                  WHERE s.name ~ '^[A-Za-z0-9-]+$' \
-             ) \
-             SELECT lower(fqdn) AS name FROM service_endpoints \
+        let backend = self.db.get_database_backend();
+
+        let direct_rows = NameRow::find_by_statement(Statement::from_string(
+            backend,
+            "SELECT lower(fqdn) AS name FROM service_endpoints \
              UNION SELECT lower(e.slug || '.' || p.slug || '.temps.local') FROM environments e \
                     JOIN projects p ON p.id = e.project_id \
-                    WHERE e.deleted_at IS NULL AND p.deleted_at IS NULL \
-             UNION SELECT label || '.temps.local' FROM labels \
-             UNION SELECT 'primary.' || label || '.temps.local' FROM labels \
-             UNION SELECT 'replica.' || label || '.temps.local' FROM labels",
+                    WHERE e.deleted_at IS NULL AND p.deleted_at IS NULL",
         ))
         .all(self.db.as_ref())
         .await
         .map_err(DnsObservabilityError::db(
             "listing expected internal DNS names",
         ))?;
-        Ok(rows
+
+        let label_rows = NameRow::find_by_statement(Statement::from_string(
+            backend,
+            "SELECT lower(s.slug) AS name FROM external_services s WHERE s.slug IS NOT NULL \
+             UNION SELECT lower(s.name) AS name FROM external_services s WHERE s.name IS NOT NULL",
+        ))
+        .all(self.db.as_ref())
+        .await
+        .map_err(DnsObservabilityError::db(
+            "listing expected external service DNS labels",
+        ))?;
+
+        let mut names: HashSet<String> = direct_rows
             .into_iter()
             .filter_map(|r| r.name)
             .map(|n| n.trim_end_matches('.').to_string())
-            .collect())
+            .collect();
+        for row in label_rows {
+            if let Some(label) = row.name {
+                if !label.is_empty()
+                    && label
+                        .bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || b == b'-')
+                {
+                    names.insert(format!("{label}.temps.local"));
+                    names.insert(format!("primary.{label}.temps.local"));
+                    names.insert(format!("replica.{label}.temps.local"));
+                }
+            }
+        }
+        Ok(names)
     }
 }

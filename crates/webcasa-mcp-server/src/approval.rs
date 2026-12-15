@@ -776,6 +776,29 @@ impl AiApprovalService {
             }
         };
 
+        if let Some(api_scope) = effective_auth.api_key_scope() {
+            if let Some(allowed_env_id) = api_scope.environment_id {
+                let target_env_id = payload
+                    .params
+                    .get("environment_id")
+                    .or_else(|| payload.params.get("env_id"))
+                    .and_then(Value::as_i64)
+                    .and_then(|v| i32::try_from(v).ok());
+                if target_env_id != Some(allowed_env_id) {
+                    let msg = format!(
+                        "API key is confined to environment {allowed_env_id}; refusing replay for target environment {target_env_id:?}"
+                    );
+                    let _ = self
+                        .mark_terminal_from(id, &["approved", "executing"], "failed", Some(&msg))
+                        .await;
+                    return Err(AiApprovalError::Forbidden {
+                        id: id.to_string(),
+                        reason: msg,
+                    });
+                }
+            }
+        }
+
         let project_scope = match effective_auth.api_key_scope() {
             Some(scope) => ProjectSelectorScope::Allowed(vec![scope.project_id]),
             None => ProjectSelectorScope::Unrestricted,

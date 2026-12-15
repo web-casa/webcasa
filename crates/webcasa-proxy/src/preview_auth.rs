@@ -411,6 +411,20 @@ impl PreviewAuthLimiter {
         self.bump((ip, LimiterSubject::Sandbox(hex.to_string())));
     }
 
+    /// Atomically take one sandbox-preview login attempt for (ip, sandbox_hex).
+    /// Mirrors [`Self::try_admit_password_wall`] so concurrent guesses cannot
+    /// slip past a read-then-record check; a successful login clears the entry
+    /// with [`Self::clear_sandbox`].
+    pub fn try_admit_sandbox(&self, ip: IpAddr, hex: &str) -> bool {
+        self.bump((ip, LimiterSubject::Sandbox(hex.to_string()))) <= MAX_FAILURES
+    }
+
+    /// Forget sandbox login attempts for (ip, sandbox_hex) after a successful login.
+    pub fn clear_sandbox(&self, ip: IpAddr, hex: &str) {
+        self.failures
+            .remove(&(ip, LimiterSubject::Sandbox(hex.to_string())));
+    }
+
     /// Atomically take one password-wall attempt for (ip, environment).
     /// Returns `false` when the window's attempts are used up. The attempt
     /// is counted before the caller verifies anything, so a burst of
