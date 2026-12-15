@@ -26,7 +26,6 @@
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use bollard::container::LogOutput;
 use bollard::exec::{CreateExecOptions, StartExecOptions, StartExecResults};
 use futures::{pin_mut, StreamExt};
 use sea_orm::{DatabaseConnection, EntityTrait};
@@ -197,14 +196,14 @@ impl ReadonlyQueryService {
                  FROM information_schema.columns \
                  WHERE table_schema NOT IN ('pg_catalog', 'information_schema') \
                  ORDER BY table_schema, table_name, ordinal_position \
-                 LIMIT 200"
+                 LIMIT 201"
             }
             "mariadb" => {
                 "SELECT table_schema, table_name, column_name, data_type, is_nullable \
                  FROM information_schema.columns \
                  WHERE table_schema = DATABASE() \
                  ORDER BY table_name, ordinal_position \
-                 LIMIT 200"
+                 LIMIT 201"
             }
             other => {
                 return Err(ReadonlyQueryError::Unsupported {
@@ -550,10 +549,10 @@ impl ReadonlyQueryService {
         let escaped_pw = ro_pass.replace('\'', "''");
         let escaped_db = database.replace('`', "``");
         let init_sql = format!(
-            "CREATE USER IF NOT EXISTS 'wc_ro'@'localhost' IDENTIFIED BY '{escaped_pw}';\n\
-             ALTER USER 'wc_ro'@'localhost' IDENTIFIED BY '{escaped_pw}';\n\
-             REVOKE ALL PRIVILEGES, GRANT OPTION FROM 'wc_ro'@'localhost';\n\
-             GRANT SELECT ON `{escaped_db}`.* TO 'wc_ro'@'localhost';\n\
+            "CREATE USER IF NOT EXISTS 'wc_ro'@'%' IDENTIFIED BY '{escaped_pw}';\n\
+             ALTER USER 'wc_ro'@'%' IDENTIFIED BY '{escaped_pw}';\n\
+             REVOKE ALL PRIVILEGES, GRANT OPTION FROM 'wc_ro'@'%';\n\
+             GRANT SELECT ON `{escaped_db}`.* TO 'wc_ro'@'%';\n\
              FLUSH PRIVILEGES;\n"
         );
 
@@ -652,122 +651,101 @@ impl ReadonlyQueryService {
         let ro_pass = derive_readonly_password(service.id, "mariadb", root_pass);
         let container_name = mariadb_container_name(&service.name);
 
+        let port = extract_port(service.id, params)?;
         self.ensure_mariadb_readonly_user(&docker, service.id, &container_name, database, &ro_pass)
             .await?;
 
-        let wrapped_sql = format!(
-            "SET SESSION max_statement_time = 5;\n\
-             SET SESSION TRANSACTION READ ONLY;\n\
-             START TRANSACTION READ ONLY;\n\
-             {sql};\n\
-             ROLLBACK;\n"
-        );
-
+        // Execute strictly over the MySQL/MariaDB binary wire protocol via `sqlx`
+        // (never invoking the `mariadb`/`mysql` CLI client, eliminating any
+        // client-side command interpreter such as `\!` or `system`).
         let exec_fut = async {
-            let exec = docker
-                .create_exec(
-                    &container_name,
-                    CreateExecOptions {
-                        attach_stdin: Some(true),
-                        attach_stdout: Some(true),
-                        attach_stderr: Some(true),
-                        env: Some(vec![format!("MYSQL_PWD={ro_pass}")]),
-                        cmd: Some(vec![
-                            "sh".to_string(),
-                            "-c".to_string(),
-                            "if command -v mariadb >/dev/null 2>&1; then c=mariadb; else c=mysql; fi; $c --batch -uwc_ro \"$MARIADB_DATABASE\"".to_string(),
-                        ]),
-                        ..Default::default()
-                    },
-                )
+            use sqlx::{Column, Connection, Executor, Row, ValueRef};
+
+            let opts = sqlx::mysql::MySqlConnectOptions::new()
+                .host("127.0.0.1")
+                .port(port)
+                .username("wc_ro")
+                .password(&ro_pass)
+                .database(database);
+
+            let mut conn = sqlx::mysql::MySqlConnection::connect_with(&opts)
                 .await
                 .map_err(|e| ReadonlyQueryError::EngineError {
                     service_id: service.id,
-                    reason: format!("Failed creating MariaDB read-only exec: {e}"),
+                    reason: format!("Could not connect to MariaDB as read-only user 'wc_ro': {e}"),
                 })?;
 
-            let StartExecResults::Attached {
-                mut output,
-                mut input,
-            } = docker
-                .start_exec(&exec.id, None::<StartExecOptions>)
+            conn.execute("SET SESSION max_statement_time = 5")
                 .await
                 .map_err(|e| ReadonlyQueryError::EngineError {
                     service_id: service.id,
-                    reason: format!("Failed starting MariaDB read-only exec: {e}"),
-                })?
-            else {
-                return Err(ReadonlyQueryError::EngineError {
-                    service_id: service.id,
-                    reason: "MariaDB exec did not attach streams.".to_string(),
-                });
-            };
-
-            input
-                .write_all(wrapped_sql.as_bytes())
-                .await
-                .map_err(|e| ReadonlyQueryError::EngineError {
-                    service_id: service.id,
-                    reason: format!("Failed sending SQL to MariaDB: {e}"),
+                    reason: format!("Failed setting MariaDB max_statement_time: {e}"),
                 })?;
-            let _ = input.shutdown().await;
-            drop(input);
-
-            let max_raw_bytes = MAX_READONLY_PAYLOAD_BYTES.saturating_mul(2);
-            let mut stdout_buf = Vec::new();
-            let mut raw_truncated = false;
-            let mut stderr_buf = Vec::new();
-            while let Some(chunk) = output.next().await {
-                match chunk {
-                    Ok(LogOutput::StdOut { message }) => {
-                        let remaining = max_raw_bytes.saturating_sub(stdout_buf.len());
-                        if remaining == 0 {
-                            raw_truncated = true;
-                        } else if message.len() > remaining {
-                            stdout_buf.extend_from_slice(&message[..remaining]);
-                            raw_truncated = true;
-                        } else {
-                            stdout_buf.extend_from_slice(&message);
-                        }
-                    }
-                    Ok(LogOutput::StdErr { message }) => {
-                        let remaining = 2048usize.saturating_sub(stderr_buf.len());
-                        if remaining > 0 {
-                            let take = message.len().min(remaining);
-                            stderr_buf.extend_from_slice(&message[..take]);
-                        }
-                    }
-                    Ok(_) => {}
-                    Err(e) => {
-                        return Err(ReadonlyQueryError::EngineError {
-                            service_id: service.id,
-                            reason: format!("Error reading MariaDB output: {e}"),
-                        });
-                    }
-                }
-            }
-
-            let status = docker.inspect_exec(&exec.id).await.map_err(|e| {
-                ReadonlyQueryError::EngineError {
+            conn.execute("SET SESSION TRANSACTION READ ONLY")
+                .await
+                .map_err(|e| ReadonlyQueryError::EngineError {
                     service_id: service.id,
-                    reason: format!("Failed inspecting MariaDB exec status: {e}"),
-                }
-            })?;
-            if status.exit_code.unwrap_or(-1) != 0 {
-                let err_text = String::from_utf8_lossy(&stderr_buf).trim().to_string();
-                return Err(ReadonlyQueryError::EngineError {
+                    reason: format!("Failed setting MariaDB READ ONLY session: {e}"),
+                })?;
+            conn.execute("START TRANSACTION READ ONLY")
+                .await
+                .map_err(|e| ReadonlyQueryError::EngineError {
                     service_id: service.id,
-                    reason: if err_text.is_empty() {
-                        format!("MariaDB exited with {:?}", status.exit_code)
-                    } else {
-                        err_text
-                    },
-                });
-            }
+                    reason: format!("Failed starting MariaDB READ ONLY transaction: {e}"),
+                })?;
 
-            let text = String::from_utf8_lossy(&stdout_buf);
-            let (cols, rows, parsed_trunc) = parse_mariadb_tsv(&text, max_rows);
-            Ok::<_, ReadonlyQueryError>((cols, rows, parsed_trunc || raw_truncated))
+            let mut stream = sqlx::raw_sql(sql).fetch(&mut conn);
+            let mut columns: Vec<String> = Vec::new();
+            let mut rows: Vec<Vec<Option<String>>> = Vec::new();
+            let mut truncated = false;
+            let mut approx_bytes = 0usize;
+
+            while let Some(item) = stream.next().await {
+                let row = item.map_err(|e| ReadonlyQueryError::EngineError {
+                    service_id: service.id,
+                    reason: format!("MariaDB query failed: {e}"),
+                })?;
+                if columns.is_empty() {
+                    columns = row.columns().iter().map(|c| c.name().to_string()).collect();
+                }
+                if rows.len() >= max_rows {
+                    truncated = true;
+                    break;
+                }
+                let mut out_row: Vec<Option<String>> = Vec::with_capacity(columns.len());
+                for idx in 0..columns.len() {
+                    let val: Option<String> = match row.try_get_raw(idx) {
+                        Ok(raw) if raw.is_null() => None,
+                        _ => {
+                            if let Ok(s) = row.try_get::<String, _>(idx) {
+                                Some(s)
+                            } else if let Ok(i) = row.try_get::<i64, _>(idx) {
+                                Some(i.to_string())
+                            } else if let Ok(u) = row.try_get::<u64, _>(idx) {
+                                Some(u.to_string())
+                            } else if let Ok(f) = row.try_get::<f64, _>(idx) {
+                                Some(f.to_string())
+                            } else if let Ok(b) = row.try_get::<Vec<u8>, _>(idx) {
+                                Some(String::from_utf8_lossy(&b).into_owned())
+                            } else {
+                                None
+                            }
+                        }
+                    };
+                    if let Some(ref s) = val {
+                        approx_bytes += s.len();
+                    }
+                    out_row.push(val);
+                }
+                if approx_bytes > MAX_READONLY_PAYLOAD_BYTES {
+                    truncated = true;
+                    break;
+                }
+                rows.push(out_row);
+            }
+            drop(stream);
+            let _ = conn.execute("ROLLBACK").await;
+            Ok::<_, ReadonlyQueryError>((columns, rows, truncated))
         };
 
         let (columns, rows, truncated) = timeout(OUTER_QUERY_TIMEOUT, exec_fut)

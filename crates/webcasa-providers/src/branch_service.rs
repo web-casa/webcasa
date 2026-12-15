@@ -549,54 +549,66 @@ impl DatabaseBranchService {
             });
         }
 
-        let row = external_service_branches::Entity::find()
-            .filter(external_service_branches::Column::ServiceId.eq(service_id))
-            .filter(external_service_branches::Column::Status.eq("ready"))
-            .one(self.db.as_ref())
-            .await
-            .map_err(|source| BranchError::Database { service_id, source })?
-            .ok_or(BranchError::NotABranch { service_id })?;
+        for attempt in 0..3 {
+            let row = external_service_branches::Entity::find()
+                .filter(external_service_branches::Column::ServiceId.eq(service_id))
+                .filter(external_service_branches::Column::Status.eq("ready"))
+                .one(self.db.as_ref())
+                .await
+                .map_err(|source| BranchError::Database { service_id, source })?
+                .ok_or(BranchError::NotABranch { service_id })?;
 
-        let Some(current_expires) = row.expires_at else {
-            return Err(BranchError::Validation {
-                reason: "Branch is permanent (no TTL set); cannot extend TTL on a permanent branch."
-                    .to_string(),
-            });
-        };
+            let Some(current_expires) = row.expires_at else {
+                return Err(BranchError::Validation {
+                    reason: "Branch is permanent (no TTL set); cannot extend TTL on a permanent branch."
+                        .to_string(),
+                });
+            };
 
-        let now = Utc::now();
-        let base = current_expires.max(now);
-        let new_expires = (base + ChronoDuration::minutes(add_minutes))
-            .min(now + ChronoDuration::minutes(MAX_TTL_MINUTES));
+            let now = Utc::now();
+            let base = current_expires.max(now);
+            let new_expires = (base + ChronoDuration::minutes(add_minutes))
+                .min(now + ChronoDuration::minutes(MAX_TTL_MINUTES));
 
-        // Conditional update guarded by `status = 'ready'` AND `expires_at IS NOT NULL`
-        // prevents racing both the TTL reaper and `promote_branch`.
-        let update_res = external_service_branches::Entity::update_many()
-            .col_expr(
-                external_service_branches::Column::ExpiresAt,
-                sea_orm::sea_query::Expr::value(Some(new_expires)),
-            )
-            .col_expr(
-                external_service_branches::Column::UpdatedAt,
-                sea_orm::sea_query::Expr::value(now),
-            )
-            .filter(external_service_branches::Column::Id.eq(row.id))
-            .filter(external_service_branches::Column::Status.eq("ready"))
-            .filter(external_service_branches::Column::ExpiresAt.is_not_null())
-            .exec(self.db.as_ref())
-            .await
-            .map_err(|source| BranchError::Database { service_id, source })?;
-        if update_res.rows_affected == 0 {
-            return Err(BranchError::NotABranch { service_id });
+            // Optimistic concurrency guard on `status = 'ready'` AND exact previous `expires_at`
+            // prevents both lost updates under concurrent `extend_ttl` and races with reaper/`promote_branch`.
+            let update_res = external_service_branches::Entity::update_many()
+                .col_expr(
+                    external_service_branches::Column::ExpiresAt,
+                    sea_orm::sea_query::Expr::value(Some(new_expires)),
+                )
+                .col_expr(
+                    external_service_branches::Column::UpdatedAt,
+                    sea_orm::sea_query::Expr::value(now),
+                )
+                .filter(external_service_branches::Column::Id.eq(row.id))
+                .filter(external_service_branches::Column::Status.eq("ready"))
+                .filter(external_service_branches::Column::ExpiresAt.eq(Some(current_expires)))
+                .exec(self.db.as_ref())
+                .await
+                .map_err(|source| BranchError::Database { service_id, source })?;
+            if update_res.rows_affected == 0 {
+                if attempt < 2 {
+                    continue;
+                }
+                return Err(BranchError::Conflict {
+                    service_id,
+                    reason: "Branch TTL changed concurrently; please retry.".to_string(),
+                });
+            }
+
+            let updated = external_service_branches::Entity::find_by_id(row.id)
+                .one(self.db.as_ref())
+                .await
+                .map_err(|source| BranchError::Database { service_id, source })?
+                .ok_or(BranchError::NotABranch { service_id })?;
+
+            return self.summary_for_row(updated).await;
         }
-
-        let updated = external_service_branches::Entity::find_by_id(row.id)
-            .one(self.db.as_ref())
-            .await
-            .map_err(|source| BranchError::Database { service_id, source })?
-            .ok_or(BranchError::NotABranch { service_id })?;
-
-        self.summary_for_row(updated).await
+        Err(BranchError::Conflict {
+            service_id,
+            reason: "Branch TTL changed concurrently; please retry.".to_string(),
+        })
     }
 
     /// Promote a temporary branch to a permanent database (`expires_at = None`).

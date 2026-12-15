@@ -779,25 +779,24 @@ pub const ALLOWED_FORWARD_REQUEST_HEADERS: &[&str] = &[
     "range-unit",
 ];
 
-/// Upstream response headers stripped before returning to the client
-/// (gateway is the sole authority for CORS and hop-by-hop framing).
+/// Upstream response headers stripped before returning to the client.
+/// Uses a strict allowlist so browser-state headers like `Set-Cookie` or
+/// `Clear-Site-Data` can never be injected into the console origin, and the
+/// gateway remains the sole authority for CORS and hop-by-hop framing.
 pub fn is_stripped_upstream_response_header(name: &str) -> bool {
     let lower = name.to_ascii_lowercase();
-    lower.starts_with("access-control-")
-        || matches!(
-            lower.as_str(),
-            "connection"
-                | "content-length"
-                | "keep-alive"
-                | "proxy-authenticate"
-                | "proxy-authorization"
-                | "te"
-                | "trailer"
-                | "transfer-encoding"
-                | "upgrade"
-                | "server"
-                | "host"
-        )
+    !matches!(
+        lower.as_str(),
+        "content-type"
+            | "content-range"
+            | "content-location"
+            | "content-profile"
+            | "location"
+            | "etag"
+            | "preference-applied"
+            | "cache-control"
+            | "x-total-count"
+    )
 }
 
 #[cfg(test)]

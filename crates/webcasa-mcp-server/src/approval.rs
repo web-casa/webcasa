@@ -565,9 +565,19 @@ impl AiApprovalService {
             });
         }
 
+        // Preserve `Role::Admin` ONLY when BOTH the original requester AND the
+        // human approver are instance admins, while still enforcing the
+        // permission intersection and original API key resource scope.
+        let effective_role =
+            if requester_auth.is_instance_admin() && approver.is_instance_admin() {
+                Some(Role::Admin)
+            } else {
+                None
+            };
+
         let effective = AuthContext::new_api_key(
             requester_user,
-            None,
+            effective_role,
             Some(intersected_permissions),
             key_name,
             key_id,

@@ -1613,8 +1613,15 @@ impl DnsProviderService {
         let rows = if candidates.is_empty() {
             Vec::new()
         } else {
+            let is_sqlite = self.db.get_database_backend() == sea_orm::DatabaseBackend::Sqlite;
             let placeholders = (1..=candidates.len())
-                .map(|position| format!("${position}"))
+                .map(|position| {
+                    if is_sqlite {
+                        "?".to_string()
+                    } else {
+                        format!("${position}")
+                    }
+                })
                 .collect::<Vec<_>>()
                 .join(", ");
             dns_managed_domains::Entity::find()
@@ -1750,8 +1757,15 @@ impl DnsProviderService {
             return Ok(None);
         }
 
+        let is_sqlite = self.db.get_database_backend() == sea_orm::DatabaseBackend::Sqlite;
         let placeholders = (1..=candidates.len())
-            .map(|position| format!("${position}"))
+            .map(|position| {
+                if is_sqlite {
+                    "?".to_string()
+                } else {
+                    format!("${position}")
+                }
+            })
             .collect::<Vec<_>>()
             .join(", ");
         let mut query = dns_managed_domains::Entity::find()

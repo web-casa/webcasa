@@ -171,15 +171,9 @@ impl ReplayCache {
             return false;
         }
         if self.used.len() >= max_entries {
-            // Evict the entry closest to expiring so capacity stays bounded.
-            if let Some(oldest_key) = self
-                .used
-                .iter()
-                .min_by_key(|(_, exp)| **exp)
-                .map(|(k, _)| k.clone())
-            {
-                self.used.remove(&oldest_key);
-            }
+            // Fail closed when capacity is exhausted by unexpired entries;
+            // never evict an unexpired replay token to admit a new one.
+            return false;
         }
         self.used.insert(key, expires_at);
         true

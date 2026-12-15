@@ -34,7 +34,7 @@ pub(crate) fn tools(write: bool) -> Vec<McpTool> {
     if write {
         tools.push(McpTool {
             name: "webcasa_write".into(),
-            description: "Propose a Web.Casa 2.0 write; show the proposal to the human before confirm_action. Start with command `--help` on this tool and drill down. Never executes directly.".into(),
+            description: "Invoke a Web.Casa 2.0 write operation governed by the four-tier risk guard and this key's autonomy mode: SafeWrite operations may execute directly; GuardedWrite operations pause in the AI Approval Queue unless an autonomous key mode permits direct execution; Forbidden operations are always blocked. Start with `--help` to inspect commands.".into(),
             input_schema: tools[0].input_schema.clone(),
         });
         tools.push(McpTool {

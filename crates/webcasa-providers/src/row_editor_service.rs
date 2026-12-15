@@ -303,6 +303,7 @@ fn validate_value_map(
 struct TableCatalogMeta {
     schema_exact: String,
     table_exact: String,
+    is_partitioned: bool,
     editable_columns: HashSet<String>,
     pk_columns: Vec<String>,
 }
@@ -329,7 +330,7 @@ async fn introspect_editable_table(
     // Resolve exact relation OID and ensure it is an ordinary or partitioned table.
     let rel_row = tx
         .query_opt(
-            "SELECT c.oid, n.nspname, c.relname \
+            "SELECT c.oid, n.nspname, c.relname, c.relkind::text \
              FROM pg_class c \
              JOIN pg_namespace n ON n.oid = c.relnamespace \
              WHERE n.nspname = $1 AND c.relname = $2 AND c.relkind IN ('r', 'p')",
@@ -348,6 +349,8 @@ async fn introspect_editable_table(
     })?;
     let schema_exact: String = rel_row.try_get(1).unwrap_or_else(|_| schema.to_string());
     let table_exact: String = rel_row.try_get(2).unwrap_or_else(|_| table.to_string());
+    let relkind: String = rel_row.try_get(3).unwrap_or_else(|_| "r".to_string());
+    let is_partitioned = relkind == "p";
 
     // Introspect editable columns (reject generated columns and ALWAYS identity columns).
     let col_rows = tx
@@ -395,6 +398,7 @@ async fn introspect_editable_table(
     Ok(TableCatalogMeta {
         schema_exact,
         table_exact,
+        is_partitioned,
         editable_columns,
         pk_columns,
     })
@@ -821,8 +825,9 @@ async fn execute_update(
             }
         }
 
+        let only_kw = if meta.is_partitioned { "" } else { "ONLY " };
         let sql = format!(
-            "UPDATE {}.{} SET {} WHERE {}",
+            "UPDATE {only_kw}{}.{} SET {} WHERE {}",
             quote_pg_ident(&meta.schema_exact),
             quote_pg_ident(&meta.table_exact),
             set_clauses.join(", "),
@@ -911,8 +916,9 @@ async fn execute_delete(
             }
         }
 
+        let only_kw = if meta.is_partitioned { "" } else { "ONLY " };
         let sql = format!(
-            "DELETE FROM {}.{} WHERE {}",
+            "DELETE FROM {only_kw}{}.{} WHERE {}",
             quote_pg_ident(&meta.schema_exact),
             quote_pg_ident(&meta.table_exact),
             where_clauses.join(" AND ")
@@ -978,6 +984,7 @@ mod tests {
         let meta = TableCatalogMeta {
             schema_exact: "public".to_string(),
             table_exact: "items".to_string(),
+            is_partitioned: false,
             editable_columns: HashSet::from(["id".to_string(), "label".to_string()]),
             pk_columns: vec!["id".to_string()],
         };

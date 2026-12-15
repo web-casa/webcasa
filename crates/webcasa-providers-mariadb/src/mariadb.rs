@@ -4512,6 +4512,28 @@ impl ExternalService for MariaDbService {
             Err(e) => info!("Error removing MariaDB volume {}: {}", volume_name, e),
         }
 
+        // Also remove the dedicated MariaDB server-TLS volume if present so
+        // private key material is never left orphaned on service deletion.
+        let tls_volume_name = format!("mariadb_tls_{}", self.name);
+        match self
+            .docker
+            .remove_volume(
+                &tls_volume_name,
+                None::<bollard::query_parameters::RemoveVolumeOptions>,
+            )
+            .await
+        {
+            Ok(_) => info!("Removed MariaDB TLS volume {}", tls_volume_name),
+            Err(bollard::errors::Error::DockerResponseServerError {
+                status_code: 404,
+                ..
+            }) => {}
+            Err(e) => info!(
+                "Error removing MariaDB TLS volume {}: {}",
+                tls_volume_name, e
+            ),
+        }
+
         Ok(())
     }
 

@@ -471,6 +471,9 @@ impl DbaasApiGatewayService {
                 jwt_aud: service_audience(service_id),
                 max_rows: postgrest_max_rows,
             };
+            // Invalidate cached loopback port BEFORE tearing down/recreating the
+            // sidecar so a failed rebuild can never route traffic to a released port.
+            self.running_sidecars.write().await.remove(&service_id);
             let running = start_or_recreate_postgrest(docker, &spec).await?;
             let cid = Some(running.container_id.clone());
             let port = Some(i32::from(running.loopback_port));
@@ -527,6 +530,14 @@ impl DbaasApiGatewayService {
 
         let saved = match existing {
             Some(row) => {
+                let prev_mode = HttpSqlMode::parse(&row.http_sql_mode)
+                    .unwrap_or(HttpSqlMode::ReadOnly);
+                // P0-02: Revoke existing HTTP SQL token whenever the gateway is disabled
+                // OR escalated from read_only -> read_write so previously issued read-only
+                // tokens can never silently acquire write privileges or resurrect on re-enable.
+                let revoke_http_sql_token = !http_sql_enabled
+                    || (prev_mode != HttpSqlMode::ReadWrite
+                        && http_sql_mode == HttpSqlMode::ReadWrite);
                 let mut active: external_service_api_gateways::ActiveModel = row.into();
                 active.postgrest_enabled = Set(postgrest_enabled);
                 active.postgrest_allow_unauthenticated = Set(postgrest_allow_unauthenticated);
@@ -539,6 +550,10 @@ impl DbaasApiGatewayService {
                 active.cors_allowed_origins = Set(cors_json);
                 active.http_sql_enabled = Set(http_sql_enabled);
                 active.http_sql_mode = Set(http_sql_mode.as_str().to_string());
+                if revoke_http_sql_token {
+                    active.http_sql_token_hash = Set(None);
+                    active.http_sql_token_prefix = Set(None);
+                }
                 active.http_sql_role_name = Set(sql_role_name);
                 active.http_sql_role_password_encrypted = Set(sql_role_pw_enc);
                 active.http_sql_statement_timeout_ms = Set(http_sql_statement_timeout_ms);
@@ -1059,7 +1074,9 @@ impl DbaasApiGatewayService {
             .update_config(
                 service_id,
                 UpdateApiGatewayInput {
-                    postgrest_enabled: Some(true),
+                    // Preserve persisted enabled intent inside the per-service lock
+                    // so reconcile can never re-enable a concurrently disabled gateway.
+                    postgrest_enabled: None,
                     postgrest_allow_unauthenticated: None,
                     postgrest_schemas: None,
                     postgrest_max_rows: None,
@@ -1505,7 +1522,12 @@ fn check_optional_cidrs(
     cidrs_json: &str,
     client_ip: Option<IpAddr>,
 ) -> Result<(), ApiGatewayError> {
-    let cidrs = parse_string_vec_json(cidrs_json);
+    let cidrs = serde_json::from_str::<Vec<String>>(cidrs_json).map_err(|e| {
+        tracing::error!(error = %e, "Corrupted API gateway CIDR allowlist JSON; failing closed");
+        ApiGatewayError::Forbidden(
+            "API gateway CIDR allowlist configuration is invalid; access denied.".to_string(),
+        )
+    })?;
     if cidrs.is_empty() {
         return Ok(());
     }
