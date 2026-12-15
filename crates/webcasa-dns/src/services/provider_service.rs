@@ -87,11 +87,39 @@ impl DnsProviderService {
     const MAX_AUTHORITATIVE_SUFFIX_CANDIDATES: usize = 127;
     const NORMALIZED_MANAGED_DOMAIN_SQL: &'static str =
         "LOWER(REGEXP_REPLACE(RTRIM(BTRIM(\"dns_managed_domains\".\"domain\"), '.'), '^((\\*\\.)+)', ''))";
+    const NORMALIZED_MANAGED_DOMAIN_SQLITE: &'static str =
+        "LOWER(LTRIM(RTRIM(TRIM(\"dns_managed_domains\".\"domain\"), '.'), '*.'))";
     /// A delivery binding's zone in the form [`Self::normalize_domain`]
     /// produces (trimmed, lowercase, no root dot), so a binding matches its
     /// managed zone however either was spelled.
     const NORMALIZED_BINDING_ZONE_SQL: &'static str =
         "LOWER(RTRIM(BTRIM(\"domain_delivery_bindings\".\"zone\"), '.'))";
+    const NORMALIZED_BINDING_ZONE_SQLITE: &'static str =
+        "LOWER(RTRIM(TRIM(\"domain_delivery_bindings\".\"zone\"), '.'))";
+
+    fn normalized_managed_domain_sql(&self) -> &'static str {
+        if self.db.get_database_backend() == sea_orm::DatabaseBackend::Sqlite {
+            Self::NORMALIZED_MANAGED_DOMAIN_SQLITE
+        } else {
+            Self::NORMALIZED_MANAGED_DOMAIN_SQL
+        }
+    }
+
+    fn normalized_binding_zone_sql_for(backend: sea_orm::DatabaseBackend) -> &'static str {
+        if backend == sea_orm::DatabaseBackend::Sqlite {
+            Self::NORMALIZED_BINDING_ZONE_SQLITE
+        } else {
+            Self::NORMALIZED_BINDING_ZONE_SQL
+        }
+    }
+
+    fn char_length_fn(&self) -> &'static str {
+        if self.db.get_database_backend() == sea_orm::DatabaseBackend::Sqlite {
+            "LENGTH"
+        } else {
+            "CHAR_LENGTH"
+        }
+    }
 
     pub async fn get_managed_domain(
         &self,
@@ -793,7 +821,7 @@ impl DnsProviderService {
         // closes the race between this preflight query and the insert.
         let existing = dns_managed_domains::Entity::find()
             .filter(sea_orm::sea_query::Expr::cust_with_values(
-                format!("{} = ?", Self::NORMALIZED_MANAGED_DOMAIN_SQL),
+                format!("{} = ?", self.normalized_managed_domain_sql()),
                 [normalized_domain.clone()],
             ))
             .limit(1)
@@ -914,7 +942,10 @@ impl DnsProviderService {
         Ok(domain_delivery_bindings::Entity::find()
             .filter(domain_delivery_bindings::Column::DnsProviderId.eq(provider_id))
             .filter(sea_orm::sea_query::Expr::cust_with_values(
-                format!("{} = ?", Self::NORMALIZED_BINDING_ZONE_SQL),
+                format!(
+                    "{} = ?",
+                    Self::normalized_binding_zone_sql_for(connection.get_database_backend())
+                ),
                 [Self::normalize_domain(zone)],
             ))
             .count(connection)
@@ -1591,7 +1622,7 @@ impl DnsProviderService {
                 .filter(sea_orm::sea_query::Expr::cust_with_values(
                     format!(
                         "{} IN ({placeholders})",
-                        Self::NORMALIZED_MANAGED_DOMAIN_SQL
+                        self.normalized_managed_domain_sql()
                     ),
                     candidates,
                 ))
@@ -1688,7 +1719,7 @@ impl DnsProviderService {
         let mut managed = dns_managed_domains::Entity::find()
             .filter(dns_managed_domains::Column::ProviderId.eq(provider_id))
             .filter(sea_orm::sea_query::Expr::cust_with_values(
-                format!("{} = ?", Self::NORMALIZED_MANAGED_DOMAIN_SQL),
+                format!("{} = ?", self.normalized_managed_domain_sql()),
                 [canonical_zone.clone()],
             ))
             .order_by_asc(dns_managed_domains::Column::Id)
@@ -1728,7 +1759,7 @@ impl DnsProviderService {
             .filter(sea_orm::sea_query::Expr::cust_with_values(
                 format!(
                     "{} IN ({placeholders})",
-                    Self::NORMALIZED_MANAGED_DOMAIN_SQL
+                    self.normalized_managed_domain_sql()
                 ),
                 candidates,
             ))
@@ -1745,8 +1776,9 @@ impl DnsProviderService {
 
         let rows = query
             .order_by_desc(sea_orm::sea_query::Expr::cust(format!(
-                "CHAR_LENGTH({})",
-                Self::NORMALIZED_MANAGED_DOMAIN_SQL
+                "{}({})",
+                self.char_length_fn(),
+                self.normalized_managed_domain_sql()
             )))
             .order_by_asc(dns_managed_domains::Column::Id)
             .limit(2)
