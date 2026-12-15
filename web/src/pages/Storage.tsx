@@ -310,6 +310,8 @@ function HealthDot({
 }
 
 function ServiceStatusDot({ status }: { status: string }) {
+  const { locale } = useI18n()
+  const isZh = locale.startsWith('zh')
   const tone =
     status === 'running' || status === 'active' || status === 'ready'
       ? 'bg-success'
@@ -321,11 +323,25 @@ function ServiceStatusDot({ status }: { status: string }) {
             status === 'starting'
           ? 'bg-warning'
           : 'bg-muted-foreground/40'
+  const label = isZh
+    ? ({
+        running: '运行中',
+        active: '运行中',
+        ready: '就绪',
+        stopped: '已停止',
+        creating: '创建中',
+        starting: '启动中',
+        initializing: '初始化中',
+        pending: '等待中',
+        error: '异常',
+        failed: '失败',
+      }[status] ?? (status || '未知'))
+    : status || 'unknown'
   return (
     <span className="flex items-center gap-1.5">
       <span className={cn('size-1.5 rounded-full', tone)} />
-      <span className="text-xs capitalize text-muted-foreground">
-        {status || 'unknown'}
+      <span className={cn('text-xs text-muted-foreground', !isZh && 'capitalize')}>
+        {label}
       </span>
     </span>
   )
@@ -412,6 +428,8 @@ function ServiceCard({
   onEdit: (service: ExternalServiceInfo) => void
   onDeleteSuccess: () => void
 }) {
+  const { locale } = useI18n()
+  const isZh = locale.startsWith('zh')
   return (
     <Card
       role="listitem"
@@ -474,7 +492,8 @@ function ServiceCard({
         <div className="flex min-w-0 items-center gap-3">
           <ServiceStatusDot status={service.status} />
           <span className="truncate">
-            Created <TimeAgo date={service.created_at} />
+            {isZh ? '创建于 ' : 'Created '}
+            <TimeAgo date={service.created_at} />
           </span>
         </div>
         {service.status === 'running' && (

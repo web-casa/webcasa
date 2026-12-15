@@ -381,7 +381,7 @@ export function ServiceBranchesCard({
                 </Label>
                 <select
                   id={`branch-mode-${serviceId}`}
-                  className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-xs"
+                  className="flex h-9 w-full min-w-[168px] rounded-md border border-input bg-background py-1 pl-3 pr-8 text-sm shadow-xs"
                   value={cloneMode}
                   onChange={(e) =>
                     setCloneMode(e.target.value === 'schema_only' ? 'schema_only' : 'full')
@@ -399,7 +399,7 @@ export function ServiceBranchesCard({
                 </Label>
                 <select
                   id={`branch-ttl-${serviceId}`}
-                  className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-xs"
+                  className="flex h-9 w-full min-w-[180px] rounded-md border border-input bg-background py-1 pl-3 pr-8 text-sm shadow-xs"
                   value={ttlOption}
                   onChange={(e) => setTtlOption(e.target.value)}
                 >
