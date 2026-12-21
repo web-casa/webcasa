@@ -123,6 +123,12 @@ interface LoginFormProps {
   captchaSlot?: ReactNode
   /** Disable submit while a required security verification challenge is pending. */
   submitDisabled?: boolean
+  /**
+   * Presentation variant: `card` (default) wraps the form in a bordered Card
+   * with its own title/description header; `plain` renders the form directly
+   * for split layouts that supply their own heading.
+   */
+  variant?: 'card' | 'plain'
 }
 
 export function LoginForm({
@@ -133,6 +139,7 @@ export function LoginForm({
   passwordResetAvailable = false,
   captchaSlot,
   submitDisabled = false,
+  variant = 'card',
 }: LoginFormProps) {
   const { t } = useI18n()
   const form = useForm<LoginFormData>({
@@ -155,122 +162,130 @@ export function LoginForm({
     (provider) => provider.template !== 'temps_cloud'
   )
 
+  const formBody = (
+    <>
+      {visibleOidcProviders.length > 0 && (
+        <div className="mb-4 space-y-3">
+          {visibleOidcProviders.map((provider) => {
+            const Icon = providerIcon(provider.template)
+            return (
+              <Button
+                key={provider.slug}
+                type="button"
+                variant="outline"
+                className="w-full"
+                disabled={isLoading}
+                onClick={() => startOidcLogin(provider.slug)}
+              >
+                {/* `aria-hidden` because the visible button text
+                    already announces the provider — pairing the icon
+                    with the same label would make screen readers
+                    say "Keycloak Sign in with Keycloak". */}
+                <Icon className="mr-2 h-4 w-4" aria-hidden="true" />
+                {providerButtonLabel(provider, t)}
+              </Button>
+            )
+          })}
+          {passwordLoginEnabled && (
+            <div className="flex items-center gap-2 text-xs text-muted-foreground">
+              <div className="h-px flex-1 bg-border" />
+              {t('auth.orContinueWith')}
+              <div className="h-px flex-1 bg-border" />
+            </div>
+          )}
+        </div>
+      )}
+
+      {!passwordLoginEnabled && visibleOidcProviders.length === 0 && (
+        <p className="text-sm text-muted-foreground">
+          {t('auth.passwordLoginDisabled')}
+        </p>
+      )}
+
+      {passwordLoginEnabled && (
+        <Form {...form}>
+          <form
+            onSubmit={form.handleSubmit(handleSubmit)}
+            className="space-y-4"
+          >
+            <FormField
+              control={form.control}
+              name="email"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>{t('auth.email')}</FormLabel>
+                  <FormControl>
+                    <Input
+                      type="email"
+                      placeholder={t('auth.emailPlaceholder')}
+                      disabled={isLoading}
+                      {...field}
+                    />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+            <FormField
+              control={form.control}
+              name="password"
+              render={({ field }) => (
+                <FormItem>
+                  <div className="flex items-center justify-between">
+                    <FormLabel>{t('auth.password')}</FormLabel>
+                    {passwordResetAvailable && (
+                      <Link
+                        to="/forgot-password"
+                        className="text-sm font-medium text-muted-foreground hover:text-foreground"
+                      >
+                        {t('auth.forgotPassword')}
+                      </Link>
+                    )}
+                  </div>
+                  <FormControl>
+                    <Input
+                      type="password"
+                      placeholder={t('auth.passwordPlaceholder')}
+                      disabled={isLoading}
+                      {...field}
+                    />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+            {captchaSlot}
+            <Button
+              type="submit"
+              className="w-full"
+              disabled={isLoading || submitDisabled}
+            >
+              {isLoading ? (
+                <>
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  {t('auth.signingIn')}
+                </>
+              ) : (
+                t('auth.signIn')
+              )}
+            </Button>
+          </form>
+        </Form>
+      )}
+    </>
+  )
+
+  if (variant === 'plain') {
+    return <div className="w-full">{formBody}</div>
+  }
+
   return (
     <Card className="w-full max-w-sm">
       <CardHeader>
         <CardTitle className="text-2xl">{t('auth.loginCardTitle')}</CardTitle>
         <CardDescription>{t('auth.loginCardDescription')}</CardDescription>
       </CardHeader>
-      <CardContent>
-        {visibleOidcProviders.length > 0 && (
-          <div className="mb-4 space-y-3">
-            {visibleOidcProviders.map((provider) => {
-              const Icon = providerIcon(provider.template)
-              return (
-                <Button
-                  key={provider.slug}
-                  type="button"
-                  variant="outline"
-                  className="w-full"
-                  disabled={isLoading}
-                  onClick={() => startOidcLogin(provider.slug)}
-                >
-                  {/* `aria-hidden` because the visible button text
-                      already announces the provider — pairing the icon
-                      with the same label would make screen readers
-                      say "Keycloak Sign in with Keycloak". */}
-                  <Icon className="mr-2 h-4 w-4" aria-hidden="true" />
-                  {providerButtonLabel(provider, t)}
-                </Button>
-              )
-            })}
-            {passwordLoginEnabled && (
-              <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                <div className="h-px flex-1 bg-border" />
-                {t('auth.orContinueWith')}
-                <div className="h-px flex-1 bg-border" />
-              </div>
-            )}
-          </div>
-        )}
-
-        {!passwordLoginEnabled && visibleOidcProviders.length === 0 && (
-          <p className="text-sm text-muted-foreground">
-            {t('auth.passwordLoginDisabled')}
-          </p>
-        )}
-
-        {passwordLoginEnabled && (
-          <Form {...form}>
-            <form
-              onSubmit={form.handleSubmit(handleSubmit)}
-              className="space-y-4"
-            >
-              <FormField
-                control={form.control}
-                name="email"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>{t('auth.email')}</FormLabel>
-                    <FormControl>
-                      <Input
-                        type="email"
-                        placeholder={t('auth.emailPlaceholder')}
-                        disabled={isLoading}
-                        {...field}
-                      />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-              <FormField
-                control={form.control}
-                name="password"
-                render={({ field }) => (
-                  <FormItem>
-                    <div className="flex items-center justify-between">
-                      <FormLabel>{t('auth.password')}</FormLabel>
-                      {passwordResetAvailable && (
-                        <Link
-                          to="/forgot-password"
-                          className="text-sm font-medium text-muted-foreground hover:text-foreground"
-                        >
-                          {t('auth.forgotPassword')}
-                        </Link>
-                      )}
-                    </div>
-                    <FormControl>
-                      <Input
-                        type="password"
-                        placeholder={t('auth.passwordPlaceholder')}
-                        disabled={isLoading}
-                        {...field}
-                      />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-              {captchaSlot}
-              <Button
-                type="submit"
-                className="w-full"
-                disabled={isLoading || submitDisabled}
-              >
-                {isLoading ? (
-                  <>
-                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                    {t('auth.signingIn')}
-                  </>
-                ) : (
-                  t('auth.signIn')
-                )}
-              </Button>
-            </form>
-          </Form>
-        )}
-      </CardContent>
+      <CardContent>{formBody}</CardContent>
     </Card>
   )
 }

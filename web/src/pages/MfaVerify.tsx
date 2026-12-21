@@ -5,8 +5,7 @@
 
 import type { ProblemDetails } from '@/api/client'
 import { verifyMfaChallengeMutation } from '@/api/client/@tanstack/react-query.gen'
-import { WebCasaMark } from '@/components/brand/WebCasaMark'
-import { LanguageTogglePill } from '@/components/i18n/LanguageSwitcher'
+import { AuthSplitLayout } from '@/components/auth/AuthSplitLayout'
 import { safeReturnTo } from '@/lib/safe-return-to'
 import { Button } from '@/components/ui/button'
 import {
@@ -120,25 +119,15 @@ export const MfaVerify = () => {
   }
 
   return (
-    <div className="wc-auth-stage relative flex min-h-dvh flex-col items-center justify-center overflow-hidden bg-background p-4">
-      <div className="wc-bg-grid" aria-hidden="true" />
-      <div className="fixed right-4 top-4 z-20">
-        <LanguageTogglePill />
-      </div>
-      <div className="wc-enter relative z-10 mx-auto flex w-full flex-col justify-center space-y-6 sm:w-[350px]">
-        <div className="flex flex-col items-center space-y-4 text-center">
-          <div className="flex items-center gap-2.5">
-            <WebCasaMark className="size-10 rounded-xl" />
-            <span className="text-xl font-bold tracking-tight">Web.Casa</span>
-          </div>
-          <div className="flex flex-col space-y-2">
-            <h1 className="text-2xl font-semibold tracking-tight">
-              {t('auth.mfaTitle')}
-            </h1>
-            <p className="text-sm text-muted-foreground">
-              {t('auth.mfaDescription')}
-            </p>
-          </div>
+    <AuthSplitLayout>
+      <div className="space-y-6">
+        <div className="space-y-1.5">
+          <h1 className="text-2xl font-semibold tracking-tight">
+            {t('auth.mfaTitle')}
+          </h1>
+          <p className="text-sm text-muted-foreground">
+            {t('auth.mfaDescription')}
+          </p>
         </div>
 
         <Form {...form}>
@@ -179,7 +168,7 @@ export const MfaVerify = () => {
           </form>
         </Form>
 
-        <p className="px-8 text-center text-sm text-muted-foreground">
+        <p className="text-sm text-muted-foreground">
           {t('auth.mfaNoCode')}{' '}
           <button
             type="button"
@@ -192,6 +181,6 @@ export const MfaVerify = () => {
           </button>
         </p>
       </div>
-    </div>
+    </AuthSplitLayout>
   )
 }

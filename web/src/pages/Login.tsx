@@ -1,10 +1,9 @@
 // SPDX-FileCopyrightText: 2024-2026 Temps Contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
+import { AuthSplitLayout } from '@/components/auth/AuthSplitLayout'
 import { LoginForm } from '@/components/auth/login-form'
 import { AltchaWidget } from '@/components/auth/AltchaWidget'
-import { WebCasaMark } from '@/components/brand/WebCasaMark'
-import { LanguageTogglePill } from '@/components/i18n/LanguageSwitcher'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { useI18n } from '@/i18n'
 import {
@@ -146,32 +145,15 @@ export const Login = () => {
   }
 
   return (
-    <div className="wc-auth-stage relative flex min-h-dvh flex-col items-center justify-center overflow-hidden bg-background p-4">
-      <div className="wc-bg-grid" aria-hidden="true" />
-      <div className="fixed right-4 top-4 z-20">
-        <LanguageTogglePill />
-      </div>
-      <div className="wc-enter relative z-10 w-full max-w-sm space-y-6">
-        <div className="flex flex-col items-center space-y-4">
-          <div className="flex items-center gap-2.5">
-            <WebCasaMark className="size-10 rounded-xl" />
-            <div className="flex flex-col">
-              <span className="text-xl font-bold leading-tight tracking-tight">
-                Web.Casa
-              </span>
-              <span className="font-mono text-[11px] text-muted-foreground">
-                {t('auth.controlPlane')}
-              </span>
-            </div>
-          </div>
-          <div className="flex flex-col space-y-1 text-center">
-            <h1 className="text-2xl font-semibold tracking-tight">
-              {t('auth.welcomeBack')}
-            </h1>
-            <p className="text-sm text-muted-foreground">
-              {t('auth.signInSubtitle')}
-            </p>
-          </div>
+    <AuthSplitLayout>
+      <div className="space-y-6">
+        <div className="space-y-1.5">
+          <h1 className="text-2xl font-semibold tracking-tight">
+            {t('auth.welcomeBack')}
+          </h1>
+          <p className="text-sm text-muted-foreground">
+            {t('auth.signInSubtitle')}
+          </p>
         </div>
 
         {oidcError && (
@@ -183,6 +165,7 @@ export const Login = () => {
         )}
 
         <LoginForm
+          variant="plain"
           onSubmit={handleSubmit}
           isLoading={login.isPending}
           oidcProviders={emailStatus?.oidc_providers ?? []}
@@ -202,6 +185,6 @@ export const Login = () => {
           }
         />
       </div>
-    </div>
+    </AuthSplitLayout>
   )
 }

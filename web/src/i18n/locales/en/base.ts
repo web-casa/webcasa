@@ -94,7 +94,20 @@ export const enBase = {
   'command.action.openSettings': 'Open settings',
 
   // Auth & Login
-  'auth.controlPlane': 'Control Plane',
+  'auth.controlPlane': 'Control Panel',
+  'auth.heroEyebrow': 'Self-hosted control panel',
+  'auth.heroTitle': 'Your infrastructure, one calm control panel.',
+  'auth.heroSubtitle':
+    'Deploy applications, managed databases, TLS edge routing, and private multi-node clusters from a single binary you own.',
+  'auth.heroFeature1Title': 'Single-binary core',
+  'auth.heroFeature1Desc':
+    'Built-in reverse proxy, automated TLS, and zero external orchestration.',
+  'auth.heroFeature2Title': 'Managed data & backups',
+  'auth.heroFeature2Desc':
+    'PostgreSQL, MySQL, Valkey, and point-in-time recovery built in.',
+  'auth.heroFeature3Title': 'Private cluster mesh',
+  'auth.heroFeature3Desc':
+    'Encrypted node links, zero-downtime rollouts, and unified logs.',
   'auth.welcomeBack': 'Welcome back',
   'auth.signInSubtitle': 'Sign in to your account to continue',
   'auth.loginCardTitle': 'Login',

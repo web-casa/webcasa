@@ -6,17 +6,9 @@ import {
   verifyMfaChallengeMutation,
 } from '@/api/client/@tanstack/react-query.gen'
 import type { MfaSetupResponse } from '@/api/client'
-import { WebCasaMark } from '@/components/brand/WebCasaMark'
-import { LanguageTogglePill } from '@/components/i18n/LanguageSwitcher'
+import { AuthSplitLayout } from '@/components/auth/AuthSplitLayout'
 import { Button } from '@/components/ui/button'
 import { useI18n, type TranslationKey } from '@/i18n'
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from '@/components/ui/card'
 import {
   Form,
   FormControl,
@@ -134,20 +126,19 @@ export function RequiredPasswordChange() {
 
   if (mfaSetup) {
     return (
-      <div className="wc-auth-stage relative flex min-h-dvh flex-col items-center justify-center overflow-hidden bg-background p-4">
-        <div className="wc-bg-grid" aria-hidden="true" />
-        <div className="fixed right-4 top-4 z-20">
-          <LanguageTogglePill />
-        </div>
-        <Card className="wc-enter relative z-10 w-full max-w-lg">
-          <CardHeader>
-            <CardTitle>Secure your administrator account</CardTitle>
-            <CardDescription>
+      <AuthSplitLayout maxWidthClassName="max-w-[440px]">
+        <div className="space-y-6">
+          <div className="space-y-1.5">
+            <h1 className="text-2xl font-semibold tracking-tight">
+              Secure your administrator account
+            </h1>
+            <p className="text-sm text-muted-foreground">
               Scan this code with an authenticator app, save the recovery codes,
               then enter the current 6-digit code.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-5">
+            </p>
+          </div>
+
+          <div className="space-y-5">
             <div className="flex justify-center">
               <img
                 src={mfaSetup.qr_code}
@@ -231,118 +222,108 @@ export function RequiredPasswordChange() {
             <Button asChild variant="ghost" className="w-full">
               <Link to="/login">{t('auth.backToLogin')}</Link>
             </Button>
-          </CardContent>
-        </Card>
-      </div>
+          </div>
+        </div>
+      </AuthSplitLayout>
     )
   }
 
   return (
-    <div className="wc-auth-stage relative flex min-h-dvh flex-col items-center justify-center overflow-hidden bg-background p-4">
-      <div className="wc-bg-grid" aria-hidden="true" />
-      <div className="fixed right-4 top-4 z-20">
-        <LanguageTogglePill />
-      </div>
-      <div className="wc-enter relative z-10 w-full max-w-md space-y-6">
-        <div className="flex items-center justify-center gap-2.5">
-          <WebCasaMark className="size-10 rounded-xl" />
-          <div className="text-xl font-bold tracking-tight">Web.Casa</div>
+    <AuthSplitLayout maxWidthClassName="max-w-[400px]">
+      <div className="space-y-6">
+        <div className="space-y-1.5">
+          <h1 className="text-balance text-2xl font-semibold tracking-tight">
+            {t('auth.chooseNewPassword')}
+          </h1>
+          <p className="text-pretty text-base text-muted-foreground sm:text-sm">
+            {t('auth.tempPasswordDescription')}
+          </p>
         </div>
 
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-balance text-2xl font-semibold tracking-tight">
-              {t('auth.chooseNewPassword')}
-            </CardTitle>
-            <CardDescription className="text-pretty text-base sm:text-sm">
-              {t('auth.tempPasswordDescription')}
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <Form {...form}>
-              <form
-                onSubmit={form.handleSubmit(handleSubmit)}
-                className="space-y-5"
+        <div className="space-y-4">
+          <Form {...form}>
+            <form
+              onSubmit={form.handleSubmit(handleSubmit)}
+              className="space-y-5"
+            >
+              <FormField
+                control={form.control}
+                name="newPassword"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>{t('auth.newPassword')}</FormLabel>
+                    <FormControl>
+                      <Input
+                        type="password"
+                        autoComplete="new-password"
+                        placeholder={t('auth.passwordPlaceholder')}
+                        disabled={changePassword.isPending}
+                        {...field}
+                      />
+                    </FormControl>
+                    <FormDescription>
+                      {t('password.meetEveryReq')}
+                    </FormDescription>
+                    <FormMessage />
+                    <ul role="list" className="grid gap-2 sm:grid-cols-2">
+                      {PASSWORD_REQUIREMENTS.map((requirement, index) => {
+                        const met = requirementResults[index]?.met ?? false
+                        return (
+                          <li
+                            key={requirement.id}
+                            className="flex items-baseline gap-2 text-base text-muted-foreground sm:text-sm"
+                          >
+                            {met ? (
+                              <Check className="size-4 h-lh shrink-0 stroke-emerald-600" />
+                            ) : (
+                              <Circle className="size-4 h-lh shrink-0 stroke-muted-foreground" />
+                            )}
+                            <div>{t(requirement.labelKey)}</div>
+                          </li>
+                        )
+                      })}
+                    </ul>
+                  </FormItem>
+                )}
+              />
+              <FormField
+                control={form.control}
+                name="confirmPassword"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>{t('auth.confirmPassword')}</FormLabel>
+                    <FormControl>
+                      <Input
+                        type="password"
+                        autoComplete="new-password"
+                        placeholder={t('auth.confirmPassword')}
+                        disabled={changePassword.isPending}
+                        {...field}
+                      />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+              <Button
+                type="submit"
+                className="w-full"
+                disabled={changePassword.isPending}
               >
-                <FormField
-                  control={form.control}
-                  name="newPassword"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>{t('auth.newPassword')}</FormLabel>
-                      <FormControl>
-                        <Input
-                          type="password"
-                          autoComplete="new-password"
-                          placeholder={t('auth.passwordPlaceholder')}
-                          disabled={changePassword.isPending}
-                          {...field}
-                        />
-                      </FormControl>
-                      <FormDescription>
-                        {t('password.meetEveryReq')}
-                      </FormDescription>
-                      <FormMessage />
-                      <ul role="list" className="grid gap-2 sm:grid-cols-2">
-                        {PASSWORD_REQUIREMENTS.map((requirement, index) => {
-                          const met = requirementResults[index]?.met ?? false
-                          return (
-                            <li
-                              key={requirement.id}
-                              className="flex items-baseline gap-2 text-base text-muted-foreground sm:text-sm"
-                            >
-                              {met ? (
-                                <Check className="size-4 h-lh shrink-0 stroke-emerald-600" />
-                              ) : (
-                                <Circle className="size-4 h-lh shrink-0 stroke-muted-foreground" />
-                              )}
-                              <div>{t(requirement.labelKey)}</div>
-                            </li>
-                          )
-                        })}
-                      </ul>
-                    </FormItem>
-                  )}
-                />
-                <FormField
-                  control={form.control}
-                  name="confirmPassword"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>{t('auth.confirmPassword')}</FormLabel>
-                      <FormControl>
-                        <Input
-                          type="password"
-                          autoComplete="new-password"
-                          placeholder={t('auth.confirmPassword')}
-                          disabled={changePassword.isPending}
-                          {...field}
-                        />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-                <Button
-                  type="submit"
-                  className="w-full"
-                  disabled={changePassword.isPending}
-                >
-                  {changePassword.isPending && (
-                    <Loader2 className="size-4 shrink-0 animate-spin" />
-                  )}
-                  {changePassword.isPending
-                    ? t('auth.updatingPassword')
-                    : t('auth.updatePassword')}
-                </Button>
-              </form>
-            </Form>
-            <Button asChild variant="ghost" className="w-full">
-              <Link to="/login">{t('auth.backToLogin')}</Link>
-            </Button>
-          </CardContent>
-        </Card>
+                {changePassword.isPending && (
+                  <Loader2 className="size-4 shrink-0 animate-spin" />
+                )}
+                {changePassword.isPending
+                  ? t('auth.updatingPassword')
+                  : t('auth.updatePassword')}
+              </Button>
+            </form>
+          </Form>
+          <Button asChild variant="ghost" className="w-full">
+            <Link to="/login">{t('auth.backToLogin')}</Link>
+          </Button>
+        </div>
       </div>
-    </div>
+    </AuthSplitLayout>
   )
 }

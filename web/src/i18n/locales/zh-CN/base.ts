@@ -95,7 +95,17 @@ export const zhCNBase = {
   'command.action.openSettings': '打开设置',
 
   // Auth & Login
-  'auth.controlPlane': '控制平面',
+  'auth.controlPlane': '控制面板',
+  'auth.heroEyebrow': '自托管控制面板',
+  'auth.heroTitle': '将所有服务器，收进同一个控制面板。',
+  'auth.heroSubtitle':
+    '单二进制统一承载应用部署、托管数据库、边缘 TLS 路由与多节点私密集群，完全运行在你掌控的基础设施之上。',
+  'auth.heroFeature1Title': '单二进制核心',
+  'auth.heroFeature1Desc': '内置反向代理与自动证书签发，告别繁重编排栈。',
+  'auth.heroFeature2Title': '托管数据与备份',
+  'auth.heroFeature2Desc': '内置 PostgreSQL、MySQL、Valkey 与时间点恢复。',
+  'auth.heroFeature3Title': '多节点私密网格',
+  'auth.heroFeature3Desc': '加密节点互联、零停机发布与统一运行观测。',
   'auth.welcomeBack': '欢迎回来',
   'auth.signInSubtitle': '登录你的账户以继续管理服务',
   'auth.loginCardTitle': '登录',
