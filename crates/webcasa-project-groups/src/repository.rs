@@ -724,7 +724,7 @@ impl GroupRepositoryService {
     fn lease_repository_writes(
         &self,
         group_id: i32,
-    ) -> Result<tokio::sync::OwnedMutexGuard<()>, ProjectGroupError> {
+    ) -> Result<webcasa_database::AdvisoryLockGuard, ProjectGroupError> {
         try_lock_repository_writes(group_id)
     }
 
@@ -982,7 +982,7 @@ impl GroupRepositoryService {
 /// [`GroupRepositoryService::lease_repository_writes`].
 fn try_lock_repository_writes(
     group_id: i32,
-) -> Result<tokio::sync::OwnedMutexGuard<()>, ProjectGroupError> {
+) -> Result<webcasa_database::AdvisoryLockGuard, ProjectGroupError> {
     webcasa_database::try_acquire_named_lock(&format!("project_group_repository:{group_id}"))
         .ok_or(ProjectGroupError::RepositoryChangeInProgress { group_id })
 }

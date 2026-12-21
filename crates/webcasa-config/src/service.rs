@@ -1600,6 +1600,17 @@ WHERE proc_name IN ('policy_compression', 'policy_retention')
                 candidates.push(format!("*.{parent}"));
             }
         }
+        // Match `LbService::matches_wildcard` multi-level semantics for custom
+        // routes by checking every dotted ancestor suffix (e.g.
+        // `a.b.example.com` -> `*.b.example.com`, `*.example.com`).
+        let mut route_candidates = vec![host.clone()];
+        let mut rest = host.as_str();
+        while let Some((label, parent)) = rest.split_once('.') {
+            if !label.is_empty() && parent.contains('.') {
+                route_candidates.push(format!("*.{parent}"));
+            }
+            rest = parent;
+        }
 
         if project_custom_domains::Entity::find()
             .filter(project_custom_domains::Column::Domain.is_in(candidates.clone()))
@@ -1610,7 +1621,7 @@ WHERE proc_name IN ('policy_compression', 'policy_retention')
             return Ok(Some("a project custom domain"));
         }
         if environment_domains::Entity::find()
-            .filter(environment_domains::Column::Domain.is_in(candidates.clone()))
+            .filter(environment_domains::Column::Domain.is_in(candidates))
             .one(conn)
             .await?
             .is_some()
@@ -1618,7 +1629,7 @@ WHERE proc_name IN ('policy_compression', 'policy_retention')
             return Ok(Some("an environment domain"));
         }
         if custom_routes::Entity::find()
-            .filter(custom_routes::Column::Domain.is_in(candidates))
+            .filter(custom_routes::Column::Domain.is_in(route_candidates))
             .one(conn)
             .await?
             .is_some()
@@ -2022,6 +2033,42 @@ WHERE proc_name IN ('policy_compression', 'policy_retention')
             None
         };
 
+        // Acquire any candidate hostname-claim locks before opening the
+        // transaction so the lock order is always `hostname_claim ->
+        // db_connection` (preventing AB-BA deadlocks on single-writer Turso)
+        // and all keys sharing a parent are sorted and deduplicated together.
+        let ingress_host = settings.public_ingress_hostname();
+        let console_host = settings.console_hostname();
+        let preview_host = {
+            let normalized = settings
+                .preview_domain
+                .trim()
+                .trim_start_matches("*.")
+                .trim()
+                .trim_end_matches('.')
+                .to_ascii_lowercase();
+            (!normalized.is_empty()).then_some(normalized)
+        };
+        let candidate_hosts: Vec<&str> = [
+            ingress_host.as_deref(),
+            console_host.as_deref(),
+            preview_host.as_deref(),
+        ]
+        .into_iter()
+        .flatten()
+        .collect();
+        let _hostname_locks = if candidate_hosts.is_empty() {
+            None
+        } else {
+            Some(
+                webcasa_entities::status_page_domains::lock_hostname_claims(
+                    self.db.as_ref(),
+                    &candidate_hosts,
+                )
+                .await?,
+            )
+        };
+
         // Persist the settings and replace changed TimescaleDB policies in one
         // transaction. A policy error therefore cannot leave the API reporting
         // a delay that the database did not actually apply (or vice versa).
@@ -2161,51 +2208,33 @@ WHERE proc_name IN ('policy_compression', 'policy_retention')
         preserve_provider_credential_proof(&mut settings, &locked_settings);
 
         // The handler checked that a new public ingress hostname was free, but
-        // before this transaction. Status page hostnames (#1412) are claimed
-        // under a per-hostname advisory lock; take the same lock and repeat
-        // that check here, so a status page cannot claim the name between the
-        // handler's check and this commit (nor the other way round: an attach
-        // waiting on the lock reads the committed settings afterwards).
-        if self.is_postgres() {
-            if let Some(host) = settings.public_ingress_hostname().filter(|host| {
-                locked_settings.public_ingress_hostname().as_deref() != Some(host.as_str())
-            }) {
-                let claimed = async {
-                    webcasa_entities::status_page_domains::lock_hostname_claim(&txn, &host).await?;
-                    webcasa_entities::status_page_domains::attached_hostname_conflict(&txn, &host)
-                        .await
-                }
-                .await;
-                match claimed {
-                    Ok(false) => {}
-                    Ok(true) => {
-                        if let Err(rollback) = txn.rollback().await {
-                            warn!(%rollback, "Failed to roll back refused settings update");
-                        }
-                        return Err(ConfigServiceError::PublicIngressHostnameInUse {
-                            hostname: host,
-                        });
+        // before this transaction. Re-check all hostname claim tables (custom
+        // domains, environment domains, custom routes including multi-level
+        // wildcards, and status page domains) under the advisory lock acquired
+        // above (before `begin()`), so no concurrent claim can slip in between
+        // the handler's check and this commit (nor the other way round).
+        if let Some(host) = settings.public_ingress_hostname().filter(|host| {
+            locked_settings.public_ingress_hostname().as_deref() != Some(host.as_str())
+        }) {
+            match Self::hostname_claimed_by_on(&txn, &host).await {
+                Ok(None) => {}
+                Ok(Some(owner)) => {
+                    tracing::debug!(
+                        hostname = %host,
+                        owner,
+                        "Refusing public ingress hostname already claimed"
+                    );
+                    if let Err(rollback) = txn.rollback().await {
+                        warn!(%rollback, "Failed to roll back refused settings update");
                     }
-                    Err(error) => {
-                        if let Err(rollback) = txn.rollback().await {
-                            warn!(%rollback, "Failed to roll back settings update");
-                        }
-                        return Err(error.into());
+                    return Err(ConfigServiceError::PublicIngressHostnameInUse { hostname: host });
+                }
+                Err(error) => {
+                    if let Err(rollback) = txn.rollback().await {
+                        warn!(%rollback, "Failed to roll back settings update");
                     }
+                    return Err(error);
                 }
-            }
-        }
-        // Claims of a hostname check, under this lock, that it is not the
-        // console's. Taking it here means one cannot pass that check while the
-        // console moves to its name.
-        if self.is_postgres() {
-            if let Err(error) =
-                hostname_claim::lock_new_console_hostname(&txn, &locked_settings, &settings).await
-            {
-                if let Err(rollback) = txn.rollback().await {
-                    warn!(%rollback, "Failed to roll back settings update");
-                }
-                return Err(error.into());
             }
         }
         // The geo section's freshness metadata belongs to the refresh job, and

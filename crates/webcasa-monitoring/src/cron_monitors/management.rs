@@ -112,7 +112,7 @@ impl CronMonitorService {
     async fn management_lock(
         &self,
         project: i32,
-    ) -> Result<(tokio::sync::OwnedMutexGuard<()>, DatabaseTransaction), CronMonitorError> {
+    ) -> Result<(webcasa_database::AdvisoryLockGuard, DatabaseTransaction), CronMonitorError> {
         let guard =
             webcasa_database::acquire_named_lock(&format!("cron_monitors:{project}")).await;
         let tx = self.db.begin().await?;

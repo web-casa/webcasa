@@ -291,23 +291,27 @@ pub async fn claim_while_console_moves_to<F, T>(
 where
     F: Future<Output = T>,
 {
+    let guard = webcasa_entities::status_page_domains::lock_hostname_claim(db, host).await?;
     let external_url = format!("https://{host}");
     let settings_json = format!(r#"{{"external_url":"{external_url}"}}"#);
     let move_console = async {
-        // Yield so `claim` can execute its initial reservation check before the
-        // concurrent console hostname update lands.
-        tokio::task::yield_now().await;
-        db.execute_raw(Statement::from_sql_and_values(
-            DatabaseBackend::Sqlite,
-            "INSERT INTO settings (id, data) VALUES (1, $1) \
-             ON CONFLICT(id) DO UPDATE SET data = $1",
-            [settings_json.into()],
-        ))
-        .await
-        .map_err(|source| TestDatabaseError::Query {
-            operation: "update console external_url for claim test",
-            source,
-        })
+        // Give `claim` time to run its initial cached check and block on the
+        // hostname-claim lock before the console hostname update commits.
+        tokio::time::sleep(Duration::from_millis(10)).await;
+        let result = db
+            .execute_raw(Statement::from_sql_and_values(
+                DatabaseBackend::Sqlite,
+                "INSERT INTO settings (id, data) VALUES (1, $1) \
+                 ON CONFLICT(id) DO UPDATE SET data = $1",
+                [settings_json.into()],
+            ))
+            .await
+            .map_err(|source| TestDatabaseError::Query {
+                operation: "update console external_url for claim test",
+                source,
+            });
+        drop(guard);
+        result
     };
     let (claim_result, move_result) = tokio::join!(claim, move_console);
     move_result?;

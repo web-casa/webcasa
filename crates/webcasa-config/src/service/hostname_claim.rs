@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: 2024-2026 Temps Contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-//! What a hostname claim reads of the settings, and how a change of the
-//! console's hostname waits for claims of it.
+//! What a hostname claim reads of the settings, and regression tests proving
+//! `ConfigService::update_settings` serializes on hostname-claim locks.
 
 use sea_orm::{ConnectionTrait, DbErr, EntityTrait};
 use webcasa_entities::settings;
@@ -23,58 +23,65 @@ impl ConfigService {
     }
 }
 
-/// Serialize a change of the console's hostname with claims of the new name, so
-/// a claim either commits first or sees it reserved. Only the new name is
-/// locked: a save that leaves it alone waits for nothing.
-pub(super) async fn lock_new_console_hostname<C: ConnectionTrait>(
-    conn: &C,
-    stored: &AppSettings,
-    saved: &AppSettings,
-) -> Result<(), DbErr> {
-    match saved.console_hostname() {
-        Some(host) if stored.console_hostname().as_deref() != Some(host.as_str()) => {
-            webcasa_entities::status_page_domains::lock_hostname_claim(conn, &host).await
-        }
-        _ => Ok(()),
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use sea_orm::{DatabaseBackend, MockDatabase, MockExecResult};
-
-    fn with_console(url: Option<&str>) -> AppSettings {
-        AppSettings {
-            external_url: url.map(str::to_string),
-            ..AppSettings::default()
-        }
-    }
-
-    async fn locked(stored: Option<&str>, saved: Option<&str>) -> bool {
-        let db = MockDatabase::new(DatabaseBackend::Postgres)
-            .append_exec_results([MockExecResult {
-                last_insert_id: 0,
-                rows_affected: 0,
-            }])
-            .into_connection();
-        lock_new_console_hostname(&db, &with_console(stored), &with_console(saved))
-            .await
-            .expect("lock");
-        db.into_transaction_log()
-            .iter()
-            .flat_map(|transaction| transaction.statements())
-            .any(|statement| statement.to_string().contains("hostname-claim:"))
-    }
+    use sea_orm::{DatabaseBackend, MockDatabase};
+    use std::sync::Arc;
+    use std::time::Duration;
 
     #[tokio::test]
-    async fn only_a_new_console_hostname_is_locked() {
-        let (old, new) = ("https://old.example.com", "https://new.example.com");
-        assert!(locked(None, Some(new)).await);
-        assert!(locked(Some(old), Some(new)).await);
-        assert!(!locked(Some(old), Some(old)).await);
-        assert!(!locked(Some(old), Some("https://OLD.example.com/")).await);
-        assert!(!locked(Some(old), None).await);
-        assert!(!locked(None, None).await);
+    async fn update_settings_serializes_console_and_ingress_hostname_claims() {
+        let db = Arc::new(MockDatabase::new(DatabaseBackend::Sqlite).into_connection());
+        let service = Arc::new(ConfigService::new(super::super::tests::test_config(), db.clone()));
+
+        let held_console = webcasa_entities::status_page_domains::lock_hostname_claim(
+            db.as_ref(),
+            "console-lock.console-claim.test",
+        )
+        .await
+        .expect("acquire console hostname lock");
+
+        let settings = AppSettings {
+            external_url: Some("https://console-lock.console-claim.test".to_string()),
+            public_ingress_url: Some("https://ingress-lock.ingress-claim.test".to_string()),
+            preview_domain: String::new(),
+            ..AppSettings::default()
+        };
+
+        let svc = Arc::clone(&service);
+        let mut task = tokio::spawn(async move { svc.update_settings(settings).await });
+
+        assert!(
+            tokio::time::timeout(Duration::from_millis(60), &mut task)
+                .await
+                .is_err(),
+            "update_settings must block while the candidate console hostname lock is held"
+        );
+
+        let held_ingress = webcasa_entities::status_page_domains::lock_hostname_claim(
+            db.as_ref(),
+            "ingress-lock.ingress-claim.test",
+        )
+        .await
+        .expect("acquire ingress hostname lock");
+        drop(held_console);
+
+        assert!(
+            tokio::time::timeout(Duration::from_millis(60), &mut task)
+                .await
+                .is_err(),
+            "update_settings must also block while the candidate ingress hostname lock is held"
+        );
+
+        drop(held_ingress);
+        // Once both locks are released, update_settings proceeds to the
+        // MockDatabase transaction (which has no queued results and returns an
+        // error, proving it moved past the lock wait).
+        let outcome = tokio::time::timeout(Duration::from_secs(2), task)
+            .await
+            .expect("update_settings must resume after locks are dropped")
+            .expect("task must not panic");
+        assert!(outcome.is_err());
     }
 }

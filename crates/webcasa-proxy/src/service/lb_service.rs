@@ -344,10 +344,13 @@ impl LbService {
         };
 
         // A hostname attached to a status page (#1412) is reserved for it;
-        // checked and claimed under the shared hostname lock.
+        // acquire the shared hostname lock before `begin()` so the lock order
+        // is always `hostname_claim -> db_connection`.
+        let _hostname_lock =
+            webcasa_entities::status_page_domains::lock_hostname_claim(self.db.as_ref(), &domain)
+                .await?;
         let txn = self.db.begin().await?;
         let inserted = async {
-            webcasa_entities::status_page_domains::lock_hostname_claim(&txn, &domain).await?;
             // Again now the lock is held: the console or the ingress may have
             // taken the name since the check above.
             let settings = webcasa_config::ConfigService::settings_on(&txn).await?;

@@ -69,6 +69,17 @@ impl ConfigService {
         url: &str,
         application_use: Result<Option<String>, Box<dyn std::error::Error + Send + Sync>>,
     ) -> Result<CloudExternalUrl, ConfigServiceError> {
+        let host = url.strip_prefix("https://").unwrap_or(url);
+        // Acquire the hostname-claim guard before opening the transaction so
+        // the lock order is always `hostname_claim -> db_connection`.
+        let _hostname_lock = if matches!(application_use, Ok(None)) {
+            Some(
+                webcasa_entities::status_page_domains::lock_hostname_claim(self.db.as_ref(), host)
+                    .await?,
+            )
+        } else {
+            None
+        };
         let transaction = self.db.begin().await?;
         let query = settings::Entity::find_by_id(1);
         let query = if self.is_postgres() {
@@ -121,7 +132,6 @@ impl ConfigService {
         // The console host becomes a reserved hostname, so it must be nobody
         // else's: no application's, and no stored record's. Claims of the
         // latter take this lock too.
-        let host = url.strip_prefix("https://").unwrap_or(url);
         let claimed_by = match application_use {
             Err(source) => {
                 transaction.rollback().await?;
@@ -131,14 +141,9 @@ impl ConfigService {
                 });
             }
             Ok(Some(application)) => Some(application),
-            Ok(None) if self.is_postgres() => {
-                webcasa_entities::status_page_domains::lock_hostname_claim(&transaction, host)
-                    .await?;
-                Self::hostname_claimed_by_on(&transaction, host)
-                    .await?
-                    .map(str::to_string)
-            }
-            Ok(None) => None,
+            Ok(None) => Self::hostname_claimed_by_on(&transaction, host)
+                .await?
+                .map(str::to_string),
         };
         if let Some(claimed_by) = claimed_by {
             transaction.rollback().await?;
@@ -323,13 +328,64 @@ mod tests {
                 .flat_map(|transaction| transaction.statements())
                 .map(ToString::to_string)
                 .collect();
-            let lock = sql.iter().position(|sql| sql.contains("hostname-claim:"));
             let check = sql
                 .iter()
                 .position(|sql| sql.contains("project_custom_domains"));
-            assert!(lock.is_some() && lock < check, "{sql:?}");
+            assert!(check.is_some(), "{sql:?}");
             assert!(!sql.iter().any(|sql| sql.starts_with("UPDATE ")), "{sql:?}");
         }
+
+        // Verify the hostname claim lock is actually acquired before the check
+        // and held across the check/write path.
+        let mut row = settings_row("kept.example.com");
+        row.data["external_url"] = serde_json::json!(null);
+        let db = Arc::new(
+            MockDatabase::new(DatabaseBackend::Sqlite)
+                .append_query_results([vec![row]])
+                .append_query_results(vec![
+                    Vec::<webcasa_entities::project_custom_domains::Model>::new(),
+                ])
+                .append_query_results(vec![
+                    Vec::<webcasa_entities::environment_domains::Model>::new(),
+                ])
+                .append_query_results([vec![route.clone()]])
+                .into_connection(),
+        );
+        let svc = Arc::new(ConfigService::new(test_config(), db.clone()));
+        let held = webcasa_entities::status_page_domains::lock_hostname_claim(
+            db.as_ref(),
+            "plane.console.example.com",
+        )
+        .await
+        .expect("hold hostname lock");
+        let svc_clone = Arc::clone(&svc);
+        let mut handle = tokio::spawn(async move {
+            svc_clone
+                .apply_cloud_external_url("https://plane.console.example.com", Ok(None))
+                .await
+        });
+        let blocked = tokio::time::timeout(
+            std::time::Duration::from_millis(40),
+            &mut handle,
+        )
+        .await;
+        assert!(
+            blocked.is_err(),
+            "apply_cloud_external_url must wait for the hostname-claim lock"
+        );
+        drop(held);
+        let outcome = tokio::time::timeout(std::time::Duration::from_secs(1), handle)
+            .await
+            .expect("completes once lock is released")
+            .expect("task succeeded")
+            .expect("refused, not failed");
+        assert_eq!(
+            outcome,
+            CloudExternalUrl::HostnameInUse {
+                hostname: "plane.console.example.com".to_string(),
+                claimed_by: "a custom route".to_string(),
+            }
+        );
     }
 
     /// A hostname generated for an environment is in no domain record; only

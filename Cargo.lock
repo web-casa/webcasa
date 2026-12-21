@@ -11992,8 +11992,10 @@ dependencies = [
  "serde",
  "serde_json",
  "thiserror 2.0.21",
+ "tokio",
  "utoipa",
  "webcasa-core",
+ "webcasa-database",
  "webcasa-workload",
  "webcasa-workload-ingress",
 ]
@@ -13234,6 +13236,7 @@ dependencies = [
  "thiserror 2.0.21",
  "tokio",
  "webcasa-database",
+ "webcasa-entities",
  "webcasa-migrations",
 ]
 

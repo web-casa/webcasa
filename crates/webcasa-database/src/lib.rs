@@ -23,7 +23,7 @@ pub mod json_rows_insert;
 
 pub use advisory_lock::{
     acquire_advisory_lock, acquire_named_lock, global_advisory_locks, try_acquire_advisory_lock,
-    try_acquire_named_lock, AdvisoryLockRegistry,
+    try_acquire_named_lock, AdvisoryLockGuard, AdvisoryLockRegistry,
 };
 pub use approx_count::{approximate_row_count, count_for_pagination, CountKind};
 pub use connection::{

@@ -183,7 +183,7 @@ impl ProjectService {
         txn: &DatabaseTransaction,
         name: &str,
         exclude: Option<i32>,
-    ) -> Result<tokio::sync::OwnedMutexGuard<()>, ProjectError> {
+    ) -> Result<webcasa_database::AdvisoryLockGuard, ProjectError> {
         use sea_orm::sea_query::ExprTrait;
 use sea_orm::sea_query::{Expr, Func};
         let lock = webcasa_database::acquire_named_lock(&format!(

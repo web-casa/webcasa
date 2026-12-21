@@ -13,6 +13,7 @@ homepage.workspace = true
 
 [dependencies]
 webcasa-core = { path = "../webcasa-core" }
+webcasa-database = { path = "../webcasa-database" }
 webcasa-workload-ingress = { path = "../webcasa-workload-ingress" }
 webcasa-workload = { path = "../webcasa-workload" }
 sea-orm = { workspace = true }
@@ -21,6 +22,9 @@ chrono = { workspace = true }
 serde_json = { workspace = true }
 thiserror = { workspace = true }
 utoipa = { workspace = true }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["rt", "macros", "time"] }
 
 [lints]
 workspace = true

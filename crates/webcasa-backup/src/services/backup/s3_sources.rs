@@ -836,7 +836,7 @@ fn s3_source_not_found(id: i32) -> BackupError {
 
 async fn lock_default_source_assignment(
     _txn: &sea_orm::DatabaseTransaction,
-) -> Result<tokio::sync::OwnedMutexGuard<()>, BackupError> {
+) -> Result<webcasa_database::AdvisoryLockGuard, BackupError> {
     Ok(webcasa_database::acquire_named_lock("temps.s3_sources.default").await)
 }
 

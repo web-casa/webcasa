@@ -637,11 +637,14 @@ impl CustomDomainService {
         };
         shape(&mut new_custom_domain);
 
-        // Claim under the shared hostname lock so a status page cannot attach
-        // the same name between the checks above and this insert (#1412).
+        // Claim under the shared hostname lock (acquired before `begin()` so
+        // the lock order is always `hostname_claim -> db_connection`) so a
+        // status page or concurrent console update cannot race this insert.
+        let _hostname_lock =
+            webcasa_entities::status_page_domains::lock_hostname_claim(self.db.as_ref(), &domain)
+                .await?;
         let txn = self.db.begin().await?;
         let inserted = async {
-            webcasa_entities::status_page_domains::lock_hostname_claim(&txn, &domain).await?;
             Self::ensure_still_not_reserved(&txn, &domain).await?;
             if webcasa_entities::status_page_domains::attached_hostname_conflict(&txn, &domain)
                 .await?
@@ -1179,6 +1182,21 @@ impl CustomDomainService {
         let requested_domain = domain;
         let source_project_id = custom_domain.project_id;
         let database_backend = self.db.get_database_backend();
+        // Acquire the hostname-claim guard whenever a domain is requested,
+        // before opening the transaction so the lock order is always
+        // `hostname_claim -> db_connection`, and hold it until after
+        // `transaction(...)` commits. Do not skip based on the pre-transaction
+        // `custom_domain.domain` snapshot, which could already be stale.
+        let _hostname_lock = match requested_domain.as_deref() {
+            Some(new_domain) => Some(
+                webcasa_entities::status_page_domains::lock_hostname_claim(
+                    self.db.as_ref(),
+                    new_domain,
+                )
+                .await?,
+            ),
+            None => None,
+        };
         let updated_domain = self
             .db
             .transaction::<_, project_custom_domains::Model, CustomDomainError>(|transaction| {
@@ -1207,11 +1225,6 @@ impl CustomDomainService {
                         .as_deref()
                         .filter(|new_domain| !new_domain.eq_ignore_ascii_case(&locked.domain))
                     {
-                        webcasa_entities::status_page_domains::lock_hostname_claim(
-                            transaction,
-                            new_domain,
-                        )
-                        .await?;
                         Self::ensure_still_not_reserved(transaction, new_domain).await?;
                         if webcasa_entities::status_page_domains::attached_hostname_conflict(
                             transaction,
@@ -2731,6 +2744,70 @@ mod tests {
         );
         assert_eq!(updated.status_code, Some(301));
         assert_eq!(updated.branch, Some("main".to_string()));
+    }
+
+    #[tokio::test]
+    async fn test_update_custom_domain_locks_even_when_name_matches_snapshot() {
+        let test_db = webcasa_test_utils::TestDatabase::with_migrations()
+            .await
+            .unwrap();
+        let service = Arc::new(CustomDomainService::new(test_db.db.clone()));
+        let (project_id, env_id) = setup_test_data(&test_db.db).await;
+
+        let domain = service
+            .create_custom_domain(
+                project_id,
+                env_id,
+                "same-name-lock.example.test".to_string(),
+                None,
+                None,
+                None,
+                None,
+            )
+            .await
+            .unwrap();
+
+        let held = webcasa_entities::status_page_domains::lock_hostname_claim(
+            test_db.db.as_ref(),
+            "same-name-lock.example.test",
+        )
+        .await
+        .expect("acquire hostname lock");
+
+        let service_clone = Arc::clone(&service);
+        let domain_id = domain.id;
+        let task = tokio::spawn(async move {
+            service_clone
+                .update_custom_domain(
+                    domain_id,
+                    Some("same-name-lock.example.test".to_string()),
+                    None,
+                    None,
+                    None,
+                    Some("release".to_string()),
+                    None,
+                    None,
+                    None,
+                    None,
+                )
+                .await
+        });
+
+        let mut task = task;
+        assert!(
+            tokio::time::timeout(std::time::Duration::from_millis(60), &mut task)
+                .await
+                .is_err(),
+            "update_custom_domain must wait on hostname lock even when requested_domain equals the pre-transaction snapshot"
+        );
+
+        drop(held);
+        let updated = tokio::time::timeout(std::time::Duration::from_secs(2), task)
+            .await
+            .expect("update_custom_domain must finish once lock is released")
+            .expect("task succeeded")
+            .expect("update succeeded");
+        assert_eq!(updated.branch.as_deref(), Some("release"));
     }
 
     #[tokio::test]
