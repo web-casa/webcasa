@@ -5,7 +5,7 @@
 /**
  * CLI Documentation Generator
  *
- * Generates markdown/mdx documentation for all temps CLI commands.
+ * Generates markdown/mdx documentation for all Web.Casa CLI commands.
  *
  * Usage:
  *   bun run scripts/generate-docs.ts > docs/CLI.md
@@ -16,25 +16,7 @@
  */
 
 import { Command } from 'commander'
-import { registerProjectsCommands } from '../src/commands/projects/index.js'
-import { registerDeployCommands } from '../src/commands/deploy/index.js'
-import { registerDomainsCommands } from '../src/commands/domains/index.js'
-import { registerEnvironmentsCommands } from '../src/commands/environments/index.js'
-import { registerProvidersCommands } from '../src/commands/providers/index.js'
-import { registerBackupsCommands } from '../src/commands/backups/index.js'
-import { registerRuntimeLogsCommand } from '../src/commands/runtime-logs.js'
-import { registerNotificationsCommands } from '../src/commands/notifications/index.js'
-import { registerDnsCommands } from '../src/commands/dns/index.js'
-import { registerServicesCommands } from '../src/commands/services/index.js'
-import { registerSettingsCommands } from '../src/commands/settings/index.js'
-import { registerPlatformCommands } from '../src/commands/platform/index.js'
-import { registerUsersCommands } from '../src/commands/users/index.js'
-import { registerApiKeysCommands } from '../src/commands/apikeys/index.js'
-import { registerWebhooksCommands } from '../src/commands/webhooks/index.js'
-import { registerContainersCommands } from '../src/commands/containers/index.js'
-import { registerDataCommands } from '../src/commands/data/index.js'
-import { registerAnalyticsCommands } from '../src/commands/analytics/index.js'
-import { registerMonitorsEndpoints } from '../src/commands/monitors/endpoints.js'
+import { createProgram } from '../src/cli.js'
 
 interface CommandInfo {
   name: string
@@ -171,14 +153,14 @@ function generateHeader(format: 'markdown' | 'mdx' = 'markdown'): string {
 
   const mdxMetadata = `export const metadata = {
   title: 'CLI Reference',
-  description: 'Complete reference for the Temps CLI - all commands, options, and usage examples.',
+  description: 'Complete reference for the Web.Casa CLI - all commands, options, and usage examples.',
 }
 
 `
 
-  return `${format === 'mdx' ? mdxMetadata : ''}# Temps CLI Reference
+  return `${format === 'mdx' ? mdxMetadata : ''}# Web.Casa CLI Reference
 
-> Auto-generated documentation for the Temps CLI.
+> Auto-generated documentation for the Web.Casa CLI.
 >
 > Generated on: ${date}
 
@@ -223,7 +205,7 @@ function generateFooter(): string {
 ### Basic Workflow
 
 \`\`\`bash
-# Login to Temps
+# Login to Web.Casa
 bunx @webcasa/cli login
 
 # Create a new project
@@ -274,9 +256,10 @@ The CLI respects the following environment variables:
 
 | Variable | Description |
 |----------|-------------|
-| \`TEMPS_API_URL\` | API endpoint URL |
-| \`TEMPS_API_TOKEN\` | API authentication token |
-| \`TEMPS_API_KEY\` | API key (alternative to token) |
+| \`WEBCASA_API_URL\` | API endpoint URL (also accepts legacy \`TEMPS_API_URL\`) |
+| \`WEBCASA_API_TOKEN\` | API authentication token (also accepts legacy \`TEMPS_API_TOKEN\`) |
+| \`WEBCASA_API_KEY\` | API key (alternative to token; also accepts legacy \`TEMPS_API_KEY\`) |
+| \`WEBCASA_CONTEXT\` | Target CLI context override for the current invocation (also accepts \`TEMPS_CONTEXT\`) |
 | \`NO_COLOR\` | Disable colored output |
 
 ## Configuration
@@ -289,8 +272,8 @@ Use \`bunx @webcasa/cli configure show\` to view current configuration.
 
 ## Support
 
-- Documentation: https://temps.dev/docs
-- Issues: https://github.com/kfs/temps/issues
+- Documentation: https://docs.web.casa
+- Issues: https://github.com/web-casa/webcasa/issues
 `
 }
 
@@ -346,42 +329,23 @@ async function assertEveryCommandGroupIsRegistered(program: Command) {
   }
 }
 
+/**
+ * Build the Commander program used to generate CLI documentation.
+ *
+ * Uses `createProgram()` directly so the generated docs never drift behind
+ * the real command tree registered by `src/cli.ts`.
+ */
+export function buildDocsProgram(): Command {
+  return createProgram()
+}
+
 async function main() {
   const args = parseArgs()
 
-  // Create a fresh program to extract command structure
-  const program = new Command()
-  program
-    .name('temps')
-    .description('CLI for Temps deployment platform')
-    .version('0.0.0')
+  const program = buildDocsProgram()
 
-  // Register all commands
-  registerProjectsCommands(program)
-  registerDeployCommands(program)
-  registerDomainsCommands(program)
-  registerEnvironmentsCommands(program)
-  registerProvidersCommands(program)
-  registerBackupsCommands(program)
-  registerRuntimeLogsCommand(program)
-  registerNotificationsCommands(program)
-  registerDnsCommands(program)
-  registerServicesCommands(program)
-  registerSettingsCommands(program)
-  registerPlatformCommands(program)
-  registerUsersCommands(program)
-  registerApiKeysCommands(program)
-  registerWebhooksCommands(program)
-  registerContainersCommands(program)
-  registerDataCommands(program)
-  registerAnalyticsCommands(program)
-  registerMonitorsEndpoints(program)
-
-  // Guard: this file keeps its own hand-maintained registration list rather
-  // than auto-discovering, so a new command group is silently absent from the
-  // docs until someone remembers to add it here. (That is exactly how `data`
-  // shipped undocumented.) Fail loudly instead: every directory under
-  // src/commands/ should surface at least one top-level command.
+  // Guard: every directory under src/commands/ should surface at least one
+  // top-level command in the docs program.
   await assertEveryCommandGroupIsRegistered(program)
 
   // Extract command information

@@ -15,19 +15,19 @@ const registry: FeatureMaturity[] = [
     key: 'web-analytics',
     maturity: 'beta',
     reason: 'Analytics is still being hardened.',
-    docs_path: 'https://temps.sh/docs/feature-maturity',
+    docs_path: 'https://docs.web.casa/feature-maturity',
   },
   {
     key: 'project-groups',
     maturity: 'experimental',
     reason: 'Projects that group services are new.',
-    docs_path: 'https://temps.sh/docs/feature-maturity',
+    docs_path: 'https://docs.web.casa/feature-maturity',
   },
   {
     key: 'console-core',
     maturity: 'stable',
     reason: 'Stable.',
-    docs_path: 'https://temps.sh/docs/feature-maturity',
+    docs_path: 'https://docs.web.casa/feature-maturity',
   },
 ]
 
@@ -36,7 +36,7 @@ describe('CLI feature maturity notices', () => {
     const notice = maturityNotice('analytics', registry)
     expect(notice).toContain('[webcasa] Beta: analytics')
     expect(notice).toContain('Analytics is still being hardened.')
-    expect(notice).toContain('https://temps.sh/docs/feature-maturity')
+    expect(notice).toContain('https://docs.web.casa/feature-maturity')
   })
 
   test('does not warn for unregistered command groups', () => {
@@ -44,14 +44,14 @@ describe('CLI feature maturity notices', () => {
   })
 
   test('resolves a nested action to its top-level command group', () => {
-    const root = new Command('temps')
+    const root = new Command('webcasa')
     const analytics = root.command('analytics')
     const overview = analytics.command('overview')
     expect(topLevelCommandName(overview, root)).toBe('analytics')
   })
 
   test('marks projects (groups), imports, template creation and hosting as experimental', () => {
-    const root = new Command('temps')
+    const root = new Command('webcasa')
     const templates = root.command('templates')
     const create = templates.command('create')
     const list = templates.command('list')

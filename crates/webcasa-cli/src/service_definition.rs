@@ -714,7 +714,7 @@ fn systemd_definition(unit: &Path, sources: &[(PathBuf, String)]) -> ServiceDefi
     let arguments_unknown = arguments.is_some() && !referenced.is_empty();
     let not_serve = arguments.is_some() && serve_arguments.is_none();
     if not_serve && !(arguments_unknown && environment_gap.is_some()) {
-        problems.push("ExecStart= does not run `temps serve`".to_string());
+        problems.push("ExecStart= does not run `webcasa serve`".to_string());
     }
 
     let (database_url, data_dir) = match &environment_gap {
@@ -1067,8 +1067,8 @@ fn split_words(value: &str) -> Vec<String> {
     words
 }
 
-/// Why a definition that does not run `temps serve` has no data directory.
-const NOT_SERVE: &str = "it does not run `temps serve`";
+/// Why a definition that does not run `webcasa serve` has no data directory.
+const NOT_SERVE: &str = "it does not run `webcasa serve`";
 
 /// One `ExecStart=` word with variables expanded, as systemd's
 /// `replace_env_argv` does: a word that is exactly `$NAME` becomes the
@@ -1289,7 +1289,7 @@ fn launchd_definition(agent: &Path, contents: &str, home: Option<&Path>) -> Serv
     let serve_arguments = arguments.as_deref().filter(|args| runs_serve(args));
     let (database_url, data_dir) = if arguments.is_some() && serve_arguments.is_none() {
         // The agent runs something else: its environment is not a server's.
-        problems.push("ProgramArguments does not run `temps serve`".to_string());
+        problems.push("ProgramArguments does not run `webcasa serve`".to_string());
         (Ok(None), Err(NOT_SERVE.to_string()))
     } else {
         let home = environment

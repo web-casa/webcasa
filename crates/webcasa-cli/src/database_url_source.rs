@@ -1019,7 +1019,7 @@ mod tests {
         )
         .unwrap_err()
         .to_string();
-        assert!(message.contains("does not run `temps serve`"), "{message}");
+        assert!(message.contains("does not run `webcasa serve`"), "{message}");
         assert!(!message.contains(PASSWORD), "{message}");
     }
 

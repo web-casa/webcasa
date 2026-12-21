@@ -230,7 +230,7 @@ pub(crate) fn install_command(version: Option<&str>, choice: ChannelChoice) -> S
     }
 }
 
-/// Self-upgrade temps to the latest version
+/// Self-upgrade webcasa to the latest version
 #[derive(Args)]
 pub struct UpgradeCommand {
     /// Release channel to track. Default: the channel of the running
@@ -1414,31 +1414,36 @@ async fn fetch_latest_release_in_channel_from(
 }
 
 /// Explain why a channel offers nothing to install. The stable channel with
-/// no release at all is the common case while Temps ships only betas: say so
+/// no release at all is the common case while Web.Casa ships only betas: say so
 /// plainly and name `--channel beta`, rather than an obscure lookup failure.
 fn no_installable_release_error(
     channel: UpgradeChannel,
     channel_has_releases: bool,
     target: &str,
 ) -> anyhow::Error {
+    let candidates = release_tarball_candidates(target);
+    let primary = candidates.first().map(String::as_str).unwrap_or(target);
     match (channel, channel_has_releases) {
         (UpgradeChannel::Stable, false) => anyhow::anyhow!(
             "The stable channel has no releases yet: every Web.Casa release so far is a \
              prerelease. Run `webcasa upgrade --channel beta` to install the newest beta."
         ),
         (UpgradeChannel::Stable, true) => anyhow::anyhow!(
-            "No stable release ships a temps-{}.tar.gz archive for this platform. \
+            "No stable release ships a {} (or legacy temps-{}.tar.gz) archive for this platform. \
              Run `webcasa upgrade --channel beta` to include prereleases.",
+            primary,
             target
         ),
         (UpgradeChannel::Beta, _) => anyhow::anyhow!(
-            "No stable or beta releases with a temps-{}.tar.gz asset found.",
+            "No stable or beta releases with a {} (or legacy temps-{}.tar.gz) asset found.",
+            primary,
             target
         ),
         (UpgradeChannel::Nightly, _) => anyhow::anyhow!(
-            "No nightly releases with a temps-{}.tar.gz asset found. The nightly build only cuts a new tag when \
+            "No nightly releases with a {} (or legacy temps-{}.tar.gz) asset found. The nightly build only cuts a new tag when \
              `main` has commits since the last one — check the 'Nightly Release' \
              workflow run history, or try `--channel beta`.",
+            primary,
             target
         ),
     }
@@ -2158,8 +2163,12 @@ pub(crate) async fn fetch_guest_agents_from_release(
     .await
 }
 
-/// One deadline covers release metadata, the streamed archive and checksum;
-/// the signature check follows on its own bounds. The endpoint, deadline and Sigstore trust root are
+/// One deadline covers release metadata, streamed archives and checksums;
+/// each signature check follows on its own bounds. When a release publishes
+/// multiple matching tarballs (for example `webcasa-linux-x86_64.tar.gz` without
+/// guest agents alongside a legacy `temps-linux-amd64.tar.gz` that ships them),
+/// candidates are tried in preference order until every requested agent has
+/// been extracted. The endpoint, deadline and Sigstore trust root are
 /// injectable so tests never depend on public releases.
 async fn fetch_guest_agents_from_release_from(
     names: &[&str],
@@ -2177,83 +2186,115 @@ async fn fetch_guest_agents_from_release_from(
             "Unknown guest agent requested from release {tag}"
         ));
     }
-    // The deadline covers the transfers (metadata, archive, checksum). The
-    // signature check runs after it on its own bounds (bundle retries, a 30 s
-    // TUF refresh that falls back to the embedded root), so a slow archive
-    // cannot cancel it before that fallback gets its turn.
-    let (release, tarball_name, dir, mut tarball, tarball_path, computed) =
-        tokio::time::timeout(deadline, async {
-            let release = fetch_specific_release_from(tag, releases_api).await?;
-            let tarball_name = format!("temps-{}.tar.gz", target);
-            let asset = release
-                .assets
-                .iter()
-                .find(|a| a.name == tarball_name)
-                .ok_or_else(|| {
-                    anyhow::anyhow!(
-                        "release {} has no {} asset to take the guest agents from",
-                        release.tag_name,
-                        tarball_name
-                    )
-                })?;
-            // An unsigned release is refused before the ~110 MB download.
-            ensure_signature_published(&release, &tarball_name, false).map_err(|e| {
-                e.with_unsigned_remedy(release_signature::GUEST_AGENT_UNSIGNED_REMEDY)
-            })?;
+    let mut remaining_transfer = deadline;
+    let transfer_timeout_err = || {
+        anyhow::anyhow!(
+            "Fetching guest agents from release {tag} timed out after {} seconds",
+            deadline.as_secs_f64(),
+        )
+    };
 
-            let dir = tempfile::tempdir()
-                .map_err(|e| anyhow::anyhow!("Failed to create a scratch directory: {}", e))?;
-            let tarball_path = dir.path().join(&tarball_name);
-            let mut tarball = fs::OpenOptions::new()
-                .read(true)
-                .write(true)
-                .create_new(true)
-                .open(&tarball_path)
-                .map_err(|e| {
-                    anyhow::anyhow!("Failed to create {}: {}", tarball_path.display(), e)
-                })?;
+    // The deadline covers the transfers (metadata, archives, checksums). Each
+    // signature check runs after its transfer on its own bounds (bundle retries,
+    // a 30 s TUF refresh that falls back to the embedded root), so a slow
+    // archive cannot cancel it before that fallback gets its turn.
+    let metadata_started = tokio::time::Instant::now();
+    let (release, matching_assets) = tokio::time::timeout(remaining_transfer, async {
+        let release = fetch_specific_release_from(tag, releases_api).await?;
+        let candidates = release_tarball_candidates(target);
+        let matching_assets: Vec<GitHubAsset> = candidates
+            .iter()
+            .filter_map(|name| release.assets.iter().find(|a| a.name == *name).cloned())
+            .collect();
+        if matching_assets.is_empty() {
+            return Err(anyhow::anyhow!(
+                "release {} has no matching asset ({}) to take the guest agents from",
+                release.tag_name,
+                candidates.join(", ")
+            ));
+        }
+        anyhow::Ok((release, matching_assets))
+    })
+    .await
+    .map_err(|_| transfer_timeout_err())??;
+    remaining_transfer = remaining_transfer.saturating_sub(metadata_started.elapsed());
 
-            let computed =
-                download_asset_to_file(&asset.browser_download_url, &mut tarball, &tarball_path)
-                    .await?;
-            let checksum_text = fetch_expected_checksum(&release, &tarball_name).await?;
-            verify_computed_checksum(&computed, &checksum_text)?;
-            anyhow::Ok((release, tarball_name, dir, tarball, tarball_path, computed))
-        })
-        .await
-        .map_err(|_| {
-            anyhow::anyhow!(
-                "Fetching guest agents from release {tag} timed out after {} seconds",
-                deadline.as_secs_f64(),
-            )
-        })??;
+    let dir = tempfile::tempdir()
+        .map_err(|e| anyhow::anyhow!("Failed to create a scratch directory: {}", e))?;
 
-    // The agents run as root inside every VM, so they get the same origin
-    // check as the host binary, and no unsigned opt-out: an explicit
-    // `--vm-agent-bin`/`--pty-agent-bin` path is the way around it.
-    verify_release_asset(trust, &release, &tarball_name, &computed, false)
-        .await
-        .map_err(|e| e.with_unsigned_remedy(release_signature::GUEST_AGENT_UNSIGNED_REMEDY))?;
-
-    for name in names {
-        let out_path = dir.path().join(name);
-        let mut out = fs::File::create(&out_path)
-            .map_err(|e| anyhow::anyhow!("Failed to create {}: {}", out_path.display(), e))?;
-        let extracted = extract_entry_from_tarball_file(
-            &mut tarball,
-            &tarball_path,
-            &mut out,
-            &out_path,
-            name,
-        )?;
-        drop(out);
-        if extracted.is_none() {
-            let _ = fs::remove_file(&out_path);
+    let mut missing: Vec<&str> = Vec::new();
+    for &name in names {
+        if !missing.contains(&name) {
+            missing.push(name);
         }
     }
-    // The ~110 MB archive is not needed once the entries are out.
-    drop(tarball);
-    let _ = fs::remove_file(&tarball_path);
+
+    for asset in matching_assets {
+        if missing.is_empty() {
+            break;
+        }
+        let tarball_name = asset.name.clone();
+        // An unsigned release is refused before the ~110 MB download.
+        ensure_signature_published(&release, &tarball_name, false)
+            .map_err(|e| e.with_unsigned_remedy(release_signature::GUEST_AGENT_UNSIGNED_REMEDY))?;
+
+        if remaining_transfer.is_zero() {
+            return Err(transfer_timeout_err());
+        }
+        let transfer_started = tokio::time::Instant::now();
+        let (mut tarball, tarball_path, computed) =
+            tokio::time::timeout(remaining_transfer, async {
+                let tarball_path = dir.path().join(&tarball_name);
+                let mut tarball = fs::OpenOptions::new()
+                    .read(true)
+                    .write(true)
+                    .create_new(true)
+                    .open(&tarball_path)
+                    .map_err(|e| {
+                        anyhow::anyhow!("Failed to create {}: {}", tarball_path.display(), e)
+                    })?;
+
+                let computed =
+                    download_asset_to_file(&asset.browser_download_url, &mut tarball, &tarball_path)
+                        .await?;
+                let checksum_text = fetch_expected_checksum(&release, &tarball_name).await?;
+                verify_computed_checksum(&computed, &checksum_text)?;
+                anyhow::Ok((tarball, tarball_path, computed))
+            })
+            .await
+            .map_err(|_| transfer_timeout_err())??;
+        remaining_transfer = remaining_transfer.saturating_sub(transfer_started.elapsed());
+
+        // The agents run as root inside every VM, so they get the same origin
+        // check as the host binary, and no unsigned opt-out: an explicit
+        // `--vm-agent-bin`/`--pty-agent-bin` path is the way around it.
+        verify_release_asset(trust, &release, &tarball_name, &computed, false)
+            .await
+            .map_err(|e| e.with_unsigned_remedy(release_signature::GUEST_AGENT_UNSIGNED_REMEDY))?;
+
+        let mut still_missing = Vec::new();
+        for name in missing {
+            let out_path = dir.path().join(name);
+            let mut out = fs::File::create(&out_path)
+                .map_err(|e| anyhow::anyhow!("Failed to create {}: {}", out_path.display(), e))?;
+            let extracted = extract_entry_from_tarball_file(
+                &mut tarball,
+                &tarball_path,
+                &mut out,
+                &out_path,
+                name,
+            )?;
+            drop(out);
+            if extracted.is_none() {
+                let _ = fs::remove_file(&out_path);
+                still_missing.push(name);
+            }
+        }
+        missing = still_missing;
+        // The ~110 MB archive is not needed once the entries are out.
+        drop(tarball);
+        let _ = fs::remove_file(&tarball_path);
+    }
 
     Ok(ReleaseGuestAgents {
         dir,
@@ -4209,6 +4250,269 @@ mod tests {
         assert!(err.contains(FIXTURE_SIGNER), "{err}");
     }
 
+    #[tokio::test]
+    async fn guest_release_fetch_prefers_webcasa_tarball_and_falls_back_to_legacy() {
+        use axum::{
+            body::Body,
+            extract::{OriginalUri, State},
+            http::Response,
+            routing::get,
+            Router,
+        };
+        use sha2::{Digest, Sha256};
+
+        use std::sync::atomic::{AtomicUsize, Ordering};
+
+        #[derive(Clone)]
+        struct CandidateFixture {
+            base: String,
+            assets_names: Vec<&'static str>,
+            webcasa_archive: Vec<u8>,
+            webcasa_checksum: String,
+            webcasa_bundle: String,
+            legacy_archive: Vec<u8>,
+            legacy_checksum: String,
+            legacy_bundle: String,
+            webcasa_downloads: Arc<AtomicUsize>,
+            legacy_downloads: Arc<AtomicUsize>,
+        }
+
+        async fn serve_candidate(
+            State(f): State<CandidateFixture>,
+            OriginalUri(uri): OriginalUri,
+        ) -> Response<Body> {
+            let path = uri.path();
+            let body = match path {
+                "/webcasa-archive" => {
+                    f.webcasa_downloads.fetch_add(1, Ordering::SeqCst);
+                    f.webcasa_archive
+                }
+                "/webcasa-checksum" => f.webcasa_checksum.into_bytes(),
+                "/webcasa-bundle" => f.webcasa_bundle.into_bytes(),
+                "/legacy-archive" => {
+                    f.legacy_downloads.fetch_add(1, Ordering::SeqCst);
+                    f.legacy_archive
+                }
+                "/legacy-checksum" => f.legacy_checksum.into_bytes(),
+                "/legacy-bundle" => f.legacy_bundle.into_bytes(),
+                _ => {
+                    let mut assets = Vec::new();
+                    for name in &f.assets_names {
+                        let (a_url, c_url, b_url, a_len) = if name.starts_with("webcasa-") {
+                            (
+                                "/webcasa-archive",
+                                "/webcasa-checksum",
+                                "/webcasa-bundle",
+                                f.webcasa_archive.len(),
+                            )
+                        } else {
+                            (
+                                "/legacy-archive",
+                                "/legacy-checksum",
+                                "/legacy-bundle",
+                                f.legacy_archive.len(),
+                            )
+                        };
+                        assets.push(serde_json::json!({
+                            "name": name,
+                            "browser_download_url": format!("{}{}", f.base, a_url),
+                            "size": a_len,
+                        }));
+                        assets.push(serde_json::json!({
+                            "name": format!("{name}.sha256"),
+                            "browser_download_url": format!("{}{}", f.base, c_url),
+                            "size": 64,
+                        }));
+                        assets.push(serde_json::json!({
+                            "name": format!("{name}.sigstore.json"),
+                            "browser_download_url": format!("{}{}", f.base, b_url),
+                            "size": 1,
+                        }));
+                    }
+                    serde_json::to_vec(&serde_json::json!({
+                        "tag_name": "v1.2.3",
+                        "prerelease": false,
+                        "draft": false,
+                        "html_url": "https://example.test/releases/v1.2.3",
+                        "assets": assets,
+                    }))
+                    .unwrap()
+                }
+            };
+            Response::new(Body::from(body))
+        }
+
+        let webcasa_archive = tarball_with_entries(&[(VM_AGENT_BINARY_NAME, b"wc-vm")]);
+        let webcasa_without_agents = tarball_with_entries(&[
+            ("webcasa", b"host-binary"),
+            ("LICENSE", b"license"),
+            ("LICENSE-MIT", b"mit"),
+            ("NOTICE", b"notice"),
+        ]);
+        let legacy_archive = tarball_with_entries(&[(VM_AGENT_BINARY_NAME, b"legacy-vm")]);
+        let sigstore = release_signature::test_sigstore::TestSigstore::new();
+        let trust = sigstore.trust();
+        let webcasa_bundle = sigstore.sign(
+            &webcasa_archive,
+            FIXTURE_SIGNER,
+            "https://token.actions.githubusercontent.com",
+        );
+        let webcasa_without_agents_bundle = sigstore.sign(
+            &webcasa_without_agents,
+            FIXTURE_SIGNER,
+            "https://token.actions.githubusercontent.com",
+        );
+        let legacy_bundle = sigstore.sign(
+            &legacy_archive,
+            FIXTURE_SIGNER,
+            "https://token.actions.githubusercontent.com",
+        );
+
+        // Case 1: Both legacy and primary exist and primary has the agent;
+        // `webcasa-linux-x86_64.tar.gz` must win without downloading legacy.
+        let webcasa_downloads = Arc::new(AtomicUsize::new(0));
+        let legacy_downloads = Arc::new(AtomicUsize::new(0));
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        let app = Router::new()
+            .route("/tags/{tag}", get(serve_candidate))
+            .route("/webcasa-archive", get(serve_candidate))
+            .route("/webcasa-checksum", get(serve_candidate))
+            .route("/webcasa-bundle", get(serve_candidate))
+            .route("/legacy-archive", get(serve_candidate))
+            .route("/legacy-checksum", get(serve_candidate))
+            .route("/legacy-bundle", get(serve_candidate))
+            .with_state(CandidateFixture {
+                base: base.clone(),
+                assets_names: vec!["temps-linux-amd64.tar.gz", "webcasa-linux-x86_64.tar.gz"],
+                webcasa_archive: webcasa_archive.clone(),
+                webcasa_checksum: hex::encode(Sha256::digest(&webcasa_archive)),
+                webcasa_bundle,
+                legacy_archive: legacy_archive.clone(),
+                legacy_checksum: hex::encode(Sha256::digest(&legacy_archive)),
+                legacy_bundle: legacy_bundle.clone(),
+                webcasa_downloads: webcasa_downloads.clone(),
+                legacy_downloads: legacy_downloads.clone(),
+            });
+        let server = tokio::spawn(async move {
+            axum::serve(listener, app).await.unwrap();
+        });
+        let agents = fetch_guest_agents_from_release_from(
+            &[VM_AGENT_BINARY_NAME],
+            &base,
+            "v1.2.3",
+            "linux-amd64",
+            std::time::Duration::from_secs(5),
+            &trust,
+        )
+        .await
+        .unwrap();
+        server.abort();
+        assert_eq!(
+            fs::read(agents.path(VM_AGENT_BINARY_NAME).unwrap()).unwrap(),
+            b"wc-vm"
+        );
+        assert_eq!(webcasa_downloads.load(Ordering::SeqCst), 1);
+        assert_eq!(legacy_downloads.load(Ordering::SeqCst), 0);
+        assert!(!agents.dir.path().join("webcasa-linux-x86_64.tar.gz").exists());
+
+        // Case 2: Primary `webcasa-linux-x86_64.tar.gz` has the release.yml layout
+        // (no guest agents) and legacy `temps-linux-amd64.tar.gz` carries the agent;
+        // verify primary, delete its archive, and fall back to legacy.
+        let webcasa_downloads = Arc::new(AtomicUsize::new(0));
+        let legacy_downloads = Arc::new(AtomicUsize::new(0));
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        let app = Router::new()
+            .route("/tags/{tag}", get(serve_candidate))
+            .route("/webcasa-archive", get(serve_candidate))
+            .route("/webcasa-checksum", get(serve_candidate))
+            .route("/webcasa-bundle", get(serve_candidate))
+            .route("/legacy-archive", get(serve_candidate))
+            .route("/legacy-checksum", get(serve_candidate))
+            .route("/legacy-bundle", get(serve_candidate))
+            .with_state(CandidateFixture {
+                base: base.clone(),
+                assets_names: vec!["temps-linux-amd64.tar.gz", "webcasa-linux-x86_64.tar.gz"],
+                webcasa_archive: webcasa_without_agents.clone(),
+                webcasa_checksum: hex::encode(Sha256::digest(&webcasa_without_agents)),
+                webcasa_bundle: webcasa_without_agents_bundle,
+                legacy_archive: legacy_archive.clone(),
+                legacy_checksum: hex::encode(Sha256::digest(&legacy_archive)),
+                legacy_bundle: legacy_bundle.clone(),
+                webcasa_downloads: webcasa_downloads.clone(),
+                legacy_downloads: legacy_downloads.clone(),
+            });
+        let server = tokio::spawn(async move {
+            axum::serve(listener, app).await.unwrap();
+        });
+        let agents = fetch_guest_agents_from_release_from(
+            &[VM_AGENT_BINARY_NAME],
+            &base,
+            "v1.2.3",
+            "linux-amd64",
+            std::time::Duration::from_secs(5),
+            &trust,
+        )
+        .await
+        .unwrap();
+        server.abort();
+        assert_eq!(
+            fs::read(agents.path(VM_AGENT_BINARY_NAME).unwrap()).unwrap(),
+            b"legacy-vm"
+        );
+        assert_eq!(webcasa_downloads.load(Ordering::SeqCst), 1);
+        assert_eq!(legacy_downloads.load(Ordering::SeqCst), 1);
+        assert!(!agents.dir.path().join("webcasa-linux-x86_64.tar.gz").exists());
+        assert!(!agents.dir.path().join("temps-linux-amd64.tar.gz").exists());
+
+        // Case 3: Only legacy `temps-linux-amd64.tar.gz` exists; fallback must succeed.
+        let webcasa_downloads = Arc::new(AtomicUsize::new(0));
+        let legacy_downloads = Arc::new(AtomicUsize::new(0));
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        let app = Router::new()
+            .route("/tags/{tag}", get(serve_candidate))
+            .route("/webcasa-archive", get(serve_candidate))
+            .route("/webcasa-checksum", get(serve_candidate))
+            .route("/webcasa-bundle", get(serve_candidate))
+            .route("/legacy-archive", get(serve_candidate))
+            .route("/legacy-checksum", get(serve_candidate))
+            .route("/legacy-bundle", get(serve_candidate))
+            .with_state(CandidateFixture {
+                base: base.clone(),
+                assets_names: vec!["temps-linux-amd64.tar.gz"],
+                webcasa_archive: Vec::new(),
+                webcasa_checksum: String::new(),
+                webcasa_bundle: String::new(),
+                legacy_archive: legacy_archive.clone(),
+                legacy_checksum: hex::encode(Sha256::digest(&legacy_archive)),
+                legacy_bundle,
+                webcasa_downloads: webcasa_downloads.clone(),
+                legacy_downloads: legacy_downloads.clone(),
+            });
+        let server = tokio::spawn(async move {
+            axum::serve(listener, app).await.unwrap();
+        });
+        let agents = fetch_guest_agents_from_release_from(
+            &[VM_AGENT_BINARY_NAME],
+            &base,
+            "v1.2.3",
+            "linux-amd64",
+            std::time::Duration::from_secs(5),
+            &trust,
+        )
+        .await
+        .unwrap();
+        server.abort();
+        assert_eq!(
+            fs::read(agents.path(VM_AGENT_BINARY_NAME).unwrap()).unwrap(),
+            b"legacy-vm"
+        );
+        assert_eq!(webcasa_downloads.load(Ordering::SeqCst), 0);
+        assert_eq!(legacy_downloads.load(Ordering::SeqCst), 1);
+    }
+
     #[test]
     fn guest_release_fetch_is_only_needed_without_explicit_sibling_or_staged_agent() {
         let dir = tempfile::tempdir().unwrap();
@@ -5210,6 +5514,10 @@ mod tests {
         // Stable releases exist but none for this platform: different advice.
         let message =
             no_installable_release_error(UpgradeChannel::Stable, true, "linux-amd64").to_string();
+        assert!(
+            message.contains("webcasa-linux-x86_64.tar.gz"),
+            "{message}"
+        );
         assert!(message.contains("temps-linux-amd64.tar.gz"), "{message}");
         assert!(message.contains("--channel beta"), "{message}");
     }

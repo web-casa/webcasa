@@ -6,7 +6,8 @@ import { Command } from 'commander'
 import { registerImportDataCommands } from '../src/commands/services/import-data.js'
 import { registerEnvironmentWorkloadCommands } from '../src/commands/environments/workload.js'
 import { registerUsersCommands } from '../src/commands/users/index.js'
-import { extractCommandInfo, generateMarkdown } from './generate-docs.js'
+import { createProgram } from '../src/cli.js'
+import { buildDocsProgram, extractCommandInfo, generateMarkdown } from './generate-docs.js'
 
 function fixtureCommand(): Command {
   return new Command('fixture')
@@ -109,5 +110,21 @@ test('a pipe in an option flag is escaped so it does not split the table row', (
       .find((line) => line.includes('--consent'))!
     expect(row).toContain('`--consent <accept\\|refuse>`')
     expect(row.replace(/\\\|/g, '').split('|')).toHaveLength(6)
+  }
+})
+
+test('buildDocsProgram includes every command registered by createProgram', () => {
+  const cliNames = createProgram().commands.map((cmd) => cmd.name())
+  const docsProgram = buildDocsProgram()
+  const docsNames = docsProgram.commands.map((cmd) => cmd.name())
+
+  expect(docsNames).toEqual(cliNames)
+
+  const infos = docsProgram.commands.map((cmd) => extractCommandInfo(cmd))
+  for (const format of ['markdown', 'mdx'] as const) {
+    const rendered = generateMarkdown(infos, 2, format)
+    for (const expected of ['workflow', 'login', 'nodes', 'secrets', 'mcp', 'projects', 'deploy']) {
+      expect(rendered).toContain(`## \`${expected}`)
+    }
   }
 })
