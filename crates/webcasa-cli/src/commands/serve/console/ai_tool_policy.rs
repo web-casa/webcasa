@@ -464,7 +464,25 @@ pub(super) const EXCLUDED: &[(&str, &[&str])] = &[
 
 /// Allowlisted ids that are served by a plugin and so are not in the published
 /// document. They are kept because the live router does serve them.
-const SERVED_OUTSIDE_THE_PUBLISHED_SPEC: &[&str] = &[];
+const SERVED_OUTSIDE_THE_PUBLISHED_SPEC: &[&str] = &[
+    // Mounted by webcasa-providers (PublicEndpointApiDoc, DbaasPhase2ApiDoc,
+    // DbaasPhase3ApiDoc, DbaasPhase3bApiDoc) on the live router.
+    "bind_public_endpoint_dns",
+    "create_service_branch",
+    "download_public_endpoint_ca",
+    "enable_pgvector_extension",
+    "execute_readonly_query",
+    "extend_service_branch_ttl",
+    "get_public_endpoint",
+    "get_service_api_gateway",
+    "get_service_branches",
+    "get_service_performance_advisor",
+    "get_service_schema_overview",
+    "promote_service_branch",
+    "unbind_public_endpoint_dns",
+    "update_public_endpoint",
+    "update_service_api_gateway",
+];
 
 pub(super) const PUBLISHED_SPEC: &str =
     include_str!("../../../../../../apps/webcasa-cli/openapi.json");

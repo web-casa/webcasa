@@ -226,9 +226,6 @@ jobs:
       - name: Verify pinned agent SDK and daemon build inputs
         run: python3 tools/sandbox-runtime/test_build_inputs.py
 
-      - name: Test CAPTCHA WASM rebuild gate
-        run: python3 scripts/test_captcha_wasm_build.py
-
       - name: Test startup health deadline
         run: python3 scripts/first-run/test_startup_deadline.py
 
@@ -536,17 +533,6 @@ jobs:
           key: temps-musl-fast-${{ hashFiles('Cargo.lock', 'Dockerfile') }}
           restore-keys: |
             temps-musl-fast-
-
-      # Build the CAPTCHA from source before embedding it in the application.
-      # Byte differences from the committed package do not block the build.
-      - name: Rebuild CAPTCHA WASM in toolchain container
-        if: steps.binary-source.outputs.reused-from == ''
-        run: |
-          docker run --rm --platform linux/amd64 \
-            --volume "$PWD":/build --workdir /build/crates/temps-captcha-wasm \
-            --env CARGO_TARGET_DIR=/tmp/captcha-target \
-            temps-toolchain:ci \
-            sh -ec 'git config --global --add safe.directory /build; rustc -Vv; wasm-pack --version; wasm-bindgen --version; npm run build'
 
       # Continues the Dockerfile builder stage (web UI -> cargo build)
       # inside the toolchain container, with target/ and the cargo registry
@@ -1062,10 +1048,6 @@ jobs:
       - name: Install system dependencies
         run: sudo apt-get update && sudo apt-get install -y protobuf-compiler
 
-      # No CAPTCHA WASM rebuild: temps-proxy include_bytes!-es the committed
-      # crates/temps-captcha-wasm/pkg, which is all clippy needs to compile.
-      # The rebuild-from-source check lives in build-binary, before the
-      # binary that ships is linked.
       - name: Run clippy
         run: cargo clippy --workspace --all-targets --all-features -- -D warnings
 
@@ -1416,7 +1398,7 @@ jobs:
         package(webcasa-core) or package(temps-workflows-sdk) or package(libsqlite3-sys) or
         package(webcasa-monitoring) or package(temps-kv) or
         package(temps-analytics-funnels) or package(webcasa-webhooks) or
-        package(webcasa-infra) or package(temps-captcha-wasm) or
+        package(webcasa-infra) or
         package(temps-geo) or package(webcasa-environments) or
         package(webcasa-audit) or package(temps-analytics-performance) or
         package(webcasa-shield) or package(temps-ai) or

@@ -5706,10 +5706,11 @@ mod tests {
             }],
         };
         assert_eq!(lock_capacity_warning_for(&capacity(64, 200)), None);
-        let warning = lock_capacity_warning_for(&capacity(64, 2_000))
-            .expect("2 000 chunks need more than the default lock table");
-        assert!(warning.contains("at least 256"), "{warning}");
-        assert!(warning.contains("restart PostgreSQL"), "{warning}");
+        assert_eq!(lock_capacity_warning_for(&capacity(64, 2_000)), None);
+        let warning = lock_capacity_warning_for(&capacity(64, 6_000))
+            .expect("6 000 chunks exceed 64 * 100 lock slots");
+        assert!(warning.contains("suggested 256"), "{warning}");
+        assert!(warning.contains("Embedded Turso"), "{warning}");
         assert!(warning.contains("before upgrading"), "{warning}");
     }
 

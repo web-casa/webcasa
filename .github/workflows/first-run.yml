@@ -171,15 +171,6 @@ jobs:
           restore-keys: |
             temps-musl-fast-
 
-      - name: Rebuild CAPTCHA WASM in toolchain container
-        if: steps.binary-source.outputs.reused != 'true'
-        run: |
-          docker run --rm --platform linux/amd64 \
-            --volume "$PWD":/build --workdir /build/crates/temps-captcha-wasm \
-            --env CARGO_TARGET_DIR=/tmp/captcha-target \
-            temps-toolchain:ci \
-            sh -ec 'git config --global --add safe.directory /build; bun run build'
-
       - name: Build temps binary in toolchain container
         if: steps.binary-source.outputs.reused != 'true'
         run: |

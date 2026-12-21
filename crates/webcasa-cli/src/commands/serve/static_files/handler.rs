@@ -298,8 +298,31 @@ mod tests {
 
     #[test]
     fn content_type_follows_the_extension_case_insensitively() {
-        assert_eq!(infer_content_type("logs/build.LOG"), "text/plain");
-        assert_eq!(infer_content_type("shots/a.JPEG"), "image/jpeg");
-        assert_eq!(infer_content_type("archive"), "application/octet-stream");
+        assert_eq!(
+            safe_file_headers("logs/build.LOG").0,
+            "text/plain; charset=utf-8"
+        );
+        assert_eq!(safe_file_headers("shots/a.JPEG").0, "image/jpeg");
+        assert_eq!(safe_file_headers("archive").0, "application/octet-stream");
+    }
+
+    #[test]
+    fn scriptable_formats_are_never_served_inline() {
+        for path in [
+            "report.html",
+            "REPORT.HTML",
+            "icon.svg",
+            "bundle.js",
+            "feed.xml",
+            "page.xhtml",
+            "data.json",
+            "styles.css",
+        ] {
+            let (_content_type, disposition) = safe_file_headers(path);
+            assert_eq!(
+                disposition, "attachment",
+                "expected attachment disposition for {path}"
+            );
+        }
     }
 }

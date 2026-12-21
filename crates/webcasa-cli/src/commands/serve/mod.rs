@@ -1634,7 +1634,11 @@ mod serve_profile_tests {
 
     #[test]
     fn database_startup_wait_defaults_to_a_bounded_wait_and_is_configurable() {
-        assert_eq!(parse(&[]).database_startup_wait, 120);
+        assert_eq!(
+            parse(&[]).database_startup_wait,
+            webcasa_database::DEFAULT_DATABASE_STARTUP_WAIT.as_secs()
+        );
+        assert_eq!(parse(&[]).database_startup_wait, 30);
         assert_eq!(
             parse(&["--database-startup-wait", "600"]).database_startup_wait,
             600

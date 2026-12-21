@@ -1263,21 +1263,21 @@ mod tests {
     #[test]
     fn project_access_guard_coverage_snapshot() {
         let expected_crates: &[&str] = &[
-            "temps-deployments",
-            "temps-environments",
+            "webcasa-deployments",
+            "webcasa-environments",
             // The Compose preview resolves a project's environment variables
             // when it is given a project ID.
-            "temps-git",
+            "webcasa-git",
             // MCP regression routers exercise the same project guard as REST replay.
-            "temps-mcp-server",
-            "temps-monitoring",
-            "temps-projects",
-            "temps-providers",
+            "webcasa-mcp-server",
+            "webcasa-monitoring",
+            "webcasa-projects",
+            "webcasa-providers",
             // Who a project is shared with is part of that project's data:
             // the access-grant endpoints guard themselves with the very
             // checker they register.
-            "temps-teams",
-            "temps-webhooks",
+            "webcasa-teams",
+            "webcasa-webhooks",
         ];
 
         // Verify the snapshot is sorted (makes PR diffs easier to review).
@@ -1377,43 +1377,27 @@ mod tests {
     #[test]
     fn project_permission_guard_coverage_snapshot() {
         let expected_crates: &[&str] = &[
-            "temps-deployments",
-            "temps-dns",
-            "temps-environments",
-            // Feature-flag mutations are project-scoped writes: a read-only
-            // member of a project could otherwise flip that project's flags
-            // with the instance-wide FlagsWrite the default role carries.
-            "temps-flags",
-            // Reachability (ADR 064) reads and changes how one project's
-            // environment reaches visitors.
-            "temps-ingress",
-            // Internal access grants (ADR 101) are a project's own setting:
-            // listing them narrows ProjectsRead, and granting or revoking
-            // narrows ProjectsWrite, to the project being called.
-            "temps-network-policy",
+            // Security baseline updates on a project narrow ProjectsWrite to
+            // that project before mutating its policy.
+            "webcasa-config-handlers",
+            "webcasa-deployments",
+            "webcasa-dns",
+            "webcasa-environments",
+            // Diagnostic bundle and deploy-intent handlers narrow project and
+            // deployment read permissions to the target project.
+            "webcasa-mcp",
             // Reading where a Compose stack runs and moving it between nodes
             // act on one project's environment, so each handler narrows
             // EnvironmentsRead/EnvironmentsWrite to that project.
-            "temps-nodes",
+            "webcasa-nodes",
             // Group membership, per-member repository inheritance and path
             // routes between member services rewrite what a specific project
             // serves or inherits, so each of those handlers narrows the
             // instance-wide permission to the project(s) it touches.
-            "temps-project-groups",
-            "temps-projects",
-            "temps-providers",
-            "temps-proxy",
-            // Service policies and sandbox grant requests narrow project and
-            // sandbox permissions to the project whose resources they access.
-            "temps-service-access",
-            "temps-status-page",
-            // Surveys and their results belong to one project: every handler
-            // narrows `surveys:read`/`surveys:write` to that project.
-            "temps-surveys",
-            // Workflow runs, events, settings and credentials (ADR-106) belong
-            // to one project's environment: every handler narrows its
-            // workflow permission to that project.
-            "temps-workflows",
+            "webcasa-project-groups",
+            "webcasa-projects",
+            "webcasa-providers",
+            "webcasa-proxy",
         ];
 
         let mut sorted = expected_crates.to_vec();

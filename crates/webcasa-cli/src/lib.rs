@@ -772,11 +772,24 @@ mod argv_scrub_tests {
     }
 
     #[test]
-    fn the_join_token_is_the_only_positional_secret() {
-        let cli =
-            Cli::try_parse_from(["temps", "join", "https://cp.example.test", "tjoin_tok"]).unwrap();
-        assert_eq!(positional_secrets(&cli), ["tjoin_tok"]);
-        let cli = Cli::try_parse_from(["temps", "join", "--pair", "-"]).unwrap();
+    fn current_commands_have_no_positional_secrets() {
+        let cli = Cli::try_parse_from([
+            "webcasa",
+            "serve",
+            "--database-url",
+            "postgres://localhost/webcasa",
+        ])
+        .unwrap();
+        assert!(positional_secrets(&cli).is_empty());
+        let cli = Cli::try_parse_from([
+            "webcasa",
+            "api-key",
+            "--database-url",
+            "postgres://localhost/webcasa",
+            "--name",
+            "scripted",
+        ])
+        .unwrap();
         assert!(positional_secrets(&cli).is_empty());
     }
 
@@ -806,15 +819,6 @@ mod argv_scrub_tests {
         ])
         .unwrap();
         assert!(reports_database_url_source(&serve.command));
-
-        let proxy = Cli::try_parse_from([
-            "temps",
-            "proxy",
-            "--database-url",
-            "postgres://localhost/temps",
-        ])
-        .unwrap();
-        assert!(reports_database_url_source(&proxy.command));
     }
 
     /// The servers that hold a descriptor per connection raise their
@@ -824,20 +828,12 @@ mod argv_scrub_tests {
         let parse = |args: &[&str]| Cli::try_parse_from(args).unwrap().command;
         let url = "postgres://localhost/temps";
         assert_eq!(
-            server_needing_file_descriptors(&parse(&["temps", "serve", "--database-url", url])),
+            server_needing_file_descriptors(&parse(&["webcasa", "serve", "--database-url", url])),
             Some("serve")
         );
         assert_eq!(
-            server_needing_file_descriptors(&parse(&["temps", "proxy", "--database-url", url])),
-            Some("proxy")
-        );
-        assert_eq!(
-            server_needing_file_descriptors(&parse(&["temps", "agent"])),
-            Some("agent")
-        );
-        assert_eq!(
             server_needing_file_descriptors(&parse(&[
-                "temps",
+                "webcasa",
                 "api-key",
                 "--database-url",
                 url,
@@ -917,29 +913,16 @@ mod command_tree_tests {
 
     fn expected_leaf_paths() -> BTreeSet<String> {
         [
-            "agent ingress delegated",
-            "agent ingress fixed",
-            "agent ingress off",
-            "agent ingress private",
-            "agent ingress status",
-            "agent labels list",
-            "agent labels set",
-            "agent labels unset",
-            "agent service install",
-            "agent service status",
-            "agent service uninstall",
             "api-key",
-            "backfill clickhouse",
-            "backfill cloud-telemetry",
             "backup list",
             "backup restore",
             "backup restore-service",
             "build",
-            "runner",
+            "config validate",
             "deploy git",
             "deploy image",
             "deploy static",
-            "doctor mesh",
+            "doctor",
             "domain add",
             "domain cert-status",
             "domain delete",
@@ -952,11 +935,6 @@ mod command_tree_tests {
             "domain order show",
             "domain provision",
             "domain show",
-            "edge",
-            "firecracker install-launcher",
-            "firecracker setup",
-            "join",
-            "microsandbox setup",
             "migrate",
             "network diag",
             "network peers",
@@ -967,20 +945,9 @@ mod command_tree_tests {
             "node remove",
             "node show",
             "node undrain",
-            "proxy",
             "reset-admin-password",
-            "sandbox create",
-            "sandbox exec",
-            "sandbox list",
-            "sandbox show",
-            "sandbox stop",
+            "runner",
             "serve",
-            "services blob disable",
-            "services blob enable",
-            "services blob status",
-            "services kv disable",
-            "services kv enable",
-            "services kv status",
             "setup",
             "upgrade",
         ]

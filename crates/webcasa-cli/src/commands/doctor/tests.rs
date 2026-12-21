@@ -70,7 +70,7 @@ fn lock_capacity(max_locks: i64, chunks: &[(&str, i64)]) -> webcasa_schema::Lock
 fn lock_capacity_passes_with_room_to_spare() {
     let result = lock_capacity_result(Ok(&lock_capacity(64, &[("events", 120)])));
     assert!(
-        matches!(&result, CheckResult::Pass(message) if message.contains("6400")),
+        matches!(&result, CheckResult::Pass(message) if message.contains("Embedded Turso database") && message.contains("120 chunk(s)")),
         "{result:?}"
     );
 }
@@ -79,14 +79,14 @@ fn lock_capacity_passes_with_room_to_spare() {
 fn lock_capacity_warns_with_the_value_to_set_and_the_restart() {
     let result = lock_capacity_result(Ok(&lock_capacity(
         64,
-        &[("proxy_logs", 1_460), ("events", 1_460)],
+        &[("proxy_logs", 3_000), ("events", 3_000)],
     )));
     let CheckResult::Warn(message) = result else {
         panic!("expected a warning, got {result:?}");
     };
-    assert!(message.contains("2920 TimescaleDB chunk(s)"), "{message}");
-    assert!(message.contains("at least 384"), "{message}");
-    assert!(message.contains("restart PostgreSQL"), "{message}");
+    assert!(message.contains("6000 chunk(s)"), "{message}");
+    assert!(message.contains("suggested 256"), "{message}");
+    assert!(message.contains("embedded Turso"), "{message}");
     assert!(message.contains("before installing"), "{message}");
 }
 

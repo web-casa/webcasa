@@ -205,7 +205,7 @@ fn a_unit_that_does_not_run_serve_supplies_no_url() {
     assert!(definition
         .problems
         .iter()
-        .any(|p| p.contains("temps serve")));
+        .any(|p| p.contains("webcasa serve")));
 }
 
 #[test]
@@ -353,7 +353,7 @@ fn a_unit_that_does_not_run_serve_supplies_no_url_from_its_environment() {
     assert!(definition
         .problems
         .iter()
-        .any(|p| p.contains("temps serve")));
+        .any(|p| p.contains("webcasa serve")));
 }
 
 #[test]

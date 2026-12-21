@@ -22,22 +22,16 @@ Thank you for your interest in contributing to Web.Casa. Whether you are reporti
 - **OpenSSL development headers** -- required by Pingora/OpenSSL and Git dependencies
 - **protobuf compiler** (`protoc`) -- required by the `temps-otel` crate to compile OpenTelemetry `.proto` files
 - **rustfmt** -- required by generated-code build scripts
-- **wasm-pack** 0.15.0 -- required to build the `temps-captcha-wasm` crate
-- **wasm32-unknown-unknown Rust target** -- required by the `temps-captcha-wasm` crate
 
 #### Amazon Linux 2023 build prerequisites
 
 ```bash
 sudo dnf groupinstall -y "Development Tools"
 sudo dnf install -y \
-  rust cargo rustfmt rust-std-static-wasm32-unknown-unknown \
+  rust cargo rustfmt \
   cmake pkgconf-pkg-config openssl-devel protobuf-compiler \
   perl-FindBin perl-IPC-Cmd perl-File-Compare perl-File-Copy perl-Time-Piece
-
-cargo install wasm-pack --version 0.15.0 --locked
 ```
-
-If `cargo install` places `wasm-pack` in `~/.cargo/bin`, make sure that directory is on your `PATH`.
 
 #### Debian/Ubuntu build prerequisites
 
@@ -47,8 +41,6 @@ sudo apt-get install -y \
   build-essential cmake pkg-config libssl-dev protobuf-compiler
 
 rustup component add rustfmt
-rustup target add wasm32-unknown-unknown
-cargo install wasm-pack --version 0.15.0 --locked
 ```
 
 #### macOS build prerequisites
@@ -57,8 +49,6 @@ cargo install wasm-pack --version 0.15.0 --locked
 brew install cmake openssl pkg-config protobuf
 
 rustup component add rustfmt
-rustup target add wasm32-unknown-unknown
-cargo install wasm-pack --version 0.15.0 --locked
 ```
 
 ### Clone and Build
@@ -66,11 +56,6 @@ cargo install wasm-pack --version 0.15.0 --locked
 ```bash
 git clone https://github.com/web-casa/webcasa.git
 cd webcasa
-
-# Build the WASM captcha module (required before workspace compilation)
-cd crates/temps-captcha-wasm
-bun run build
-cd ../..
 
 cargo build --release
 ```
