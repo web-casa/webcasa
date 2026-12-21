@@ -23,6 +23,7 @@ import {
 } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { useI18n } from '@/i18n'
 
 interface SeqScanCandidate {
   schema: string
@@ -120,6 +121,8 @@ export function ServicePerformanceAdvisorCard({
   serviceType,
   serviceStatus,
 }: Props) {
+  const { locale } = useI18n()
+  const isZh = locale.startsWith('zh')
   const [copiedSql, setCopiedSql] = useState<string | null>(null)
   const isRunning = serviceStatus === 'running'
 
@@ -296,6 +299,15 @@ export function ServicePerformanceAdvisorCard({
                         <Button
                           size="sm"
                           variant="outline"
+                          aria-label={
+                            copiedSql === idx.suggested_sql
+                              ? isZh
+                                ? `已复制 ${idx.schema}.${idx.index_name} 建议 SQL`
+                                : `Copied SQL for ${idx.schema}.${idx.index_name}`
+                              : isZh
+                                ? `复制 ${idx.schema}.${idx.index_name} 建议 SQL`
+                                : `Copy SQL for ${idx.schema}.${idx.index_name}`
+                          }
                           onClick={() => copySql(idx.suggested_sql)}
                         >
                           {copiedSql === idx.suggested_sql ? (

@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2024-2026 Temps Contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
+import { useId } from 'react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -130,6 +131,7 @@ export function McpDiagnosticsCard({
 }) {
   const { locale } = useI18n()
   const { user } = useAuth()
+  const headingId = useId()
   const isZh = locale.startsWith('zh')
 
   const diagnosticsQuery = useQuery({
@@ -269,45 +271,59 @@ export function McpDiagnosticsCard({
     },
   ]
 
-  return (
-    <Card>
-      <CardHeader className={compact ? 'pb-3' : undefined}>
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <CardTitle className="flex items-center gap-2 text-base">
-            <Activity className="size-4 text-primary" />
-            {isZh
-              ? 'MCP 与 Skills 连接诊断'
-              : 'MCP & Skills Connection Diagnostics'}
-          </CardTitle>
-          <div className="flex items-center gap-2">
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => void diagnosticsQuery.refetch()}
-              disabled={diagnosticsQuery.isFetching}
-            >
-              <RefreshCw
-                className={`mr-1.5 size-3.5 ${diagnosticsQuery.isFetching ? 'animate-spin' : ''}`}
-              />
-              {isZh ? '刷新状态' : 'Refresh'}
-            </Button>
-            <Button
-              size="sm"
-              onClick={() => selftestMutation.mutate()}
-              disabled={selftestMutation.isPending}
-            >
-              {selftestMutation.isPending ? (
-                <Loader2 className="mr-1.5 size-3.5 animate-spin" />
-              ) : (
-                <Play className="mr-1.5 size-3.5" />
-              )}
-              {isZh ? '运行站内自检' : 'Run Self-Test'}
-            </Button>
-          </div>
-        </div>
-      </CardHeader>
+  const headingText = isZh
+    ? 'MCP 与 Skills 连接诊断'
+    : 'MCP & Skills Connection Diagnostics'
 
-      <CardContent className="space-y-4">
+  const header = (
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      {compact ? (
+        <h2
+          id={headingId}
+          className="flex items-center gap-2 text-base font-semibold leading-none tracking-tight"
+        >
+          <Activity className="size-4 text-primary" />
+          {headingText}
+        </h2>
+      ) : (
+        <CardTitle
+          id={headingId}
+          className="flex items-center gap-2 text-base leading-none tracking-tight"
+        >
+          <Activity className="size-4 text-primary" />
+          {headingText}
+        </CardTitle>
+      )}
+      <div className="flex items-center gap-2">
+        <Button
+          size="sm"
+          variant="outline"
+          onClick={() => void diagnosticsQuery.refetch()}
+          disabled={diagnosticsQuery.isFetching}
+        >
+          <RefreshCw
+            className={`mr-1.5 size-3.5 ${diagnosticsQuery.isFetching ? 'animate-spin' : ''}`}
+          />
+          {isZh ? '刷新状态' : 'Refresh'}
+        </Button>
+        <Button
+          size="sm"
+          onClick={() => selftestMutation.mutate()}
+          disabled={selftestMutation.isPending}
+        >
+          {selftestMutation.isPending ? (
+            <Loader2 className="mr-1.5 size-3.5 animate-spin" />
+          ) : (
+            <Play className="mr-1.5 size-3.5" />
+          )}
+          {isZh ? '运行站内自检' : 'Run Self-Test'}
+        </Button>
+      </div>
+    </div>
+  )
+
+  const body = (
+    <>
         {diagnosticsQuery.isError ? (
           <ReadFailure
             resource={isZh ? 'MCP 连接诊断' : 'MCP diagnostics'}
@@ -433,11 +449,32 @@ export function McpDiagnosticsCard({
             </span>
             <CopyButton value={skillProbeCmd} />
           </div>
-          <pre className="overflow-x-auto rounded bg-background/80 p-2 font-mono text-[11px] text-muted-foreground">
+          <pre
+            tabIndex={0}
+            className="overflow-x-auto rounded bg-background/80 p-2 font-mono text-[11px] text-muted-foreground"
+          >
             {skillProbeCmd}
           </pre>
         </div>
-      </CardContent>
+    </>
+  )
+
+  if (compact) {
+    return (
+      <section
+        aria-labelledby={headingId}
+        className="space-y-4 rounded-lg border bg-card p-4 text-card-foreground sm:p-5"
+      >
+        {header}
+        {body}
+      </section>
+    )
+  }
+
+  return (
+    <Card>
+      <CardHeader>{header}</CardHeader>
+      <CardContent className="space-y-4">{body}</CardContent>
     </Card>
   )
 }

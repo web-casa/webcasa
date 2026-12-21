@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2024-2026 Temps Contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router'
 import {
@@ -40,6 +40,7 @@ import {
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { ScrollRegion } from '@/components/ui/scroll-region'
 import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
 
@@ -126,7 +127,53 @@ function parseCidrLines(raw: string): string[] {
     .filter((s) => s.length > 0)
 }
 
-export function ServicePublicEndpointCard({
+interface EndpointFormDraft {
+  enabled: boolean
+  hostOverride: string
+  directPort: string
+  initialDirectPort: number | null
+  maxConns: string
+  cidrsText: string
+  pooledEnabled: boolean
+  pooledPort: string
+  initialPooledPort: number | null
+  poolMode: 'transaction' | 'session'
+  defaultPoolSize: string
+}
+
+interface DnsFormDraft {
+  hostname: string
+  targetIp: string
+}
+
+function endpointDraftFromStatus(data?: PublicEndpointStatus): EndpointFormDraft {
+  return {
+    enabled: data?.enabled ?? false,
+    hostOverride: data?.host_override ?? '',
+    directPort: data?.direct_port ? String(data.direct_port) : '',
+    initialDirectPort: data?.direct_port ?? null,
+    maxConns: String(data?.max_client_connections ?? 100),
+    cidrsText: (data?.allowed_cidrs ?? []).join('\n'),
+    pooledEnabled: Boolean(data?.pooled_enabled),
+    pooledPort: data?.pooled_port ? String(data.pooled_port) : '',
+    initialPooledPort: data?.pooled_port ?? null,
+    poolMode: data?.pool_mode === 'session' ? 'session' : 'transaction',
+    defaultPoolSize: String(data?.default_pool_size ?? 20),
+  }
+}
+
+function dnsDraftFromStatus(data?: PublicEndpointStatus): DnsFormDraft {
+  return {
+    hostname: data?.managed_dns_hostname ?? '',
+    targetIp: data?.managed_dns_target_ip ?? '',
+  }
+}
+
+export function ServicePublicEndpointCard(props: ServicePublicEndpointCardProps) {
+  return <ServicePublicEndpointCardInner key={props.serviceId} {...props} />
+}
+
+function ServicePublicEndpointCardInner({
   serviceId,
   serviceName,
   serviceType,
@@ -156,65 +203,52 @@ export function ServicePublicEndpointCard({
     },
   })
 
-  const [enabled, setEnabled] = useState(false)
-  const [hostOverride, setHostOverride] = useState('')
-  const [directPort, setDirectPort] = useState('')
-  const [maxConns, setMaxConns] = useState('100')
-  const [cidrsText, setCidrsText] = useState('')
-  const [pooledEnabled, setPooledEnabled] = useState(false)
-  const [pooledPort, setPooledPort] = useState('')
-  const [poolMode, setPoolMode] = useState<'transaction' | 'session'>('transaction')
-  const [defaultPoolSize, setDefaultPoolSize] = useState('20')
-  const [isDirty, setIsDirty] = useState(false)
+  const [draft, setDraft] = useState<EndpointFormDraft | null>(null)
   const formVersionRef = useRef(0)
-  const markDirty = () => {
+  const updateDraft = (patch: Partial<EndpointFormDraft>) => {
     formVersionRef.current += 1
-    setIsDirty(true)
+    setDraft((prev) => ({ ...(prev ?? endpointDraftFromStatus(data)), ...patch }))
+  }
+  const [dnsDraft, setDnsDraft] = useState<DnsFormDraft | null>(null)
+  const dnsVersionRef = useRef(0)
+  const updateDnsDraft = (patch: Partial<DnsFormDraft>) => {
+    dnsVersionRef.current += 1
+    setDnsDraft((prev) => ({ ...(prev ?? dnsDraftFromStatus(data)), ...patch }))
   }
   const [copiedKey, setCopiedKey] = useState<string | null>(null)
   const [mintedCred, setMintedCred] = useState<MintCredentialResult | null>(null)
   const [confirmRotateOpen, setConfirmRotateOpen] = useState(false)
   const [downloadingCa, setDownloadingCa] = useState(false)
-  const [dnsHostname, setDnsHostname] = useState('')
-  const [dnsTargetIp, setDnsTargetIp] = useState('')
 
-  // Clear one-time credential, DNS inputs & dirty state when navigating to a different service
-  useEffect(() => {
-    setMintedCred(null)
-    setConfirmRotateOpen(false)
-    setIsDirty(false)
-    setDnsHostname('')
-    setDnsTargetIp('')
-  }, [serviceId])
-
-  useEffect(() => {
-    if (!data || isDirty) return
-    setEnabled(data.enabled)
-    setHostOverride(data.host_override ?? '')
-    setDirectPort(data.direct_port ? String(data.direct_port) : '')
-    setMaxConns(String(data.max_client_connections ?? 100))
-    setCidrsText((data.allowed_cidrs ?? []).join('\n'))
-    setPooledEnabled(Boolean(data.pooled_enabled))
-    setPooledPort(data.pooled_port ? String(data.pooled_port) : '')
-    setPoolMode(data.pool_mode === 'session' ? 'session' : 'transaction')
-    setDefaultPoolSize(String(data.default_pool_size ?? 20))
-    if (data.managed_dns_hostname) setDnsHostname(data.managed_dns_hostname)
-    if (data.managed_dns_target_ip) setDnsTargetIp(data.managed_dns_target_ip)
-  }, [data, isDirty])
+  const form = draft ?? endpointDraftFromStatus(data)
+  const {
+    enabled,
+    hostOverride,
+    directPort,
+    maxConns,
+    cidrsText,
+    pooledEnabled,
+    pooledPort,
+    poolMode,
+    defaultPoolSize,
+  } = form
+  const dnsForm = dnsDraft ?? dnsDraftFromStatus(data)
+  const { hostname: dnsHostname, targetIp: dnsTargetIp } = dnsForm
 
   const saveMutation = useMutation({
     mutationFn: async () => {
       const submittedVersion = formVersionRef.current
-      const cidrs = parseCidrLines(cidrsText)
-      const parsedPort = parseStrictUint(directPort)
+      const snapshot = draft ?? endpointDraftFromStatus(data)
+      const cidrs = parseCidrLines(snapshot.cidrsText)
+      const parsedPort = parseStrictUint(snapshot.directPort)
       if (parsedPort !== null && (Number.isNaN(parsedPort) || parsedPort < 15000 || parsedPort > 25000)) {
         throw new Error(
           isZh ? '直连端口必须是 15000–25000 之间的整数' : 'Direct port must be an integer between 15000 and 25000'
         )
       }
       const portChanged =
-        parsedPort !== null && parsedPort !== (data?.direct_port ?? null)
-      const parsedPooledPort = parseStrictUint(pooledPort)
+        parsedPort !== null && parsedPort !== snapshot.initialDirectPort
+      const parsedPooledPort = parseStrictUint(snapshot.pooledPort)
       if (
         parsedPooledPort !== null &&
         (Number.isNaN(parsedPooledPort) || parsedPooledPort < 15000 || parsedPooledPort > 25000)
@@ -224,17 +258,17 @@ export function ServicePublicEndpointCard({
         )
       }
       const pooledPortChanged =
-        parsedPooledPort !== null && parsedPooledPort !== (data?.pooled_port ?? null)
-      const parsedMax = parseStrictUint(maxConns)
+        parsedPooledPort !== null && parsedPooledPort !== snapshot.initialPooledPort
+      const parsedMax = parseStrictUint(snapshot.maxConns)
       if (parsedMax === null || Number.isNaN(parsedMax) || parsedMax < 10 || parsedMax > 500) {
         throw new Error(
           isZh ? '最大并发连接必须是 10–500 之间的整数' : 'Max connections must be an integer between 10 and 500'
         )
       }
-      const parsedPoolSize = parseStrictUint(defaultPoolSize)
+      const parsedPoolSize = parseStrictUint(snapshot.defaultPoolSize)
       if (
         serviceType === 'postgres' &&
-        pooledEnabled &&
+        snapshot.pooledEnabled &&
         (parsedPoolSize === null || Number.isNaN(parsedPoolSize) || parsedPoolSize < 5 || parsedPoolSize > 100)
       ) {
         throw new Error(
@@ -245,16 +279,16 @@ export function ServicePublicEndpointCard({
         url: '/external-services/{id}/public-endpoint',
         path: { id: serviceId },
         body: {
-          enabled,
-          host_override: hostOverride.trim() || null,
+          enabled: snapshot.enabled,
+          host_override: snapshot.hostOverride.trim() || null,
           direct_port: portChanged ? parsedPort : null,
           max_client_connections: parsedMax,
           allowed_cidrs: cidrs,
           ...(serviceType === 'postgres'
             ? {
-                pooled_enabled: pooledEnabled,
+                pooled_enabled: snapshot.pooledEnabled,
                 pooled_port: pooledPortChanged ? parsedPooledPort : null,
-                pool_mode: poolMode,
+                pool_mode: snapshot.poolMode,
                 default_pool_size: parsedPoolSize ?? 20,
               }
             : {}),
@@ -273,7 +307,7 @@ export function ServicePublicEndpointCard({
     },
     onSuccess: ({ updated, submittedVersion }) => {
       if (formVersionRef.current === submittedVersion) {
-        setIsDirty(false)
+        setDraft(null)
       }
       queryClient.setQueryData(queryKey, updated)
       toast.success(
@@ -313,12 +347,14 @@ export function ServicePublicEndpointCard({
 
   const bindDnsMutation = useMutation({
     mutationFn: async () => {
+      const submittedVersion = dnsVersionRef.current
+      const snapshot = dnsDraft ?? dnsDraftFromStatus(data)
       const res = await client.post<PublicEndpointStatus>({
         url: '/external-services/{id}/public-endpoint/dns',
         path: { id: serviceId },
         body: {
-          hostname: dnsHostname.trim(),
-          target_ip: dnsTargetIp.trim(),
+          hostname: snapshot.hostname.trim(),
+          target_ip: snapshot.targetIp.trim(),
         },
       })
       if (res.error || !res.data) {
@@ -330,13 +366,13 @@ export function ServicePublicEndpointCard({
               : 'Failed to bind custom DNS record'
         throw new Error(detail)
       }
-      return res.data
+      return { updated: res.data, submittedVersion }
     },
-    onSuccess: (updated) => {
-      queryClient.setQueryData(queryKey, updated)
-      if (!isDirty) {
-        setHostOverride(updated.host_override ?? '')
+    onSuccess: ({ updated, submittedVersion }) => {
+      if (dnsVersionRef.current === submittedVersion) {
+        setDnsDraft(null)
       }
+      queryClient.setQueryData(queryKey, updated)
       toast.success(
         isZh
           ? 'DNS-Only 记录已自动创建并签入 TLS 证书 SAN'
@@ -348,6 +384,7 @@ export function ServicePublicEndpointCard({
 
   const unbindDnsMutation = useMutation({
     mutationFn: async () => {
+      const submittedVersion = dnsVersionRef.current
       const res = await client.delete<PublicEndpointStatus>({
         url: '/external-services/{id}/public-endpoint/dns',
         path: { id: serviceId },
@@ -355,15 +392,13 @@ export function ServicePublicEndpointCard({
       if (res.error || !res.data) {
         throw new Error(isZh ? '移除托管 DNS 记录失败' : 'Failed to remove managed DNS record')
       }
-      return res.data
+      return { updated: res.data, submittedVersion }
     },
-    onSuccess: (updated) => {
-      setDnsHostname('')
-      setDnsTargetIp('')
-      queryClient.setQueryData(queryKey, updated)
-      if (!isDirty) {
-        setHostOverride(updated.host_override ?? '')
+    onSuccess: ({ updated, submittedVersion }) => {
+      if (dnsVersionRef.current === submittedVersion) {
+        setDnsDraft(null)
       }
+      queryClient.setQueryData(queryKey, updated)
       toast.success(isZh ? '已清理托管 DNS 记录' : 'Managed DNS record removed')
     },
     onError: (err: Error) => toast.error(err.message),
@@ -480,8 +515,7 @@ export function ServicePublicEndpointCard({
                 id={`pub-enable-${serviceId}`}
                 checked={enabled}
                 onCheckedChange={(v) => {
-                  setEnabled(v)
-                  markDirty()
+                  updateDraft({ enabled: v })
                 }}
               />
             </div>
@@ -534,8 +568,7 @@ export function ServicePublicEndpointCard({
                   placeholder={data?.effective_host || 'db.example.com'}
                   value={hostOverride}
                   onChange={(e) => {
-                    setHostOverride(e.target.value)
-                    markDirty()
+                    updateDraft({ hostOverride: e.target.value })
                   }}
                 />
               </div>
@@ -551,8 +584,7 @@ export function ServicePublicEndpointCard({
                   placeholder={isZh ? '留空自动分配' : 'Auto-assign'}
                   value={directPort}
                   onChange={(e) => {
-                    setDirectPort(e.target.value)
-                    markDirty()
+                    updateDraft({ directPort: e.target.value })
                   }}
                 />
               </div>
@@ -567,8 +599,7 @@ export function ServicePublicEndpointCard({
                   max={500}
                   value={maxConns}
                   onChange={(e) => {
-                    setMaxConns(e.target.value)
-                    markDirty()
+                    updateDraft({ maxConns: e.target.value })
                   }}
                 />
               </div>
@@ -587,14 +618,17 @@ export function ServicePublicEndpointCard({
                     variant="outline"
                     size="sm"
                     onClick={() => {
-                      markDirty()
-                      setCidrsText((prev) =>
-                        prev.includes('0.0.0.0/0')
-                          ? prev
-                          : prev.trim()
-                            ? `${prev.trim()}\n0.0.0.0/0`
+                      formVersionRef.current += 1
+                      setDraft((prev) => {
+                        const base = prev ?? endpointDraftFromStatus(data)
+                        const current = base.cidrsText
+                        const next = current.includes('0.0.0.0/0')
+                          ? current
+                          : current.trim()
+                            ? `${current.trim()}\n0.0.0.0/0`
                             : '0.0.0.0/0'
-                      )
+                        return { ...base, cidrsText: next }
+                      })
                     }}
                   >
                     + 0.0.0.0/0 (IPv4)
@@ -604,14 +638,17 @@ export function ServicePublicEndpointCard({
                     variant="outline"
                     size="sm"
                     onClick={() => {
-                      markDirty()
-                      setCidrsText((prev) =>
-                        prev.includes('::/0')
-                          ? prev
-                          : prev.trim()
-                            ? `${prev.trim()}\n::/0`
+                      formVersionRef.current += 1
+                      setDraft((prev) => {
+                        const base = prev ?? endpointDraftFromStatus(data)
+                        const current = base.cidrsText
+                        const next = current.includes('::/0')
+                          ? current
+                          : current.trim()
+                            ? `${current.trim()}\n::/0`
                             : '::/0'
-                      )
+                        return { ...base, cidrsText: next }
+                      })
                     }}
                   >
                     + ::/0 (IPv6)
@@ -625,12 +662,11 @@ export function ServicePublicEndpointCard({
                 placeholder={'203.0.113.10/32\n198.51.100.0/24'}
                 value={cidrsText}
                 onChange={(e) => {
-                  setCidrsText(e.target.value)
-                  markDirty()
+                  updateDraft({ cidrsText: e.target.value })
                 }}
               />
               {hasWildcardCidr && (
-                <p className="text-xs text-amber-600 dark:text-amber-400">
+                <p className="text-xs text-amber-700 dark:text-amber-400">
                   {isZh
                     ? '注意：通配网段（0.0.0.0/0 或 ::/0）允许公网任意 IP 尝试建立 TLS 连接，请务必配合强密码与独立最小权限角色使用。'
                     : 'Warning: Wildcard CIDRs (0.0.0.0/0 or ::/0) allow TLS handshakes from any public IP. Always pair with strong least-privilege credentials.'}
@@ -676,15 +712,14 @@ export function ServicePublicEndpointCard({
                       checked={pooledEnabled}
                       disabled={!enabled}
                       onCheckedChange={(v) => {
-                        setPooledEnabled(v)
-                        markDirty()
+                        updateDraft({ pooledEnabled: v })
                       }}
                     />
                   </div>
                 </div>
 
                 {pooledEnabled && !data.has_public_role_password && (
-                  <p className="text-xs text-amber-600 dark:text-amber-400">
+                  <p className="text-xs text-amber-700 dark:text-amber-400">
                     {isZh
                       ? '开启连接池前请先点击下方「签发独立公网角色」生成最小权限账号。'
                       : 'Mint a dedicated public role below before enabling the PgDog connection pooler.'}
@@ -702,10 +737,12 @@ export function ServicePublicEndpointCard({
                         className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-xs"
                         value={poolMode}
                         onChange={(e) => {
-                          setPoolMode(
-                            e.target.value === 'session' ? 'session' : 'transaction'
-                          )
-                          markDirty()
+                          updateDraft({
+                            poolMode:
+                              e.target.value === 'session'
+                                ? 'session'
+                                : 'transaction',
+                          })
                         }}
                       >
                         <option value="transaction">
@@ -727,8 +764,7 @@ export function ServicePublicEndpointCard({
                         max={100}
                         value={defaultPoolSize}
                         onChange={(e) => {
-                          setDefaultPoolSize(e.target.value)
-                          markDirty()
+                          updateDraft({ defaultPoolSize: e.target.value })
                         }}
                       />
                     </div>
@@ -744,8 +780,7 @@ export function ServicePublicEndpointCard({
                         placeholder={isZh ? '留空自动分配' : 'Auto-assign'}
                         value={pooledPort}
                         onChange={(e) => {
-                          setPooledPort(e.target.value)
-                          markDirty()
+                          updateDraft({ pooledPort: e.target.value })
                         }}
                       />
                     </div>
@@ -784,12 +819,12 @@ export function ServicePublicEndpointCard({
                   <Input
                     placeholder="pg-prod.yourdomain.com"
                     value={dnsHostname}
-                    onChange={(e) => setDnsHostname(e.target.value)}
+                    onChange={(e) => updateDnsDraft({ hostname: e.target.value })}
                   />
                   <Input
                     placeholder={isZh ? '服务器公网 IPv4 / IPv6' : 'Server Public IPv4 / IPv6'}
                     value={dnsTargetIp}
-                    onChange={(e) => setDnsTargetIp(e.target.value)}
+                    onChange={(e) => updateDnsDraft({ targetIp: e.target.value })}
                   />
                   <div className="flex items-center gap-2">
                     <Button
@@ -985,9 +1020,11 @@ export function ServicePublicEndpointCard({
                           </Button>
                         </div>
                       </div>
-                      <code className="block overflow-x-auto rounded bg-background px-2.5 py-2 font-mono text-xs">
-                        {data.pooled_verified_url_template}
-                      </code>
+                      <ScrollRegion className="rounded bg-background px-2.5 py-2">
+                        <code className="block w-max font-mono text-xs">
+                          {data.pooled_verified_url_template}
+                        </code>
+                      </ScrollRegion>
                     </div>
                   )}
 
@@ -1023,9 +1060,11 @@ export function ServicePublicEndpointCard({
                       {isZh ? '复制' : 'Copy'}
                     </Button>
                   </div>
-                  <code className="block overflow-x-auto rounded bg-background px-2.5 py-2 font-mono text-xs">
-                    {data.direct_url_template}
-                  </code>
+                  <ScrollRegion className="rounded bg-background px-2.5 py-2">
+                    <code className="block w-max font-mono text-xs">
+                      {data.direct_url_template}
+                    </code>
+                  </ScrollRegion>
                 </div>
 
                 {(serviceType === 'postgres' || serviceType === 'mariadb') &&
@@ -1058,9 +1097,11 @@ export function ServicePublicEndpointCard({
                           {isZh ? '复制' : 'Copy'}
                         </Button>
                       </div>
-                      <code className="block overflow-x-auto rounded bg-background px-2.5 py-2 font-mono text-xs">
-                        {data.verified_url_template}
-                      </code>
+                      <ScrollRegion className="rounded bg-background px-2.5 py-2">
+                        <code className="block w-max font-mono text-xs">
+                          {data.verified_url_template}
+                        </code>
+                      </ScrollRegion>
                     </div>
                   )}
               </div>

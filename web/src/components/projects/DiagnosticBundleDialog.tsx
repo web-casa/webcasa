@@ -105,7 +105,10 @@ export function DiagnosticBundleDialog({
 
           {bundle && (
             <div className="space-y-3">
-              <pre className="max-h-96 overflow-auto rounded-md border bg-muted/60 p-3 text-xs font-mono whitespace-pre-wrap break-words">
+              <pre
+                tabIndex={0}
+                className="max-h-96 overflow-auto rounded-md border bg-muted/60 p-3 text-xs font-mono whitespace-pre-wrap break-words"
+              >
                 {bundle.markdown_prompt}
               </pre>
             </div>

@@ -512,7 +512,10 @@ export function AiApprovalsPage() {
                       {t('settings.aiApprovals.previewToggle')}
                     </button>
                     {isExpanded && (
-                      <pre className="mt-2 max-h-64 overflow-auto rounded-md bg-muted p-3 text-xs font-mono">
+                      <pre
+                        tabIndex={0}
+                        className="mt-2 max-h-64 overflow-auto rounded-md bg-muted p-3 text-xs font-mono"
+                      >
                         {JSON.stringify(item.redacted_preview, null, 2)}
                       </pre>
                     )}

@@ -270,21 +270,18 @@ export async function solveAltchaChallenge(
     typeof (globalThis as { Bun?: unknown }).Bun === 'undefined'
 
   if (canUseBlobWorker) {
-    let worker: Worker | null = null
-    let blobUrl: string | null = null
+    let activeWorker: Worker
+    let activeBlobUrl: string | null = null
     try {
       const blob = new Blob([buildWorkerScript()], {
         type: 'application/javascript',
       })
-      blobUrl = URL.createObjectURL(blob)
-      worker = new Worker(blobUrl)
+      activeBlobUrl = URL.createObjectURL(blob)
+      activeWorker = new Worker(activeBlobUrl)
     } catch {
-      if (blobUrl) URL.revokeObjectURL(blobUrl)
+      if (activeBlobUrl) URL.revokeObjectURL(activeBlobUrl)
       return solveOnMainThreadChunked(challenge, signal)
     }
-
-    const activeWorker = worker
-    const activeBlobUrl = blobUrl
 
     return await new Promise<AltchaSolution>((resolve, reject) => {
       const cleanup = () => {

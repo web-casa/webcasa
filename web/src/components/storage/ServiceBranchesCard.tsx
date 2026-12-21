@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2024-2026 Temps Contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router'
 import {
@@ -96,7 +96,14 @@ function formatExpiry(iso: string | null | undefined, isZh: boolean): string {
   return isZh ? `剩余 ${days} 天` : `${days}d left`
 }
 
-export function ServiceBranchesCard({
+export function ServiceBranchesCard(props: ServiceBranchesCardProps) {
+  if (props.serviceType !== 'postgres' && props.serviceType !== 'mariadb') {
+    return null
+  }
+  return <ServiceBranchesCardInner key={props.serviceId} {...props} />
+}
+
+function ServiceBranchesCardInner({
   serviceId,
   serviceType,
   serviceStatus,
@@ -129,13 +136,6 @@ export function ServiceBranchesCard({
   const [sqlText, setSqlText] = useState('SELECT 1 AS ok')
   const [queryResult, setQueryResult] = useState<ReadonlyQueryResult | null>(null)
   const [schemaOverview, setSchemaOverview] = useState<SchemaOverview | null>(null)
-
-  useEffect(() => {
-    setBranchName('')
-    setQueryResult(null)
-    setSchemaOverview(null)
-    setSqlText('SELECT 1 AS ok')
-  }, [serviceId])
 
   const trimmedBranch = branchName.trim().toLowerCase()
   const branchNameValid =

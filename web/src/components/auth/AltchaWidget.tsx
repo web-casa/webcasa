@@ -35,57 +35,62 @@ const SLOW_HINT_DELAY_MS = 4_000
  * Turnstile-style silent Proof-of-Work verification widget backed by Web.Casa's
  * self-hosted ALTCHA v1 endpoint (`GET /api/auth/captcha/challenge`).
  */
-export function AltchaWidget({
+export function AltchaWidget(props: AltchaWidgetProps) {
+  return <AltchaWidgetInner key={props.refreshKey ?? 0} {...props} />
+}
+
+type AltchaErrorKind = 'fetch_failed' | 'malformed' | 'solve_failed'
+
+function AltchaWidgetInner({
   onPayloadChange,
   onStateChange,
-  refreshKey = 0,
 }: AltchaWidgetProps) {
   const { locale } = useI18n()
   const isZh = locale === 'zh-CN'
 
   const [status, setStatus] = useState<AltchaWidgetStatus>('loading')
   const [slowHint, setSlowHint] = useState(false)
-  const [errorMessage, setErrorMessage] = useState<string | null>(null)
+  const [errorKind, setErrorKind] = useState<AltchaErrorKind | null>(null)
+  const [runId, setRunId] = useState(0)
 
-  const abortRef = useRef<AbortController | null>(null)
-  const renewTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const slowTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const autoRenewCountRef = useRef(0)
 
   const onPayloadChangeRef = useRef(onPayloadChange)
-  onPayloadChangeRef.current = onPayloadChange
   const onStateChangeRef = useRef(onStateChange)
-  onStateChangeRef.current = onStateChange
 
-  const clearTimers = useCallback(() => {
-    if (renewTimerRef.current) {
-      clearTimeout(renewTimerRef.current)
-      renewTimerRef.current = null
-    }
-    if (slowTimerRef.current) {
-      clearTimeout(slowTimerRef.current)
-      slowTimerRef.current = null
-    }
+  useEffect(() => {
+    onPayloadChangeRef.current = onPayloadChange
+    onStateChangeRef.current = onStateChange
+  })
+
+  const triggerManualRetry = useCallback(() => {
+    autoRenewCountRef.current = 0
+    setSlowHint(false)
+    setErrorKind(null)
+    setStatus('loading')
+    onPayloadChangeRef.current(null)
+    onStateChangeRef.current?.({ required: true, ready: false, status: 'loading' })
+    setRunId((n) => n + 1)
   }, [])
 
-  const runChallenge = useCallback(
-    async (isAutoRenewal: boolean) => {
-      abortRef.current?.abort()
-      clearTimers()
+  useEffect(() => {
+    const controller = new AbortController()
+    let slowTimer: ReturnType<typeof setTimeout> | null = null
+    let expiryTimer: ReturnType<typeof setTimeout> | null = null
 
-      const controller = new AbortController()
-      abortRef.current = controller
-
-      if (!isAutoRenewal) {
-        autoRenewCountRef.current = 0
+    const clearTimers = () => {
+      if (slowTimer !== null) {
+        clearTimeout(slowTimer)
+        slowTimer = null
       }
+      if (expiryTimer !== null) {
+        clearTimeout(expiryTimer)
+        expiryTimer = null
+      }
+    }
 
-      setSlowHint(false)
-      setErrorMessage(null)
-      setStatus('loading')
-      onPayloadChangeRef.current(null)
-      onStateChangeRef.current?.({ required: true, ready: false, status: 'loading' })
-
+    const loadChallenge = async () => {
+      let stage: AltchaErrorKind = 'fetch_failed'
       try {
         const result = await client.get<AltchaChallengeResponse>({
           url: '/auth/captcha/challenge',
@@ -94,6 +99,11 @@ export function AltchaWidget({
           signal: controller.signal,
         })
 
+        if (controller.signal.aborted) {
+          clearTimers()
+          return
+        }
+
         if (result.error || !result.data) {
           throw new Error('Failed to fetch challenge')
         }
@@ -101,6 +111,11 @@ export function AltchaWidget({
         const data = result.data
 
         if (!data.required) {
+          if (controller.signal.aborted) {
+            clearTimers()
+            return
+          }
+          clearTimers()
           setStatus('not_required')
           onPayloadChangeRef.current(null)
           onStateChangeRef.current?.({
@@ -118,16 +133,29 @@ export function AltchaWidget({
           !data.salt ||
           !data.signature
         ) {
+          stage = 'malformed'
           throw new Error('Malformed challenge response')
+        }
+
+        if (controller.signal.aborted) {
+          clearTimers()
+          return
         }
 
         setStatus('solving')
         onStateChangeRef.current?.({ required: true, ready: false, status: 'solving' })
 
-        slowTimerRef.current = setTimeout(() => {
+        if (controller.signal.aborted) {
+          clearTimers()
+          return
+        }
+
+        slowTimer = setTimeout(() => {
+          if (controller.signal.aborted) return
           setSlowHint(true)
         }, SLOW_HINT_DELAY_MS)
 
+        stage = 'solve_failed'
         const solution = await solveAltchaChallenge(
           {
             algorithm: data.algorithm,
@@ -140,10 +168,14 @@ export function AltchaWidget({
           controller.signal
         )
 
-        if (controller.signal.aborted) return
+        if (controller.signal.aborted) {
+          clearTimers()
+          return
+        }
 
         clearTimers()
         setSlowHint(false)
+        setErrorKind(null)
         setStatus('verified')
         onPayloadChangeRef.current(solution.payload)
         onStateChangeRef.current?.({
@@ -156,14 +188,28 @@ export function AltchaWidget({
         if (data.expires_at) {
           const expiresAtMs = Date.parse(data.expires_at)
           if (!Number.isNaN(expiresAtMs)) {
+            if (controller.signal.aborted) {
+              clearTimers()
+              return
+            }
             const delay = Math.min(
               2_147_483_647,
               Math.max(1000, expiresAtMs - Date.now() - RENEW_BEFORE_EXPIRY_MS)
             )
-            renewTimerRef.current = setTimeout(() => {
+            expiryTimer = setTimeout(() => {
+              if (controller.signal.aborted) return
               if (autoRenewCountRef.current < MAX_AUTO_RENEWALS) {
                 autoRenewCountRef.current += 1
-                void runChallenge(true)
+                setSlowHint(false)
+                setErrorKind(null)
+                setStatus('loading')
+                onPayloadChangeRef.current(null)
+                onStateChangeRef.current?.({
+                  required: true,
+                  ready: false,
+                  status: 'loading',
+                })
+                setRunId((n) => n + 1)
               } else {
                 setStatus('expired')
                 onPayloadChangeRef.current(null)
@@ -177,31 +223,47 @@ export function AltchaWidget({
           }
         }
       } catch (err) {
+        if (controller.signal.aborted) {
+          clearTimers()
+          return
+        }
         if (err instanceof DOMException && err.name === 'AbortError') {
+          clearTimers()
           return
         }
         clearTimers()
         setSlowHint(false)
         setStatus('error')
-        setErrorMessage(
-          isZh
-            ? '安全验证加载失败，请点击重试'
-            : 'Security verification failed. Click to retry.'
-        )
+        setErrorKind(stage)
         onPayloadChangeRef.current(null)
         onStateChangeRef.current?.({ required: true, ready: false, status: 'error' })
       }
-    },
-    [clearTimers, isZh]
-  )
+    }
 
-  useEffect(() => {
-    void runChallenge(false)
+    onPayloadChangeRef.current(null)
+    onStateChangeRef.current?.({ required: true, ready: false, status: 'loading' })
+    void loadChallenge()
+
     return () => {
-      abortRef.current?.abort()
+      controller.abort()
       clearTimers()
     }
-  }, [refreshKey, runChallenge, clearTimers])
+  }, [runId])
+
+  const errorMessage =
+    errorKind === 'solve_failed'
+      ? isZh
+        ? '安全验证计算失败，请点击重试'
+        : 'Security verification calculation failed. Click to retry.'
+      : errorKind === 'malformed'
+        ? isZh
+          ? '安全验证响应异常，请点击重试'
+          : 'Invalid security challenge response. Click to retry.'
+        : errorKind === 'fetch_failed'
+          ? isZh
+            ? '安全验证加载失败，请点击重试'
+            : 'Security verification failed. Click to retry.'
+          : null
 
   if (status === 'not_required') {
     return null
@@ -249,7 +311,7 @@ export function AltchaWidget({
         {(status === 'expired' || status === 'error' || slowHint) && (
           <button
             type="button"
-            onClick={() => void runChallenge(false)}
+            onClick={triggerManualRetry}
             className="inline-flex items-center gap-1 rounded-md border border-border bg-background px-2 py-1 text-xs font-medium text-foreground transition-colors hover:bg-accent"
           >
             <RefreshCw className="h-3 w-3" />

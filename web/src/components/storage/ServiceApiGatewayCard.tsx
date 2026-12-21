@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2024-2026 Temps Contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-import { useEffect, useState } from 'react'
+import { useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import {
@@ -113,7 +113,38 @@ interface Props {
   serviceStatus: string
 }
 
-export function ServiceApiGatewayCard({
+interface GatewayFormDraft {
+  postgrestEnabled: boolean
+  postgrestSchemas: string
+  postgrestMaxRows: string
+  corsOriginsText: string
+  httpSqlEnabled: boolean
+  httpSqlMode: 'read_only' | 'read_write'
+  httpSqlTimeoutMs: string
+  cidrsText: string
+}
+
+function gatewayDraftFromStatus(data?: ApiGatewayStatus): GatewayFormDraft {
+  return {
+    postgrestEnabled: data?.postgrest_enabled ?? false,
+    postgrestSchemas: data?.postgrest_schemas ?? 'public',
+    postgrestMaxRows: String(data?.postgrest_max_rows ?? 1000),
+    corsOriginsText: (data?.cors_allowed_origins ?? []).join('\n'),
+    httpSqlEnabled: data?.http_sql_enabled ?? false,
+    httpSqlMode: data?.http_sql_mode ?? 'read_only',
+    httpSqlTimeoutMs: String(data?.http_sql_statement_timeout_ms ?? 10000),
+    cidrsText: (data?.allowed_cidrs ?? []).join('\n'),
+  }
+}
+
+export function ServiceApiGatewayCard(props: Props) {
+  if (props.serviceType !== 'postgres') {
+    return null
+  }
+  return <ServiceApiGatewayCardInner key={props.serviceId} {...props} />
+}
+
+function ServiceApiGatewayCardInner({
   serviceId,
   serviceType,
   serviceStatus,
@@ -128,71 +159,66 @@ export function ServiceApiGatewayCard({
     enabled: serviceType === 'postgres',
   })
 
-  const [postgrestEnabled, setPostgrestEnabled] = useState(false)
-  const [postgrestSchemas, setPostgrestSchemas] = useState('public')
-  const [postgrestMaxRows, setPostgrestMaxRows] = useState('1000')
-  const [corsOriginsText, setCorsOriginsText] = useState('')
-  const [httpSqlEnabled, setHttpSqlEnabled] = useState(false)
-  const [httpSqlMode, setHttpSqlMode] = useState<'read_only' | 'read_write'>(
-    'read_only',
-  )
-  const [httpSqlTimeoutMs, setHttpSqlTimeoutMs] = useState('10000')
-  const [cidrsText, setCidrsText] = useState('')
-  const [isDirty, setIsDirty] = useState(false)
+  const [draft, setDraft] = useState<GatewayFormDraft | null>(null)
+  const formVersionRef = useRef(0)
+  const updateDraft = (patch: Partial<GatewayFormDraft>) => {
+    formVersionRef.current += 1
+    setDraft((prev) => ({ ...(prev ?? gatewayDraftFromStatus(data)), ...patch }))
+  }
+  const isDirty = draft !== null
+  const form = draft ?? gatewayDraftFromStatus(data)
+
+  const {
+    postgrestEnabled,
+    postgrestSchemas,
+    postgrestMaxRows,
+    corsOriginsText,
+    httpSqlEnabled,
+    httpSqlMode,
+    httpSqlTimeoutMs,
+    cidrsText,
+  } = form
 
   const [mintedJwt, setMintedJwt] = useState<MintedPostgrestTokens | null>(null)
   const [mintedSqlToken, setMintedSqlToken] =
     useState<MintedHttpSqlToken | null>(null)
   const [copiedKey, setCopiedKey] = useState<string | null>(null)
 
-  useEffect(() => {
-    setMintedJwt(null)
-    setMintedSqlToken(null)
-    setIsDirty(false)
-  }, [serviceId])
-
-  useEffect(() => {
-    if (!data || isDirty) return
-    setPostgrestEnabled(data.postgrest_enabled)
-    setPostgrestSchemas(data.postgrest_schemas)
-    setPostgrestMaxRows(String(data.postgrest_max_rows))
-    setCorsOriginsText(data.cors_allowed_origins.join('\n'))
-    setHttpSqlEnabled(data.http_sql_enabled)
-    setHttpSqlMode(data.http_sql_mode)
-    setHttpSqlTimeoutMs(String(data.http_sql_statement_timeout_ms))
-    setCidrsText(data.allowed_cidrs.join('\n'))
-  }, [data, isDirty])
-
   const saveMutation = useMutation({
     mutationFn: async () => {
-      const cors_allowed_origins = corsOriginsText
+      const submittedVersion = formVersionRef.current
+      const snapshot = draft ?? gatewayDraftFromStatus(data)
+      const cors_allowed_origins = snapshot.corsOriginsText
         .split(/[\n,]/)
         .map((s) => s.trim())
         .filter(Boolean)
-      const allowed_cidrs = cidrsText
+      const allowed_cidrs = snapshot.cidrsText
         .split(/[\n,]/)
         .map((s) => s.trim())
         .filter(Boolean)
-      return apiJson<ApiGatewayStatus>(
+      const saved = await apiJson<ApiGatewayStatus>(
         `/api/external-services/${serviceId}/api-gateway`,
         {
           method: 'PUT',
           body: JSON.stringify({
-            postgrest_enabled: postgrestEnabled,
-            postgrest_schemas: postgrestSchemas.trim() || 'public',
-            postgrest_max_rows: Number(postgrestMaxRows) || 1000,
+            postgrest_enabled: snapshot.postgrestEnabled,
+            postgrest_schemas: snapshot.postgrestSchemas.trim() || 'public',
+            postgrest_max_rows: Number(snapshot.postgrestMaxRows) || 1000,
             cors_allowed_origins,
-            http_sql_enabled: httpSqlEnabled,
-            http_sql_mode: httpSqlMode,
-            http_sql_statement_timeout_ms: Number(httpSqlTimeoutMs) || 10000,
+            http_sql_enabled: snapshot.httpSqlEnabled,
+            http_sql_mode: snapshot.httpSqlMode,
+            http_sql_statement_timeout_ms: Number(snapshot.httpSqlTimeoutMs) || 10000,
             allowed_cidrs,
           }),
         },
       )
+      return { saved, submittedVersion }
     },
-    onSuccess: (saved) => {
+    onSuccess: ({ saved, submittedVersion }) => {
       queryClient.setQueryData(queryKey, saved)
-      setIsDirty(false)
+      if (formVersionRef.current === submittedVersion) {
+        setDraft(null)
+      }
       toast.success('DBaaS API 网关配置已保存并生效')
     },
     onError: (err: Error) => {
@@ -312,11 +338,11 @@ export function ServiceApiGatewayCard({
                   </p>
                 </div>
                 <Switch
+                  aria-label="启用 PostgREST 自动 REST API"
                   checked={postgrestEnabled}
                   disabled={!isRunning}
                   onCheckedChange={(checked) => {
-                    setPostgrestEnabled(checked)
-                    setIsDirty(true)
+                    updateDraft({ postgrestEnabled: checked })
                   }}
                 />
               </div>
@@ -330,8 +356,7 @@ export function ServiceApiGatewayCard({
                         id="pgrst-schemas"
                         value={postgrestSchemas}
                         onChange={(e) => {
-                          setPostgrestSchemas(e.target.value)
-                          setIsDirty(true)
+                          updateDraft({ postgrestSchemas: e.target.value })
                         }}
                         placeholder="public"
                       />
@@ -345,8 +370,7 @@ export function ServiceApiGatewayCard({
                         max={5000}
                         value={postgrestMaxRows}
                         onChange={(e) => {
-                          setPostgrestMaxRows(e.target.value)
-                          setIsDirty(true)
+                          updateDraft({ postgrestMaxRows: e.target.value })
                         }}
                       />
                     </div>
@@ -360,8 +384,7 @@ export function ServiceApiGatewayCard({
                       id="pgrst-cors"
                       value={corsOriginsText}
                       onChange={(e) => {
-                        setCorsOriginsText(e.target.value)
-                        setIsDirty(true)
+                        updateDraft({ corsOriginsText: e.target.value })
                       }}
                       placeholder="https://app.example.com"
                     />
@@ -437,7 +460,7 @@ export function ServiceApiGatewayCard({
 
                   {mintedJwt && (
                     <div className="space-y-2 rounded-md border border-amber-500/40 bg-amber-500/5 p-3 text-xs">
-                      <div className="font-medium text-amber-600 dark:text-amber-400">
+                      <div className="font-medium text-amber-700 dark:text-amber-400">
                         新签发 JWT（仅展示一次，过期时间：{new Date(mintedJwt.expires_at).toLocaleString()}）
                       </div>
                       <div className="flex items-center gap-2">
@@ -491,11 +514,11 @@ export function ServiceApiGatewayCard({
                   </p>
                 </div>
                 <Switch
+                  aria-label="启用 Edge HTTP SQL 网关"
                   checked={httpSqlEnabled}
                   disabled={!isRunning}
                   onCheckedChange={(checked) => {
-                    setHttpSqlEnabled(checked)
-                    setIsDirty(true)
+                    updateDraft({ httpSqlEnabled: checked })
                   }}
                 />
               </div>
@@ -508,8 +531,9 @@ export function ServiceApiGatewayCard({
                       <Select
                         value={httpSqlMode}
                         onValueChange={(v) => {
-                          setHttpSqlMode(v as 'read_only' | 'read_write')
-                          setIsDirty(true)
+                          updateDraft({
+                            httpSqlMode: v as 'read_only' | 'read_write',
+                          })
                         }}
                       >
                         <SelectTrigger>
@@ -534,8 +558,7 @@ export function ServiceApiGatewayCard({
                         max={30000}
                         value={httpSqlTimeoutMs}
                         onChange={(e) => {
-                          setHttpSqlTimeoutMs(e.target.value)
-                          setIsDirty(true)
+                          updateDraft({ httpSqlTimeoutMs: e.target.value })
                         }}
                       />
                     </div>
@@ -571,7 +594,7 @@ export function ServiceApiGatewayCard({
 
                   {mintedSqlToken && (
                     <div className="space-y-2 rounded-md border border-amber-500/40 bg-amber-500/5 p-3 text-xs">
-                      <div className="font-medium text-amber-600 dark:text-amber-400">
+                      <div className="font-medium text-amber-700 dark:text-amber-400">
                         新签发 HTTP SQL Bearer Token（仅展示一次，服务端仅存 SHA-256 哈希）
                       </div>
                       <div className="flex items-center gap-2">
@@ -602,8 +625,7 @@ export function ServiceApiGatewayCard({
                   id="api-gw-cidrs"
                   value={cidrsText}
                   onChange={(e) => {
-                    setCidrsText(e.target.value)
-                    setIsDirty(true)
+                    updateDraft({ cidrsText: e.target.value })
                   }}
                   placeholder="例如：203.0.113.0/24"
                 />

@@ -178,7 +178,7 @@ export function SecurityBaselineCard() {
             </div>
             <div className="flex items-center gap-2 shrink-0">
               {check.passed ? (
-                <Badge variant="outline" className="text-emerald-600">
+                <Badge variant="outline" className="text-emerald-700 dark:text-emerald-400">
                   {t('securityBaseline.passed')}
                 </Badge>
               ) : check.auto_fixable ? (

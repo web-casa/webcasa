@@ -293,7 +293,7 @@ export function QuickDeployIntentCard() {
                 )}
 
                 {plan.warnings.length > 0 && (
-                  <ul className="list-disc pl-4 text-xs text-amber-600 dark:text-amber-400 space-y-0.5">
+                  <ul className="list-disc pl-4 text-xs text-amber-700 dark:text-amber-400 space-y-0.5">
                     {plan.warnings.map((w, i) => (
                       <li key={i}>{w}</li>
                     ))}

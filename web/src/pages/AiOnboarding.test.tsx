@@ -12,19 +12,49 @@ import { installBrowserWindow } from '@/test/dom'
 import { jsonResponse, mockApi, restoreAllMockApis } from '@/test/fetch-mock'
 import { AiOnboarding } from './AiOnboarding'
 
+const originalFetch = globalThis.fetch
+
 installBrowserWindow()
 afterEach(() => {
   cleanup()
+  globalThis.fetch = originalFetch
   restoreAllMockApis()
 })
 
 const STATUS = 'GET /api-keys/ai-harness/status'
+
+const DEFAULT_MCP_DIAGNOSTICS = {
+  mcp_enabled: true,
+  write_enabled: false,
+  approval_queue_registered: true,
+  read_tool_count: 10,
+  write_only_tool_count: 0,
+  extension_count: 0,
+  extension_tool_names: [],
+  user_telemetry: null,
+  setup_path: '/settings/mcp-server',
+}
 
 /** The steps' headings as a screen reader hears them. */
 const stepTitles = (container: HTMLElement) =>
   [...container.querySelectorAll('ol h2')].map((h) => h.textContent)
 
 function mount(routes: Parameters<typeof mockApi>[0]) {
+  globalThis.fetch = (async (
+    input: Request | string | URL,
+    init?: RequestInit
+  ) => {
+    const url =
+      typeof input === 'string'
+        ? input
+        : input instanceof URL
+          ? input.href
+          : input.url
+    if (url.includes('/api/ai/mcp/diagnostics')) {
+      return jsonResponse(DEFAULT_MCP_DIAGNOSTICS)
+    }
+    return originalFetch(input, init)
+  }) as typeof fetch
   const api = mockApi(routes)
   const view = render(
     <QueryClientProvider
