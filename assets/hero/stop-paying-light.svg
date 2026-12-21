@@ -26,9 +26,9 @@
     <polygon points="577,110 591,118 577,126"/>
   </g>
 
-  <rect x="621" y="94" width="48" height="48" rx="12" fill="#1f2328"/>
-  <text x="645" y="127" text-anchor="middle" font-size="28" font-weight="800" fill="#ffffff">t</text>
-  <text x="681" y="129" font-size="34" font-weight="800" fill="#1f2328">temps</text>
+  <rect x="615" y="94" width="48" height="48" rx="12" fill="#1f2328"/>
+  <text x="639" y="127" text-anchor="middle" font-size="26" font-weight="800" fill="#ffffff">W</text>
+  <text x="675" y="128" font-size="28" font-weight="800" fill="#1f2328">Web.Casa</text>
 
   <text x="450" y="188" text-anchor="middle" font-size="14" fill="#656d76">One self-hosted binary. No per-seat pricing, no usage bills.</text>
 </svg>

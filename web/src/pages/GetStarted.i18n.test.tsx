@@ -10,7 +10,7 @@ import {
   BreadcrumbProvider,
   useBreadcrumbs,
 } from '@/contexts/BreadcrumbContext'
-import { I18nProvider, useI18n } from '@/i18n'
+import { I18nProvider, LOCALE_STORAGE_KEY, useI18n } from '@/i18n'
 import { GetStarted } from './GetStarted'
 
 let mountedRoot: Root | null = null
@@ -52,7 +52,7 @@ function LanguageControls() {
 }
 
 test('GetStarted switches heading, title, breadcrumbs, and choices live across en -> zh-CN -> en', async () => {
-  window.localStorage.setItem('temps.locale', 'en')
+  window.localStorage.setItem(LOCALE_STORAGE_KEY, 'en')
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   })

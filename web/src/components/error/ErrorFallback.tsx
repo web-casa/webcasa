@@ -3,7 +3,7 @@
 
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
-import { DiscordHelpLink } from '@/components/support/DiscordHelpLink'
+import { SupportHelpLink } from '@/components/support/SupportHelpLink'
 import {
   Card,
   CardContent,
@@ -115,7 +115,7 @@ export function ErrorFallback({
             </Button>
           </div>
           <p className="text-sm text-muted-foreground">
-            {t('errorBoundary.helpPrompt')} <DiscordHelpLink />
+            {t('errorBoundary.helpPrompt')} <SupportHelpLink />
           </p>
         </CardContent>
       </Card>

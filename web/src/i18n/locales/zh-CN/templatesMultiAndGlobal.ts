@@ -197,6 +197,6 @@ export const zhCNTemplatesMultiAndGlobal = {
   'globalUi.notFound.description': '你访问的页面不存在或已被移动。',
   'globalUi.notFound.backToDashboard': '返回仪表盘',
   'globalUi.elapsedTime.seconds': '{{seconds}} 秒',
-  'globalUi.discordHelp.ariaLabel': '在 Discord 上提问（在新标签页中打开）',
-  'globalUi.discordHelp.label': '在 Discord 上提问',
+  'globalUi.supportHelp.ariaLabel': '在 GitHub Issues 反馈（在新标签页打开）',
+  'globalUi.supportHelp.label': '在 GitHub Issues 反馈',
 } as const satisfies Record<keyof typeof enTemplatesMultiAndGlobal, string>

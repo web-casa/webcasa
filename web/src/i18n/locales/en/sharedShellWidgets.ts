@@ -70,7 +70,6 @@ export const enSharedShellWidgets = {
   'layoutShell.protected.errorMessageHeading': 'Error message',
   'layoutShell.protected.troubleshootingSteps': 'Troubleshooting steps',
   'layoutShell.protected.reloadPage': 'Reload page',
-  'layoutShell.protected.needHelp': 'Need help with Web.Casa?',
   'layoutShell.protected.stillNotWorkingPrefix': 'Still not working? Check the',
   'layoutShell.protected.documentation': 'documentation',
   'layoutShell.protected.stillNotWorkingSuffix': '.',

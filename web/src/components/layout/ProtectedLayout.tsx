@@ -21,7 +21,6 @@ import {
 } from 'lucide-react'
 import { useState } from 'react'
 import { Button } from '@/components/ui/button'
-import { DiscordHelpLink } from '@/components/support/DiscordHelpLink'
 import {
   Card,
   CardContent,
@@ -327,17 +326,13 @@ export const ProtectedLayout = ({
               </Button>
             </div>
 
-            <p className="border-t pt-4 text-sm text-muted-foreground">
-              {t('layoutShell.protected.needHelp')} <DiscordHelpLink />
-            </p>
-
-            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-4 text-xs text-muted-foreground">
               <span>
                 {t('layoutShell.protected.stillNotWorkingPrefix')}{' '}
                 <a
                   href="https://web.casa/en/docs/"
                   target="_blank"
-                  rel="noreferrer"
+                  rel="noopener noreferrer"
                   className="inline-flex items-center gap-1 font-medium text-foreground underline-offset-4 hover:underline"
                 >
                   {t('layoutShell.protected.documentation')}
@@ -348,7 +343,7 @@ export const ProtectedLayout = ({
               <a
                 href="https://github.com/web-casa/webcasa/issues"
                 target="_blank"
-                rel="noreferrer"
+                rel="noopener noreferrer"
                 className="inline-flex items-center gap-1 font-medium text-foreground underline-offset-4 hover:underline"
               >
                 {t('layoutShell.protected.reportIssue')}

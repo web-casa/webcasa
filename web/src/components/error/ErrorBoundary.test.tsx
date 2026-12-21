@@ -24,7 +24,7 @@ test('renders fallback immediately, before componentDidCatch supplies errorInfo'
 })
 
 test.each(['default', 'page', 'sidebar', 'header', 'alert'])(
-  '%s error recovery offers Discord help without sending error details',
+  '%s error recovery offers GitHub Issues help without sending error details',
   (variant) => {
     const error = new Error('Private diagnostic information')
     const boundary = new ErrorBoundary({ children: <p>Broken child</p> })
@@ -49,11 +49,13 @@ test.each(['default', 'page', 'sidebar', 'header', 'alert'])(
 
     const container = document.createElement('div')
     container.innerHTML = renderToStaticMarkup(content)
-    const help = container.querySelector('a[href*="discord.com"]')
-    expect(help?.getAttribute('href')).toBe(
-      'https://discord.com/invite/ZunrteG6JX'
+    const help = container.querySelector(
+      'a[href="https://github.com/web-casa/webcasa/issues"]'
     )
-    expect(help?.textContent).toContain('Ask on Discord')
+    expect(help?.getAttribute('href')).toBe(
+      'https://github.com/web-casa/webcasa/issues'
+    )
+    expect(help?.textContent).toContain('Report an issue on GitHub')
     expect(help?.getAttribute('target')).toBe('_blank')
     expect(help?.getAttribute('rel')).toBe('noopener noreferrer')
     expect(container.querySelector('button')?.textContent).toMatch(/try|retry/i)

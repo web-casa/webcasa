@@ -562,9 +562,9 @@ export const enProjectBuild = {
     'A whole number from 0 to {{max}}, or blank for the platform default',
   'projectLogBudget.title': 'Log ingestion',
   'projectLogBudget.descriptionProject':
-    'How many log lines and KiB per second each container may write before Web.Casa drops the excess and records a "temps: dropped N log lines" notice. Raise it for a project that is legitimately chatty, or lower it to keep one noisy project from filling the log store.',
+    'How many log lines and KiB per second each container may write before Web.Casa drops the excess and records a dropped-lines notice. Raise it for a project that is legitimately chatty, or lower it to keep one noisy project from filling the log store.',
   'projectLogBudget.descriptionService':
-    'How many log lines and KiB per second each container may write before Web.Casa drops the excess and records a "temps: dropped N log lines" notice. Raise it for a service that is legitimately chatty, or lower it to keep one noisy service from filling the log store.',
+    'How many log lines and KiB per second each container may write before Web.Casa drops the excess and records a dropped-lines notice. Raise it for a service that is legitimately chatty, or lower it to keep one noisy service from filling the log store.',
   'projectLogBudget.linesLabel': 'Lines per second',
   'projectLogBudget.kibLabel': 'KiB per second',
   'projectLogBudget.unitLines': 'lines/s',

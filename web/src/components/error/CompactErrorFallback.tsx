@@ -4,7 +4,7 @@
 import { AlertCircle, RefreshCw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
-import { DiscordHelpLink } from '@/components/support/DiscordHelpLink'
+import { SupportHelpLink } from '@/components/support/SupportHelpLink'
 import { useI18n } from '@/i18n'
 
 interface CompactErrorFallbackProps {
@@ -45,7 +45,7 @@ export function CompactErrorFallback({
           <RefreshCw className="h-3 w-3 mr-1" />
           {t('errorBoundary.actions.retry')}
         </Button>
-        <DiscordHelpLink className="text-xs" />
+        <SupportHelpLink className="text-xs" />
       </div>
     )
   }
@@ -68,7 +68,7 @@ export function CompactErrorFallback({
           <RefreshCw className="h-3 w-3 mr-1" />
           {t('errorBoundary.actions.tryAgain')}
         </Button>
-        <DiscordHelpLink />
+        <SupportHelpLink />
       </AlertDescription>
     </Alert>
   )

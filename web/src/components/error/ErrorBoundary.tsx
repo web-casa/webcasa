@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 import React, { Component, ReactNode } from 'react'
-import { DiscordHelpLink } from '@/components/support/DiscordHelpLink'
+import { SupportHelpLink } from '@/components/support/SupportHelpLink'
 import { useI18n } from '@/i18n'
 
 function DefaultErrorBoundaryFallback({ onReset }: { onReset: () => void }) {
@@ -23,7 +23,7 @@ function DefaultErrorBoundaryFallback({ onReset }: { onReset: () => void }) {
           {t('errorBoundary.actions.tryAgain')}
         </button>
         <p className="text-sm text-muted-foreground">
-          {t('errorBoundary.helpPrompt')} <DiscordHelpLink />
+          {t('errorBoundary.helpPrompt')} <SupportHelpLink />
         </p>
       </div>
     </div>

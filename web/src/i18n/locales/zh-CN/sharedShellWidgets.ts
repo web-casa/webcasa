@@ -67,7 +67,6 @@ export const zhCNSharedShellWidgets = {
   'layoutShell.protected.errorMessageHeading': '错误信息',
   'layoutShell.protected.troubleshootingSteps': '排查步骤',
   'layoutShell.protected.reloadPage': '重新加载页面',
-  'layoutShell.protected.needHelp': '使用 Web.Casa 时需要帮助？',
   'layoutShell.protected.stillNotWorkingPrefix': '仍未解决？请查看',
   'layoutShell.protected.documentation': '文档',
   'layoutShell.protected.stillNotWorkingSuffix': '。',

@@ -212,6 +212,7 @@ export const enTemplatesMultiAndGlobal = {
     "The page you're looking for doesn't exist or has been moved.",
   'globalUi.notFound.backToDashboard': 'Back to dashboard',
   'globalUi.elapsedTime.seconds': '{{seconds}}s',
-  'globalUi.discordHelp.ariaLabel': 'Ask on Discord (opens in a new tab)',
-  'globalUi.discordHelp.label': 'Ask on Discord',
+  'globalUi.supportHelp.ariaLabel':
+    'Report an issue on GitHub (opens in a new tab)',
+  'globalUi.supportHelp.label': 'Report an issue on GitHub',
 } as const

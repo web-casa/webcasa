@@ -519,9 +519,9 @@ export const zhCNProjectBuild = {
     '请输入 0 到 {{max}} 之间的整数，或留空以使用平台默认值',
   'projectLogBudget.title': '日志摄取',
   'projectLogBudget.descriptionProject':
-    '每个容器每秒允许写入的日志行数和 KiB 上限，超出部分将被 Web.Casa 丢弃并记录一条 "temps: dropped N log lines" 提示。可为日志量确实较大的项目调高配额，或调低以防止单个高噪声项目占满日志存储。',
+    '每个容器每秒允许写入的日志行数和 KiB 上限，超出部分将被 Web.Casa 丢弃并记录一条丢弃日志行提示。可为日志量确实较大的项目调高配额，或调低以防止单个高噪声项目占满日志存储。',
   'projectLogBudget.descriptionService':
-    '每个容器每秒允许写入的日志行数和 KiB 上限，超出部分将被 Web.Casa 丢弃并记录一条 "temps: dropped N log lines" 提示。可为日志量确实较大的服务调高配额，或调低以防止单个高噪声服务占满日志存储。',
+    '每个容器每秒允许写入的日志行数和 KiB 上限，超出部分将被 Web.Casa 丢弃并记录一条丢弃日志行提示。可为日志量确实较大的服务调高配额，或调低以防止单个高噪声服务占满日志存储。',
   'projectLogBudget.linesLabel': '每秒行数',
   'projectLogBudget.kibLabel': '每秒 KiB',
   'projectLogBudget.unitLines': '行/秒',

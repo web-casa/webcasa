@@ -47,7 +47,7 @@ import {
   createContactEmailSchema,
 } from '@/lib/on-demand-tls'
 import { markReadFailureRetained } from '@/lib/route-query-failures'
-import { DISCORD_INVITE_URL } from '@/lib/support'
+import { GITHUB_ISSUES_URL } from '@/lib/support'
 import { installBrowserWindow } from '@/test/dom'
 import { jsonResponse, mockApi, restoreAllMockApis } from '@/test/fetch-mock'
 import { AcmeContactEmailBanner } from './AcmeContactEmailBanner'
@@ -62,7 +62,7 @@ import { ErrorFallback } from '@/components/error/ErrorFallback'
 import { RouteQueryFailureBanner } from '@/components/error/RouteQueryFailureBanner'
 import { ElapsedTime } from '@/components/global/ElapsedTime'
 import NotFound from '@/components/global/NotFound'
-import { DiscordHelpLink } from '@/components/support/DiscordHelpLink'
+import { SupportHelpLink } from '@/components/support/SupportHelpLink'
 import {
   defaultServiceNames,
   initialVariables,
@@ -217,20 +217,20 @@ describe('ErrorBoundary and error fallbacks i18n', () => {
       expect(
         screen.getByText('An error occurred while rendering this component.')
       ).toBeTruthy()
-      const discordEn = screen.getByRole('link', {
-        name: 'Ask on Discord (opens in a new tab)',
+      const supportEn = screen.getByRole('link', {
+        name: 'Report an issue on GitHub (opens in a new tab)',
       })
-      expect(discordEn.getAttribute('href')).toBe(DISCORD_INVITE_URL)
+      expect(supportEn.getAttribute('href')).toBe(GITHUB_ISSUES_URL)
 
       fireEvent.click(screen.getByText('switch-zh'))
 
       expect(screen.getByText('出了点问题')).toBeTruthy()
       expect(screen.getByText('渲染此组件时发生错误。')).toBeTruthy()
       expect(screen.getByText('需要 Web.Casa 相关的帮助？')).toBeTruthy()
-      const discordZh = screen.getByRole('link', {
-        name: '在 Discord 上提问（在新标签页中打开）',
+      const supportZh = screen.getByRole('link', {
+        name: '在 GitHub Issues 反馈（在新标签页打开）',
       })
-      expect(discordZh.getAttribute('href')).toBe(DISCORD_INVITE_URL)
+      expect(supportZh.getAttribute('href')).toBe(GITHUB_ISSUES_URL)
 
       shouldThrow = false
       fireEvent.click(screen.getByRole('button', { name: '重试' }))
@@ -460,7 +460,7 @@ describe('ACME and ControlPlane banners and schema factories i18n', () => {
   })
 })
 
-describe('Global banners, RouteQueryFailureBanner, NotFound, ElapsedTime, DiscordHelpLink i18n', () => {
+describe('Global banners, RouteQueryFailureBanner, NotFound, ElapsedTime, SupportHelpLink i18n', () => {
   test('RouteQueryFailureBanner localizes single and retained failures across en <-> zh-CN', async () => {
     const client = new QueryClient()
     const error = { status: 500, title: 'Internal Server Error' }
@@ -492,7 +492,7 @@ describe('Global banners, RouteQueryFailureBanner, NotFound, ElapsedTime, Discor
     stop()
   })
 
-  test('NotFound, DiscordHelpLink, and ElapsedTime localize cleanly without restarting ElapsedTime interval', () => {
+  test('NotFound, SupportHelpLink, and ElapsedTime localize cleanly without restarting ElapsedTime interval', () => {
     const intervalSpy = spyOn(globalThis, 'setInterval')
     const now = Date.now()
     const startedAt = now - 42_000
@@ -504,7 +504,7 @@ describe('Global banners, RouteQueryFailureBanner, NotFound, ElapsedTime, Discor
           <LocaleControls />
           <MemoryRouter>
             <NotFound />
-            <DiscordHelpLink />
+            <SupportHelpLink />
             <div data-testid="live-elapsed">
               <ElapsedTime startedAt={startedAt} />
             </div>
@@ -529,9 +529,9 @@ describe('Global banners, RouteQueryFailureBanner, NotFound, ElapsedTime, Discor
       expect(intervalSpy.mock.calls.length).toBe(1)
 
       const link = screen.getByRole('link', {
-        name: '在 Discord 上提问（在新标签页中打开）',
+        name: '在 GitHub Issues 反馈（在新标签页打开）',
       })
-      expect(link.getAttribute('href')).toBe(DISCORD_INVITE_URL)
+      expect(link.getAttribute('href')).toBe(GITHUB_ISSUES_URL)
     } finally {
       intervalSpy.mockRestore()
     }

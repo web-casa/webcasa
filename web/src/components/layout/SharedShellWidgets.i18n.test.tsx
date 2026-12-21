@@ -583,7 +583,7 @@ describe('SharedShellWidgets live en -> zh-CN -> en localization', () => {
         key: 'ai-chat',
         maturity: 'beta',
         reason: 'API surface may evolve',
-        docs_path: 'https://temps.sh/docs/beta',
+        docs_path: 'https://docs.web.casa/feature-maturity',
       },
     ])
     queryClient.setQueryData(getPublicIngressStatusOptions().queryKey, {

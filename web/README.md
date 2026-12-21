@@ -1,6 +1,6 @@
-# Temps Web UI
+# Web.Casa Web UI
 
-React-based web interface for Temps, built with Rsbuild and TypeScript.
+React-based web interface for Web.Casa, built with Rsbuild and TypeScript.
 
 ## Setup
 
@@ -43,13 +43,13 @@ The web UI is **automatically built** as part of the Rust build process:
 cargo build --release
 ```
 
-This runs the web build and places output in `../crates/temps-cli/dist/` for easy serving by the Rust binary.
+This runs the web build and places output in `../crates/webcasa-cli/dist/` for easy serving by the Rust binary.
 
 **Build Modes:**
 - **Debug**: Web build is skipped by default (use `FORCE_WEB_BUILD=1` to include)
 - **Release**: Web build is included automatically (use `SKIP_WEB_BUILD=1` to skip)
 
-See [../crates/temps-cli/BUILD_WEB.md](../crates/temps-cli/BUILD_WEB.md) for details.
+See [the repository documentation](https://web.casa/en/docs/) for details.
 
 ## Preview
 

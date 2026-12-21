@@ -27,12 +27,16 @@ test('server connection failure links to the public documentation', () => {
   expect(html).not.toContain('href="https://docs.temps.sh"')
   const container = document.createElement('div')
   container.innerHTML = html
-  const help = container.querySelector('a[href*="discord.com"]')
-  expect(help?.getAttribute('href')).toBe(
-    'https://discord.com/invite/ZunrteG6JX'
+  const help = container.querySelector(
+    'a[href="https://github.com/web-casa/webcasa/issues"]'
   )
-  expect(help?.textContent).toContain('Ask on Discord')
+  expect(help?.getAttribute('href')).toBe(
+    'https://github.com/web-casa/webcasa/issues'
+  )
   expect(help?.getAttribute('target')).toBe('_blank')
   expect(help?.getAttribute('rel')).toBe('noopener noreferrer')
-  expect(html).toContain('href="https://github.com/web-casa/webcasa/issues"')
+  expect(html).not.toContain('discord.com')
+  const docs = container.querySelector('a[href="https://web.casa/en/docs/"]')
+  expect(docs?.getAttribute('target')).toBe('_blank')
+  expect(docs?.getAttribute('rel')).toBe('noopener noreferrer')
 })

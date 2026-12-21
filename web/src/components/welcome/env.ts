@@ -106,7 +106,7 @@ export function initialRows(
         value: '',
         source: 'generate',
         secret: true,
-        note: 'A random secret Temps makes once',
+        note: 'A random secret Web.Casa makes once',
       }
     }
     const example = (v.example_value ?? '').trim()

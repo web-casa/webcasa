@@ -4,7 +4,7 @@
 import { AlertCircle } from 'lucide-react'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
-import { DiscordHelpLink } from '@/components/support/DiscordHelpLink'
+import { SupportHelpLink } from '@/components/support/SupportHelpLink'
 import { useI18n } from '@/i18n'
 
 interface ErrorAlertProps {
@@ -45,7 +45,7 @@ export function ErrorAlert({
         )}
       </div>
       <p className="mt-3 text-sm text-muted-foreground">
-        {t('serviceShared.errorAlert.needHelp')} <DiscordHelpLink />
+        {t('serviceShared.errorAlert.needHelp')} <SupportHelpLink />
       </p>
     </Alert>
   )

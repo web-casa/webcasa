@@ -576,7 +576,7 @@ export function WorkerIngressCard({ node }: { node: NodeInfoResponse }) {
                                 })
                               : t('nodesIngress.card.fixedModeWithoutPorts')}
                           </p>
-                          <WorkerCommand command="temps agent ingress fixed --listen <address|auto> --http-port 80 --https-port 443" />
+                          <WorkerCommand command="webcasa agent ingress fixed --listen <address|auto> --http-port 80 --https-port 443" />
                           <WorkerCommand
                             command={ALLOW_INGRESS_COMMANDS.delegated}
                           />

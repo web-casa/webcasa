@@ -6,7 +6,7 @@ import { createSolarNavIcon } from '@/components/icons/SolarIcon'
 
 const CapabilitiesSolarIcon = createSolarNavIcon('book')
 
-export const DISCORD_INVITE_URL = 'https://discord.com/invite/ZunrteG6JX'
+export const GITHUB_ISSUES_URL = 'https://github.com/web-casa/webcasa/issues'
 
 /** One page listing what a self-hosted install supports; `install.sh` prints it too. */
 export const CAPABILITIES_DOCS_URL = 'https://web.casa/docs/capabilities'
