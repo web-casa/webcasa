@@ -1907,7 +1907,7 @@ mod tests {
         assert_eq!(problem.status_code, axum::http::StatusCode::CONFLICT);
         assert_eq!(
             problem.body.get("type").and_then(|v| v.as_str()),
-            Some("https://temps.sh/probs/project-access-exists")
+            Some("https://web.casa/probs/project-access-exists")
         );
     }
 

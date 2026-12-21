@@ -26,7 +26,7 @@ pub struct CronMonitorView {
     pub slug: String,
     pub config: Option<MonitorConfig>,
     pub enabled: bool,
-    /// Editing the configuration in Temps makes it authoritative over SDK config.
+    /// Editing the configuration in Web.Casa makes it authoritative over SDK config.
     pub configuration_source: String,
     pub status: String,
     pub consecutive_failures: i32,

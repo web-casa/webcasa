@@ -256,39 +256,39 @@ impl ApiKeyServiceError {
         match self {
             ApiKeyServiceError::DatabaseError(e) => {
                 ErrorBuilder::new(StatusCode::INTERNAL_SERVER_ERROR)
-                    .type_("https://temps.sh/probs/database-error")
+                    .type_("https://web.casa/probs/database-error")
                     .title("Database Error")
                     .detail(format!("A database error occurred: {}", e))
                     .value("error_code", "DATABASE_ERROR")
                     .build()
             }
             ApiKeyServiceError::NotFound(msg) => ErrorBuilder::new(StatusCode::NOT_FOUND)
-                .type_("https://temps.sh/probs/api-key-not-found")
+                .type_("https://web.casa/probs/api-key-not-found")
                 .title("API Key Not Found")
                 .detail(msg.clone())
                 .value("error_code", "API_KEY_NOT_FOUND")
                 .build(),
             ApiKeyServiceError::ValidationError(msg) => ErrorBuilder::new(StatusCode::BAD_REQUEST)
-                .type_("https://temps.sh/probs/validation-error")
+                .type_("https://web.casa/probs/validation-error")
                 .title("Validation Error")
                 .detail(msg.clone())
                 .value("error_code", "VALIDATION_ERROR")
                 .build(),
             ApiKeyServiceError::Unauthorized(msg) => ErrorBuilder::new(StatusCode::UNAUTHORIZED)
-                .type_("https://temps.sh/probs/unauthorized")
+                .type_("https://web.casa/probs/unauthorized")
                 .title("Unauthorized")
                 .detail(msg.clone())
                 .value("error_code", "UNAUTHORIZED")
                 .build(),
             ApiKeyServiceError::Conflict(msg) => ErrorBuilder::new(StatusCode::CONFLICT)
-                .type_("https://temps.sh/probs/conflict")
+                .type_("https://web.casa/probs/conflict")
                 .title("Conflict")
                 .detail(msg.clone())
                 .value("error_code", "CONFLICT")
                 .build(),
             ApiKeyServiceError::InternalServerError(msg) => {
                 ErrorBuilder::new(StatusCode::INTERNAL_SERVER_ERROR)
-                    .type_("https://temps.sh/probs/internal-server-error")
+                    .type_("https://web.casa/probs/internal-server-error")
                     .title("Internal Server Error")
                     .detail(msg.clone())
                     .value("error_code", "INTERNAL_SERVER_ERROR")
@@ -298,7 +298,7 @@ impl ApiKeyServiceError {
             | ApiKeyServiceError::ExpiryInPast { .. }
             | ApiKeyServiceError::PermissionsNeedCustomRole { .. } => {
                 ErrorBuilder::new(StatusCode::BAD_REQUEST)
-                    .type_("https://temps.sh/probs/validation-error")
+                    .type_("https://web.casa/probs/validation-error")
                     .title("Validation Error")
                     .detail(self.to_string())
                     .value("error_code", "VALIDATION_ERROR")
@@ -306,21 +306,21 @@ impl ApiKeyServiceError {
             }
             ApiKeyServiceError::PermissionsImmutable { .. } => {
                 ErrorBuilder::new(StatusCode::BAD_REQUEST)
-                    .type_("https://temps.sh/probs/api-key-permissions-immutable")
+                    .type_("https://web.casa/probs/api-key-permissions-immutable")
                     .title("API Key Permissions Cannot Change")
                     .detail(self.to_string())
                     .value("error_code", "API_KEY_PERMISSIONS_IMMUTABLE")
                     .build()
             }
             ApiKeyServiceError::ExpiryRequired { .. } => ErrorBuilder::new(StatusCode::BAD_REQUEST)
-                .type_("https://temps.sh/probs/api-key-expiry-required")
+                .type_("https://web.casa/probs/api-key-expiry-required")
                 .title("API Key Expiry Required")
                 .detail(self.to_string())
                 .value("error_code", "API_KEY_EXPIRY_REQUIRED")
                 .build(),
             ApiKeyServiceError::EphemeralExpiryImmutable { .. } => {
                 ErrorBuilder::new(StatusCode::BAD_REQUEST)
-                    .type_("https://temps.sh/probs/ephemeral-api-key-expiry-immutable")
+                    .type_("https://web.casa/probs/ephemeral-api-key-expiry-immutable")
                     .title("Ephemeral API Key Expiry Cannot Be Extended")
                     .detail(self.to_string())
                     .value("error_code", "EPHEMERAL_API_KEY_EXPIRY_IMMUTABLE")

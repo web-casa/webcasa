@@ -65,10 +65,14 @@ export interface EvictionReport {
 
 /** Problem `type` for removing a node that still hosts live sandboxes (409). */
 export const NODE_HOSTS_SANDBOXES_TYPE =
+  'https://web.casa/probs/node-hosts-sandboxes'
+const LEGACY_NODE_HOSTS_SANDBOXES_TYPE =
   'https://temps.sh/probs/node-hosts-sandboxes'
 
 /** Problem `type` for a partial eviction (HTTP 503). */
 export const EVICTION_INCOMPLETE_TYPE =
+  'https://web.casa/probs/sandbox-node-eviction-incomplete'
+const LEGACY_EVICTION_INCOMPLETE_TYPE =
   'https://temps.sh/probs/sandbox-node-eviction-incomplete'
 
 /**
@@ -145,13 +149,28 @@ export function evictionReportFromResponse(
 }
 
 /**
+ * Whether removing a node was refused because it still hosts live sandboxes.
+ * Accepts both the current `web.casa` and legacy `temps.sh` problem URIs.
+ */
+export function isNodeHostsSandboxes(error: unknown): boolean {
+  const type = field(error, 'type')
+  return (
+    type === NODE_HOSTS_SANDBOXES_TYPE ||
+    type === LEGACY_NODE_HOSTS_SANDBOXES_TYPE
+  )
+}
+
+/**
  * Whether an eviction error is the 503 "some sandboxes were left". Matched
  * on the problem type: a 503 for any other reason (the sandbox subsystem is
  * unavailable, say) destroyed nothing and must not read as a partial
  * eviction.
  */
 export function isPartialEviction(error: unknown): boolean {
-  return field(error, 'type') === EVICTION_INCOMPLETE_TYPE
+  const type = field(error, 'type')
+  return (
+    type === EVICTION_INCOMPLETE_TYPE || type === LEGACY_EVICTION_INCOMPLETE_TYPE
+  )
 }
 
 /** Whether another eviction of the same node is already running (409). */

@@ -214,13 +214,13 @@ pub struct ProjectIpAccessResponse {
     /// saved in between.
     #[serde(default)]
     pub revision: i64,
-    /// Things the operator should know about the saved policy, such as Temps
+    /// Things the operator should know about the saved policy, such as Web.Casa
     /// not being able to tell how visitors arrive (ADR 064 D9), or the policy
-    /// refusing Temps' own uptime monitor.
+    /// refusing Web.Casa's own uptime monitor.
     #[serde(default)]
     pub warnings: Vec<String>,
     /// Set when the policy that governs this scope (for an environment
-    /// without a list of its own, the project's) refuses Temps' managed
+    /// without a list of its own, the project's) refuses Web.Casa's managed
     /// uptime monitor, with the entries that would let it through.
     #[serde(default)]
     pub uptime_monitor_block: Option<UptimeMonitorIpBlock>,

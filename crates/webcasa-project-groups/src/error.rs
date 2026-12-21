@@ -303,13 +303,13 @@ impl From<ProjectGroupError> for Problem {
                 .with_detail(error.to_string()),
 
             ProjectGroupError::AlreadyInGroup { .. } => problemdetails::new(StatusCode::CONFLICT)
-                .with_type("https://temps.sh/probs/project-already-in-group")
+                .with_type("https://web.casa/probs/project-already-in-group")
                 .with_title("Project Already In A Group")
                 .with_detail(error.to_string()),
 
             ProjectGroupError::UnknownEnvironmentSlug { .. } => {
                 problemdetails::new(StatusCode::BAD_REQUEST)
-                    .with_type("https://temps.sh/probs/unknown-environment-slug")
+                    .with_type("https://web.casa/probs/unknown-environment-slug")
                     .with_title("Unknown Environment")
                     .with_detail(error.to_string())
             }
@@ -388,7 +388,7 @@ impl From<ProjectGroupError> for Problem {
 
             ProjectGroupError::SecretNotRevealable { .. } => {
                 problemdetails::new(StatusCode::FORBIDDEN)
-                    .with_type("https://temps.sh/probs/secret-write-only")
+                    .with_type("https://web.casa/probs/secret-write-only")
                     .with_title("Secret Variable Is Write-Only")
                     .with_detail(error.to_string())
             }

@@ -321,7 +321,7 @@ pub struct DeploymentEnvironmentResponse {
     /// known, or when nobody can reach the environment.
     #[serde(default)]
     pub primary_url: Option<String>,
-    /// Why nobody can reach the environment; set only when Temps is sure.
+    /// Why nobody can reach the environment; set only when Web.Casa is sure.
     #[serde(default)]
     pub no_address_reason: Option<String>,
     /// Public URLs of this environment's Docker Compose services, one per
@@ -791,7 +791,7 @@ pub struct FailureReportPreviewResponse {
     /// user can edit before sending — nothing is sent without their review.
     pub redacted_log: String,
     pub error_message: Option<String>,
-    /// Whether "send to Temps" should be offered. False when the operator
+    /// Whether "send to Web.Casa" should be offered. False when the operator
     /// opted out via `TEMPS_TELEMETRY`. The GitHub-issue path is unaffected.
     pub reporting_enabled: bool,
     pub failed_job_type: String,

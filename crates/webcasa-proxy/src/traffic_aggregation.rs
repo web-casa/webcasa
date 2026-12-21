@@ -173,7 +173,7 @@ pub struct TrafficAggregationRequest {
     /// primary metric ties. Every field must be requested/grouped.
     #[serde(default)]
     pub order_by: Vec<TrafficOrderBy>,
-    /// Include Temps status-monitor requests. They are excluded by default.
+    /// Include Web.Casa status-monitor requests. They are excluded by default.
     #[serde(default)]
     pub include_synthetic: bool,
     #[serde(default = "default_page")]

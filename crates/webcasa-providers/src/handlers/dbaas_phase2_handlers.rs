@@ -623,7 +623,7 @@ pub async fn bind_public_endpoint_dns(
     .await?;
     if !auth.is_instance_admin() {
         return Err(ErrorBuilder::new(StatusCode::FORBIDDEN)
-            .type_("https://temps.sh/probs/insufficient-permissions")
+            .type_("https://web.casa/probs/insufficient-permissions")
             .title("Instance Administrator Required")
             .detail("Binding custom managed DNS records for public database endpoints requires an instance administrator.")
             .build());
@@ -698,7 +698,7 @@ pub async fn unbind_public_endpoint_dns(
     .await?;
     if !auth.is_instance_admin() {
         return Err(ErrorBuilder::new(StatusCode::FORBIDDEN)
-            .type_("https://temps.sh/probs/insufficient-permissions")
+            .type_("https://web.casa/probs/insufficient-permissions")
             .title("Instance Administrator Required")
             .detail("Removing managed DNS records for public database endpoints requires an instance administrator.")
             .build());

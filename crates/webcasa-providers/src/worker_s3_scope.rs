@@ -227,7 +227,7 @@ pub enum WorkerCredentialError {
          'Worker credentials' to 'Allow full credentials' on the source (Backups, S3 sources, \
          '{source_name}'), accepting that node {node_id} can then read and delete every backup \
          in bucket '{bucket}', or back up to a store that can scope credentials (AWS S3, MinIO \
-         or RustFS with STS, Temps Cloud managed backups)"
+         or RustFS with STS, managed cloud backups)"
     )]
     Unscopable {
         s3_source_id: i32,
@@ -239,7 +239,7 @@ pub enum WorkerCredentialError {
         reason: String,
     },
     #[error(
-        "Temps Cloud did not mint a scoped credential for the {purpose} of service \
+        "Cloud backup service did not mint a scoped credential for the {purpose} of service \
          {service_id} on worker node {node_id} (managed S3 source {s3_source_id}): {source}. \
          The worker never receives the managed bucket's own token"
     )]
@@ -685,7 +685,7 @@ impl WorkerCredentialScoper {
             access = grant.access.as_str(),
             prefixes = ?grant.prefixes,
             expires_at = %credential.expires_at,
-            "Temps Cloud minted a scoped S3 credential for a worker job"
+            "Cloud backup service minted a scoped S3 credential for a worker job"
         );
         Ok(ScopedWorkerDestination {
             destination: WorkerS3Destination {
@@ -695,7 +695,7 @@ impl WorkerCredentialScoper {
                 ..base
             },
             scope: WorkerCredentialScope::Scoped {
-                minted_by: "Temps Cloud",
+                minted_by: "Cloud",
                 expires_at: Some(credential.expires_at),
             },
         })

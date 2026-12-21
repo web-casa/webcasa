@@ -407,7 +407,7 @@ impl DataImportError {
     }
 }
 
-const PROBLEM_TYPE_BASE: &str = "https://temps.sh/probs/data-import";
+const PROBLEM_TYPE_BASE: &str = "https://web.casa/probs/data-import";
 
 impl From<DataImportError> for Problem {
     fn from(error: DataImportError) -> Self {

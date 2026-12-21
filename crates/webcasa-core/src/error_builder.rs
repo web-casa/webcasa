@@ -93,7 +93,7 @@ impl ErrorBuilder {
 // Common error builders
 pub fn internal_server_error() -> ErrorBuilder {
     ErrorBuilder::new(StatusCode::INTERNAL_SERVER_ERROR)
-        .type_("https://temps.sh/probs/internal-server-error")
+        .type_("https://web.casa/probs/internal-server-error")
         .title("Internal Server Error")
         .detail("An unexpected error occurred while processing your request")
         .instance("/error/internal-server-error")
@@ -102,7 +102,7 @@ pub fn internal_server_error() -> ErrorBuilder {
 
 pub fn not_found() -> ErrorBuilder {
     ErrorBuilder::new(StatusCode::NOT_FOUND)
-        .type_("https://temps.sh/probs/not-found")
+        .type_("https://web.casa/probs/not-found")
         .title("Resource Not Found")
         .instance("/error/not-found")
         .value("error_code", "NOT_FOUND")
@@ -110,7 +110,7 @@ pub fn not_found() -> ErrorBuilder {
 
 pub fn unauthorized() -> ErrorBuilder {
     ErrorBuilder::new(StatusCode::UNAUTHORIZED)
-        .type_("https://temps.sh/probs/unauthorized")
+        .type_("https://web.casa/probs/unauthorized")
         .title("Unauthorized")
         .detail("Authentication is required to access this resource")
         .instance("/error/unauthorized")
@@ -119,7 +119,7 @@ pub fn unauthorized() -> ErrorBuilder {
 
 pub fn bad_request() -> ErrorBuilder {
     ErrorBuilder::new(StatusCode::BAD_REQUEST)
-        .type_("https://temps.sh/probs/bad-request")
+        .type_("https://web.casa/probs/bad-request")
         .title("Bad Request")
         .detail("The request was malformed or invalid")
         .instance("/error/bad-request")
@@ -127,7 +127,7 @@ pub fn bad_request() -> ErrorBuilder {
 
 pub fn forbidden() -> ErrorBuilder {
     ErrorBuilder::new(StatusCode::FORBIDDEN)
-        .type_("https://temps.sh/probs/forbidden")
+        .type_("https://web.casa/probs/forbidden")
         .title("Forbidden")
         .detail("You do not have permission to access this resource")
         .instance("/error/forbidden")
@@ -136,7 +136,7 @@ pub fn forbidden() -> ErrorBuilder {
 
 pub fn conflict() -> ErrorBuilder {
     ErrorBuilder::new(StatusCode::CONFLICT)
-        .type_("https://temps.sh/probs/conflict")
+        .type_("https://web.casa/probs/conflict")
         .title("Conflict")
         .instance("/error/conflict")
         .detail("The request could not be completed due to a conflict with the current state of the resource")
@@ -145,7 +145,7 @@ pub fn conflict() -> ErrorBuilder {
 
 pub fn too_many_requests() -> ErrorBuilder {
     ErrorBuilder::new(StatusCode::TOO_MANY_REQUESTS)
-        .type_("https://temps.sh/probs/too-many-requests")
+        .type_("https://web.casa/probs/too-many-requests")
         .title("Too Many Requests")
         .instance("/error/too-many-requests")
         .detail("Rate limit exceeded, please retry later")

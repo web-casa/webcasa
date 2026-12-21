@@ -580,7 +580,7 @@ pub struct AppSettingsResponse {
     // Core settings
     pub external_url: Option<String>,
     pub internal_url: Option<String>,
-    /// Base URL handed to third parties that call back into Temps (ADR-051).
+    /// Base URL handed to third parties that call back into Web.Casa (ADR-051).
     /// `None` means callbacks use `external_url`; see
     /// `GET /settings/public-ingress` for the effective value.
     pub public_ingress_url: Option<String>,
@@ -2617,7 +2617,7 @@ async fn get_settings(
         Err(e) => {
             tracing::error!("Failed to get settings: {}", e);
             Err(ErrorBuilder::new(StatusCode::INTERNAL_SERVER_ERROR)
-                .type_("https://temps.sh/probs/settings-error")
+                .type_("https://web.casa/probs/settings-error")
                 .title("Settings Error")
                 .detail(format!("Failed to get settings: {}", e))
                 .build())
@@ -2654,7 +2654,7 @@ async fn get_disk_status(
         .map_err(|e| {
             tracing::error!("Failed to collect disk status: {}", e);
             ErrorBuilder::new(StatusCode::INTERNAL_SERVER_ERROR)
-                .type_("https://temps.sh/probs/disk-status-error")
+                .type_("https://web.casa/probs/disk-status-error")
                 .title("Disk Status Error")
                 .detail(e.to_string())
                 .build()
@@ -3548,7 +3548,7 @@ fn authorize_bulk_activation_guard_change(
         return Ok(());
     }
     Err(ErrorBuilder::new(StatusCode::FORBIDDEN)
-        .type_("https://temps.sh/probs/insufficient-permissions")
+        .type_("https://web.casa/probs/insufficient-permissions")
         .title("Instance Administrator Required")
         .detail(format!(
             "Raising cloud.telemetry_bulk_anomaly_factor from {} to {} widens the byte budget a \
@@ -3585,7 +3585,7 @@ fn authorize_tls_pqc_policy_change(
         return Ok(());
     }
     Err(ErrorBuilder::new(StatusCode::FORBIDDEN)
-        .type_("https://temps.sh/probs/insufficient-permissions")
+        .type_("https://web.casa/probs/insufficient-permissions")
         .title("Instance Administrator Required")
         .detail(format!(
             "Setting tls_pqc_policy to '{}' disables hybrid post-quantum \
@@ -3631,7 +3631,7 @@ fn authorize_auth_captcha_change(
         return Ok(());
     }
     Err(ErrorBuilder::new(StatusCode::FORBIDDEN)
-        .type_("https://temps.sh/probs/insufficient-permissions")
+        .type_("https://web.casa/probs/insufficient-permissions")
         .title("Instance Administrator Required")
         .detail(
             "Disabling or weakening built-in login proof-of-work verification (auth_captcha) \
@@ -4648,7 +4648,7 @@ async fn update_settings(
         Err(e) => {
             tracing::error!("Failed to update settings: {}", e);
             Err(ErrorBuilder::new(StatusCode::INTERNAL_SERVER_ERROR)
-                .type_("https://temps.sh/probs/settings-error")
+                .type_("https://web.casa/probs/settings-error")
                 .title("Settings Error")
                 .detail(format!("Failed to update settings: {}", e))
                 .build())
@@ -4942,7 +4942,7 @@ pub struct PublicIngressStatusResponse {
     /// Whether `effective_url` is the explicit setting or the `external_url`
     /// fallback.
     pub source: webcasa_config::public_ingress::PublicIngressSource,
-    /// `false` when Temps can tell from its own configuration that a third
+    /// `false` when Web.Casa can tell from its own configuration that a third
     /// party cannot reach `effective_url`. `true` is not a guarantee: a
     /// firewall, VPN or identity-aware proxy in front of the host is
     /// invisible from here.
@@ -4979,9 +4979,9 @@ impl From<&AppSettings> for PublicIngressStatusResponse {
 
 /// Get where third-party callbacks are sent
 ///
-/// Returns the base URL Temps hands to third parties that call back into it
+/// Returns the base URL Web.Casa hands to third parties that call back into it
 /// (email open/click tracking, git provider webhooks, SES/SNS delivery
-/// events, revenue webhooks, the Sentry DSN) and whether Temps can tell that
+/// events, revenue webhooks, the Sentry DSN) and whether Web.Casa can tell that
 /// URL is unreachable for them. Unlike a 404, `configured: false` means the
 /// feature exists but needs setting up; `setup_path` says where.
 #[utoipa::path(
@@ -5013,7 +5013,7 @@ async fn get_public_ingress_status(
             e
         );
         ErrorBuilder::new(StatusCode::INTERNAL_SERVER_ERROR)
-            .type_("https://temps.sh/probs/settings-error")
+            .type_("https://web.casa/probs/settings-error")
             .title("Settings Error")
             .detail(format!(
                 "Failed to load settings for the public ingress status: {}",

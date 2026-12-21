@@ -177,12 +177,12 @@ pub struct PublicComposeServicePreview {
     pub environment_variables: Vec<String>,
     /// True when the image looks like a well-known database engine
     /// (Postgres/MySQL/MariaDB/MongoDB/Redis and common forks) — a raw
-    /// compose service never becomes a Temps-managed `external_services` row,
+    /// compose service never becomes a Web.Casa-managed `external_services` row,
     /// so it never gets backup/restore. Informational only.
     pub looks_like_database: bool,
     /// Well-known managed-service family detected from the image, if any.
     pub detected_service_type: Option<webcasa_entities::preset::ComposeServiceFamily>,
-    /// Ports declared by Compose. `target` is the container port Temps can
+    /// Ports declared by Compose. `target` is the container port Web.Casa can
     /// route to; `published` is only the optional Docker host port.
     pub ports: Vec<ComposePortMapping>,
     /// HTTP path declared by a loopback Compose healthcheck, if unambiguous.

@@ -235,7 +235,7 @@ pub async fn get_security_baseline(
 
     let settings = state.config_service.get_settings().await.map_err(|e| {
         ErrorBuilder::new(StatusCode::INTERNAL_SERVER_ERROR)
-            .type_("https://temps.sh/probs/settings-load-failed")
+            .type_("https://web.casa/probs/settings-load-failed")
             .title("Failed to Load Settings")
             .detail(format!("Could not load settings for security baseline: {e}"))
             .build()
@@ -275,7 +275,7 @@ pub async fn fix_security_baseline_check(
         .await
         .map_err(|e| {
             ErrorBuilder::new(StatusCode::INTERNAL_SERVER_ERROR)
-                .type_("https://temps.sh/probs/settings-load-failed")
+                .type_("https://web.casa/probs/settings-load-failed")
                 .title("Failed to Load Settings")
                 .detail(format!("Could not load settings for baseline fix: {e}"))
                 .build()
@@ -305,7 +305,7 @@ pub async fn fix_security_baseline_check(
         }
         other => {
             return Err(ErrorBuilder::new(StatusCode::BAD_REQUEST)
-                .type_("https://temps.sh/probs/baseline-not-auto-fixable")
+                .type_("https://web.casa/probs/baseline-not-auto-fixable")
                 .title("Check Not Auto-Fixable")
                 .detail(format!(
                     "Security baseline check '{other}' is unknown or requires manual review."
@@ -341,7 +341,7 @@ pub async fn fix_security_baseline_check(
                 StatusCode::INTERNAL_SERVER_ERROR
             };
             ErrorBuilder::new(status)
-                .type_("https://temps.sh/probs/settings-update-failed")
+                .type_("https://web.casa/probs/settings-update-failed")
                 .title("Failed to Save Hardened Setting")
                 .detail(format!("Could not save baseline fix '{check_id}': {e}"))
                 .build()
@@ -405,7 +405,7 @@ pub async fn list_deletion_locks(
         .await
         .map_err(|e| {
             ErrorBuilder::new(StatusCode::INTERNAL_SERVER_ERROR)
-                .type_("https://temps.sh/probs/deletion-lock-query-failed")
+                .type_("https://web.casa/probs/deletion-lock-query-failed")
                 .title("Failed to Query Deletion Locks")
                 .detail(e.to_string())
                 .build()
@@ -464,7 +464,7 @@ pub async fn set_deletion_lock(
 
     if resource_id <= 0 {
         return Err(ErrorBuilder::new(StatusCode::BAD_REQUEST)
-            .type_("https://temps.sh/probs/invalid-resource-id")
+            .type_("https://web.casa/probs/invalid-resource-id")
             .title("Invalid Resource ID")
             .detail("resource_id must be a positive integer.")
             .build());
@@ -474,7 +474,7 @@ pub async fn set_deletion_lock(
         "project" => {
             if !auth.is_admin() && state.project_access_checker.is_none() {
                 return Err(ErrorBuilder::new(StatusCode::FORBIDDEN)
-                    .type_("https://temps.sh/probs/project-access-denied")
+                    .type_("https://web.casa/probs/project-access-denied")
                     .title("Project Access Denied")
                     .detail("Project access checker is unavailable; failing closed.")
                     .build());
@@ -494,7 +494,7 @@ pub async fn set_deletion_lock(
                     && !auth.has_permission(&webcasa_auth::Permission::SystemAdmin))
             {
                 return Err(ErrorBuilder::new(StatusCode::FORBIDDEN)
-                    .type_("https://temps.sh/probs/admin-required")
+                    .type_("https://web.casa/probs/admin-required")
                     .title("Administrator Access Required")
                     .detail(
                         "Managing managed-service deletion locks requires an unscoped administrator credential.",
@@ -504,7 +504,7 @@ pub async fn set_deletion_lock(
         }
         other => {
             return Err(ErrorBuilder::new(StatusCode::BAD_REQUEST)
-                .type_("https://temps.sh/probs/invalid-resource-type")
+                .type_("https://web.casa/probs/invalid-resource-type")
                 .title("Unsupported Resource Type")
                 .detail(format!(
                     "Unsupported resource_type '{other}'; expected 'project' or 'external_service'."
@@ -521,7 +521,7 @@ pub async fn set_deletion_lock(
                 .await
                 .map_err(|e| {
                     ErrorBuilder::new(StatusCode::INTERNAL_SERVER_ERROR)
-                        .type_("https://temps.sh/probs/deletion-lock-write-failed")
+                        .type_("https://web.casa/probs/deletion-lock-write-failed")
                         .title("Failed to Begin Deletion Lock Transaction")
                         .detail(e.to_string())
                         .build()
@@ -535,14 +535,14 @@ pub async fn set_deletion_lock(
                 .await
                 .map_err(|e| {
                     ErrorBuilder::new(StatusCode::INTERNAL_SERVER_ERROR)
-                        .type_("https://temps.sh/probs/deletion-lock-write-failed")
+                        .type_("https://web.casa/probs/deletion-lock-write-failed")
                         .title("Failed to Verify Project State")
                         .detail(e.to_string())
                         .build()
                 })?;
             let Some(row) = row else {
                 return Err(ErrorBuilder::new(StatusCode::NOT_FOUND)
-                    .type_("https://temps.sh/probs/project-not-found")
+                    .type_("https://web.casa/probs/project-not-found")
                     .title("Project Not Found")
                     .detail(format!("Project {resource_id} does not exist."))
                     .build());
@@ -553,7 +553,7 @@ pub async fn set_deletion_lock(
                 .unwrap_or(false);
             if is_deleted {
                 return Err(ErrorBuilder::new(StatusCode::CONFLICT)
-                    .type_("https://temps.sh/probs/project-deletion-in-progress")
+                    .type_("https://web.casa/probs/project-deletion-in-progress")
                     .title("Project Deletion In Progress")
                     .detail(format!(
                         "Project {resource_id} is already fenced for deletion and cannot be locked."
@@ -579,14 +579,14 @@ pub async fn set_deletion_lock(
             .await
             .map_err(|e| {
                 ErrorBuilder::new(StatusCode::INTERNAL_SERVER_ERROR)
-                    .type_("https://temps.sh/probs/deletion-lock-write-failed")
+                    .type_("https://web.casa/probs/deletion-lock-write-failed")
                     .title("Failed to Enable Deletion Lock")
                     .detail(e.to_string())
                     .build()
             })?;
             txn.commit().await.map_err(|e| {
                 ErrorBuilder::new(StatusCode::INTERNAL_SERVER_ERROR)
-                    .type_("https://temps.sh/probs/deletion-lock-write-failed")
+                    .type_("https://web.casa/probs/deletion-lock-write-failed")
                     .title("Failed to Commit Deletion Lock")
                     .detail(e.to_string())
                     .build()
@@ -669,7 +669,7 @@ pub async fn set_deletion_lock(
             .await
             .map_err(|e| {
                 ErrorBuilder::new(StatusCode::INTERNAL_SERVER_ERROR)
-                    .type_("https://temps.sh/probs/deletion-lock-write-failed")
+                    .type_("https://web.casa/probs/deletion-lock-write-failed")
                     .title("Failed to Disable Deletion Lock")
                     .detail(e.to_string())
                     .build()

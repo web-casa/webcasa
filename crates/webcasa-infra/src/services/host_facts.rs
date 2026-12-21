@@ -52,7 +52,7 @@ pub struct MemoryFact {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 pub struct DiskFact {
-    /// The mount point holding Temps' data directory.
+    /// The mount point holding Web.Casa's data directory.
     pub mount_point: String,
     pub total_bytes: u64,
     pub available_bytes: u64,
@@ -104,7 +104,7 @@ pub struct TailscaleFact {
     /// MagicDNS answered for this machine.
     pub magic_dns: bool,
     /// What was not read, and why. HTTPS certificates are only known through
-    /// tailscaled's LocalAPI, which Temps opens only with consent.
+    /// tailscaled's LocalAPI, which Web.Casa opens only with consent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub note: Option<String>,
 }

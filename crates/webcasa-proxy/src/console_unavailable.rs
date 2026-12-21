@@ -37,9 +37,9 @@ use webcasa_core::admin_gate::AdminGateConfig;
 use webcasa_core::console_startup::{ConsolePhase, ConsoleStartupFailure, ConsoleStartupState};
 
 /// Problem `type` URI for a console that failed to start.
-pub const CONSOLE_STARTUP_FAILED_TYPE: &str = "https://temps.sh/probs/console-startup-failed";
+pub const CONSOLE_STARTUP_FAILED_TYPE: &str = "https://web.casa/probs/console-startup-failed";
 /// Problem `type` URI for a console that is still starting.
-pub const CONSOLE_STARTING_TYPE: &str = "https://temps.sh/probs/console-starting";
+pub const CONSOLE_STARTING_TYPE: &str = "https://web.casa/probs/console-starting";
 
 /// How long a client should wait before retrying a still-starting console.
 pub const CONSOLE_STARTING_RETRY_AFTER_SECS: u64 = 5;

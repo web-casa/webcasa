@@ -287,7 +287,7 @@ pub fn parse_annotation(lower_body: &str) -> Option<(Vec<String>, bool)> {
     (!names.is_empty() && names.len() <= MAX_CAPABILITIES).then_some((names, verified))
 }
 
-/// How to fix a deployment whose entrypoint needs a Linux capability. Temps
+/// How to fix a deployment whose entrypoint needs a Linux capability. Web.Casa
 /// never applies it on its own: a person, or an agent they confirmed,
 /// changes the setting and redeploys.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
@@ -295,7 +295,7 @@ pub struct SuggestedFix {
     /// Capabilities the entrypoint binary carries, kernel names without
     /// `CAP_` (e.g. `NET_BIND_SERVICE`).
     pub required_capabilities: Vec<String>,
-    /// Whether Temps read them from the binary (true) or inferred them
+    /// Whether Web.Casa read them from the binary (true) or inferred them
     /// because it could not read its file capabilities (false).
     pub verified: bool,
     /// What to allow in the project's container security setting to fix it.

@@ -187,36 +187,36 @@ impl From<AiApprovalError> for Problem {
     fn from(err: AiApprovalError) -> Self {
         match err {
             AiApprovalError::NotFound { .. } => ErrorBuilder::new(StatusCode::NOT_FOUND)
-                .type_("https://temps.sh/probs/ai-approval-not-found")
+                .type_("https://web.casa/probs/ai-approval-not-found")
                 .title("AI Approval Not Found")
                 .detail(err.to_string())
                 .build(),
             AiApprovalError::Conflict { .. } => ErrorBuilder::new(StatusCode::CONFLICT)
-                .type_("https://temps.sh/probs/ai-approval-conflict")
+                .type_("https://web.casa/probs/ai-approval-conflict")
                 .title("AI Approval State Conflict")
                 .detail(err.to_string())
                 .build(),
             AiApprovalError::Forbidden { .. } => ErrorBuilder::new(StatusCode::FORBIDDEN)
-                .type_("https://temps.sh/probs/ai-approval-forbidden")
+                .type_("https://web.casa/probs/ai-approval-forbidden")
                 .title("AI Approval Forbidden")
                 .detail(err.to_string())
                 .build(),
             AiApprovalError::StepUpRequired { problem, .. } => *problem,
             AiApprovalError::InvalidPagination { .. } => ErrorBuilder::new(StatusCode::BAD_REQUEST)
-                .type_("https://temps.sh/probs/invalid-pagination")
+                .type_("https://web.casa/probs/invalid-pagination")
                 .title("Invalid Pagination")
                 .detail(err.to_string())
                 .build(),
             AiApprovalError::PayloadIntegrity { .. } => {
                 ErrorBuilder::new(StatusCode::INTERNAL_SERVER_ERROR)
-                    .type_("https://temps.sh/probs/ai-approval-integrity")
+                    .type_("https://web.casa/probs/ai-approval-integrity")
                     .title("AI Approval Integrity Failure")
                     .detail(err.to_string())
                     .build()
             }
             AiApprovalError::ExecutorUnavailable => {
                 ErrorBuilder::new(StatusCode::SERVICE_UNAVAILABLE)
-                    .type_("https://temps.sh/probs/ai-approval-executor-unavailable")
+                    .type_("https://web.casa/probs/ai-approval-executor-unavailable")
                     .title("AI Approval Executor Unavailable")
                     .detail(err.to_string())
                     .build()
@@ -225,7 +225,7 @@ impl From<AiApprovalError> for Problem {
             | AiApprovalError::Encryption { .. }
             | AiApprovalError::Serialization(_) => {
                 ErrorBuilder::new(StatusCode::INTERNAL_SERVER_ERROR)
-                    .type_("https://temps.sh/probs/ai-approval-internal")
+                    .type_("https://web.casa/probs/ai-approval-internal")
                     .title("AI Approval Internal Error")
                     .detail(err.to_string())
                     .build()
@@ -1056,7 +1056,7 @@ fn sha256_hex(input: &str) -> String {
 fn require_interactive_browser_session(auth: &AuthContext) -> Result<(), Problem> {
     if !auth.is_session() || auth.session_id().is_none() {
         return Err(ErrorBuilder::new(StatusCode::FORBIDDEN)
-            .type_("https://temps.sh/probs/browser-session-required")
+            .type_("https://web.casa/probs/browser-session-required")
             .title("Interactive Browser Session Required")
             .detail(
                 "Approving or rejecting guarded AI actions requires an interactive human browser \
@@ -1094,7 +1094,7 @@ pub async fn list_ai_approvals(
         && !auth.is_admin()
     {
         return Err(ErrorBuilder::new(StatusCode::FORBIDDEN)
-            .type_("https://temps.sh/probs/permission-denied")
+            .type_("https://web.casa/probs/permission-denied")
             .title("Permission Denied")
             .detail("Listing AI approvals requires projects:read or audit:read permission.")
             .build());

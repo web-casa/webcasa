@@ -112,7 +112,7 @@ impl From<node_pairings::Model> for NodePairingResponse {
 #[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct CreateNodePairingResponse {
     pub pairing: NodePairingResponse,
-    /// Run this on the node (a Linux machine; it uses sudo where it needs root). It installs Temps pinned to the release this server runs, pipes the pairing code into `temps join --pair -` (so the code stays out of the process list, sudo's log and the shell history), then installs the agent service.
+    /// Run this on the node (a Linux machine; it uses sudo where it needs root). It installs Web.Casa pinned to the release this server runs, pipes the pairing code into `webcasa join --pair -` (so the code stays out of the process list, sudo's log and the shell history), then installs the agent service.
     pub join_command: String,
 }
 
@@ -332,7 +332,7 @@ pub async fn create_node_pairing(
 /// console's Add worker command for Linux (see
 /// [`temps_core::worker_install`]), installing the release this server runs
 /// (the newest nightly build when it runs a build between releases), with
-/// the code piped to `temps join --pair -`.
+/// the code piped to `webcasa join --pair -`.
 fn join_command(code: &str, plane_build: &PlaneBuild) -> String {
     linux_pairing_command(code, &plane_build.worker_install())
 }

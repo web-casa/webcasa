@@ -39,17 +39,17 @@ use crate::services::*;
 /// Bound on reading the running container's healthcheck for a status read.
 const INSPECT_TIMEOUT: Duration = Duration::from_secs(5);
 
-/// Whether Temps can give this service's container a healthcheck, and
+/// Whether Web.Casa can give this service's container a healthcheck, and
 /// whether it can recreate it from here to apply one now.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
 pub struct HealthcheckCapability {
-    /// The container has a Docker healthcheck Temps builds, so overrides
+    /// The container has a Docker healthcheck Web.Casa builds, so overrides
     /// apply to it.
     pub configurable: bool,
     /// Why not, when `configurable` is false.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
-    /// Temps can recreate the container from here to apply the settings.
+    /// Web.Casa can recreate the container from here to apply the settings.
     pub can_apply_now: bool,
     /// Why not, when `can_apply_now` is false.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -74,7 +74,7 @@ pub struct ServiceHealthcheck {
     pub service_name: String,
     pub service_type: String,
     /// The engine whose built-in timings apply. Absent for a service whose
-    /// container has no healthcheck Temps builds.
+    /// container has no healthcheck Web.Casa builds.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub engine: Option<ManagedEngine>,
     pub capability: HealthcheckCapability,
@@ -93,7 +93,7 @@ pub struct ServiceHealthcheck {
     /// without them. Change or clear them to use them again.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub overrides_ignored_reason: Option<String>,
-    /// How long Temps waits for a new container of this engine to become
+    /// How long Web.Casa waits for a new container of this engine to become
     /// healthy; a check has to land inside it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub readiness_wait_secs: Option<u32>,

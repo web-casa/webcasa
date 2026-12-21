@@ -575,7 +575,7 @@ pub struct DnsRecordConflict {
     pub proxied: bool,
     /// Why the sync may not write the record, and what resolves it.
     pub reason: String,
-    /// Whether the record at this name can be adopted. Records another Temps
+    /// Whether the record at this name can be adopted. Records another Web.Casa
     /// workflow or installation owns, and ambiguous states, cannot: skip
     /// them, or resolve them at the provider and preview again.
     pub adoptable: bool,

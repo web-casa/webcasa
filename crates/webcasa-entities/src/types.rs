@@ -103,10 +103,10 @@ impl FromStr for ProjectType {
     }
 }
 
-/// Whether Temps runs a project's app.
+/// Whether Web.Casa runs a project's app.
 ///
 /// `External` projects run elsewhere (Vercel, Netlify, a VPS) and only send
-/// Temps their analytics, errors and traces; they are never deployed.
+/// Web.Casa their analytics, errors and traces; they are never deployed.
 #[derive(
     Debug,
     Clone,
@@ -147,7 +147,7 @@ impl Hosting {
         match self {
             Hosting::Hosted => None,
             Hosting::External => Some(format!(
-                "{project_name} runs outside Temps (hosting: external), so Temps does not \
+                "{project_name} runs outside Web.Casa (hosting: external), so Web.Casa does not \
                  deploy it. To deploy it here, switch it to hosted in the project's settings."
             )),
         }

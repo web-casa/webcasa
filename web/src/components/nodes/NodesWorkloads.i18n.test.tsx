@@ -434,7 +434,7 @@ describe('NodeSandboxesPanel i18n', () => {
     const partialWithMembers = evictionReportFromProblem(
       withHttpStatus(
         {
-          type: 'https://temps.sh/probs/sandbox-node-eviction-incomplete',
+          type: 'https://web.casa/probs/sandbox-node-eviction-incomplete',
           detail:
             'Destroyed 1 sandbox(es) on node worker-1, but 1 could not be destroyed.',
           destroyed: ['sbx_a'],
@@ -453,7 +453,7 @@ describe('NodeSandboxesPanel i18n', () => {
 
     const partialDetailOnly = evictionReportFromProblem({
       status: 503,
-      type: 'https://temps.sh/probs/sandbox-node-eviction-incomplete',
+      type: 'https://web.casa/probs/sandbox-node-eviction-incomplete',
       detail: 'Server raw detail: 2 sandboxes remained on worker-1.',
     })!
 

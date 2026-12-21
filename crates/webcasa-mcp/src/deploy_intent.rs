@@ -275,7 +275,7 @@ pub async fn get_project_diagnostic_bundle(
     .await
     .map_err(|e| {
         ErrorBuilder::new(StatusCode::FORBIDDEN)
-            .type_("https://temps.sh/probs/project-access-denied")
+            .type_("https://web.casa/probs/project-access-denied")
             .title("Project Access Denied")
             .detail(e.to_string())
             .build()
@@ -300,7 +300,7 @@ pub async fn get_project_diagnostic_bundle(
                 StatusCode::INTERNAL_SERVER_ERROR
             };
             ErrorBuilder::new(status)
-                .type_("https://temps.sh/probs/diagnostic-bundle-error")
+                .type_("https://web.casa/probs/diagnostic-bundle-error")
                 .title("Diagnostic Bundle Error")
                 .detail(e.to_string())
                 .build()

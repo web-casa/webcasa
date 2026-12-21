@@ -12,7 +12,7 @@ use utoipa::ToSchema;
 /// it silently depends on the server's `network_compression_method` default.
 /// ClickHouse 26.9 changed that default to ZSTD, after which every response
 /// that carries rows fails with `decompression error: incorrect magic
-/// number`. Temps therefore makes the choice itself and never leaves it to the
+/// number`. Web.Casa therefore makes the choice itself and never leaves it to the
 /// server default.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]

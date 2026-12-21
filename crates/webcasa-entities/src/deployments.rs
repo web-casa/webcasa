@@ -98,7 +98,7 @@ pub struct DeploymentMetadata {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub source_bundle_id: Option<i32>,
 
-    /// Uploaded source archive path in the Temps data directory.
+    /// Uploaded source archive path in the Web.Casa data directory.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub source_bundle_path: Option<String>,
 

@@ -15,7 +15,7 @@ pub fn check_permission_or_error(
 ) -> Result<(), impl IntoResponse> {
     if !auth.has_permission(&permission) {
         return Err(ErrorBuilder::new(StatusCode::FORBIDDEN)
-            .type_("https://temps.sh/probs/insufficient-permissions")
+            .type_("https://web.casa/probs/insufficient-permissions")
             .title("Insufficient Permissions")
             .detail(format!(
                 "This operation requires the {} permission",
@@ -73,7 +73,7 @@ macro_rules! handler_with_permission {
             // Check permission first
             if !$auth.0.has_permission(&$permission) {
                 return $crate::utils::error::ErrorBuilder::new(::axum::http::StatusCode::FORBIDDEN)
-                    .type_("https://temps.sh/probs/insufficient-permissions")
+                    .type_("https://web.casa/probs/insufficient-permissions")
                     .title("Insufficient Permissions")
                     .detail(format!("This operation requires the {} permission", $permission.to_string()))
                     .value("required_permission", $permission.to_string())

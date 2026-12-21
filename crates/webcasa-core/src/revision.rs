@@ -89,7 +89,7 @@ pub fn check_expected_revision(
 /// revisions so a client can tell its user the settings changed and re-read.
 pub fn stale_revision_problem(error: &StaleRevision) -> crate::problemdetails::Problem {
     crate::error_builder::ErrorBuilder::new(axum::http::StatusCode::CONFLICT)
-        .type_("https://temps.sh/probs/stale-revision")
+        .type_("https://web.casa/probs/stale-revision")
         .title("Settings Changed Since They Were Read")
         .detail(format!(
             "{error}. Read them again, reapply your change and save."

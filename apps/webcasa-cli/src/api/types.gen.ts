@@ -313,7 +313,7 @@ export type AgentSandboxSettings = {
      */
     memory_limit_mb?: number;
     /**
-     * Network access level: "full" (unrestricted), "restricted" (Temps network only), "none" (no network)
+     * Network access level: "full" (unrestricted), "restricted" (Web.Casa network only), "none" (no network)
      */
     network_mode?: string;
     /**
@@ -870,7 +870,7 @@ export type AppSettings = {
     analytics_retention?: AnalyticsRetentionSettings;
     /**
      * Admin preference for anonymous product telemetry (the events sent to
-     * the Temps maintainers by `temps-product-telemetry`; unrelated to Temps Cloud
+     * the Web.Casa maintainers by `temps-product-telemetry`; unrelated to Cloud
      * mirroring in `cloud.telemetry_enabled` and to OpenTelemetry ingest).
      *
      * - `None` (default) — the operator has not chosen; the built-in default
@@ -908,7 +908,7 @@ export type AppSettings = {
      */
     bunny_new_projects?: boolean;
     /**
-     * How Temps talks to the instance's ClickHouse server (wire compression
+     * How Web.Casa talks to the instance's ClickHouse server (wire compression
      * of query responses). Read once when the process starts, so a change
      * is applied by the next restart; the Settings API reports the mode the
      * running process actually uses next to the stored one.
@@ -945,10 +945,10 @@ export type AppSettings = {
      * HTTP-only install, and an install whose TLS is terminated upstream,
      * are both left alone.
      * - `Some(true)` — always redirect. For operators who terminate TLS at
-     * Temps but have not provisioned the cert through Temps.
+     * Web.Casa but have not provisioned the cert through Web.Casa.
      * - `Some(false)` — never redirect, even once a certificate exists.
      *
-     * Deliberately operator-set rather than inferred. Temps cannot tell
+     * Deliberately operator-set rather than inferred. Web.Casa cannot tell
      * "HTTPS terminated by an upstream CDN" apart from "plain HTTP" — both
      * arrive as a plaintext connection, and `X-Forwarded-Proto` is not
      * trustworthy from an arbitrary peer — so inferring `true` from an
@@ -1020,11 +1020,11 @@ export type AppSettings = {
      */
     insecure_tls?: boolean;
     /**
-     * URL that service containers use to reach the Temps API from *inside*
+     * URL that service containers use to reach the Web.Casa API from *inside*
      * the Docker network (OTLP metrics ingest, agent callbacks, etc.). On
      * Docker Desktop this defaults to `http://host.docker.internal:<console_port>`;
      * on Linux it requires the `host.docker.internal:host-gateway` host
-     * mapping (which Temps adds to provisioned containers). Distinct from
+     * mapping (which Web.Casa adds to provisioned containers). Distinct from
      * `external_url`, which is the public-facing address.
      */
     internal_url?: string | null;
@@ -1047,12 +1047,12 @@ export type AppSettings = {
      * Instance-wide defaults for the Docker healthcheck of managed service
      * containers. Owned by `PUT /external-services/healthcheck-defaults`,
      * which validates and audits them; the generic settings update
-     * preserves the stored value. Unset values use Temps' built-in timings.
+     * preserves the stored value. Unset values use Web.Casa's built-in timings.
      */
     managed_service_healthchecks?: ManagedServiceHealthcheckSettings;
     /**
      * MCP server settings (ADR-039). Off by default — enable via the Settings
-     * UI to expose the MCP endpoint to the Temps CLI wizard.
+     * UI to expose the MCP endpoint to the Web.Casa CLI wizard.
      */
     mcp_server?: McpServerSettings;
     /**
@@ -1098,7 +1098,7 @@ export type AppSettings = {
      */
     production_hostname_template?: string | null;
     /**
-     * Base URL handed to third parties that call back into Temps: email
+     * Base URL handed to third parties that call back into Web.Casa: email
      * open/click tracking, git provider webhooks, SES/SNS events, revenue
      * webhooks, the Sentry DSN (ADR-051). `None` (the default) falls back to
      * `external_url`, which is right whenever the console is publicly
@@ -1114,7 +1114,7 @@ export type AppSettings = {
      * autopack's `FROM node:22-slim`), turning them into
      * `{prefix}/node:22-slim`. Unlike `docker_registry` above — which
      * authenticates pulls to one *named* private registry a user's own image
-     * reference already points at — this rewrites Temps' own generated,
+     * reference already points at — this rewrites Web.Casa's own generated,
      * otherwise-anonymous `docker.io` references, for operators whose
      * internal registry is a path-prefixing reverse proxy rather than a
      * `registry-mirrors`-compatible pull-through cache (which needs no
@@ -1342,7 +1342,7 @@ export type AppSettingsResponse = {
      */
     proxy_port: number;
     /**
-     * Base URL handed to third parties that call back into Temps (ADR-051).
+     * Base URL handed to third parties that call back into Web.Casa (ADR-051).
      * `None` means callbacks use `external_url`; see
      * `GET /settings/public-ingress` for the effective value.
      */
@@ -1859,7 +1859,7 @@ export type BackupScheduleResponse = {
     id: number;
     /**
      * When `true`, every run also produces a `control_plane` backup
-     * (Temps's own Postgres). When `false`, only the external service
+     * (Web.Casa's own Postgres). When `false`, only the external service
      * fan-out happens.
      */
     include_control_plane: boolean;
@@ -2467,7 +2467,7 @@ export type CliLoginRequest = {
  * it silently depends on the server's `network_compression_method` default.
  * ClickHouse 26.9 changed that default to ZSTD, after which every response
  * that carries rows fails with `decompression error: incorrect magic
- * number`. Temps therefore makes the choice itself and never leaves it to the
+ * number`. Web.Casa therefore makes the choice itself and never leaves it to the
  * server default.
  */
 export type ClickHouseCompression = 'lz4' | 'none';
@@ -2594,11 +2594,11 @@ export type CloudSettings = {
      */
     backups_enabled?: boolean;
     /**
-     * Explicit operator consent to let Temps Cloud open this instance's
+     * Explicit operator consent to let Cloud open this instance's
      * console over the outbound relay, using managed OIDC authentication.
      * Default off for every enrollment path. Linking, including unattended
      * bootstrap, never enables console access; enable it explicitly in
-     * Settings > Temps Cloud or with `temps cloud console-access enable`.
+     * Settings > Cloud or with `webcasa cloud console-access enable`.
      */
     console_access_enabled?: boolean;
     /**
@@ -2606,7 +2606,7 @@ export type CloudSettings = {
      */
     notifications_enabled?: boolean;
     /**
-     * The `external_url` Temps Cloud last supplied to a control plane it
+     * The `external_url` Cloud last supplied to a control plane it
      * hosts (ADR-045). While `external_url` still holds it, Cloud may replace
      * it; a value the operator chose is never touched. Written only by
      * `ConfigService::apply_cloud_external_url`. `None` on a self-hosted
@@ -2665,7 +2665,7 @@ export type CloudSettings = {
      */
     telemetry_bulk_rate_limit_spans_per_sec?: number | null;
     /**
-     * Set once Temps Cloud's bootstrap file has applied its telemetry-export
+     * Set once the Cloud service's bootstrap file has applied its telemetry-export
      * consent (ADR-045 Amendment 2). Cloud drops that file on every upgrade
      * of a hosted plane; this makes the consent apply exactly once, so an
      * operator who later turns telemetry off is not overridden by the next
@@ -2785,7 +2785,7 @@ export type ClusterDnsResolversResponse = {
 /**
  * Cluster-DNS resolver settings (ADR-024, experimental beta).
  *
- * When `enabled`, the Temps control plane starts a Hickory DNS resolver and
+ * When `enabled`, the Web.Casa control plane starts a Hickory DNS resolver and
  * injects it as the first nameserver into every deployed container via
  * `HostConfig.Dns` — giving containers the ability to resolve `*.temps.local`
  * FQDNs for service-to-service communication. Worker nodes pick this flag up
@@ -3019,7 +3019,7 @@ export type ClusterNetworkNode = {
     in_use_reason?: string | null;
     name: string;
     /**
-     * What the node reported it already uses outside Temps.
+     * What the node reported it already uses outside Web.Casa.
      */
     occupied_ranges: Array<OccupiedRangeReport>;
     /**
@@ -3331,7 +3331,7 @@ export type ComposeHostStatusResponse = {
      */
     problem?: string | null;
     /**
-     * Whether every `docker compose config` option Temps needs is present.
+     * Whether every `docker compose config` option Web.Casa needs is present.
      */
     supported: boolean;
     version?: string | null;
@@ -3414,7 +3414,7 @@ export type ComposePortMapping = {
      */
     published?: number | null;
     /**
-     * Port inside the service container. Temps routes traffic to this port.
+     * Port inside the service container. Web.Casa routes traffic to this port.
      */
     target: number;
 };
@@ -3475,7 +3475,7 @@ export type ComposePreviewResponse = {
  */
 export type ComposePublicPort = {
     /**
-     * Optional user override for the public health probe. When absent, Temps
+     * Optional user override for the public health probe. When absent, Web.Casa
      * uses the path discovered from this service's Compose healthcheck.
      */
     healthCheckPath?: string | null;
@@ -3485,7 +3485,7 @@ export type ComposePublicPort = {
     port: number;
     /**
      * Optional port published on the Docker host by Compose. The proxy uses
-     * this port when Temps runs on the host or reaches a remote node.
+     * this port when Web.Casa runs on the host or reaches a remote node.
      */
     published?: number | null;
     /**
@@ -3516,8 +3516,8 @@ export type ComposeSecurityResponse = {
 
 /**
  * The specific well-known service family a compose service's image matches,
- * when it matches one Temps can deploy as a managed `external_services` row
- * instead. Drives the "deploy this as a Temps-managed service" recommendation
+ * when it matches one Web.Casa can deploy as a managed `external_services` row
+ * instead. Drives the "deploy this as a Web.Casa-managed service" recommendation
  * in `GitSettings.tsx` and the deploy-log message — kept separate from
  * `ComposeServiceSnapshot::looks_like_database` (which stays a plain bool)
  * because that field only gates the unrelated "may need elevated Linux
@@ -3538,7 +3538,7 @@ export type ComposeServicePreviewResponse = {
     /**
      * True when the image looks like a well-known database engine
      * (Postgres/MySQL/MariaDB/MongoDB/Redis and common forks) — a raw
-     * compose service never becomes a Temps-managed `external_services` row,
+     * compose service never becomes a Web.Casa-managed `external_services` row,
      * so it never gets backup/restore. Informational only.
      */
     looksLikeDatabase: boolean;
@@ -4244,12 +4244,12 @@ export type ContinuousArchiveSourceResponse = {
 };
 
 /**
- * Which of the two checks found containers cannot reach Temps.
+ * Which of the two checks found containers cannot reach Web.Casa.
  */
 export type ControlPlaneReachCause = 'address' | 'connection';
 
 /**
- * Whether containers reach Temps.
+ * Whether containers reach Web.Casa.
  */
 export type ControlPlaneReachState = 'reachable' | 'not_reachable' | 'unknown';
 
@@ -4309,11 +4309,11 @@ export type ControlPlaneResourceSettings = {
      */
     enforce_reservations?: boolean;
     /**
-     * CPU kept for Temps itself, in millicores. `None` = the default.
+     * CPU kept for Web.Casa itself, in millicores. `None` = the default.
      */
     system_reserved_cpu_millis?: number | null;
     /**
-     * Memory kept for Temps itself, in megabytes. `None` = the default.
+     * Memory kept for Web.Casa itself, in megabytes. `None` = the default.
      */
     system_reserved_memory_mb?: number | null;
 };
@@ -4420,7 +4420,7 @@ export type CreateBackupScheduleRequest = {
     enabled: boolean;
     /**
      * When `true` (default), every run also produces a `control_plane`
-     * backup of Temps's own database. Operators who use Temps purely as
+     * backup of Web.Casa's own database. Operators who use Web.Casa purely as
      * a backup orchestrator for external DBs can set this to `false` to
      * keep the run history focused on those services.
      */
@@ -4592,7 +4592,7 @@ export type CreateExternalServiceRequest = {
     /**
      * Optionally link the new service to this project as part of the same
      * request. The caller must have write access to the target project. If
-     * linking fails, Temps removes the newly created service so callers do
+     * linking fails, Web.Casa removes the newly created service so callers do
      * not have to recover an ambiguous half-created resource.
      */
     project_id?: number | null;
@@ -4787,7 +4787,7 @@ export type CreateNodePairingRequest = {
  */
 export type CreateNodePairingResponse = {
     /**
-     * Run this on the node (a Linux machine; it uses sudo where it needs root). It installs Temps pinned to the release this server runs, pipes the pairing code into `temps join --pair -` (so the code stays out of the process list, sudo's log and the shell history), then installs the agent service.
+     * Run this on the node (a Linux machine; it uses sudo where it needs root). It installs Web.Casa pinned to the release this server runs, pipes the pairing code into `webcasa join --pair -` (so the code stays out of the process list, sudo's log and the shell history), then installs the agent service.
      */
     join_command: string;
     pairing: NodePairingResponse;
@@ -5129,8 +5129,8 @@ export type CreateProjectRequest = {
     git_provider_connection_id?: number | null;
     git_url?: string | null;
     /**
-     * `external` for an app that runs elsewhere and only sends Temps its
-     * telemetry. Temps never deploys an external project. Defaults to
+     * `external` for an app that runs elsewhere and only sends Web.Casa its
+     * telemetry. Web.Casa never deploys an external project. Defaults to
      * `hosted`.
      */
     hosting?: Hosting;
@@ -5303,7 +5303,7 @@ export type CreateS3SourceRequest = {
     endpoint?: string | null;
     /**
      * Whether to use path-style addressing (default: true). Forced on for
-     * an IP-address endpoint and a Temps-managed object store.
+     * an IP-address endpoint and a Web.Casa-managed object store.
      */
     force_path_style?: boolean | null;
     /**
@@ -5612,7 +5612,7 @@ export type CronMonitorView = {
     alarm_id?: number | null;
     config?: MonitorConfig | null;
     /**
-     * Editing the configuration in Temps makes it authoritative over SDK config.
+     * Editing the configuration in Web.Casa makes it authoritative over SDK config.
      */
     configuration_source: string;
     consecutive_failures: number;
@@ -6048,7 +6048,7 @@ export type DeliveryRoutingPlan = {
 export type DeployFromImageRequest = {
     /**
      * Claim an image already present in the platform host's Docker daemon.
-     * Temps retags it into a generated project-owned namespace and records
+     * Web.Casa retags it into a generated project-owned namespace and records
      * its immutable image ID. Never set this for a registry image.
      */
     claim_local?: boolean;
@@ -6090,7 +6090,7 @@ export type DeployFromImageUploadQuery = {
      */
     health_check_path?: string | null;
     /**
-     * Deprecated display hint retained for wire compatibility. Temps always
+     * Deprecated display hint retained for wire compatibility. Web.Casa always
      * generates the actual project-scoped internal image reference.
      */
     tag?: string | null;
@@ -6486,7 +6486,7 @@ export type DeploymentEnvironmentResponse = {
     id: number;
     name: string;
     /**
-     * Why nobody can reach the environment; set only when Temps is sure.
+     * Why nobody can reach the environment; set only when Web.Casa is sure.
      */
     no_address_reason?: string | null;
     /**
@@ -6677,7 +6677,7 @@ export type DeploymentMetadata = {
      */
     sourceBundleId?: number | null;
     /**
-     * Uploaded source archive path in the Temps data directory.
+     * Uploaded source archive path in the Web.Casa data directory.
      */
     sourceBundlePath?: string | null;
     /**
@@ -6888,7 +6888,7 @@ export type DiscoverResponse = {
 export type DiskFact = {
     available_bytes: number;
     /**
-     * The mount point holding Temps' data directory.
+     * The mount point holding Web.Casa's data directory.
      */
     mount_point: string;
     total_bytes: number;
@@ -7389,7 +7389,7 @@ export type DnsRecordChange = {
  */
 export type DnsRecordConflict = {
     /**
-     * Whether the record at this name can be adopted. Records another Temps
+     * Whether the record at this name can be adopted. Records another Web.Casa
      * workflow or installation owns, and ambiguous states, cannot: skip
      * them, or resolve them at the provider and preview again.
      */
@@ -8333,7 +8333,7 @@ export type EndpointDto = {
  */
 export type EngineHealthcheckDefault = {
     /**
-     * Temps' own timings for the engine.
+     * Web.Casa's own timings for the engine.
      */
     builtin: HealthcheckTimings;
     /**
@@ -8342,7 +8342,7 @@ export type EngineHealthcheckDefault = {
     effective: ResolvedHealthcheck;
     engine: ManagedEngine;
     /**
-     * How long Temps waits for a new container of this engine to become
+     * How long Web.Casa waits for a new container of this engine to become
      * healthy; a check has to land inside it.
      */
     readiness_wait_secs: number;
@@ -8459,7 +8459,7 @@ export type EnvExampleVariable = {
 
 export type EnvExampleVariableResponse = {
     /**
-     * Temps can generate a value for it server-side (a session secret, not
+     * Web.Casa can generate a value for it server-side (a session secret, not
      * a credential for another service).
      */
     canGenerate?: boolean;
@@ -9009,7 +9009,7 @@ export type ExternalServiceBackupCapabilityResponse = {
     artifact: string;
     /**
      * Whether this running service can produce the physical WAL-G repository
-     * required by Temps Cloud. Logical dump fallback is intentionally not
+     * required by Cloud. Logical dump fallback is intentionally not
      * considered compatible.
      */
     cloud_backup_compatible: boolean;
@@ -9168,7 +9168,7 @@ export type FailureReportPreviewResponse = {
      */
     redacted_log: string;
     /**
-     * Whether "send to Temps" should be offered. False when the operator
+     * Whether "send to Web.Casa" should be offered. False when the operator
      * opted out via `TEMPS_TELEMETRY`. The GitHub-issue path is unaffected.
      */
     reporting_enabled: boolean;
@@ -9743,7 +9743,7 @@ export type HealthCheckEntryResponse = {
 };
 
 /**
- * Whether Temps can give this service's container a healthcheck, and
+ * Whether Web.Casa can give this service's container a healthcheck, and
  * whether it can recreate it from here to apply one now.
  */
 export type HealthcheckCapability = {
@@ -9752,11 +9752,11 @@ export type HealthcheckCapability = {
      */
     apply_now_reason?: string | null;
     /**
-     * Temps can recreate the container from here to apply the settings.
+     * Web.Casa can recreate the container from here to apply the settings.
      */
     can_apply_now: boolean;
     /**
-     * The container has a Docker healthcheck Temps builds, so overrides
+     * The container has a Docker healthcheck Web.Casa builds, so overrides
      * apply to it.
      */
     configurable: boolean;
@@ -9913,7 +9913,7 @@ export type HeartbeatApiRequest = {
     occupied_ranges?: Array<OccupiedRangeReport> | null;
     overlay?: OverlayHeartbeat | null;
     /**
-     * The overlay address of each running Temps container on the node, sent
+     * The overlay address of each running Web.Casa container on the node, sent
      * when the set changes. Absent from older agents.
      */
     overlay_addresses?: Array<OverlayAddressReport> | null;
@@ -9990,10 +9990,10 @@ export type HostFacts = {
 };
 
 /**
- * Whether Temps runs a project's app.
+ * Whether Web.Casa runs a project's app.
  *
  * `External` projects run elsewhere (Vercel, Netlify, a VPS) and only send
- * Temps their analytics, errors and traces; they are never deployed.
+ * Web.Casa their analytics, errors and traces; they are never deployed.
  */
 export type Hosting = 'hosted' | 'external';
 
@@ -10232,7 +10232,7 @@ export type IdenticalBuildsResponse = {
 /**
  * System-wide retention policy for locally-built deployment images.
  *
- * The nightly cleanup removes a Temps-built image only once *every*
+ * The nightly cleanup removes a Web.Casa-built image only once *every*
  * deployment that references it is older than the owning project's retention
  * window. Deleting an image makes rollback/promotion to that deployment
  * impossible, so the default is deliberately generous: it is a rollback
@@ -10315,7 +10315,7 @@ export type ImportExternalServiceRequest = {
      */
     container_id: string;
     /**
-     * Name to register the service as in Temps
+     * Name to register the service as in Web.Casa
      */
     name: string;
     /**
@@ -10781,7 +10781,7 @@ export type IngestHeader = {
 };
 
 /**
- * A kind of telemetry an app can send to Temps.
+ * A kind of telemetry an app can send to Web.Casa.
  */
 export type IngestSignal = 'analytics' | 'session_replay' | 'errors' | 'logs' | 'traces';
 
@@ -10856,7 +10856,7 @@ export type IngressSettingsResponse = {
     mode: EnvironmentIngressMode;
     project_id: number;
     /**
-     * Whether visitors must sign in to Temps.
+     * Whether visitors must sign in to Web.Casa.
      */
     require_login: boolean;
 };
@@ -11143,7 +11143,7 @@ export type KnownAiAgentsResponse = {
 /**
  * Settings of the managed KV service (the Redis container behind `/kv`).
  *
- * The Docker container is named `redis-<service name>`, so two Temps
+ * The Docker container is named `redis-<service name>`, so two Web.Casa
  * instances sharing one Docker daemon collide unless each has its own name.
  * An unset value follows the per-instance default (the pre-existing
  * `redis-temps-kv` for an install that already enabled KV, a name derived
@@ -11507,7 +11507,7 @@ export type ManagedDomainResponse = {
 };
 
 /**
- * Engines whose containers Temps manages and may need to replace.
+ * Engines whose containers Web.Casa manages and may need to replace.
  */
 export type ManagedEngine = 'postgres' | 'redis' | 'mariadb' | 'mongodb' | 'rustfs' | 'minio';
 
@@ -11527,7 +11527,7 @@ export type ManagedEnvironmentVariableSource = 'error_tracking' | 'open_telemetr
 
 /**
  * Instance-wide defaults for the Docker healthcheck every managed database
- * and storage container is created with. `None` inherits Temps' built-in
+ * and storage container is created with. `None` inherits Web.Casa's built-in
  * value for the engine; a service can override each value again. Bounds and
  * validation live with the healthcheck builder
  * (`temps_providers_core::healthcheck`).
@@ -11583,8 +11583,8 @@ export type Maturity = 'stable' | 'beta' | 'experimental';
 /**
  * MCP server settings (ADR-039).
  *
- * The MCP endpoint lets AI tools (e.g. the Temps CLI wizard) interact with
- * this Temps instance through the Model Context Protocol.  Disabled by
+ * The MCP endpoint lets AI tools (e.g. the Web.Casa CLI wizard) interact with
+ * this Web.Casa instance through the Model Context Protocol.  Disabled by
  * default so new installs do not expose the endpoint until the operator
  * explicitly opts in.
  *
@@ -12998,7 +12998,7 @@ export type NotImportedWorkload = {
  */
 export type NotificationDeliveryCoverageResponse = {
     /**
-     * Whether Temps Cloud also delivers notifications from this instance.
+     * Whether Cloud also delivers notifications from this instance.
      */
     cloud_delivery: boolean;
     /**
@@ -13148,7 +13148,7 @@ export type ObservabilityRetentionSettings = {
 };
 
 /**
- * One IPv4 range a node already uses outside Temps (ADR 056).
+ * One IPv4 range a node already uses outside Web.Casa (ADR 056).
  */
 export type OccupiedRangeReport = {
     /**
@@ -13178,7 +13178,7 @@ export type OidcProviderResponse = {
     issuer_url: string;
     jit_provisioning: boolean;
     /**
-     * ADR-045 §4: true only for the provider Temps Cloud provisions for
+     * ADR-045 §4: true only for the provider Cloud provisions for
      * console access. The admin UI should disable edit/delete controls for
      * such a row — the API itself refuses those requests regardless
      * (`OidcError::ManagedByCloudEdit`/`ManagedByCloudDelete`).
@@ -14303,7 +14303,7 @@ export type PlatformInfo = {
      */
     platforms: Array<string>;
     /**
-     * Version of the Temps server answering (e.g., "0.1.0-beta.67"), so a
+     * Version of the Web.Casa server answering (e.g., "0.1.0-beta.67"), so a
      * client can check "is this server new enough" with any key.
      */
     version: string;
@@ -14507,7 +14507,7 @@ export type PreviewDomainDeliveryBindingRequest = {
 export type PreviewGatewaySettings = {
     /**
      * When true (default), the supervisor will pull and apply the image
-     * pinned in the Temps binary on every startup. When false, the
+     * pinned in the Web.Casa binary on every startup. When false, the
      * currently-running image is left alone — operators upgrade manually
      * from the settings UI.
      */
@@ -14515,9 +14515,9 @@ export type PreviewGatewaySettings = {
     /**
      * Docker container name for this instance's gateway.
      *
-     * A single Temps install owns the whole host, so the default is fine and
+     * A single Web.Casa install owns the whole host, so the default is fine and
      * operators never need to touch this. It exists for the case where
-     * several Temps instances share one Docker daemon — most obviously a
+     * several Web.Casa instances share one Docker daemon — most obviously a
      * development machine with multiple checkouts running at once.
      *
      * Without it those instances silently fight: the `shared_secret` is
@@ -14530,7 +14530,7 @@ export type PreviewGatewaySettings = {
      */
     container_name?: string;
     /**
-     * Whether Temps runs the shared preview gateway. While false its
+     * Whether Web.Casa runs the shared preview gateway. While false its
      * containers are removed, so workspace preview URLs are not served.
      */
     enabled?: boolean;
@@ -14540,7 +14540,7 @@ export type PreviewGatewaySettings = {
      */
     host_port?: number;
     /**
-     * Docker image reference. Empty follows this Temps release's digest;
+     * Docker image reference. Empty follows this Web.Casa release's digest;
      * a nonempty value is an explicit operator pin.
      */
     image?: string;
@@ -14580,8 +14580,8 @@ export type PrivateIngressConsent = {
      */
     listen: string;
     /**
-     * Temps may write its own entries in tailscaled's Serve configuration
-     * (ADR 065 D2). Without it Temps never opens the LocalAPI for writing.
+     * Web.Casa may write its own entries in tailscaled's Serve configuration
+     * (ADR 065 D2). Without it Web.Casa never opens the LocalAPI for writing.
      */
     tailscale_serve?: boolean;
     /**
@@ -14886,7 +14886,7 @@ export type ProjectGroupMemberResponse = {
      */
     follows_repository?: boolean | null;
     /**
-     * `external` for a service whose app runs outside Temps.
+     * `external` for a service whose app runs outside Web.Casa.
      */
     hosting: Hosting;
     id: number;
@@ -15053,9 +15053,9 @@ export type ProjectIpAccessResponse = {
     updated_at?: string | null;
     uptime_monitor_block?: UptimeMonitorIpBlock | null;
     /**
-     * Things the operator should know about the saved policy, such as Temps
+     * Things the operator should know about the saved policy, such as Web.Casa
      * not being able to tell how visitors arrive (ADR 064 D9), or the policy
-     * refusing Temps' own uptime monitor.
+     * refusing Web.Casa's own uptime monitor.
      */
     warnings?: Array<string>;
 };
@@ -15138,7 +15138,7 @@ export type ProjectResponse = {
     enable_preview_environments: boolean;
     /**
      * Opt-in to native error-tracking source context (false = off). When on,
-     * Temps stores uploaded source files and shows source code in stack traces.
+     * Web.Casa stores uploaded source files and shows source code in stack traces.
      */
     error_source_context_enabled: boolean;
     /**
@@ -15163,7 +15163,7 @@ export type ProjectResponse = {
      */
     git_url?: string | null;
     /**
-     * GitHub repository webhook ID Temps registered on the connected
+     * GitHub repository webhook ID Web.Casa registered on the connected
      * repository. Only GitHub connections that are not a GitHub App (personal
      * access token, OAuth) get one; App connections receive pushes through the
      * App webhook. `null` when none is installed (another provider, a GitHub
@@ -15177,9 +15177,9 @@ export type ProjectResponse = {
      */
     gitlab_webhook_id?: number | null;
     /**
-     * `hosted`: Temps builds and runs the app. `external`: the app runs
-     * elsewhere (Vercel, Netlify, a VPS) and only sends Temps its analytics,
-     * errors and traces; Temps never deploys it.
+     * `hosted`: Web.Casa builds and runs the app. `external`: the app runs
+     * elsewhere (Vercel, Netlify, a VPS) and only sends Web.Casa its analytics,
+     * errors and traces; Web.Casa never deploys it.
      */
     hosting: Hosting;
     id: number;
@@ -15190,7 +15190,7 @@ export type ProjectResponse = {
     image_retention_hours?: number | null;
     /**
      * Whether this service runs a plugin, or was created to run one and has
-     * not been deployed yet. Temps reaches a plugin inside its container; the
+     * not been deployed yet. Web.Casa reaches a plugin inside its container; the
      * service's own address is not one people open.
      */
     is_plugin: boolean;
@@ -15242,8 +15242,8 @@ export type ProjectResponse = {
     repo_owner?: string | null;
     /**
      * When true, `/api/_temps*` and `/api/otel*` requests on this project's
-     * domains go to the project's app instead of this Temps instance's
-     * console. Only for an app that is itself a Temps console or API.
+     * domains go to the project's app instead of this Web.Casa instance's
+     * console. Only for an app that is itself a Web.Casa console or API.
      */
     serves_own_temps_api: boolean;
     /**
@@ -15724,13 +15724,13 @@ export type PublicComposeServicePreview = {
     /**
      * True when the image looks like a well-known database engine
      * (Postgres/MySQL/MariaDB/MongoDB/Redis and common forks) — a raw
-     * compose service never becomes a Temps-managed `external_services` row,
+     * compose service never becomes a Web.Casa-managed `external_services` row,
      * so it never gets backup/restore. Informational only.
      */
     looks_like_database: boolean;
     name: string;
     /**
-     * Ports declared by Compose. `target` is the container port Temps can
+     * Ports declared by Compose. `target` is the container port Web.Casa can
      * route to; `published` is only the optional Docker host port.
      */
     ports: Array<ComposePortMapping>;
@@ -15768,7 +15768,7 @@ export type PublicEnvExampleResponse = {
 };
 
 /**
- * Public hostname generation mode for Temps-managed preview routes.
+ * Public hostname generation mode for Web.Casa-managed preview routes.
  *
  * The mode is stored per managed domain (`dns_managed_domains.generated_hostname_mode`)
  * rather than globally, so a provider such as Cloudflare can offer the flat layout
@@ -15897,7 +15897,7 @@ export type PublicIngressSource = 'explicit' | 'external_url_fallback';
  */
 export type PublicIngressStatusResponse = {
     /**
-     * `false` when Temps can tell from its own configuration that a third
+     * `false` when Web.Casa can tell from its own configuration that a third
      * party cannot reach `effective_url`. `true` is not a guarantee: a
      * firewall, VPN or identity-aware proxy in front of the host is
      * invisible from here.
@@ -16234,7 +16234,7 @@ export type ReadRowsQuery = {
 };
 
 /**
- * What the operator can do about a failed initialization. Temps never
+ * What the operator can do about a failed initialization. Web.Casa never
  * does any of these on its own.
  */
 export type ReadinessNextAction = 'view_logs' | 'retry' | 'try_another_image' | 'recreate_with_fresh_volumes';
@@ -16701,7 +16701,7 @@ export type RepositoryComposeServicesResponse = {
 
 export type RepositoryEnvExampleResponse = {
     /**
-     * Every database Temps can create, the suggested ones first (strongest
+     * Every database Web.Casa can create, the suggested ones first (strongest
      * evidence first), each with the keys it would fill.
      */
     databases?: Array<DatabaseOptionResponse>;
@@ -17364,7 +17364,7 @@ export type RestoredDatabasesReport = {
      */
     roles: Array<RestoredRole>;
     /**
-     * A list was longer than Temps keeps and was cut.
+     * A list was longer than Web.Casa keeps and was cut.
      */
     truncated: boolean;
 };
@@ -17709,16 +17709,16 @@ export type S3SourceResponse = {
     id: number;
     is_default: boolean;
     /**
-     * True when this source was auto-provisioned by a Temps Cloud link
+     * True when this source was auto-provisioned by a Cloud link
      * rather than entered by an operator. Managed sources cannot be edited
-     * or deleted from this API; disconnect Temps Cloud to remove one.
+     * or deleted from this API; disconnect Cloud to remove one.
      */
     managed_by_cloud: boolean;
     name: string;
     /**
      * Why `effective_force_path_style` has its value: the source's own
      * setting, or forced because the endpoint is an IP address or a
-     * Temps-managed object store.
+     * Web.Casa-managed object store.
      */
     path_style_reason: PathStyleReason;
     region: string;
@@ -18445,8 +18445,8 @@ export type ServiceDownAlertResponse = {
     /**
      * How many notification destinations *currently* receive alerts of
      * `alert_severity`: enabled providers on enabled routes covering it,
-     * plus Temps Cloud. This is today's configuration, not a record of who
-     * received this alarm — Temps does not track per-alarm delivery.
+     * plus Cloud. This is today's configuration, not a record of who
+     * received this alarm — Web.Casa does not track per-alarm delivery.
      * `null` when it could not be determined.
      */
     notification_destinations?: number | null;
@@ -18526,7 +18526,7 @@ export type ServiceHealthcheck = {
      */
     pending_recreate: boolean;
     /**
-     * How long Temps waits for a new container of this engine to become
+     * How long Web.Casa waits for a new container of this engine to become
      * healthy; a check has to land inside it.
      */
     readiness_wait_secs?: number | null;
@@ -18657,7 +18657,7 @@ export type ServicePlan = {
     /**
      * Environment variable key mappings: source_key -> temps_key
      *
-     * For example, Vercel's `POSTGRES_URL` might map to Temps' `DATABASE_URL`.
+     * For example, Vercel's `POSTGRES_URL` might map to Web.Casa's `DATABASE_URL`.
      * Both keys will be set during migration so the app works with either.
      */
     env_var_mappings?: {
@@ -18668,7 +18668,7 @@ export type ServicePlan = {
      */
     name: string;
     /**
-     * Parameters for creating the service in Temps
+     * Parameters for creating the service in Web.Casa
      */
     parameters?: {
         [key: string]: unknown;
@@ -19123,12 +19123,12 @@ export type SetNodeResourcesRequest = {
 };
 
 /**
- * Whether Temps runs a project's app or only observes an app running
+ * Whether Web.Casa runs a project's app or only observes an app running
  * elsewhere.
  */
 export type SetProjectHostingRequest = {
     /**
-     * `external` stops Temps from deploying the project (deployments already
+     * `external` stops Web.Casa from deploying the project (deployments already
      * running keep running until stopped); `hosted` lets it deploy again.
      */
     hosting: Hosting;
@@ -19657,7 +19657,7 @@ export type SourceArchiveUpload = {
 /**
  * Entry in the source backup index. Covers both DB-tracked backups
  * (have a row in `backups`) and S3-scan discoveries (raw S3 objects with
- * no DB row — used for disaster-recovery from another Temps instance).
+ * no DB row — used for disaster-recovery from another Web.Casa instance).
  */
 export type SourceBackupEntry = {
     /**
@@ -19719,9 +19719,9 @@ export type SourceBackupEntry = {
      */
     size_bytes?: number | null;
     /**
-     * Provenance: "db" for rows in this Temps, "s3_scan" for objects
+     * Provenance: "db" for rows in this Web.Casa, "s3_scan" for objects
      * discovered by the S3 bucket walk (e.g., backups made by another
-     * Temps instance).
+     * Web.Casa instance).
      */
     source: string;
     /**
@@ -19918,12 +19918,12 @@ export type StartRestoreRequest = RestoreRequestMode & {
     /**
      * DB id of the backup to restore from. Either `backup_id` or
      * `backup_location` MUST be provided. Use `backup_id` when restoring
-     * a backup this Temps instance recorded.
+     * a backup this Web.Casa instance recorded.
      */
     backup_id?: number | null;
     /**
      * Raw S3 URL / key of the backup — used when restoring a backup
-     * discovered by S3 scan (i.e., produced by another Temps instance).
+     * discovered by S3 scan (i.e., produced by another Web.Casa instance).
      * Requires `backup_engine` and `s3_source_id` to also be set.
      */
     backup_location?: string | null;
@@ -20024,7 +20024,7 @@ export type StatsFilters = {
     device_type?: string | null;
     environment_id?: number | null;
     /**
-     * Exclude Temps status-monitor traffic, including legacy rows written
+     * Exclude Web.Casa status-monitor traffic, including legacy rows written
      * before monitor requests received their own `request_source` value.
      */
     exclude_synthetic?: boolean;
@@ -20096,7 +20096,7 @@ export type StepUpResponse = {
 };
 
 /**
- * How to fix a deployment whose entrypoint needs a Linux capability. Temps
+ * How to fix a deployment whose entrypoint needs a Linux capability. Web.Casa
  * never applies it on its own: a person, or an agent they confirmed,
  * changes the setting and redeploys.
  */
@@ -20130,7 +20130,7 @@ export type SuggestedFix = {
      */
     setting_path?: string | null;
     /**
-     * Whether Temps read them from the binary (true) or inferred them
+     * Whether Web.Casa read them from the binary (true) or inferred them
      * because it could not read its file capabilities (false).
      */
     verified: boolean;
@@ -20159,7 +20159,7 @@ export type SyncedRepositoryListQuery = {
 };
 
 /**
- * The capacity Temps keeps for itself on a node: a scheduling deduction,
+ * The capacity Web.Casa keeps for itself on a node: a scheduling deduction,
  * not a CPU priority (ADR-055 §5).
  */
 export type SystemReserved = {
@@ -20188,7 +20188,7 @@ export type TailscaleFact = {
     magic_dns: boolean;
     /**
      * What was not read, and why. HTTPS certificates are only known through
-     * tailscaled's LocalAPI, which Temps opens only with consent.
+     * tailscaled's LocalAPI, which Web.Casa opens only with consent.
      */
     note?: string | null;
     /**
@@ -20850,7 +20850,7 @@ export type TokenRenewalRequest = {
 export type TraefikDiscoveredRouteListResponse = {
     /**
      * Labelled containers found by the last reconciliation that were NOT
-     * adopted (host owned by a Temps route, or claimed by another container).
+     * adopted (host owned by a Web.Casa route, or claimed by another container).
      * These have no row of their own — without surfacing them here the
      * operator sees nothing at all for a container they labelled.
      */
@@ -21005,7 +21005,7 @@ export type TraefikReconciliationResponse = {
     routes_unchanged: number;
     routes_upserted: number;
     /**
-     * Containers skipped because Temps deployed them (they already have a
+     * Containers skipped because Web.Casa deployed them (they already have a
      * route and must never re-derive one from labels they control).
      */
     skipped_temps_managed: number;
@@ -21078,7 +21078,7 @@ export type TrafficAggregationRequest = {
     environment_id?: number | null;
     filters?: Array<TrafficFilter>;
     /**
-     * Include Temps status-monitor requests. They are excluded by default.
+     * Include Web.Casa status-monitor requests. They are excluded by default.
      */
     include_synthetic?: boolean;
     /**
@@ -21211,7 +21211,7 @@ export type UndrainNodeResponse = {
  */
 export type UnsupportedFeature = {
     /**
-     * Suggested alternative in Temps (if any)
+     * Suggested alternative in Web.Casa (if any)
      */
     alternative?: string | null;
     /**
@@ -21430,7 +21430,7 @@ export type UpdateClusterNetworkRequest = {
      * New cluster overlay network name (ADR 059); keeps the current one
      * when omitted. At most 9 characters: a lowercase letter, then lowercase
      * letters, digits, `-` or `_`. Hosts build the renamed network beside
-     * the old one, which Temps never removes; containers move onto it as
+     * the old one, which Web.Casa never removes; containers move onto it as
      * they are redeployed.
      */
     overlay_network_name?: string | null;
@@ -22143,8 +22143,8 @@ export type UpdateProjectSettingsRequest = {
     repo_owner?: string | null;
     /**
      * Send `/api/_temps*` and `/api/otel*` requests on this project's domains
-     * to the project's app instead of this Temps instance's console. Turn on
-     * only when the app is itself a Temps console or API: with it on, this
+     * to the project's app instead of this Web.Casa instance's console. Turn on
+     * only when the app is itself a Web.Casa console or API: with it on, this
      * instance's analytics and OpenTelemetry ingest stop receiving the
      * project's traffic. Omit to leave unchanged.
      */
@@ -22539,7 +22539,7 @@ export type UpgradeServiceTemplateRequest = {
 export type UptimeMonitorBlockReason = 'not_allow_listed' | 'deny_listed' | 'unreadable';
 
 /**
- * A saved IP access policy refuses Temps' managed uptime monitor, so the
+ * A saved IP access policy refuses Web.Casa's managed uptime monitor, so the
  * monitor sees a 403 instead of the app.
  */
 export type UptimeMonitorIpBlock = {
@@ -22562,7 +22562,7 @@ export type UptimeMonitorIpBlock = {
     message: string;
     mode: IpAccessMode;
     /**
-     * Every address Temps' uptime monitor connects from on this server.
+     * Every address Web.Casa's uptime monitor connects from on this server.
      */
     monitor_addresses: Array<string>;
     /**
@@ -23422,7 +23422,7 @@ export type AppSettingsWritable = {
     analytics_retention?: AnalyticsRetentionSettings;
     /**
      * Admin preference for anonymous product telemetry (the events sent to
-     * the Temps maintainers by `temps-product-telemetry`; unrelated to Temps Cloud
+     * the Web.Casa maintainers by `temps-product-telemetry`; unrelated to Cloud
      * mirroring in `cloud.telemetry_enabled` and to OpenTelemetry ingest).
      *
      * - `None` (default) — the operator has not chosen; the built-in default
@@ -23460,7 +23460,7 @@ export type AppSettingsWritable = {
      */
     bunny_new_projects?: boolean;
     /**
-     * How Temps talks to the instance's ClickHouse server (wire compression
+     * How Web.Casa talks to the instance's ClickHouse server (wire compression
      * of query responses). Read once when the process starts, so a change
      * is applied by the next restart; the Settings API reports the mode the
      * running process actually uses next to the stored one.
@@ -23497,10 +23497,10 @@ export type AppSettingsWritable = {
      * HTTP-only install, and an install whose TLS is terminated upstream,
      * are both left alone.
      * - `Some(true)` — always redirect. For operators who terminate TLS at
-     * Temps but have not provisioned the cert through Temps.
+     * Web.Casa but have not provisioned the cert through Web.Casa.
      * - `Some(false)` — never redirect, even once a certificate exists.
      *
-     * Deliberately operator-set rather than inferred. Temps cannot tell
+     * Deliberately operator-set rather than inferred. Web.Casa cannot tell
      * "HTTPS terminated by an upstream CDN" apart from "plain HTTP" — both
      * arrive as a plaintext connection, and `X-Forwarded-Proto` is not
      * trustworthy from an arbitrary peer — so inferring `true` from an
@@ -23572,11 +23572,11 @@ export type AppSettingsWritable = {
      */
     insecure_tls?: boolean;
     /**
-     * URL that service containers use to reach the Temps API from *inside*
+     * URL that service containers use to reach the Web.Casa API from *inside*
      * the Docker network (OTLP metrics ingest, agent callbacks, etc.). On
      * Docker Desktop this defaults to `http://host.docker.internal:<console_port>`;
      * on Linux it requires the `host.docker.internal:host-gateway` host
-     * mapping (which Temps adds to provisioned containers). Distinct from
+     * mapping (which Web.Casa adds to provisioned containers). Distinct from
      * `external_url`, which is the public-facing address.
      */
     internal_url?: string | null;
@@ -23599,12 +23599,12 @@ export type AppSettingsWritable = {
      * Instance-wide defaults for the Docker healthcheck of managed service
      * containers. Owned by `PUT /external-services/healthcheck-defaults`,
      * which validates and audits them; the generic settings update
-     * preserves the stored value. Unset values use Temps' built-in timings.
+     * preserves the stored value. Unset values use Web.Casa's built-in timings.
      */
     managed_service_healthchecks?: ManagedServiceHealthcheckSettings;
     /**
      * MCP server settings (ADR-039). Off by default — enable via the Settings
-     * UI to expose the MCP endpoint to the Temps CLI wizard.
+     * UI to expose the MCP endpoint to the Web.Casa CLI wizard.
      */
     mcp_server?: McpServerSettings;
     /**
@@ -23650,7 +23650,7 @@ export type AppSettingsWritable = {
      */
     production_hostname_template?: string | null;
     /**
-     * Base URL handed to third parties that call back into Temps: email
+     * Base URL handed to third parties that call back into Web.Casa: email
      * open/click tracking, git provider webhooks, SES/SNS events, revenue
      * webhooks, the Sentry DSN (ADR-051). `None` (the default) falls back to
      * `external_url`, which is right whenever the console is publicly
@@ -23666,7 +23666,7 @@ export type AppSettingsWritable = {
      * autopack's `FROM node:22-slim`), turning them into
      * `{prefix}/node:22-slim`. Unlike `docker_registry` above — which
      * authenticates pulls to one *named* private registry a user's own image
-     * reference already points at — this rewrites Temps' own generated,
+     * reference already points at — this rewrites Web.Casa's own generated,
      * otherwise-anonymous `docker.io` references, for operators whose
      * internal registry is a path-prefixing reverse proxy rather than a
      * `registry-mirrors`-compatible pull-through cache (which needs no
@@ -23839,16 +23839,16 @@ export type S3SourceResponseWritable = {
     id: number;
     is_default: boolean;
     /**
-     * True when this source was auto-provisioned by a Temps Cloud link
+     * True when this source was auto-provisioned by a Cloud link
      * rather than entered by an operator. Managed sources cannot be edited
-     * or deleted from this API; disconnect Temps Cloud to remove one.
+     * or deleted from this API; disconnect Cloud to remove one.
      */
     managed_by_cloud: boolean;
     name: string;
     /**
      * Why `effective_force_path_style` has its value: the source's own
      * setting, or forced because the endpoint is an IP address or a
-     * Temps-managed object store.
+     * Web.Casa-managed object store.
      */
     path_style_reason: PathStyleReason;
     region: string;
@@ -25754,7 +25754,7 @@ export type ListSourceBackupsData = {
     query?: {
         /**
          * When `true`, scan the S3 bucket for backups not tracked in the
-         * local database (useful after disaster-recovery from another Temps
+         * local database (useful after disaster-recovery from another Web.Casa
          * instance).  Defaults to `false` — the fast DB-only path.
          */
         include_s3_scan?: boolean;
@@ -30097,7 +30097,7 @@ export type UpdateServiceHealthcheckErrors = {
      */
     404: ProblemDetails;
     /**
-     * The service's container has no healthcheck Temps builds
+     * The service's container has no healthcheck Web.Casa builds
      */
     409: ProblemDetails;
     /**
@@ -30143,7 +30143,7 @@ export type ApplyServiceHealthcheckErrors = {
      */
     404: ProblemDetails;
     /**
-     * Temps will not recreate this container from here (not running, local workloads disabled, a cluster, worker or imported container), or the recreate was refused to protect its data
+     * Web.Casa will not recreate this container from here (not running, local workloads disabled, a cluster, worker or imported container), or the recreate was refused to protect its data
      */
     409: ProblemDetails;
     /**
@@ -31951,7 +31951,7 @@ export type GetPostgresWalHealthData = {
 
 export type GetPostgresWalHealthErrors = {
     /**
-     * Service not found, or no WAL snapshot available. Type `https://temps.sh/probs/wal-health-not-checked` with `reason` and `checked_at` when the last check could not run
+     * Service not found, or no WAL snapshot available. Type `https://web.casa/probs/wal-health-not-checked` with `reason` and `checked_at` when the last check could not run
      */
     404: unknown;
     /**
@@ -35143,7 +35143,7 @@ export type CreateIngressLoginGrantErrors = {
      */
     404: ProblemDetails;
     /**
-     * The environment or sandbox preview does not require a Temps login
+     * The environment or sandbox preview does not require a Web.Casa login
      */
     409: ProblemDetails;
     /**
@@ -35188,7 +35188,7 @@ export type CreateSandboxPreviewSessionErrors = {
      */
     404: ProblemDetails;
     /**
-     * The sandbox's preview does not ask for a Temps login (it is public or password-protected): load the URL as it is, or use a preview link
+     * The sandbox's preview does not ask for a Web.Casa login (it is public or password-protected): load the URL as it is, or use a preview link
      */
     409: ProblemDetails;
     /**
@@ -46035,7 +46035,7 @@ export type DeployFromImageUploadData = {
     };
     query?: {
         /**
-         * Deprecated display hint retained for wire compatibility. Temps always
+         * Deprecated display hint retained for wire compatibility. Web.Casa always
          * generates the actual project-scoped internal image reference.
          */
         tag?: string | null;
@@ -49334,7 +49334,7 @@ export type GetProxyLogsData = {
          */
         client_ip?: string | null;
         /**
-         * Exclude Temps status-monitor requests, including legacy monitor rows
+         * Exclude Web.Casa status-monitor requests, including legacy monitor rows
          * identified only by their user-agent.
          */
         exclude_synthetic?: boolean | null;

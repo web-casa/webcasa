@@ -425,7 +425,7 @@ impl AuditOperation for ExternalServiceTlsModeChangedAudit {
     }
 }
 
-/// An administrator confirmed, and Temps performed, the recreate of an
+/// An administrator confirmed, and Web.Casa performed, the recreate of an
 /// `enforce`-mode database's container from its workload spec.
 #[derive(Debug, Clone, Serialize)]
 pub struct ExternalServiceWorkloadRecreatedAudit {

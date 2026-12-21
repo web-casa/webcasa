@@ -202,21 +202,21 @@ impl From<crate::jobs::configure_crons::CronConfigError> for Problem {
         match error {
             crate::jobs::configure_crons::CronConfigError::DatabaseError(msg) => {
                 ErrorBuilder::new(StatusCode::INTERNAL_SERVER_ERROR)
-                    .type_("https://temps.sh/probs/cron-database-error")
+                    .type_("https://web.casa/probs/cron-database-error")
                     .title("Database Error")
                     .detail(&msg)
                     .build()
             }
             crate::jobs::configure_crons::CronConfigError::InvalidSchedule(msg) => {
                 ErrorBuilder::new(StatusCode::BAD_REQUEST)
-                    .type_("https://temps.sh/probs/invalid-cron-schedule")
+                    .type_("https://web.casa/probs/invalid-cron-schedule")
                     .title("Invalid Cron Schedule")
                     .detail(&msg)
                     .build()
             }
             crate::jobs::configure_crons::CronConfigError::ConfigError(msg) => {
                 ErrorBuilder::new(StatusCode::BAD_REQUEST)
-                    .type_("https://temps.sh/probs/cron-config-error")
+                    .type_("https://web.casa/probs/cron-config-error")
                     .title("Configuration Error")
                     .detail(&msg)
                     .build()

@@ -281,7 +281,7 @@ pub async fn get_service_healthcheck(
         (status = 401, description = "Unauthorized", body = webcasa_core::problemdetails::ProblemDetails),
         (status = 403, description = "Insufficient permissions", body = webcasa_core::problemdetails::ProblemDetails),
         (status = 404, description = "Service not found", body = webcasa_core::problemdetails::ProblemDetails),
-        (status = 409, description = "The service's container has no healthcheck Temps builds", body = webcasa_core::problemdetails::ProblemDetails),
+        (status = 409, description = "The service's container has no healthcheck Web.Casa builds", body = webcasa_core::problemdetails::ProblemDetails),
         (status = 500, description = "Internal server error", body = webcasa_core::problemdetails::ProblemDetails)
     ),
     security(("bearer_auth" = []))
@@ -342,7 +342,7 @@ pub async fn update_service_healthcheck(
         (status = 401, description = "Unauthorized", body = webcasa_core::problemdetails::ProblemDetails),
         (status = 403, description = "Insufficient permissions", body = webcasa_core::problemdetails::ProblemDetails),
         (status = 404, description = "Service not found", body = webcasa_core::problemdetails::ProblemDetails),
-        (status = 409, description = "Temps will not recreate this container from here (not running, local workloads disabled, a cluster, worker or imported container), or the recreate was refused to protect its data", body = webcasa_core::problemdetails::ProblemDetails),
+        (status = 409, description = "Web.Casa will not recreate this container from here (not running, local workloads disabled, a cluster, worker or imported container), or the recreate was refused to protect its data", body = webcasa_core::problemdetails::ProblemDetails),
         (status = 500, description = "The recreate failed; the original container was kept", body = webcasa_core::problemdetails::ProblemDetails)
     ),
     security(("bearer_auth" = []))

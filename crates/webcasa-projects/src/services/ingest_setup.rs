@@ -56,7 +56,7 @@ pub enum IngestSetupError {
     },
 }
 
-/// A kind of telemetry an app can send to Temps.
+/// A kind of telemetry an app can send to Web.Casa.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum IngestSignal {

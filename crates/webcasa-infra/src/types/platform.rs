@@ -7,7 +7,7 @@ use utoipa::ToSchema;
 /// Platform compatibility information
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 pub struct PlatformInfo {
-    /// Version of the Temps server answering (e.g., "0.1.0-beta.67"), so a
+    /// Version of the Web.Casa server answering (e.g., "0.1.0-beta.67"), so a
     /// client can check "is this server new enough" with any key.
     pub version: String,
     /// Operating system type (e.g., "linux", "windows", "darwin")

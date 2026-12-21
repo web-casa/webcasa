@@ -880,7 +880,7 @@ impl From<AlertRuleCreateError> for Problem {
             AlertRuleCreateError::LimitReached {
                 service_id, limit, ..
             } => ErrorBuilder::new(StatusCode::CONFLICT)
-                .type_("https://temps.sh/probs/alert-rule-limit-reached")
+                .type_("https://web.casa/probs/alert-rule-limit-reached")
                 .title("Alert Rule Limit Reached")
                 .detail(error.to_string())
                 .value("service_id", service_id)
@@ -2347,20 +2347,20 @@ impl From<NodeAlertRuleError> for Problem {
                 .detail(error.to_string())
                 .build(),
             NodeAlertRuleError::AlreadyExists { .. } => ErrorBuilder::new(StatusCode::CONFLICT)
-                .type_("https://temps.sh/probs/node-alert-rule-exists")
+                .type_("https://web.casa/probs/node-alert-rule-exists")
                 .title("Alert Rule Already Exists")
                 .detail(error.to_string())
                 .build(),
             NodeAlertRuleError::ControlPlaneRuleProtected { .. } => {
                 ErrorBuilder::new(StatusCode::CONFLICT)
-                    .type_("https://temps.sh/probs/control-plane-alert-rule-protected")
+                    .type_("https://web.casa/probs/control-plane-alert-rule-protected")
                     .title("Control-Plane Rule Cannot Be Deleted")
                     .detail(error.to_string())
                     .build()
             }
             NodeAlertRuleError::DefaultRuleProtected { .. } => {
                 ErrorBuilder::new(StatusCode::CONFLICT)
-                    .type_("https://temps.sh/probs/default-alert-rule-protected")
+                    .type_("https://web.casa/probs/default-alert-rule-protected")
                     .title("Default Rule Cannot Be Deleted")
                     .detail(error.to_string())
                     .build()

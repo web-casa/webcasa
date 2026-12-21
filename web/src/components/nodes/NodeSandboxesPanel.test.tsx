@@ -407,7 +407,7 @@ describe('nodeSandboxesFailure', () => {
 describe('eviction report', () => {
   const partialProblem = withHttpStatus(
     {
-      type: 'https://temps.sh/probs/sandbox-node-eviction-incomplete',
+      type: 'https://web.casa/probs/sandbox-node-eviction-incomplete',
       title: 'Sandbox Node Eviction Incomplete',
       detail: 'Destroyed 1 sandbox(es) on node worker-1, but 1 could not be destroyed.',
       destroyed: ['sbx_a'],
@@ -439,7 +439,7 @@ describe('eviction report', () => {
   test('falls back to the detail text when the problem has no members', () => {
     const report = evictionReportFromProblem({
       status: 503,
-      type: 'https://temps.sh/probs/sandbox-node-eviction-incomplete',
+      type: 'https://web.casa/probs/sandbox-node-eviction-incomplete',
       detail: 'Destroyed 2 sandbox(es), but 1 could not be destroyed.',
     })
     expect(report?.detail).toContain('could not be destroyed')
@@ -447,6 +447,16 @@ describe('eviction report', () => {
       <EvictionReportAlert report={report!} onDismiss={() => {}} />
     )
     expect(html).toContain('Destroyed 2 sandbox(es), but 1 could not be destroyed.')
+  })
+
+  test('also accepts legacy temps.sh problem types during rolling upgrades', () => {
+    const report = evictionReportFromProblem({
+      status: 503,
+      type: 'https://temps.sh/probs/sandbox-node-eviction-incomplete',
+      detail: 'Legacy eviction report.',
+    })
+    expect(report?.partial).toBe(true)
+    expect(report?.detail).toBe('Legacy eviction report.')
   })
 
   test('ignores errors that are not a partial eviction', () => {

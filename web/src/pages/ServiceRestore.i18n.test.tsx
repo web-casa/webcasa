@@ -153,6 +153,21 @@ describe('Phase 4C-3 Slice 3 service restore i18n', () => {
 
     const zhRefusal = cancelRefusal({ type: RESTORE_NOT_CANCELLABLE_TYPE }, zhT)
     expect(zhRefusal.title).toBe('此恢复任务已无法取消')
+    expect(RESTORE_NOT_CANCELLABLE_TYPE).toBe(
+      'https://web.casa/probs/restore-not-cancellable'
+    )
+    expect(
+      cancelRefusal(
+        { type: 'https://temps.sh/probs/restore-not-cancellable' },
+        zhT
+      ).title
+    ).toBe('此恢复任务已无法取消')
+    expect(
+      cancelRefusal(
+        { type: 'https://temps.sh/probs/restore-not-active' },
+        zhT
+      ).level
+    ).toBe('info')
 
     expect(
       noBackupsMessage({ fromOwnList: true, total: 0, filter: '' }, zhT)

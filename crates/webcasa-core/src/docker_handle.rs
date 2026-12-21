@@ -155,7 +155,7 @@ pub const WORKER_NODE_REQUIRED_REMEDY: &str =
     "Add a worker node to run containers, builds and services, then retry.";
 
 /// RFC 7807 `type` URI for the condition.
-pub const WORKER_NODE_REQUIRED_TYPE: &str = "https://temps.sh/probs/worker-node-required";
+pub const WORKER_NODE_REQUIRED_TYPE: &str = "https://web.casa/probs/worker-node-required";
 
 /// Build the canonical Problem for "this operation needs a Docker daemon and
 /// this process has none".

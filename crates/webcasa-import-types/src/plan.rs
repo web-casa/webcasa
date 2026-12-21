@@ -265,7 +265,7 @@ pub struct UnsupportedFeature {
     pub feature: String,
     /// Why it can't be migrated
     pub reason: String,
-    /// Suggested alternative in Temps (if any)
+    /// Suggested alternative in Web.Casa (if any)
     pub alternative: Option<String>,
 }
 
@@ -282,12 +282,12 @@ pub struct ServicePlan {
     pub service_type: String,
     /// Service version to create (e.g., "16" for Postgres 16)
     pub version: Option<String>,
-    /// Parameters for creating the service in Temps
+    /// Parameters for creating the service in Web.Casa
     #[serde(default)]
     pub parameters: HashMap<String, serde_json::Value>,
     /// Environment variable key mappings: source_key -> temps_key
     ///
-    /// For example, Vercel's `POSTGRES_URL` might map to Temps' `DATABASE_URL`.
+    /// For example, Vercel's `POSTGRES_URL` might map to Web.Casa's `DATABASE_URL`.
     /// Both keys will be set during migration so the app works with either.
     #[serde(default)]
     pub env_var_mappings: HashMap<String, String>,

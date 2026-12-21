@@ -57,11 +57,11 @@ fn settings_from_overrides(overrides: HealthcheckOverrides) -> ManagedServiceHea
 #[derive(Debug, Clone, PartialEq, Serialize, ToSchema)]
 pub struct EngineHealthcheckDefault {
     pub engine: ManagedEngine,
-    /// Temps' own timings for the engine.
+    /// Web.Casa's own timings for the engine.
     pub builtin: HealthcheckTimings,
     /// What a service without overrides gets, and where each value comes from.
     pub effective: ResolvedHealthcheck,
-    /// How long Temps waits for a new container of this engine to become
+    /// How long Web.Casa waits for a new container of this engine to become
     /// healthy; a check has to land inside it.
     pub readiness_wait_secs: u32,
 }

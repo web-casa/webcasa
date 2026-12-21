@@ -9,7 +9,7 @@ const DEFAULT_BASE_DOMAIN: &str = "localho.st";
 const DNS_LABEL_MAX_LEN: usize = 63;
 const SHORT_HASH_LEN: usize = 8;
 
-/// Public hostname generation mode for Temps-managed preview routes.
+/// Public hostname generation mode for Web.Casa-managed preview routes.
 ///
 /// The mode is stored per managed domain (`dns_managed_domains.generated_hostname_mode`)
 /// rather than globally, so a provider such as Cloudflare can offer the flat layout

@@ -3,9 +3,9 @@
 
 //! Process-wide "a newer release exists" slot.
 //!
-//! Written by the background update notifier that `temps serve` spawns
-//! (temps-cli), read by the settings API (temps-config) so the web console
-//! can render an upgrade banner. Lives in temps-core because those two
+//! Written by the background update notifier that `webcasa serve` spawns
+//! (webcasa-cli), read by the settings API (webcasa-config) so the web console
+//! can render an upgrade banner. Lives in webcasa-core because those two
 //! crates must not depend on each other.
 
 use chrono::{DateTime, Utc};
@@ -94,7 +94,7 @@ mod tests {
             current_version: "v0.1.0".to_string(),
             latest_version: latest.to_string(),
             channel: "stable".to_string(),
-            release_url: format!("https://github.com/gotempsh/temps/releases/tag/{latest}"),
+            release_url: format!("https://github.com/web-casa/webcasa/releases/tag/{latest}"),
             checked_at: Utc::now(),
         }
     }

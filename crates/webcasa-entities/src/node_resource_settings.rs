@@ -56,7 +56,7 @@ impl NodeResourcePolicy {
     }
 }
 
-/// The capacity Temps keeps for itself on a node: a scheduling deduction,
+/// The capacity Web.Casa keeps for itself on a node: a scheduling deduction,
 /// not a CPU priority (ADR-055 §5).
 #[derive(
     Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema, FromJsonQueryResult,

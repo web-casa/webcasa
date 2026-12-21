@@ -173,7 +173,7 @@ impl From<GitProviderManagerError> for Problem {
                         "The access token for connection {} has expired or is invalid. Use Reauthorize for an OAuth connection, or update your personal access token using /git-connections/{}/update-token.",
                         connection_id, connection_id
                     ))
-                    .with_type("https://docs.temps.sh/errors/expired_token")
+                    .with_type("https://docs.web.casa/errors/expired_token")
                     .with_value("code", "expired_token")
                     .with_value("connection_id", connection_id)
             }
@@ -204,7 +204,7 @@ impl From<GitProviderManagerError> for Problem {
                 // A taken name is the caller's to fix, not an upstream outage.
                 GitProviderError::RepositoryAlreadyExists { .. } => {
                     problem_new(StatusCode::CONFLICT)
-                        .with_type("https://docs.temps.sh/errors/repository_already_exists")
+                        .with_type("https://docs.web.casa/errors/repository_already_exists")
                         .with_title("Repository Already Exists")
                         .with_detail(format!(
                             "A repository named '{}' already exists in the target account of connection {}. Choose a different name.",
@@ -364,23 +364,23 @@ impl From<GitProviderError> for Problem {
     fn from(error: GitProviderError) -> Self {
         match error {
             GitProviderError::DatabaseError(e) => problem_new(StatusCode::INTERNAL_SERVER_ERROR)
-                .with_type("https://docs.temps.sh/errors/database_error")
+                .with_type("https://docs.web.casa/errors/database_error")
                 .with_title("Database Error")
                 .with_detail(e.to_string()),
             GitProviderError::ProviderNotFound(msg) => problem_new(StatusCode::NOT_FOUND)
-                .with_type("https://docs.temps.sh/errors/provider_not_found")
+                .with_type("https://docs.web.casa/errors/provider_not_found")
                 .with_title("Provider Not Found")
                 .with_detail(msg),
             GitProviderError::ConnectionNotFound(msg) => problem_new(StatusCode::NOT_FOUND)
-                .with_type("https://docs.temps.sh/errors/connection_not_found")
+                .with_type("https://docs.web.casa/errors/connection_not_found")
                 .with_title("Connection Not Found")
                 .with_detail(msg),
             GitProviderError::AuthenticationFailed(msg) => problem_new(StatusCode::UNAUTHORIZED)
-                .with_type("https://docs.temps.sh/errors/authentication_failed")
+                .with_type("https://docs.web.casa/errors/authentication_failed")
                 .with_title("Authentication Failed")
                 .with_detail(msg),
             GitProviderError::RefreshTokenRejected { .. } => problem_new(StatusCode::CONFLICT)
-                .with_type("https://docs.temps.sh/errors/refresh_token_rejected")
+                .with_type("https://docs.web.casa/errors/refresh_token_rejected")
                 .with_title("Refresh Token Rejected")
                 .with_detail(error.to_string()),
             GitProviderError::PermissionDenied {
@@ -388,7 +388,7 @@ impl From<GitProviderError> for Problem {
                 required_permission,
                 provider_message,
             } => problem_new(StatusCode::FORBIDDEN)
-                .with_type("https://docs.temps.sh/errors/git_provider_permission_required")
+                .with_type("https://docs.web.casa/errors/git_provider_permission_required")
                 .with_title("Git Provider Permission Required")
                 .with_detail(format!(
                     "The git provider denied permission to {}. Grant '{}' to the credential for the target repository. Provider response: {}",
@@ -397,14 +397,14 @@ impl From<GitProviderError> for Problem {
                 .with_value("operation", operation)
                 .with_value("required_permission", required_permission),
             GitProviderError::ApiError(msg) => problem_new(StatusCode::BAD_GATEWAY)
-                .with_type("https://docs.temps.sh/errors/api_error")
+                .with_type("https://docs.web.casa/errors/api_error")
                 .with_title("API Error")
                 .with_detail(msg),
             GitProviderError::CommitNotFound {
                 repository,
                 commit_sha,
             } => problem_new(StatusCode::NOT_FOUND)
-                .with_type("https://docs.temps.sh/errors/commit_not_found")
+                .with_type("https://docs.web.casa/errors/commit_not_found")
                 .with_title("Commit Not Found")
                 .with_detail(format!(
                     "Commit '{}' was not found in repository '{}'",
@@ -412,7 +412,7 @@ impl From<GitProviderError> for Problem {
                 )),
             GitProviderError::RepositoryAlreadyExists { ref name } => {
                 problem_new(StatusCode::CONFLICT)
-                    .with_type("https://docs.temps.sh/errors/repository_already_exists")
+                    .with_type("https://docs.web.casa/errors/repository_already_exists")
                     .with_title("Repository Already Exists")
                     .with_detail(format!(
                         "A repository named '{}' already exists in the target account. Choose a different name.",
@@ -420,39 +420,39 @@ impl From<GitProviderError> for Problem {
                     ))
             }
             GitProviderError::FileNotFound { .. } => problem_new(StatusCode::NOT_FOUND)
-                .with_type("https://docs.temps.sh/errors/file_not_found")
+                .with_type("https://docs.web.casa/errors/file_not_found")
                 .with_title("File Not Found")
                 .with_detail(error.to_string()),
             // Deliberately not a 404: the lookup could not be completed, and a
             // 404 here would be read as "this branch does not exist".
             GitProviderError::BranchLookupUnavailable { ref branch, listed, .. } => {
                 problem_new(StatusCode::BAD_GATEWAY)
-                    .with_type("https://docs.temps.sh/errors/branch_lookup_unavailable")
+                    .with_type("https://docs.web.casa/errors/branch_lookup_unavailable")
                     .with_title("Branch Could Not Be Verified")
                     .with_detail(error.to_string())
                     .with_value("branch", branch.clone())
                     .with_value("listed_branches", listed)
             }
             GitProviderError::NotImplemented => problem_new(StatusCode::NOT_IMPLEMENTED)
-                .with_type("https://docs.temps.sh/errors/not_implemented")
+                .with_type("https://docs.web.casa/errors/not_implemented")
                 .with_title("Not Implemented")
                 .with_detail("This operation is not implemented for this provider"),
             GitProviderError::InvalidConfiguration(msg) => problem_new(StatusCode::BAD_REQUEST)
-                .with_type("https://docs.temps.sh/errors/invalid_configuration")
+                .with_type("https://docs.web.casa/errors/invalid_configuration")
                 .with_title("Invalid Configuration")
                 .with_detail(msg),
             GitProviderError::RateLimitExceeded => problem_new(StatusCode::TOO_MANY_REQUESTS)
-                .with_type("https://docs.temps.sh/errors/rate_limit_exceeded")
+                .with_type("https://docs.web.casa/errors/rate_limit_exceeded")
                 .with_title("Rate Limit Exceeded")
                 .with_detail("You have exceeded the request rate limit for this provider."),
             GitProviderError::HttpClientBuild { .. } => {
                 problem_new(StatusCode::INTERNAL_SERVER_ERROR)
-                    .with_type("https://docs.temps.sh/errors/internal_error")
+                    .with_type("https://docs.web.casa/errors/internal_error")
                     .with_title("HTTP Client Unavailable")
                     .with_detail(error.to_string())
             }
             GitProviderError::Other(msg) => problem_new(StatusCode::INTERNAL_SERVER_ERROR)
-                .with_type("https://docs.temps.sh/errors/internal_error")
+                .with_type("https://docs.web.casa/errors/internal_error")
                 .with_title("Internal Error")
                 .with_detail(msg),
         }
@@ -3467,7 +3467,7 @@ pub struct EnvExampleVariableResponse {
     /// `*_TOKEN`, ...); public client keys (`NEXT_PUBLIC_*`) never do.
     #[serde(default)]
     pub looks_secret: bool,
-    /// Temps can generate a value for it server-side (a session secret, not
+    /// Web.Casa can generate a value for it server-side (a session secret, not
     /// a credential for another service).
     #[serde(default)]
     pub can_generate: bool,
@@ -3500,7 +3500,7 @@ pub struct RepositoryEnvExampleResponse {
     /// if the repository has none
     pub path: Option<String>,
     pub variables: Vec<EnvExampleVariableResponse>,
-    /// Every database Temps can create, the suggested ones first (strongest
+    /// Every database Web.Casa can create, the suggested ones first (strongest
     /// evidence first), each with the keys it would fill.
     #[serde(default)]
     pub databases: Vec<DatabaseOptionResponse>,
@@ -3738,7 +3738,7 @@ pub struct ComposeServicePreviewResponse {
     pub environment_variables: Vec<String>,
     /// True when the image looks like a well-known database engine
     /// (Postgres/MySQL/MariaDB/MongoDB/Redis and common forks) — a raw
-    /// compose service never becomes a Temps-managed `external_services` row,
+    /// compose service never becomes a Web.Casa-managed `external_services` row,
     /// so it never gets backup/restore. Informational only.
     pub looks_like_database: bool,
     /// Well-known managed-service family detected from the image, if any.

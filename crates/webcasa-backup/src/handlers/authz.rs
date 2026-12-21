@@ -983,7 +983,7 @@ mod tests {
         let body = serde_json::to_value(&denied.body).expect("problem serialises");
         assert_eq!(
             body["type"],
-            "https://temps.sh/probs/deployment-token-not-allowed"
+            "https://web.casa/probs/deployment-token-not-allowed"
         );
         assert_eq!(schedule_authority(&token), BackupScheduleAuthority::Scoped);
     }

@@ -271,7 +271,7 @@ impl TraefikDiscoveryConflictResponse {
 pub struct TraefikReconciliationResponse {
     pub network: String,
     pub containers_scanned: usize,
-    /// Containers skipped because Temps deployed them (they already have a
+    /// Containers skipped because Web.Casa deployed them (they already have a
     /// route and must never re-derive one from labels they control).
     pub skipped_temps_managed: usize,
     pub routes_upserted: usize,
@@ -408,7 +408,7 @@ pub struct TraefikDiscoveredRouteListResponse {
     pub page: u64,
     pub page_size: u64,
     /// Labelled containers found by the last reconciliation that were NOT
-    /// adopted (host owned by a Temps route, or claimed by another container).
+    /// adopted (host owned by a Web.Casa route, or claimed by another container).
     /// These have no row of their own — without surfacing them here the
     /// operator sees nothing at all for a container they labelled.
     pub conflicts: Vec<TraefikDiscoveryConflictResponse>,

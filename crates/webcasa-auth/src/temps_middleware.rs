@@ -400,7 +400,7 @@ const CREDENTIAL_CHECK_RETRY_AFTER_SECS: u64 = 5;
 
 /// Problem `type` of the 503 answered when a credential could not be checked.
 pub const CREDENTIAL_CHECK_UNAVAILABLE_PROBLEM_TYPE: &str =
-    "https://temps.sh/probs/credential-check-unavailable";
+    "https://web.casa/probs/credential-check-unavailable";
 
 /// The outcome of looking one credential up.
 #[derive(Debug)]

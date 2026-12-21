@@ -315,6 +315,8 @@ export function isActiveRunStatus(status: string): boolean {
 
 /** Problem type the server uses for "this service already has a restore running". */
 export const RESTORE_ALREADY_ACTIVE_TYPE =
+  'https://web.casa/probs/restore-already-active'
+const LEGACY_RESTORE_ALREADY_ACTIVE_TYPE =
   'https://temps.sh/probs/restore-already-active'
 
 /**
@@ -352,7 +354,11 @@ export function activeRestoreConflict(
     active_restore_run_id?: unknown
     extensions?: { active_restore_run_id?: unknown } | null
   }
-  if (problem.type !== RESTORE_ALREADY_ACTIVE_TYPE) return undefined
+  if (
+    problem.type !== RESTORE_ALREADY_ACTIVE_TYPE &&
+    problem.type !== LEGACY_RESTORE_ALREADY_ACTIVE_TYPE
+  )
+    return undefined
   const raw =
     problem.active_restore_run_id ?? problem.extensions?.active_restore_run_id
   const id = typeof raw === 'string' ? Number(raw) : raw

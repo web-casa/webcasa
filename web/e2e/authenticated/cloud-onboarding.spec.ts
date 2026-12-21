@@ -8,12 +8,12 @@ const cloudStatus = (linked: boolean) => ({
   account_email: linked ? 'owner@example.com' : null,
   backend_url: 'http://localhost:19200',
   health: linked ? 'healthy' : 'disconnected',
-  health_message: linked ? 'Signals are reaching Temps Cloud' : 'Not linked',
+  health_message: linked ? 'Signals are reaching Web.Casa Cloud' : 'Not linked',
   instance_id: linked ? 'instance-e2e-1234' : null,
   spooled_spans: 0,
   status: linked ? 'linked' : 'disconnected',
   status_message: linked
-    ? 'This instance is reporting to Temps Cloud'
+    ? 'This instance is reporting to Web.Casa Cloud'
     : 'Connect this instance to begin reporting',
   telemetry_enabled: false,
   backups_enabled: false,
@@ -116,7 +116,7 @@ async function confirmDisconnect(page: Page) {
     .click()
 }
 
-test.describe('Temps Cloud activation onboarding', () => {
+test.describe('Web.Casa Cloud activation onboarding', () => {
   test('connects and disconnects an instance from the two-step setup', async ({
     page,
     consoleErrors,
@@ -299,7 +299,7 @@ test.describe('Temps Cloud activation onboarding', () => {
       ).toHaveCount(0)
       releaseCapability()
       await expect(
-        page.getByText('Temps Cloud capability unavailable')
+        page.getByText('Web.Casa Cloud capability unavailable')
       ).toBeVisible()
       await expect(
         page.getByText('Connection lost', { exact: true })
@@ -317,7 +317,7 @@ test.describe('Temps Cloud activation onboarding', () => {
         page.getByRole('button', { name: '2. Connect' })
       ).toBeDisabled()
       await expect(
-        page.getByText('Temps Cloud capability unavailable')
+        page.getByText('Web.Casa Cloud capability unavailable')
       ).toBeVisible()
       expect(cloud.operations).toEqual(['disconnect'])
 
@@ -327,7 +327,7 @@ test.describe('Temps Cloud activation onboarding', () => {
         page.getByRole('button', { name: '2. Connect' })
       ).toBeEnabled()
       await expect(
-        page.getByText('Temps Cloud capability unavailable')
+        page.getByText('Web.Casa Cloud capability unavailable')
       ).toHaveCount(0)
       await page
         .getByLabel('1. Paste enrollment code')
@@ -363,7 +363,7 @@ test.describe('Temps Cloud activation onboarding', () => {
           capabilityAvailable
             ? { configured: true, reason: null, setup_path: '/settings/cloud' }
             : {
-                type: 'https://temps.sh/probs/cloud-link',
+                type: 'https://web.casa/probs/cloud-link',
                 title: 'Managed control plane unavailable',
                 status: 503,
                 detail:
@@ -376,7 +376,7 @@ test.describe('Temps Cloud activation onboarding', () => {
     await page.goto('/settings/cloud')
     await expectAppMounted(page)
     await expect(
-      page.getByText('Temps Cloud capability unavailable')
+      page.getByText('Web.Casa Cloud capability unavailable')
     ).toBeVisible()
     await expect(
       page.getByText(
@@ -505,7 +505,7 @@ test.describe('Temps Cloud activation onboarding', () => {
       page.getByText('Cloud credentials need recovery')
     ).toBeVisible()
     await expect(
-      page.getByText(/Temps will not overwrite the existing credential file/)
+      page.getByText(/Web\.Casa will not overwrite the existing credential file/)
     ).toBeVisible()
     await expect(
       page.getByRole('heading', { name: 'Connect this instance' })

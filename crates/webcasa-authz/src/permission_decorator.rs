@@ -38,7 +38,7 @@ macro_rules! permission_required {
             // Automatically check the permission
             if !$auth.has_permission(&$crate::auth::permissions::Permission::$permission) {
                 return $crate::utils::error::ErrorBuilder::new(::axum::http::StatusCode::FORBIDDEN)
-                    .type_("https://temps.sh/probs/insufficient-permissions")
+                    .type_("https://web.casa/probs/insufficient-permissions")
                     .title("Insufficient Permissions")
                     .detail(format!("This operation requires the {} permission",
                         $crate::auth::permissions::Permission::$permission.to_string()))

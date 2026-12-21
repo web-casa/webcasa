@@ -54,7 +54,7 @@ fn source_reads_local_host(source: ImportSource) -> bool {
 fn require_source_access(auth: &AuthContext, source: ImportSource) -> Result<(), Problem> {
     if source_reads_local_host(source) && !auth.is_instance_admin() {
         return Err(ErrorBuilder::new(StatusCode::FORBIDDEN)
-            .type_("https://temps.sh/probs/insufficient-permissions")
+            .type_("https://web.casa/probs/insufficient-permissions")
             .title("Instance Administrator Required")
             .detail(format!(
                 "Importing from the '{}' source reads this server's Docker daemon, which \

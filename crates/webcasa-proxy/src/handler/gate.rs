@@ -226,7 +226,7 @@ pub fn gate_hostname(host: &str) -> String {
 }
 
 /// Remove every identity header a client sent (`x-temps-user*`). Runs on
-/// every request, gated or not: only Temps may tell an app who is signed in.
+/// every request, gated or not: only Web.Casa may tell an app who is signed in.
 pub fn strip_client_identity(request: &mut RequestHeader) {
     let names: Vec<_> = request
         .headers

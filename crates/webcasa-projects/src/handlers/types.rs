@@ -337,8 +337,8 @@ pub struct CreateProjectRequest {
     /// For `docker_image` and `static_files` source types, `repo_name` and `repo_owner` are optional.
     #[serde(default)]
     pub source_type: SourceType,
-    /// `external` for an app that runs elsewhere and only sends Temps its
-    /// telemetry. Temps never deploys an external project. Defaults to
+    /// `external` for an app that runs elsewhere and only sends Web.Casa its
+    /// telemetry. Web.Casa never deploys an external project. Defaults to
     /// `hosted`.
     #[serde(default)]
     pub hosting: webcasa_entities::types::Hosting,
@@ -363,11 +363,11 @@ pub struct ChangeProjectSourceRequest {
     pub source_type: SourceType,
 }
 
-/// Whether Temps runs a project's app or only observes an app running
+/// Whether Web.Casa runs a project's app or only observes an app running
 /// elsewhere.
 #[derive(Serialize, Deserialize, ToSchema)]
 pub struct SetProjectHostingRequest {
-    /// `external` stops Temps from deploying the project (deployments already
+    /// `external` stops Web.Casa from deploying the project (deployments already
     /// running keep running until stopped); `hosted` lets it deploy again.
     pub hosting: webcasa_entities::types::Hosting,
 }
@@ -488,7 +488,7 @@ pub struct ProjectResponse {
     #[schema(example = "gitlab")]
     pub git_provider_type: Option<String>,
     /// Whether this service runs a plugin, or was created to run one and has
-    /// not been deployed yet. Temps reaches a plugin inside its container; the
+    /// not been deployed yet. Web.Casa reaches a plugin inside its container; the
     /// service's own address is not one people open.
     #[schema(example = false)]
     pub is_plugin: bool,
@@ -513,7 +513,7 @@ pub struct ProjectResponse {
     /// Opt-in to AI summarization of API traffic analytics (NULL/false = off).
     pub ai_api_traffic_summary_enabled: Option<bool>,
     /// Opt-in to native error-tracking source context (false = off). When on,
-    /// Temps stores uploaded source files and shows source code in stack traces.
+    /// Web.Casa stores uploaded source files and shows source code in stack traces.
     pub error_source_context_enabled: bool,
     /// Opt-in Trivy vulnerability scanning of this project's deployed Docker
     /// images. Off by default — project owners explicitly enable it.
@@ -539,9 +539,9 @@ pub struct ProjectResponse {
     /// every project accepts) may be deployed.
     #[schema(example = false)]
     pub allow_alternate_sources: Option<bool>,
-    /// `hosted`: Temps builds and runs the app. `external`: the app runs
-    /// elsewhere (Vercel, Netlify, a VPS) and only sends Temps its analytics,
-    /// errors and traces; Temps never deploys it.
+    /// `hosted`: Web.Casa builds and runs the app. `external`: the app runs
+    /// elsewhere (Vercel, Netlify, a VPS) and only sends Web.Casa its analytics,
+    /// errors and traces; Web.Casa never deploys it.
     pub hosting: webcasa_entities::types::Hosting,
     /// GitLab webhook ID installed on the connected repository.
     /// `null` when no GitLab webhook is installed (not connected to GitLab,
@@ -549,7 +549,7 @@ pub struct ProjectResponse {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schema(example = 42)]
     pub gitlab_webhook_id: Option<i32>,
-    /// GitHub repository webhook ID Temps registered on the connected
+    /// GitHub repository webhook ID Web.Casa registered on the connected
     /// repository. Only GitHub connections that are not a GitHub App (personal
     /// access token, OAuth) get one; App connections receive pushes through the
     /// App webhook. `null` when none is installed (another provider, a GitHub
@@ -563,8 +563,8 @@ pub struct ProjectResponse {
     /// project's telemetry).
     pub cross_project_trace_sharing: bool,
     /// When true, `/api/_temps*` and `/api/otel*` requests on this project's
-    /// domains go to the project's app instead of this Temps instance's
-    /// console. Only for an app that is itself a Temps console or API.
+    /// domains go to the project's app instead of this Web.Casa instance's
+    /// console. Only for an app that is itself a Web.Casa console or API.
     pub serves_own_temps_api: bool,
     /// Hours to retain built Docker images before nightly cleanup. Null = use the
     /// system-wide default from settings.
@@ -1192,8 +1192,8 @@ pub struct UpdateProjectSettingsRequest {
     /// with the OSS global-observability model). Omit to leave unchanged.
     pub cross_project_trace_sharing: Option<bool>,
     /// Send `/api/_temps*` and `/api/otel*` requests on this project's domains
-    /// to the project's app instead of this Temps instance's console. Turn on
-    /// only when the app is itself a Temps console or API: with it on, this
+    /// to the project's app instead of this Web.Casa instance's console. Turn on
+    /// only when the app is itself a Web.Casa console or API: with it on, this
     /// instance's analytics and OpenTelemetry ingest stop receiving the
     /// project's traffic. Omit to leave unchanged.
     pub serves_own_temps_api: Option<bool>,

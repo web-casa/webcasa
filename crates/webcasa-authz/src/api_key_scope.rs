@@ -226,7 +226,7 @@ pub fn enforce_api_key_path(
             return Err(webcasa_core::error_builder::ErrorBuilder::new(
                 axum::http::StatusCode::FORBIDDEN,
             )
-            .type_("https://temps.sh/probs/api-key-scope-denied")
+            .type_("https://web.casa/probs/api-key-scope-denied")
             .title("API Key Scope Denied")
             .detail(format!(
                 "This API key is confined to project {}{}; this endpoint is outside that scope",

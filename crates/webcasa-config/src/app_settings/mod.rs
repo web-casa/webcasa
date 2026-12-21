@@ -34,14 +34,14 @@ pub use otel_backup::{
 pub struct AppSettings {
     // Core settings
     pub external_url: Option<String>,
-    /// URL that service containers use to reach the Temps API from *inside*
+    /// URL that service containers use to reach the Web.Casa API from *inside*
     /// the Docker network (OTLP metrics ingest, agent callbacks, etc.). On
     /// Docker Desktop this defaults to `http://host.docker.internal:<console_port>`;
     /// on Linux it requires the `host.docker.internal:host-gateway` host
-    /// mapping (which Temps adds to provisioned containers). Distinct from
+    /// mapping (which Web.Casa adds to provisioned containers). Distinct from
     /// `external_url`, which is the public-facing address.
     pub internal_url: Option<String>,
-    /// Base URL handed to third parties that call back into Temps: email
+    /// Base URL handed to third parties that call back into Web.Casa: email
     /// open/click tracking, git provider webhooks, SES/SNS events, revenue
     /// webhooks, the Sentry DSN (ADR-051). `None` (the default) falls back to
     /// `external_url`, which is right whenever the console is publicly
@@ -86,10 +86,10 @@ pub struct AppSettings {
     ///   HTTP-only install, and an install whose TLS is terminated upstream,
     ///   are both left alone.
     /// - `Some(true)` — always redirect. For operators who terminate TLS at
-    ///   Temps but have not provisioned the cert through Temps.
+    ///   Web.Casa but have not provisioned the cert through Web.Casa.
     /// - `Some(false)` — never redirect, even once a certificate exists.
     ///
-    /// Deliberately operator-set rather than inferred. Temps cannot tell
+    /// Deliberately operator-set rather than inferred. Web.Casa cannot tell
     /// "HTTPS terminated by an upstream CDN" apart from "plain HTTP" — both
     /// arrive as a plaintext connection, and `X-Forwarded-Proto` is not
     /// trustworthy from an arbitrary peer — so inferring `true` from an
@@ -149,7 +149,7 @@ pub struct AppSettings {
     /// autopack's `FROM node:22-slim`), turning them into
     /// `{prefix}/node:22-slim`. Unlike `docker_registry` above — which
     /// authenticates pulls to one *named* private registry a user's own image
-    /// reference already points at — this rewrites Temps' own generated,
+    /// reference already points at — this rewrites Web.Casa's own generated,
     /// otherwise-anonymous `docker.io` references, for operators whose
     /// internal registry is a path-prefixing reverse proxy rather than a
     /// `registry-mirrors`-compatible pull-through cache (which needs no
@@ -189,7 +189,7 @@ pub struct AppSettings {
     /// Instance-wide defaults for the Docker healthcheck of managed service
     /// containers. Owned by `PUT /external-services/healthcheck-defaults`,
     /// which validates and audits them; the generic settings update
-    /// preserves the stored value. Unset values use Temps' built-in timings.
+    /// preserves the stored value. Unset values use Web.Casa's built-in timings.
     #[serde(default)]
     pub managed_service_healthchecks: ManagedServiceHealthcheckSettings,
 
@@ -296,7 +296,7 @@ pub struct AppSettings {
     #[serde(default)]
     pub analytics_retention: AnalyticsRetentionSettings,
 
-    /// How Temps talks to the instance's ClickHouse server (wire compression
+    /// How Web.Casa talks to the instance's ClickHouse server (wire compression
     /// of query responses). Read once when the process starts, so a change
     /// is applied by the next restart; the Settings API reports the mode the
     /// running process actually uses next to the stored one.
@@ -345,7 +345,7 @@ pub struct AppSettings {
     pub plugin_installation_reporting_enabled: bool,
 
     /// Admin preference for anonymous product telemetry (the events sent to
-    /// the Temps maintainers by `temps-product-telemetry`; unrelated to Temps Cloud
+    /// the Web.Casa maintainers by `temps-product-telemetry`; unrelated to Cloud
     /// mirroring in `cloud.telemetry_enabled` and to OpenTelemetry ingest).
     ///
     /// - `None` (default) — the operator has not chosen; the built-in default
@@ -379,7 +379,7 @@ pub struct AppSettings {
     pub self_update: Option<SelfUpdateSettings>,
 
     /// MCP server settings (ADR-039). Off by default — enable via the Settings
-    /// UI to expose the MCP endpoint to the Temps CLI wizard.
+    /// UI to expose the MCP endpoint to the Web.Casa CLI wizard.
     #[serde(default)]
     pub mcp_server: McpServerSettings,
 
@@ -419,15 +419,15 @@ pub struct CloudSettings {
     /// Explicit consent to send notifications through managed providers.
     pub notifications_enabled: bool,
 
-    /// Explicit operator consent to let Temps Cloud open this instance's
+    /// Explicit operator consent to let Cloud open this instance's
     /// console over the outbound relay, using managed OIDC authentication.
     /// Default off for every enrollment path. Linking, including unattended
     /// bootstrap, never enables console access; enable it explicitly in
-    /// Settings > Temps Cloud or with `temps cloud console-access enable`.
+    /// Settings > Cloud or with `webcasa cloud console-access enable`.
     #[serde(default)]
     pub console_access_enabled: bool,
 
-    /// Set once Temps Cloud's bootstrap file has applied its telemetry-export
+    /// Set once the Cloud service's bootstrap file has applied its telemetry-export
     /// consent (ADR-045 Amendment 2). Cloud drops that file on every upgrade
     /// of a hosted plane; this makes the consent apply exactly once, so an
     /// operator who later turns telemetry off is not overridden by the next
@@ -435,7 +435,7 @@ pub struct CloudSettings {
     #[serde(default)]
     pub telemetry_consent_bootstrapped: bool,
 
-    /// The `external_url` Temps Cloud last supplied to a control plane it
+    /// The `external_url` Cloud last supplied to a control plane it
     /// hosts (ADR-045). While `external_url` still holds it, Cloud may replace
     /// it; a value the operator chose is never touched. Written only by
     /// `ConfigService::apply_cloud_external_url`. `None` on a self-hosted
@@ -683,8 +683,8 @@ impl CloudSettings {
 
 /// MCP server settings (ADR-039).
 ///
-/// The MCP endpoint lets AI tools (e.g. the Temps CLI wizard) interact with
-/// this Temps instance through the Model Context Protocol.  Disabled by
+/// The MCP endpoint lets AI tools (e.g. the Web.Casa CLI wizard) interact with
+/// this Web.Casa instance through the Model Context Protocol.  Disabled by
 /// default so new installs do not expose the endpoint until the operator
 /// explicitly opts in.
 ///
@@ -718,7 +718,7 @@ impl McpServerSettings {
 
 /// Cluster-DNS resolver settings (ADR-024, experimental beta).
 ///
-/// When `enabled`, the Temps control plane starts a Hickory DNS resolver and
+/// When `enabled`, the Web.Casa control plane starts a Hickory DNS resolver and
 /// injects it as the first nameserver into every deployed container via
 /// `HostConfig.Dns` — giving containers the ability to resolve `*.temps.local`
 /// FQDNs for service-to-service communication. Worker nodes pick this flag up
@@ -1175,15 +1175,15 @@ pub struct ControlPlaneResourceSettings {
     /// reservations exceed its capacity minus the reserve. `false` (the
     /// default) = `best_effort`.
     pub enforce_reservations: bool,
-    /// CPU kept for Temps itself, in millicores. `None` = the default.
+    /// CPU kept for Web.Casa itself, in millicores. `None` = the default.
     pub system_reserved_cpu_millis: Option<u32>,
-    /// Memory kept for Temps itself, in megabytes. `None` = the default.
+    /// Memory kept for Web.Casa itself, in megabytes. `None` = the default.
     pub system_reserved_memory_mb: Option<u32>,
 }
 
 /// System-wide retention policy for locally-built deployment images.
 ///
-/// The nightly cleanup removes a Temps-built image only once *every*
+/// The nightly cleanup removes a Web.Casa-built image only once *every*
 /// deployment that references it is older than the owning project's retention
 /// window. Deleting an image makes rollback/promotion to that deployment
 /// impossible, so the default is deliberately generous: it is a rollback
@@ -1413,7 +1413,7 @@ pub struct AgentSandboxSettings {
     /// Memory limit in MB for sandbox containers
     #[schema(example = 8192)]
     pub memory_limit_mb: u64,
-    /// Network access level: "full" (unrestricted), "restricted" (Temps network only), "none" (no network)
+    /// Network access level: "full" (unrestricted), "restricted" (Web.Casa network only), "none" (no network)
     #[schema(example = "full")]
     pub network_mode: String,
     /// Default isolation backend for sandboxes: "docker" (default),
@@ -1817,11 +1817,11 @@ impl Default for MultiNodeSettings {
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 #[serde(default)]
 pub struct PreviewGatewaySettings {
-    /// Whether Temps runs the shared preview gateway. While false its
+    /// Whether Web.Casa runs the shared preview gateway. While false its
     /// containers are removed, so workspace preview URLs are not served.
     #[schema(example = true)]
     pub enabled: bool,
-    /// Docker image reference. Empty follows this Temps release's digest;
+    /// Docker image reference. Empty follows this Web.Casa release's digest;
     /// a nonempty value is an explicit operator pin.
     #[schema(
         example = "ghcr.io/gotempsh/temps-preview-gateway@sha256:02d5cdd382c3285d569032e84321d5ce8fc089372a3f08651119f6eda8cb1448"
@@ -1833,9 +1833,9 @@ pub struct PreviewGatewaySettings {
     pub host_port: u16,
     /// Docker container name for this instance's gateway.
     ///
-    /// A single Temps install owns the whole host, so the default is fine and
+    /// A single Web.Casa install owns the whole host, so the default is fine and
     /// operators never need to touch this. It exists for the case where
-    /// several Temps instances share one Docker daemon — most obviously a
+    /// several Web.Casa instances share one Docker daemon — most obviously a
     /// development machine with multiple checkouts running at once.
     ///
     /// Without it those instances silently fight: the `shared_secret` is
@@ -1849,7 +1849,7 @@ pub struct PreviewGatewaySettings {
     #[schema(example = "temps-preview-gateway")]
     pub container_name: String,
     /// When true (default), the supervisor will pull and apply the image
-    /// pinned in the Temps binary on every startup. When false, the
+    /// pinned in the Web.Casa binary on every startup. When false, the
     /// currently-running image is left alone — operators upgrade manually
     /// from the settings UI.
     #[schema(example = true)]
@@ -1900,7 +1900,7 @@ impl Default for PreviewGatewaySettings {
 
 /// Settings of the managed KV service (the Redis container behind `/kv`).
 ///
-/// The Docker container is named `redis-<service name>`, so two Temps
+/// The Docker container is named `redis-<service name>`, so two Web.Casa
 /// instances sharing one Docker daemon collide unless each has its own name.
 /// An unset value follows the per-instance default (the pre-existing
 /// `redis-temps-kv` for an install that already enabled KV, a name derived
@@ -1928,7 +1928,7 @@ pub struct BlobSettings {
 }
 
 /// Instance-wide defaults for the Docker healthcheck every managed database
-/// and storage container is created with. `None` inherits Temps' built-in
+/// and storage container is created with. `None` inherits Web.Casa's built-in
 /// value for the engine; a service can override each value again. Bounds and
 /// validation live with the healthcheck builder
 /// (`temps_providers_core::healthcheck`).
@@ -2313,7 +2313,7 @@ pub const MAX_GEO_STALE_LOOKUP_DAYS: u32 = 365 * 10;
 /// endpoint using the operator's license key.
 pub const GEO_SOURCE_MAXMIND_OFFICIAL: &str = "maxmind_official";
 /// `GeoSettings::source` when the database came from the copy committed to the
-/// Temps repository (no license key needed).
+/// Web.Casa repository (no license key needed).
 pub const GEO_SOURCE_BUNDLED_GITHUB: &str = "bundled_github";
 /// `GeoSettings::last_check_status` for a refresh attempt that succeeded.
 pub const GEO_CHECK_STATUS_OK: &str = "ok";
@@ -3217,7 +3217,7 @@ impl AppSettings {
         serde_json::Value::Object(merged)
     }
 
-    /// Resolve the URL that service containers use to reach the Temps API from
+    /// Resolve the URL that service containers use to reach the Web.Casa API from
     /// inside the Docker network. Resolution order:
     ///   1. `internal_url` settings field (admin-editable, runtime)
     ///   2. `TEMPS_INTERNAL_API_URL` env var (operator override at startup)
@@ -3243,7 +3243,7 @@ impl AppSettings {
         raw.trim_end_matches('/').to_string()
     }
 
-    /// Hostname the Temps console is served on, derived from `external_url`.
+    /// Hostname the Web.Casa console is served on, derived from `external_url`.
     ///
     /// Returns `None` when `external_url` is unset or unparsable (installs
     /// reached by raw IP), in which case there is no console hostname to

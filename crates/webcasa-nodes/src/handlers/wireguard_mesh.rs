@@ -278,7 +278,7 @@ pub async fn enable_wireguard_mesh(
 /// `GET /nodes/wireguard` say so in advance). This changes the cluster
 /// setting: new joins and pairings over the mesh are refused and the control
 /// plane stops tending its end; the control plane's kernel interface is left
-/// in place until the host removes it or Temps restarts.
+/// in place until the host removes it or Web.Casa restarts.
 #[utoipa::path(
     tag = "Nodes",
     delete,

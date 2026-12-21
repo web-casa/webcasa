@@ -83,7 +83,7 @@ pub struct DeploymentPromotedAudit {
     pub target_environment_id: i32,
 }
 
-/// A user sent a redacted failure-trace report to the Temps team, or opened
+/// A user sent a redacted failure-trace report to the Web.Casa team, or opened
 /// a pre-filled GitHub issue, for a failed deployment. Never carries the
 /// report content itself -- just that a report was made, and for what.
 #[derive(Debug, Clone, Serialize)]

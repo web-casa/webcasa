@@ -38,14 +38,14 @@ fn onboarding_problem(error: OnboardingError) -> Problem {
     {
         match error {
             OnboardingError::Validation { .. } => ErrorBuilder::new(StatusCode::BAD_REQUEST)
-                .type_("https://temps.sh/probs/onboarding-invalid")
+                .type_("https://web.casa/probs/onboarding-invalid")
                 .title("Invalid Onboarding Update")
                 .detail(error.to_string())
                 .build(),
             OnboardingError::Database(_) => {
                 error!(%error, "Failed to read or write the onboarding record");
                 ErrorBuilder::new(StatusCode::INTERNAL_SERVER_ERROR)
-                    .type_("https://temps.sh/probs/onboarding-storage")
+                    .type_("https://web.casa/probs/onboarding-storage")
                     .title("Onboarding Record Unavailable")
                     .detail(error.to_string())
                     .build()
@@ -53,7 +53,7 @@ fn onboarding_problem(error: OnboardingError) -> Problem {
             OnboardingError::Serialization(_) => {
                 error!(%error, "Failed to serialize the onboarding record");
                 ErrorBuilder::new(StatusCode::INTERNAL_SERVER_ERROR)
-                    .type_("https://temps.sh/probs/onboarding-storage")
+                    .type_("https://web.casa/probs/onboarding-storage")
                     .title("Onboarding Record Unavailable")
                     .detail(error.to_string())
                     .build()

@@ -475,7 +475,7 @@ pub struct DeploymentFailureInfo {
     pub timeout_elapsed_seconds: Option<u64>,
     /// Version of the classifier that produced this view.
     pub classifier_version: u8,
-    /// A concrete fix Temps can describe precisely, for failures that have
+    /// A concrete fix Web.Casa can describe precisely, for failures that have
     /// one (`entrypoint_needs_capability`). Never applied automatically.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub suggested_fix: Option<super::entrypoint_capability::SuggestedFix>,

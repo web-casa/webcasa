@@ -2589,7 +2589,7 @@ pub struct StatsFilters {
     /// When true, only count requests that matched a project (project_id IS NOT NULL).
     /// Used by the health dashboard so totals match the per-project cards.
     pub has_project: Option<bool>,
-    /// Exclude Temps status-monitor traffic, including legacy rows written
+    /// Exclude Web.Casa status-monitor traffic, including legacy rows written
     /// before monitor requests received their own `request_source` value.
     #[serde(default)]
     pub exclude_synthetic: bool,

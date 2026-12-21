@@ -63,7 +63,7 @@ fn test_internal_server_error_builder() {
     assert_eq!(error.status_code, StatusCode::INTERNAL_SERVER_ERROR);
     assert_eq!(
         error.body.get("type").unwrap().as_str().unwrap(),
-        "https://temps.sh/probs/internal-server-error"
+        "https://web.casa/probs/internal-server-error"
     );
     assert_eq!(
         error.body.get("title").unwrap().as_str().unwrap(),
@@ -93,7 +93,7 @@ fn test_not_found_builder() {
     assert_eq!(error.status_code, StatusCode::NOT_FOUND);
     assert_eq!(
         error.body.get("type").unwrap().as_str().unwrap(),
-        "https://temps.sh/probs/not-found"
+        "https://web.casa/probs/not-found"
     );
     assert_eq!(
         error.body.get("title").unwrap().as_str().unwrap(),
@@ -122,7 +122,7 @@ fn test_unauthorized_builder() {
     assert_eq!(error.status_code, StatusCode::UNAUTHORIZED);
     assert_eq!(
         error.body.get("type").unwrap().as_str().unwrap(),
-        "https://temps.sh/probs/unauthorized"
+        "https://web.casa/probs/unauthorized"
     );
     assert_eq!(
         error.body.get("title").unwrap().as_str().unwrap(),
@@ -153,7 +153,7 @@ fn test_bad_request_builder() {
     assert_eq!(error.status_code, StatusCode::BAD_REQUEST);
     assert_eq!(
         error.body.get("type").unwrap().as_str().unwrap(),
-        "https://temps.sh/probs/bad-request"
+        "https://web.casa/probs/bad-request"
     );
     assert_eq!(
         error.body.get("title").unwrap().as_str().unwrap(),
@@ -176,7 +176,7 @@ fn test_forbidden_builder() {
     assert_eq!(error.status_code, StatusCode::FORBIDDEN);
     assert_eq!(
         error.body.get("type").unwrap().as_str().unwrap(),
-        "https://temps.sh/probs/forbidden"
+        "https://web.casa/probs/forbidden"
     );
     assert_eq!(
         error.body.get("title").unwrap().as_str().unwrap(),
@@ -207,7 +207,7 @@ fn test_conflict_builder() {
     assert_eq!(error.status_code, StatusCode::CONFLICT);
     assert_eq!(
         error.body.get("type").unwrap().as_str().unwrap(),
-        "https://temps.sh/probs/conflict"
+        "https://web.casa/probs/conflict"
     );
     assert_eq!(
         error.body.get("title").unwrap().as_str().unwrap(),

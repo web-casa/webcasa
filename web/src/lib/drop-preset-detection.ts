@@ -60,10 +60,12 @@ export function presetConfigForDropCandidate(
 
 /** Problem type `POST /drop/inspect` returns when nothing is deployable. */
 export const DROP_NO_PROJECT_PROBLEM_TYPE =
+  'https://web.casa/probs/drop-no-deployable-project'
+const LEGACY_DROP_NO_PROJECT_PROBLEM_TYPE =
   'https://temps.sh/probs/drop-no-deployable-project'
 
 /**
- * The files Temps looks for, when `error` is the "nothing deployable"
+ * The files Web.Casa looks for, when `error` is the "nothing deployable"
  * rejection; `null` for any other failure.
  *
  * Retrying detection on the same files cannot change that answer, so the
@@ -72,7 +74,11 @@ export const DROP_NO_PROJECT_PROBLEM_TYPE =
 export function dropDetectionGap(error: unknown): string[] | null {
   if (!error || typeof error !== 'object') return null
   const problem = error as { type?: unknown; supported_files?: unknown }
-  if (problem.type !== DROP_NO_PROJECT_PROBLEM_TYPE) return null
+  if (
+    problem.type !== DROP_NO_PROJECT_PROBLEM_TYPE &&
+    problem.type !== LEGACY_DROP_NO_PROJECT_PROBLEM_TYPE
+  )
+    return null
   return Array.isArray(problem.supported_files)
     ? problem.supported_files.filter(
         (name): name is string => typeof name === 'string'

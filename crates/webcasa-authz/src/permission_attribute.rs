@@ -66,7 +66,7 @@ where
             .cloned()
             .ok_or_else(|| {
                 ErrorBuilder::new(StatusCode::UNAUTHORIZED)
-                    .type_("https://temps.sh/probs/authentication-required")
+                    .type_("https://web.casa/probs/authentication-required")
                     .title("Authentication Required")
                     .detail("This operation requires authentication")
                     .build()
@@ -83,7 +83,7 @@ where
         // Check if the user has the required permission
         if !context.has_permission(&P::PERMISSION) {
             return Err(ErrorBuilder::new(StatusCode::FORBIDDEN)
-                .type_("https://temps.sh/probs/insufficient-permissions")
+                .type_("https://web.casa/probs/insufficient-permissions")
                 .title("Insufficient Permissions")
                 .detail(format!(
                     "This operation requires the {} permission",

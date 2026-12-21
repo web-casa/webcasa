@@ -298,7 +298,7 @@ impl From<NodePublicIngressError> for Problem {
                 max_secs,
                 ..
             } => webcasa_core::error_builder::bad_request()
-                .type_("https://temps.sh/probs/ingress-lease-out-of-range")
+                .type_("https://web.casa/probs/ingress-lease-out-of-range")
                 .title("Ingress Lease Out of Range")
                 .detail(error.to_string())
                 .value("lease_secs", lease_secs)
@@ -866,7 +866,7 @@ mod tests {
             assert_eq!(body["title"], "Ingress Lease Out of Range", "{body}");
             assert_eq!(
                 body["type"],
-                "https://temps.sh/probs/ingress-lease-out-of-range"
+                "https://web.casa/probs/ingress-lease-out-of-range"
             );
             assert_eq!(body["lease_secs"], refused);
             assert_eq!(body["min_lease_secs"], 300);

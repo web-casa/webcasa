@@ -36,7 +36,7 @@ pub const INVALID_REQUEST_PROBLEM_TYPE: &str = "https://web.casa/probs/invalid-r
 /// `type` of the 404 for a project-scoped request whose project does not
 /// exist (or was deleted). Shared so every project-scoped endpoint answers a
 /// missing project the same way, whichever crate serves it.
-pub const PROJECT_NOT_FOUND_PROBLEM_TYPE: &str = "https://temps.sh/probs/project-not-found";
+pub const PROJECT_NOT_FOUND_PROBLEM_TYPE: &str = "https://web.casa/probs/project-not-found";
 
 /// The 404 for a project-scoped request whose project does not exist.
 pub fn project_not_found(project_id: i32) -> Problem {

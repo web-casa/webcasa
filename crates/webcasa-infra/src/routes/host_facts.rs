@@ -36,7 +36,7 @@ pub fn configure_host_facts_routes() -> Router<Arc<HostFactsService>> {
     Router::new().route("/platform/host-facts", get(get_host_facts))
 }
 
-/// What Temps reads about the control plane's machine: processor, memory,
+/// What Web.Casa reads about the control plane's machine: processor, memory,
 /// swap, disk, Docker, ports 80 and 443, its addresses and Tailscale.
 ///
 /// Read-only. Whether ports 80 and 443 answer from the internet is reported

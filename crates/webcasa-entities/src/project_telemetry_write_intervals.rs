@@ -139,16 +139,16 @@ impl TelemetryWriteIntervalReason {
         match self {
             TelemetryWriteIntervalReason::Operator => "Changed by an operator in project settings.",
             TelemetryWriteIntervalReason::CloudDisconnected => {
-                "Temps Cloud was disconnected, or the Cloud telemetry switch was turned off. \
+                "Cloud telemetry was disconnected, or the Cloud telemetry switch was turned off. \
                  Spans are being stored on this instance again. Reconnect to resume \
                  Cloud-primary writes."
             }
             TelemetryWriteIntervalReason::QuotaExhausted => {
-                "The Temps Cloud ingest allowance is exhausted. Spans are being stored on this \
+                "The Cloud telemetry ingest allowance is exhausted. Spans are being stored on this \
                  instance until it resets. Raise the allowance, or accept local storage."
             }
             TelemetryWriteIntervalReason::CredentialRejected => {
-                "Temps Cloud refused this instance's credential. Spans are being stored on this \
+                "Cloud telemetry refused this instance's credential. Spans are being stored on this \
                  instance. Re-enroll to resume Cloud-primary writes."
             }
             TelemetryWriteIntervalReason::QueueOverflowSpill => {
@@ -157,7 +157,7 @@ impl TelemetryWriteIntervalReason {
                  settings, or restore connectivity."
             }
             TelemetryWriteIntervalReason::CloudRecovered => {
-                "Temps Cloud is accepting telemetry again, so this project's spans are \
+                "Cloud telemetry is accepting telemetry again, so this project's spans are \
                  Cloud-primary once more."
             }
         }

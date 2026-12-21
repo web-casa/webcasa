@@ -158,7 +158,7 @@ async fn record_pending_login(
 /// right: it was not evaluated.
 fn mfa_locked_problem(retry_after_seconds: i64) -> Problem {
     webcasa_core::error_builder::ErrorBuilder::new(StatusCode::TOO_MANY_REQUESTS)
-        .type_("https://temps.sh/probs/mfa-locked")
+        .type_("https://web.casa/probs/mfa-locked")
         .title("Too Many Verification Attempts")
         .detail(format!(
             "Too many incorrect verification codes. Try again in {} seconds.",
@@ -175,7 +175,7 @@ fn mfa_locked_problem(retry_after_seconds: i64) -> Problem {
 /// `MFA_CHALLENGE_ENDED` code tells the client to restart sign-in.
 fn mfa_challenge_ended_problem(title: &str, detail: &str) -> Problem {
     webcasa_core::error_builder::ErrorBuilder::new(StatusCode::UNAUTHORIZED)
-        .type_("https://temps.sh/probs/mfa-challenge-ended")
+        .type_("https://web.casa/probs/mfa-challenge-ended")
         .title(title)
         .detail(detail)
         .value("error_code", "MFA_CHALLENGE_ENDED")
@@ -656,7 +656,7 @@ pub async fn verify_step_up(
             .build()),
         Err(crate::StepUpError::MfaNotConfigured { .. }) => Err(
             webcasa_core::error_builder::ErrorBuilder::new(StatusCode::PRECONDITION_REQUIRED)
-                .type_("https://temps.sh/probs/mfa-setup-required")
+                .type_("https://web.casa/probs/mfa-setup-required")
                 .title("MFA Setup Required")
                 .detail("Configure MFA before performing sensitive actions")
                 .value("error_code", "MFA_SETUP_REQUIRED")

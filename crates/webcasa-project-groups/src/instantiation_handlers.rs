@@ -261,7 +261,7 @@ async fn replay(
         };
     if !same {
         return Err(ErrorBuilder::new(StatusCode::CONFLICT)
-            .type_("https://temps.sh/probs/idempotency-key-reused")
+            .type_("https://web.casa/probs/idempotency-key-reused")
             .title("Idempotency Key Already Used")
             .detail("This idempotency_key was already used for a different request; send a new key")
             .build());
@@ -924,7 +924,7 @@ async fn owned_instantiation(
 ) -> Result<webcasa_entities::template_instantiations::Model, Problem> {
     let not_found = || {
         ErrorBuilder::new(StatusCode::NOT_FOUND)
-            .type_("https://temps.sh/probs/instantiation-not-found")
+            .type_("https://web.casa/probs/instantiation-not-found")
             .title("Instantiation Not Found")
             .detail(format!("Instantiation {id} does not exist"))
             .build()
@@ -988,7 +988,7 @@ pub async fn retry_instantiation(
     // (a row edited by hand) is never run again.
     if !matches!(model.status.as_str(), "pending" | "running" | "failed") {
         return Err(ErrorBuilder::new(StatusCode::CONFLICT)
-            .type_("https://temps.sh/probs/instantiation-not-retryable")
+            .type_("https://web.casa/probs/instantiation-not-retryable")
             .title("Nothing To Retry")
             .detail(match model.status.as_str() {
                 "succeeded" => "It already succeeded".to_string(),
@@ -1001,7 +1001,7 @@ pub async fn retry_instantiation(
         InstantiationStatus::Pending if !state.engine.is_active(id) => {}
         status => {
             return Err(ErrorBuilder::new(StatusCode::CONFLICT)
-                .type_("https://temps.sh/probs/instantiation-not-retryable")
+                .type_("https://web.casa/probs/instantiation-not-retryable")
                 .title("Nothing To Retry")
                 .detail(match status {
                     InstantiationStatus::Succeeded => "It already succeeded".to_string(),
@@ -1087,7 +1087,7 @@ pub async fn retry_instantiation(
     }
     if !state.engine.spawn(id, auth.clone(), retry_origin) {
         return Err(ErrorBuilder::new(StatusCode::CONFLICT)
-            .type_("https://temps.sh/probs/instantiation-not-retryable")
+            .type_("https://web.casa/probs/instantiation-not-retryable")
             .title("Nothing To Retry")
             .detail("It is already running")
             .build());

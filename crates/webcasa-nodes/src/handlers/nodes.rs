@@ -195,7 +195,7 @@ pub struct RegisterNodeApiRequest {
     pub overlay_network_name: Option<String>,
 }
 
-/// One IPv4 range a node already uses outside Temps (ADR 056).
+/// One IPv4 range a node already uses outside Web.Casa (ADR 056).
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 pub struct OccupiedRangeReport {
     /// IPv4 network, e.g. `172.20.0.0/16`.
@@ -368,7 +368,7 @@ pub struct HeartbeatApiRequest {
     /// which leaves the stored value untouched.
     #[serde(default)]
     pub deployments_without_resolver: Option<Vec<i64>>,
-    /// The overlay address of each running Temps container on the node, sent
+    /// The overlay address of each running Web.Casa container on the node, sent
     /// when the set changes. Absent from older agents.
     #[serde(default)]
     pub overlay_addresses: Option<Vec<OverlayAddressReport>>,
@@ -3735,7 +3735,7 @@ fn unreachable_node_still_serving_problem(
         .with_value("force_removes_serving", true)
 }
 
-/// 409 for a node removal refused because containers Temps placed on it may
+/// 409 for a node removal refused because containers Web.Casa placed on it may
 /// still exist there, and removing the node would lose track of them.
 fn node_holds_containers_problem(
     node_id: i32,
@@ -4575,7 +4575,7 @@ async fn proxy_edge_analytics_timeseries(
 
 /// Problem type of the `409` refusing to remove a node that still hosts
 /// sandboxes (ADR-048).
-pub const NODE_HOSTS_SANDBOXES_PROBLEM_TYPE: &str = "https://temps.sh/probs/node-hosts-sandboxes";
+pub const NODE_HOSTS_SANDBOXES_PROBLEM_TYPE: &str = "https://web.casa/probs/node-hosts-sandboxes";
 
 /// Detail for [`NodeError::HasLiveSandboxes`], with copy-pasteable commands
 /// for the node in question.

@@ -22,7 +22,7 @@ macro_rules! permission_guard {
             return Err($crate::__private::webcasa_core::error_builder::ErrorBuilder::new(
                 $crate::__private::axum::http::StatusCode::FORBIDDEN,
             )
-            .type_("https://temps.sh/probs/insufficient-permissions")
+            .type_("https://web.casa/probs/insufficient-permissions")
             .title("Insufficient Permissions")
             .detail(format!(
                 "This operation requires the {} permission",
@@ -75,7 +75,7 @@ macro_rules! project_scope_guard {
             return Err($crate::__private::webcasa_core::error_builder::ErrorBuilder::new(
                 $crate::__private::axum::http::StatusCode::FORBIDDEN,
             )
-            .type_("https://temps.sh/probs/cross-project-access-denied")
+            .type_("https://web.casa/probs/cross-project-access-denied")
             .title("Cross-Project Access Denied")
             .detail(
                 "This credential is scoped to a different project and \
@@ -118,7 +118,7 @@ macro_rules! deny_deployment_token {
             return Err($crate::__private::webcasa_core::error_builder::ErrorBuilder::new(
                 $crate::__private::axum::http::StatusCode::FORBIDDEN,
             )
-            .type_("https://temps.sh/probs/deployment-token-not-allowed")
+            .type_("https://web.casa/probs/deployment-token-not-allowed")
             .title("Deployment Token Not Allowed")
             .detail(
                 "This endpoint requires user or API-key authentication; \
@@ -151,7 +151,7 @@ pub fn require_ssh_target_admin(
         return Err(webcasa_core::error_builder::ErrorBuilder::new(
             axum::http::StatusCode::FORBIDDEN,
         )
-        .type_("https://temps.sh/probs/deployment-token-not-allowed")
+        .type_("https://web.casa/probs/deployment-token-not-allowed")
         .title("Deployment Token Not Allowed")
         .detail("Deployment tokens cannot bind or change SSH deployment targets")
         .permission_denial(
@@ -164,7 +164,7 @@ pub fn require_ssh_target_admin(
         return Err(webcasa_core::error_builder::ErrorBuilder::new(
             axum::http::StatusCode::FORBIDDEN,
         )
-        .type_("https://temps.sh/probs/ssh-target-human-only")
+        .type_("https://web.casa/probs/ssh-target-human-only")
         .title("Human Administrator Required")
         .detail(
             "AI assistant tool calls cannot bind or change SSH deployment targets; \
@@ -176,7 +176,7 @@ pub fn require_ssh_target_admin(
         return Err(webcasa_core::error_builder::ErrorBuilder::new(
             axum::http::StatusCode::FORBIDDEN,
         )
-        .type_("https://temps.sh/probs/scoped-api-key-not-allowed")
+        .type_("https://web.casa/probs/scoped-api-key-not-allowed")
         .title("Unscoped Administrator Required")
         .detail(
             "Project-scoped or environment-scoped API keys cannot bind or change \
@@ -192,7 +192,7 @@ pub fn require_ssh_target_admin(
         return Err(webcasa_core::error_builder::ErrorBuilder::new(
             axum::http::StatusCode::FORBIDDEN,
         )
-        .type_("https://temps.sh/probs/insufficient-permissions")
+        .type_("https://web.casa/probs/insufficient-permissions")
         .title("System Administrator Required")
         .detail(
             "Only instance administrators with system:admin permission may bind \
@@ -267,7 +267,7 @@ macro_rules! project_access_guard {
                                 return Err($crate::__private::webcasa_core::error_builder::ErrorBuilder::new(
                                     $crate::__private::axum::http::StatusCode::FORBIDDEN,
                                 )
-                                .type_("https://temps.sh/probs/project-access-denied")
+                                .type_("https://web.casa/probs/project-access-denied")
                                 .title("Project Access Denied")
                                 .detail(
                                     "Your team membership does not include access to \
@@ -290,7 +290,7 @@ macro_rules! project_access_guard {
                                 return Err($crate::__private::webcasa_core::error_builder::ErrorBuilder::new(
                                     $crate::__private::axum::http::StatusCode::INTERNAL_SERVER_ERROR,
                                 )
-                                .type_("https://temps.sh/probs/project-access-check-failed")
+                                .type_("https://web.casa/probs/project-access-check-failed")
                                 .title("Project Access Check Failed")
                                 .detail(
                                     "Could not verify project access; please try again",
@@ -375,7 +375,7 @@ macro_rules! project_permission_guard {
             return Err($crate::__private::webcasa_core::error_builder::ErrorBuilder::new(
                 $crate::__private::axum::http::StatusCode::FORBIDDEN,
             )
-            .type_("https://temps.sh/probs/insufficient-permissions")
+            .type_("https://web.casa/probs/insufficient-permissions")
             .title("Insufficient Permissions")
             .detail(format!(
                 "This operation requires the {} permission",
@@ -420,7 +420,7 @@ macro_rules! project_permission_guard {
                                         return Err($crate::__private::webcasa_core::error_builder::ErrorBuilder::new(
                                             $crate::__private::axum::http::StatusCode::FORBIDDEN,
                                         )
-                                        .type_("https://temps.sh/probs/project-access-denied")
+                                        .type_("https://web.casa/probs/project-access-denied")
                                         .title("Project Access Denied")
                                         .detail(
                                             "Your team membership does not include access to \
@@ -440,7 +440,7 @@ macro_rules! project_permission_guard {
                                         return Err($crate::__private::webcasa_core::error_builder::ErrorBuilder::new(
                                             $crate::__private::axum::http::StatusCode::INTERNAL_SERVER_ERROR,
                                         )
-                                        .type_("https://temps.sh/probs/project-access-check-failed")
+                                        .type_("https://web.casa/probs/project-access-check-failed")
                                         .title("Project Access Check Failed")
                                         .detail(
                                             "Could not verify project access; please try again",
@@ -456,7 +456,7 @@ macro_rules! project_permission_guard {
                                     return Err($crate::__private::webcasa_core::error_builder::ErrorBuilder::new(
                                         $crate::__private::axum::http::StatusCode::FORBIDDEN,
                                     )
-                                    .type_("https://temps.sh/probs/project-permission-denied")
+                                    .type_("https://web.casa/probs/project-permission-denied")
                                     .title("Project Permission Denied")
                                     .detail(format!(
                                         "Your role on this project does not include the {} \
@@ -482,7 +482,7 @@ macro_rules! project_permission_guard {
                                 return Err($crate::__private::webcasa_core::error_builder::ErrorBuilder::new(
                                     $crate::__private::axum::http::StatusCode::INTERNAL_SERVER_ERROR,
                                 )
-                                .type_("https://temps.sh/probs/project-permission-check-failed")
+                                .type_("https://web.casa/probs/project-permission-check-failed")
                                 .title("Project Permission Check Failed")
                                 .detail(
                                     "Could not verify project permissions; please try again",
@@ -501,7 +501,7 @@ macro_rules! project_permission_guard {
                         return Err($crate::__private::webcasa_core::error_builder::ErrorBuilder::new(
                             $crate::__private::axum::http::StatusCode::FORBIDDEN,
                         )
-                        .type_("https://temps.sh/probs/insufficient-permissions")
+                        .type_("https://web.casa/probs/insufficient-permissions")
                         .title("Insufficient Permissions")
                         .detail(
                             "Could not resolve caller identity for project permission check",
@@ -541,7 +541,7 @@ macro_rules! permission_check {
             return Err($crate::__private::webcasa_core::error_builder::ErrorBuilder::new(
                 $crate::__private::axum::http::StatusCode::FORBIDDEN,
             )
-            .type_("https://temps.sh/probs/insufficient-permissions")
+            .type_("https://web.casa/probs/insufficient-permissions")
             .title("Insufficient Permissions")
             .detail(format!(
                 "This operation requires the {} permission",
@@ -686,7 +686,7 @@ mod tests {
         let field = |key: &str| problem.body.get(key).and_then(|value| value.as_str());
         assert_eq!(
             field("type"),
-            Some("https://temps.sh/probs/insufficient-permissions")
+            Some("https://web.casa/probs/insufficient-permissions")
         );
         assert_eq!(field("title"), Some("Insufficient Permissions"));
         assert_eq!(
@@ -990,7 +990,7 @@ mod tests {
         // it there instead of at the ceiling.
         assert_eq!(
             err.body.get("type").and_then(|v| v.as_str()),
-            Some("https://temps.sh/probs/insufficient-permissions")
+            Some("https://web.casa/probs/insufficient-permissions")
         );
     }
 
@@ -1006,7 +1006,7 @@ mod tests {
         assert_eq!(err.status_code, axum::http::StatusCode::FORBIDDEN);
         assert_eq!(
             err.body.get("type").and_then(|v| v.as_str()),
-            Some("https://temps.sh/probs/project-permission-denied")
+            Some("https://web.casa/probs/project-permission-denied")
         );
         let marker = denial_marker(err).expect("project permission denial marker");
         assert_eq!(marker.kind(), PermissionDenialKind::ProjectPermission);
@@ -1081,7 +1081,7 @@ mod tests {
         assert_eq!(err.status_code, axum::http::StatusCode::FORBIDDEN);
         assert_eq!(
             err.body.get("type").and_then(|v| v.as_str()),
-            Some("https://temps.sh/probs/project-access-denied")
+            Some("https://web.casa/probs/project-access-denied")
         );
         assert_eq!(
             calls.load(Ordering::SeqCst),

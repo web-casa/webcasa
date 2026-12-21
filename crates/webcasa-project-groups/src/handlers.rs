@@ -143,7 +143,7 @@ pub struct ProjectGroupMemberResponse {
     pub follows_repository: Option<bool>,
     #[schema(example = "2026-09-28T12:15:47.609192Z")]
     pub last_deployment: Option<chrono::DateTime<chrono::Utc>>,
-    /// `external` for a service whose app runs outside Temps.
+    /// `external` for a service whose app runs outside Web.Casa.
     pub hosting: webcasa_entities::types::Hosting,
 }
 
@@ -434,7 +434,7 @@ pub(crate) fn reject_deployment_token(
 ) -> Result<(), Problem> {
     if auth.is_deployment_token() {
         return Err(ErrorBuilder::new(StatusCode::FORBIDDEN)
-            .type_("https://temps.sh/probs/deployment-token-not-allowed")
+            .type_("https://web.casa/probs/deployment-token-not-allowed")
             .title("Deployment Tokens Cannot Manage Project Groups")
             .detail("Project groups span several projects; use a user session or API key")
             .build());
@@ -465,7 +465,7 @@ async fn hidden_projects_for(
     let Some(user_id) = auth.user_id_opt() else {
         tracing::error!("project groups: authenticated caller has no user id");
         return Err(ErrorBuilder::new(StatusCode::FORBIDDEN)
-            .type_("https://temps.sh/probs/project-access-denied")
+            .type_("https://web.casa/probs/project-access-denied")
             .title("Project Access Denied")
             .detail("Could not resolve caller identity")
             .build());
@@ -475,7 +475,7 @@ async fn hidden_projects_for(
         Err(e) => {
             tracing::error!(error = %e, user_id, "project groups: hidden project lookup failed");
             Err(ErrorBuilder::new(StatusCode::INTERNAL_SERVER_ERROR)
-                .type_("https://temps.sh/probs/project-access-check-failed")
+                .type_("https://web.casa/probs/project-access-check-failed")
                 .title("Project Access Check Failed")
                 .detail("Could not verify which projects you can access; please try again")
                 .build())
@@ -496,7 +496,7 @@ pub(crate) fn require_access_to_all_members(
         .count();
     if blocked > 0 {
         return Err(ErrorBuilder::new(StatusCode::FORBIDDEN)
-            .type_("https://temps.sh/probs/project-access-denied")
+            .type_("https://web.casa/probs/project-access-denied")
             .title("Project Access Denied")
             .detail(format!(
                 "Changing project group '{}' requires access to all of its projects; \
@@ -2755,7 +2755,7 @@ mod tests {
         assert_eq!(refused.status_code, StatusCode::FORBIDDEN);
         assert_eq!(
             refused.body["type"],
-            "https://temps.sh/probs/secret-write-only"
+            "https://web.casa/probs/secret-write-only"
         );
 
         let reader = reveal(user_auth(Role::Reader), plain.id)

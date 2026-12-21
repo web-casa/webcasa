@@ -163,7 +163,7 @@ pub enum UptimeMonitorBlockReason {
     Unreadable,
 }
 
-/// A saved IP access policy refuses Temps' managed uptime monitor, so the
+/// A saved IP access policy refuses Web.Casa's managed uptime monitor, so the
 /// monitor sees a 403 instead of the app.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 pub struct UptimeMonitorIpBlock {
@@ -176,7 +176,7 @@ pub struct UptimeMonitorIpBlock {
     pub policy_scope: IpAccessPolicyScope,
     pub mode: IpAccessMode,
     pub reason: UptimeMonitorBlockReason,
-    /// Every address Temps' uptime monitor connects from on this server.
+    /// Every address Web.Casa's uptime monitor connects from on this server.
     #[schema(example = json!(["127.0.0.1", "203.0.113.10"]))]
     pub monitor_addresses: Vec<String>,
     /// The monitor addresses the policy refuses.

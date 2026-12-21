@@ -56,13 +56,13 @@ impl From<RestoreError> for Problem {
                 .with_detail(error.to_string()),
             RestoreError::CrossServiceRestoreNotConfirmed { .. } => {
                 problemdetails::new(StatusCode::CONFLICT)
-                    .with_type("https://temps.sh/probs/cross-service-restore-not-confirmed")
+                    .with_type("https://web.casa/probs/cross-service-restore-not-confirmed")
                     .with_title("Cross-Service Restore Not Confirmed")
                     .with_detail(error.to_string())
             }
             RestoreError::RestoreAlreadyActive { restore_run_id, .. } => {
                 problemdetails::new(StatusCode::CONFLICT)
-                    .with_type("https://temps.sh/probs/restore-already-active")
+                    .with_type("https://web.casa/probs/restore-already-active")
                     .with_title("Restore Already In Progress")
                     .with_detail(error.to_string())
                     .with_value("active_restore_run_id", restore_run_id)
@@ -70,14 +70,14 @@ impl From<RestoreError> for Problem {
             RestoreError::DataImportActive {
                 data_import_run_id, ..
             } => problemdetails::new(StatusCode::CONFLICT)
-                .with_type("https://temps.sh/probs/data-import-active")
+                .with_type("https://web.casa/probs/data-import-active")
                 .with_title("Data Import In Progress")
                 .with_detail(error.to_string())
                 .with_value("active_data_import_run_id", data_import_run_id),
             RestoreError::RestoreNotActive { ref status, .. } => {
                 let status = status.clone();
                 problemdetails::new(StatusCode::CONFLICT)
-                    .with_type("https://temps.sh/probs/restore-not-active")
+                    .with_type("https://web.casa/probs/restore-not-active")
                     .with_title("Restore Already Finished")
                     .with_detail(error.to_string())
                     .with_value("run_status", status)
@@ -85,7 +85,7 @@ impl From<RestoreError> for Problem {
             RestoreError::RestoreNotCancellable { ref phase, .. } => {
                 let phase = phase.clone();
                 problemdetails::new(StatusCode::CONFLICT)
-                    .with_type("https://temps.sh/probs/restore-not-cancellable")
+                    .with_type("https://web.casa/probs/restore-not-cancellable")
                     .with_title("Restore Cannot Be Cancelled")
                     .with_detail(error.to_string())
                     .with_value("phase", phase)
@@ -94,7 +94,7 @@ impl From<RestoreError> for Problem {
             // worker, and then the run was cancelled.
             RestoreError::RestoreCancelled { .. } | RestoreError::Cancelled { .. } => {
                 problemdetails::new(StatusCode::CONFLICT)
-                    .with_type("https://temps.sh/probs/restore-cancelled")
+                    .with_type("https://web.casa/probs/restore-cancelled")
                     .with_title("Restore Cancelled")
                     .with_detail(error.to_string())
             }
@@ -105,7 +105,7 @@ impl From<RestoreError> for Problem {
                 .with_detail(error.to_string()),
             RestoreError::CapabilitiesUnavailable { .. } => {
                 problemdetails::new(StatusCode::SERVICE_UNAVAILABLE)
-                    .with_type("https://temps.sh/probs/restore-capabilities-unavailable")
+                    .with_type("https://web.casa/probs/restore-capabilities-unavailable")
                     .with_title("Restore Options Unavailable")
                     .with_detail(error.to_string())
             }
@@ -211,11 +211,11 @@ pub struct RestoreApiDoc;
 pub struct StartRestoreRequest {
     /// DB id of the backup to restore from. Either `backup_id` or
     /// `backup_location` MUST be provided. Use `backup_id` when restoring
-    /// a backup this Temps instance recorded.
+    /// a backup this Web.Casa instance recorded.
     #[serde(default)]
     pub backup_id: Option<i32>,
     /// Raw S3 URL / key of the backup — used when restoring a backup
-    /// discovered by S3 scan (i.e., produced by another Temps instance).
+    /// discovered by S3 scan (i.e., produced by another Web.Casa instance).
     /// Requires `backup_engine` and `s3_source_id` to also be set.
     #[serde(default)]
     pub backup_location: Option<String>,
@@ -1333,7 +1333,7 @@ mod tests {
         assert_eq!(problem.status_code, StatusCode::CONFLICT);
         assert_eq!(
             problem.body.get("type").and_then(|t| t.as_str()),
-            Some("https://temps.sh/probs/restore-not-active")
+            Some("https://web.casa/probs/restore-not-active")
         );
         assert_eq!(
             problem.body.get("run_status").and_then(|s| s.as_str()),
@@ -1372,7 +1372,7 @@ mod tests {
         assert_eq!(problem.status_code, StatusCode::CONFLICT);
         assert_eq!(
             problem.body.get("type").and_then(|t| t.as_str()),
-            Some("https://temps.sh/probs/restore-not-cancellable")
+            Some("https://web.casa/probs/restore-not-cancellable")
         );
         assert_eq!(
             problem.body.get("phase").and_then(|p| p.as_str()),
@@ -1401,7 +1401,7 @@ mod tests {
         assert_eq!(problem.status_code, StatusCode::CONFLICT);
         assert_eq!(
             problem.body.get("type").and_then(|t| t.as_str()),
-            Some("https://temps.sh/probs/restore-cancelled")
+            Some("https://web.casa/probs/restore-cancelled")
         );
     }
 
@@ -1417,7 +1417,7 @@ mod tests {
         assert_eq!(problem.status_code, StatusCode::CONFLICT);
         assert_eq!(
             problem.body.get("type").and_then(|t| t.as_str()),
-            Some("https://temps.sh/probs/data-import-active")
+            Some("https://web.casa/probs/data-import-active")
         );
         assert_eq!(
             problem
@@ -1441,7 +1441,7 @@ mod tests {
         assert_eq!(problem.status_code, StatusCode::CONFLICT);
         assert_eq!(
             problem.body.get("type").and_then(|t| t.as_str()),
-            Some("https://temps.sh/probs/restore-already-active")
+            Some("https://web.casa/probs/restore-already-active")
         );
         assert_eq!(
             problem

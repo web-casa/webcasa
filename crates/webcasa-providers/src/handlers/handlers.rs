@@ -144,7 +144,7 @@ fn engine_problem(error: &crate::services::ExternalServiceError) -> Option<Probl
 }
 
 /// Something the request named doesn't exist: a 404, so a client can tell that
-/// from Temps being broken. Matched on the variant because the messages carry the
+/// from Web.Casa being broken. Matched on the variant because the messages carry the
 /// ID, which is why comparing `to_string()` to "Project not found" never matched.
 fn missing_resource_problem(error: &crate::services::ExternalServiceError) -> Option<Problem> {
     use crate::services::ExternalServiceError as E;
@@ -908,7 +908,7 @@ async fn get_service(
 ///
 /// `parameters` is a free-form map, so the secret-slot layer cannot tell a
 /// password in it from any other value, and one the assistant passes is one
-/// the model typed. Temps generates every credential a managed service needs
+/// the model typed. Web.Casa generates every credential a managed service needs
 /// when it is left out, so the assistant leaves them out. The error names the
 /// parameters, never their values.
 fn refuse_assistant_supplied_secrets(
@@ -2185,7 +2185,7 @@ async fn trigger_service_health_check(
 }
 
 /// Problem type of a `/wal-health` 404 whose last check could not run.
-pub const WAL_HEALTH_NOT_CHECKED_TYPE: &str = "https://temps.sh/probs/wal-health-not-checked";
+pub const WAL_HEALTH_NOT_CHECKED_TYPE: &str = "https://web.casa/probs/wal-health-not-checked";
 
 /// Postgres WAL & archive health snapshot
 ///
@@ -2197,7 +2197,7 @@ pub const WAL_HEALTH_NOT_CHECKED_TYPE: &str = "https://temps.sh/probs/wal-health
 /// Returns 404 when no snapshot exists yet (probe hasn't run, or the service
 /// isn't Postgres). When the last check could not run (a database on a
 /// worker whose agent predates the WAL probe, or cannot be reached), the 404
-/// has type `https://temps.sh/probs/wal-health-not-checked` and carries
+/// has type `https://web.casa/probs/wal-health-not-checked` and carries
 /// `reason` and `checked_at`, so the page can say the check is not happening.
 #[utoipa::path(
     get,
@@ -2206,7 +2206,7 @@ pub const WAL_HEALTH_NOT_CHECKED_TYPE: &str = "https://temps.sh/probs/wal-health
     tag = "External Services",
     responses(
         (status = 200, description = "Latest WAL health snapshot", body = crate::externalsvc::postgres_wal_health::PostgresWalHealth),
-        (status = 404, description = "Service not found, or no WAL snapshot available. Type `https://temps.sh/probs/wal-health-not-checked` with `reason` and `checked_at` when the last check could not run"),
+        (status = 404, description = "Service not found, or no WAL snapshot available. Type `https://web.casa/probs/wal-health-not-checked` with `reason` and `checked_at` when the last check could not run"),
         (status = 500, description = "Internal server error"),
     ),
     params(
@@ -2268,7 +2268,7 @@ async fn get_postgres_wal_health(
 /// silently honoured (see `ExternalServiceManager::repoint_continuous_archive_source`
 /// for the incident this prevents). Call this endpoint to deliberately move
 /// the pin instead — for example, to switch a service from an operator's
-/// own S3 source onto Temps Cloud's managed one.
+/// own S3 source onto the Cloud service's managed one.
 #[utoipa::path(
     post,
     path = "/external-services/{id}/continuous-archive-source",
@@ -4354,7 +4354,7 @@ mod tests {
     use webcasa_entities::{external_services, project_services};
 
     /// A password the assistant passes in `parameters` is one the model typed;
-    /// it is refused by name, without the value, and Temps generates it.
+    /// it is refused by name, without the value, and Web.Casa generates it.
     #[test]
     fn assistant_supplied_service_credentials_are_refused_by_name() {
         let parameters = HashMap::from([

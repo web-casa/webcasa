@@ -61,7 +61,7 @@ pub async fn get_failure_report_preview(
     ))
 }
 
-/// Send a user-reviewed failure report to the Temps team.
+/// Send a user-reviewed failure report to the Web.Casa team.
 #[utoipa::path(
     post,
     tag = "Deployments",

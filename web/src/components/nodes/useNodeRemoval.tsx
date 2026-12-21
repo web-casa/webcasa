@@ -11,7 +11,7 @@ import type {
   RemoveNodeResponse,
 } from '@/api/client/types.gen'
 import { ConfirmDeleteDialog } from '@/components/ui/confirm-delete-dialog'
-import { NODE_HOSTS_SANDBOXES_TYPE } from '@/components/nodes/node-eviction'
+import { isNodeHostsSandboxes } from '@/components/nodes/node-eviction'
 import { useInvalidateNodeCapability } from '@/hooks/useNodeCapability'
 import { useSensitiveActionVerification } from '@/hooks/useSensitiveActionVerification'
 import { translate, useI18n, type TranslateFn } from '@/i18n'
@@ -189,8 +189,7 @@ export function useNodeRemoval({
         }
         // Live sandboxes block removal and draining doesn't move them:
         // point straight at the place that can destroy them.
-        const hostsSandboxes =
-          (resp.error as { type?: unknown }).type === NODE_HOSTS_SANDBOXES_TYPE
+        const hostsSandboxes = isNodeHostsSandboxes(resp.error)
         const translate = tRef.current
         toast.error(translate('nodesLifecycle.remove.toastErrorTitle'), {
           description: problemDetail(

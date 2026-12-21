@@ -22,6 +22,8 @@ export type {
 
 /** Problem type of a 404 whose last WAL check could not run. */
 export const WAL_HEALTH_NOT_CHECKED_TYPE =
+  'https://web.casa/probs/wal-health-not-checked'
+const LEGACY_WAL_HEALTH_NOT_CHECKED_TYPE =
   'https://temps.sh/probs/wal-health-not-checked'
 
 /** Why the server is not checking WAL health for this database. */
@@ -43,7 +45,11 @@ export function notCheckedFromProblem(
 ): WalHealthNotChecked | null {
   if (!problem || typeof problem !== 'object') return null
   const record = problem as Record<string, unknown>
-  if (record.type !== WAL_HEALTH_NOT_CHECKED_TYPE) return null
+  if (
+    record.type !== WAL_HEALTH_NOT_CHECKED_TYPE &&
+    record.type !== LEGACY_WAL_HEALTH_NOT_CHECKED_TYPE
+  )
+    return null
   const reason =
     typeof record.reason === 'string'
       ? record.reason

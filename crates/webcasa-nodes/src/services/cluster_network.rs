@@ -75,7 +75,7 @@ pub struct ClusterNetworkNode {
     /// Whether its allocation locks the pool, and why when it does.
     pub in_use: bool,
     pub in_use_reason: Option<String>,
-    /// What the node reported it already uses outside Temps.
+    /// What the node reported it already uses outside Web.Casa.
     pub occupied_ranges: Vec<OccupiedRangeReport>,
     /// The VXLAN network ID its agent reports it follows (ADR 062). `None`:
     /// its agent predates per-cluster network IDs, or never reported.

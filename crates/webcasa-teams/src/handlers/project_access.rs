@@ -516,8 +516,8 @@ mod tests {
                 matches!(
                     kind,
                     Some(
-                        "https://temps.sh/probs/insufficient-permissions"
-                            | "https://temps.sh/probs/cross-project-access-denied"
+                        "https://web.casa/probs/insufficient-permissions"
+                            | "https://web.casa/probs/cross-project-access-denied"
                     )
                 ),
                 "{kind:?}"

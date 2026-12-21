@@ -105,7 +105,7 @@ pub struct RestoredDatabasesReport {
     pub databases: Vec<RestoredDatabase>,
     /// Sorted by name.
     pub roles: Vec<RestoredRole>,
-    /// A list was longer than Temps keeps and was cut.
+    /// A list was longer than Web.Casa keeps and was cut.
     pub truncated: bool,
     /// Linked databases the backup does not have. Empty when every restored
     /// database is read by a link: then nothing restored is left unused.

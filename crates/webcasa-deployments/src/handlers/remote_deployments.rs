@@ -113,11 +113,11 @@ impl Drop for ArchiveUploadPermit {
 }
 
 /// Refuse, before anything is written, to deploy a project whose app runs
-/// outside Temps.
+/// outside Web.Casa.
 pub(crate) fn refuse_external_project(project: &projects::Model) -> Result<(), Problem> {
     match project.hosting.deploy_refusal(&project.name) {
         Some(reason) => Err(problemdetails::new(StatusCode::CONFLICT)
-            .with_type("https://temps.sh/probs/project-hosted-externally")
+            .with_type("https://web.casa/probs/project-hosted-externally")
             .with_title("Project Runs Outside Web.Casa")
             .with_detail(reason)),
         None => Ok(()),
@@ -599,7 +599,7 @@ pub struct DeployFromImageRequest {
     /// the image reference will be fetched from the registered external image.
     pub external_image_id: Option<i32>,
     /// Claim an image already present in the platform host's Docker daemon.
-    /// Temps retags it into a generated project-owned namespace and records
+    /// Web.Casa retags it into a generated project-owned namespace and records
     /// its immutable image ID. Never set this for a registry image.
     #[serde(default)]
     pub claim_local: bool,
@@ -739,7 +739,7 @@ pub struct PaginationQuery {
 /// Query parameters for deploying from an uploaded image tarball
 #[derive(Debug, Clone, Deserialize, ToSchema, IntoParams)]
 pub struct DeployFromImageUploadQuery {
-    /// Deprecated display hint retained for wire compatibility. Temps always
+    /// Deprecated display hint retained for wire compatibility. Web.Casa always
     /// generates the actual project-scoped internal image reference.
     #[schema(example = "myapp:v1.0")]
     pub tag: Option<String>,

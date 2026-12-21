@@ -77,7 +77,7 @@ pub struct OidcProviderResponse {
     /// during SSO login. Only safe for IdPs where an admin controls
     /// user provisioning — see `oidc_providers::Model::trust_idp_email`.
     pub trust_idp_email: bool,
-    /// ADR-045 §4: true only for the provider Temps Cloud provisions for
+    /// ADR-045 §4: true only for the provider Cloud provisions for
     /// console access. The admin UI should disable edit/delete controls for
     /// such a row — the API itself refuses those requests regardless
     /// (`OidcError::ManagedByCloudEdit`/`ManagedByCloudDelete`).

@@ -95,7 +95,7 @@ impl From<crate::services::AuditQueryError> for webcasa_core::problemdetails::Pr
             error @ crate::services::AuditQueryError::Read { .. } => {
                 error!(error = %error, "Failed to list audit logs");
                 webcasa_core::error_builder::ErrorBuilder::new(StatusCode::INTERNAL_SERVER_ERROR)
-                    .type_("https://temps.sh/probs/audit-error")
+                    .type_("https://web.casa/probs/audit-error")
                     .title("Audit Log Error")
                     .detail("Could not list audit logs; see the server logs")
                     .build()
@@ -128,7 +128,7 @@ async fn get_audit_log(
         Ok(Some(log_details)) => Ok(Json(AuditLogResponse::from(log_details))),
         Ok(None) => Err(
             webcasa_core::error_builder::ErrorBuilder::new(StatusCode::NOT_FOUND)
-                .type_("https://temps.sh/probs/not-found")
+                .type_("https://web.casa/probs/not-found")
                 .title("Audit Log Not Found")
                 .detail("Audit log not found")
                 .build(),
@@ -137,7 +137,7 @@ async fn get_audit_log(
             error!("Failed to get audit log: {}", e);
             Err(
                 webcasa_core::error_builder::ErrorBuilder::new(StatusCode::INTERNAL_SERVER_ERROR)
-                    .type_("https://temps.sh/probs/audit-error")
+                    .type_("https://web.casa/probs/audit-error")
                     .title("Audit Log Error")
                     .detail(format!("Failed to get audit log: {}", e))
                     .build(),

@@ -227,7 +227,7 @@ impl ReachAlarm for AlarmService {
     }
 }
 
-/// Whether containers reach Temps.
+/// Whether containers reach Web.Casa.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum ControlPlaneReachState {
@@ -241,7 +241,7 @@ pub enum ControlPlaneReachState {
     Unknown,
 }
 
-/// Which of the two checks found containers cannot reach Temps.
+/// Which of the two checks found containers cannot reach Web.Casa.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum ControlPlaneReachCause {

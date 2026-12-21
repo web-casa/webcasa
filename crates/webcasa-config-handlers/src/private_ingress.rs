@@ -37,14 +37,14 @@ pub type PrivateIngressRouterState = Arc<PrivateIngressHandlerState>;
 fn private_ingress_problem(error: PrivateIngressError) -> Problem {
     match error {
         PrivateIngressError::Validation { .. } => ErrorBuilder::new(StatusCode::BAD_REQUEST)
-            .type_("https://temps.sh/probs/private-ingress-invalid")
+            .type_("https://web.casa/probs/private-ingress-invalid")
             .title("Invalid Private Ingress Address")
             .detail(error.to_string())
             .build(),
         PrivateIngressError::Database(_) => {
             error!(%error, "Failed to read or write the private ingress consent");
             ErrorBuilder::new(StatusCode::INTERNAL_SERVER_ERROR)
-                .type_("https://temps.sh/probs/private-ingress-storage")
+                .type_("https://web.casa/probs/private-ingress-storage")
                 .title("Private Ingress Consent Unavailable")
                 .detail(error.to_string())
                 .build()
@@ -52,18 +52,18 @@ fn private_ingress_problem(error: PrivateIngressError) -> Problem {
         PrivateIngressError::Serialization(_) => {
             error!(%error, "Failed to serialize the private ingress consent");
             ErrorBuilder::new(StatusCode::INTERNAL_SERVER_ERROR)
-                .type_("https://temps.sh/probs/private-ingress-storage")
+                .type_("https://web.casa/probs/private-ingress-storage")
                 .title("Private Ingress Consent Unavailable")
                 .detail(error.to_string())
                 .build()
         }
         PrivateIngressError::Unavailable => ErrorBuilder::new(StatusCode::CONFLICT)
-            .type_("https://temps.sh/probs/private-ingress-unavailable")
+            .type_("https://web.casa/probs/private-ingress-unavailable")
             .title("Private Ingress Unavailable")
             .detail(error.to_string())
             .build(),
         PrivateIngressError::ConsentExists { .. } => ErrorBuilder::new(StatusCode::CONFLICT)
-            .type_("https://temps.sh/probs/private-ingress-consent-exists")
+            .type_("https://web.casa/probs/private-ingress-consent-exists")
             .title("Private Ingress Consent Already Given")
             .detail(error.to_string())
             .build(),

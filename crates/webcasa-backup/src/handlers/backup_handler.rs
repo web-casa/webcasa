@@ -215,16 +215,16 @@ impl From<BackupError> for Problem {
 /// Problem `type` for a create or set-default that lost a race for the
 /// default S3 source.
 pub const DEFAULT_SOURCE_CONFLICT_PROBLEM_TYPE: &str =
-    "https://temps.sh/probs/s3-source-default-conflict";
+    "https://web.casa/probs/s3-source-default-conflict";
 
 /// Problem `type` for a schedule create, update or detach that would leave
 /// the schedule with no databases and without the control plane.
 pub const SCHEDULE_HAS_NO_TARGETS_PROBLEM_TYPE: &str =
-    "https://temps.sh/probs/backup-schedule-has-no-targets";
+    "https://web.casa/probs/backup-schedule-has-no-targets";
 
 /// Problem `type` for a backup request that failed for a transient reason.
 pub const TEMPORARILY_UNAVAILABLE_PROBLEM_TYPE: &str =
-    "https://temps.sh/probs/backup-temporarily-unavailable";
+    "https://web.casa/probs/backup-temporarily-unavailable";
 
 /// Seconds a client should wait before retrying after a transient failure.
 const TRANSIENT_RETRY_AFTER_SECS: u64 = 5;
@@ -435,7 +435,7 @@ pub struct CreateS3SourceRequest {
     #[schema(example = false)]
     pub use_tls: Option<bool>,
     /// Whether to use path-style addressing (default: true). Forced on for
-    /// an IP-address endpoint and a Temps-managed object store.
+    /// an IP-address endpoint and a Web.Casa-managed object store.
     #[schema(example = true)]
     pub force_path_style: Option<bool>,
     /// When true, make this the default source (will swap out any existing default).
@@ -541,7 +541,7 @@ pub struct CreateBackupScheduleRequest {
     #[serde(default)]
     pub target_all_services: Option<bool>,
     /// When `true` (default), every run also produces a `control_plane`
-    /// backup of Temps's own database. Operators who use Temps purely as
+    /// backup of Web.Casa's own database. Operators who use Web.Casa purely as
     /// a backup orchestrator for external DBs can set this to `false` to
     /// keep the run history focused on those services.
     #[serde(default)]
@@ -835,12 +835,12 @@ pub struct S3SourceResponse {
     pub effective_force_path_style: bool,
     /// Why `effective_force_path_style` has its value: the source's own
     /// setting, or forced because the endpoint is an IP address or a
-    /// Temps-managed object store.
+    /// Web.Casa-managed object store.
     pub path_style_reason: webcasa_core::s3_endpoint::PathStyleReason,
     pub is_default: bool,
-    /// True when this source was auto-provisioned by a Temps Cloud link
+    /// True when this source was auto-provisioned by a Cloud link
     /// rather than entered by an operator. Managed sources cannot be edited
-    /// or deleted from this API; disconnect Temps Cloud to remove one.
+    /// or deleted from this API; disconnect Cloud to remove one.
     pub managed_by_cloud: bool,
     /// What a worker node receives from this source (ADR-102).
     pub worker_credentials: WorkerCredentialsPolicy,
@@ -882,7 +882,7 @@ pub struct BackupScheduleResponse {
     /// targets services attached via `backup_schedule_services`.
     pub target_all_services: bool,
     /// When `true`, every run also produces a `control_plane` backup
-    /// (Temps's own Postgres). When `false`, only the external service
+    /// (Web.Casa's own Postgres). When `false`, only the external service
     /// fan-out happens.
     pub include_control_plane: bool,
 }
@@ -947,7 +947,7 @@ pub struct BackupResponse {
     pub expires_at: Option<chrono::DateTime<chrono::Utc>>,
     pub tags: Vec<String>,
     /// External service that owns this backup (Redis, Postgres, etc.).
-    /// `null` for control-plane backups (the Temps server's own database).
+    /// `null` for control-plane backups (the Web.Casa server's own database).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub external_service: Option<ExternalServiceSummary>,
     /// Name of the engine step currently executing (e.g., `"walg_push"`).
@@ -986,7 +986,7 @@ pub struct SourceBackupIndexResponse {
 
 /// Entry in the source backup index. Covers both DB-tracked backups
 /// (have a row in `backups`) and S3-scan discoveries (raw S3 objects with
-/// no DB row — used for disaster-recovery from another Temps instance).
+/// no DB row — used for disaster-recovery from another Web.Casa instance).
 #[derive(Serialize, ToSchema)]
 pub struct SourceBackupEntry {
     /// DB row id. Zero for S3-scan entries that have no DB row.
@@ -1035,9 +1035,9 @@ pub struct SourceBackupEntry {
     /// "pg_dump" for point-in-time dumps, "" for non-postgres.
     #[schema(example = "walg")]
     pub format: Option<String>,
-    /// Provenance: "db" for rows in this Temps, "s3_scan" for objects
+    /// Provenance: "db" for rows in this Web.Casa, "s3_scan" for objects
     /// discovered by the S3 bucket walk (e.g., backups made by another
-    /// Temps instance).
+    /// Web.Casa instance).
     #[schema(example = "db")]
     pub source: String,
     /// Observed state ("completed", "running", "failed") — DB only.
@@ -1146,7 +1146,7 @@ impl From<webcasa_entities::backups::Model> for BackupResponse {
 #[derive(serde::Deserialize, utoipa::IntoParams)]
 struct ListSourceBackupsParams {
     /// When `true`, scan the S3 bucket for backups not tracked in the
-    /// local database (useful after disaster-recovery from another Temps
+    /// local database (useful after disaster-recovery from another Web.Casa
     /// instance).  Defaults to `false` — the fast DB-only path.
     #[serde(default)]
     include_s3_scan: bool,
@@ -1699,7 +1699,7 @@ pub fn configure_routes() -> Router<Arc<BackupAppState>> {
 #[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct ExternalServiceBackupCapabilityResponse {
     /// Whether this running service can produce the physical WAL-G repository
-    /// required by Temps Cloud. Logical dump fallback is intentionally not
+    /// required by Cloud. Logical dump fallback is intentionally not
     /// considered compatible.
     pub cloud_backup_compatible: bool,
     /// False when Docker or the target container was unavailable, meaning the

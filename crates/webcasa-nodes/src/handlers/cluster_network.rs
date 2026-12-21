@@ -49,7 +49,7 @@ pub struct UpdateClusterNetworkRequest {
     /// New cluster overlay network name (ADR 059); keeps the current one
     /// when omitted. At most 9 characters: a lowercase letter, then lowercase
     /// letters, digits, `-` or `_`. Hosts build the renamed network beside
-    /// the old one, which Temps never removes; containers move onto it as
+    /// the old one, which Web.Casa never removes; containers move onto it as
     /// they are redeployed.
     #[serde(default)]
     pub overlay_network_name: Option<String>,

@@ -296,7 +296,7 @@ fn service_release_changes(
 }
 
 /// A worker being unreachable is a state the operator can act on, not a failure
-/// of Temps: the delete changed nothing that a retry won't finish.
+/// of Web.Casa: the delete changed nothing that a retry won't finish.
 fn container_cleanup_status(error: &webcasa_core::ContainerCleanupError) -> StatusCode {
     use webcasa_core::ContainerCleanupError as E;
     match error {
@@ -811,12 +811,12 @@ pub async fn inspect_drop_archive(
 }
 
 /// Problem type the console keys its "nothing to deploy" onboarding state on.
-pub const DROP_NO_PROJECT_PROBLEM_TYPE: &str = "https://temps.sh/probs/drop-no-deployable-project";
+pub const DROP_NO_PROJECT_PROBLEM_TYPE: &str = "https://web.casa/probs/drop-no-deployable-project";
 
 /// Rejection for an archive with no recognisable project root.
 ///
 /// Retrying detection on the same files cannot succeed, so the detail names
-/// what Temps looks for and the one change that always works (a Dockerfile);
+/// what Web.Casa looks for and the one change that always works (a Dockerfile);
 /// `supported_files` lets the console render that list without parsing prose.
 fn no_deployable_project_problem() -> Problem {
     let signals = webcasa_presets::project_signal_names();
@@ -1424,7 +1424,7 @@ pub(crate) async fn hidden_project_ids_for_caller(
         tracing::error!("project list filtering: authenticated caller has no user id");
         return Err(
             webcasa_core::error_builder::ErrorBuilder::new(StatusCode::FORBIDDEN)
-                .type_("https://temps.sh/probs/project-access-denied")
+                .type_("https://web.casa/probs/project-access-denied")
                 .title("Project Access Denied")
                 .detail("Could not resolve caller identity")
                 .build(),
@@ -1440,7 +1440,7 @@ pub(crate) async fn hidden_project_ids_for_caller(
             );
             Err(
                 webcasa_core::error_builder::ErrorBuilder::new(StatusCode::INTERNAL_SERVER_ERROR)
-                    .type_("https://temps.sh/probs/project-access-check-failed")
+                    .type_("https://web.casa/probs/project-access-check-failed")
                     .title("Project Access Check Failed")
                     .detail("Could not verify project access; please try again")
                     .build(),
@@ -1458,7 +1458,7 @@ fn build_group_filter(
     if ungrouped.unwrap_or(false) && project_group_id.is_some() {
         return Err(
             webcasa_core::error_builder::ErrorBuilder::new(StatusCode::BAD_REQUEST)
-                .type_("https://temps.sh/probs/invalid-filter")
+                .type_("https://web.casa/probs/invalid-filter")
                 .title("Invalid Filter")
                 .detail("`ungrouped` and `project_group_id` cannot both be specified")
                 .build(),
@@ -1843,12 +1843,12 @@ pub async fn change_project_source(
     Ok(Json(ProjectResponse::map_from_project(updated)).into_response())
 }
 
-/// Set whether Temps hosts a project
+/// Set whether Web.Casa hosts a project
 ///
 /// `external` marks a project whose app runs elsewhere (Vercel, Netlify, a
-/// VPS) and only sends Temps its analytics, errors and traces: Temps refuses
+/// VPS) and only sends Web.Casa its analytics, errors and traces: Web.Casa refuses
 /// to deploy it, and deployments already running keep running until stopped.
-/// `hosted` lets Temps deploy it again.
+/// `hosted` lets Web.Casa deploy it again.
 #[utoipa::path(
     patch,
     path = "/projects/{id}/hosting",
@@ -2566,7 +2566,7 @@ pub async fn update_git_settings(
     Ok(Json(ProjectResponse::map_from_project(updated_project)))
 }
 
-/// Updating connected-repository settings makes Temps use installation-wide
+/// Updating connected-repository settings makes Web.Casa use installation-wide
 /// provider credentials for branch validation and webhook lifecycle calls.
 /// Project write access alone must not grant that Git capability.
 fn require_git_settings_permissions(auth: &AuthContext) -> Result<(), Problem> {
@@ -3460,7 +3460,7 @@ pub async fn trigger_project_pipeline(
     if let Some(reason) = project.hosting.deploy_refusal(&project.name) {
         return Err(
             webcasa_core::error_builder::ErrorBuilder::new(StatusCode::CONFLICT)
-                .type_("https://temps.sh/probs/project-hosted-externally")
+                .type_("https://web.casa/probs/project-hosted-externally")
                 .title("Project Runs Outside Web.Casa")
                 .detail(reason)
                 .build(),

@@ -305,11 +305,11 @@ mod tests {
     async fn a_problem_type_and_instance_that_were_set_are_kept() {
         let typed = body_of(
             new(StatusCode::CONFLICT)
-                .with_type("https://temps.sh/probs/conflict")
+                .with_type("https://web.casa/probs/conflict")
                 .with_instance("/projects/7"),
         )
         .await;
-        assert_eq!(typed["type"], "https://temps.sh/probs/conflict");
+        assert_eq!(typed["type"], "https://web.casa/probs/conflict");
         assert_eq!(typed["instance"], "/projects/7");
     }
 

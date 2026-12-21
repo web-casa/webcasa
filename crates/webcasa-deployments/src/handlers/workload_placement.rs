@@ -140,7 +140,7 @@ pub struct SetNodeResourcesRequest {
     /// (a placement that does not fit the schedulable capacity is refused).
     #[serde(default)]
     pub resource_policy: Option<NodeResourcePolicy>,
-    /// What to keep for the OS and Temps itself; deducted before the load
+    /// What to keep for the OS and Web.Casa itself; deducted before the load
     /// threshold and, on an enforced node, before reservations.
     #[serde(default)]
     pub system_reserved: Option<SystemReserved>,

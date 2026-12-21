@@ -28,22 +28,22 @@ impl From<HttpChecksError> for Problem {
             }
             HttpChecksError::NotFound { .. } => (
                 StatusCode::NOT_FOUND,
-                "https://temps.sh/probs/http-check-not-found",
+                "https://web.casa/probs/http-check-not-found",
                 "HTTP Check Not Found",
             ),
             HttpChecksError::SecretNotFound { .. } => (
                 StatusCode::NOT_FOUND,
-                "https://temps.sh/probs/secret-not-found",
+                "https://web.casa/probs/secret-not-found",
                 "Secret Not Found",
             ),
             HttpChecksError::Invalid { .. } | HttpChecksError::InvalidField { .. } => (
                 StatusCode::BAD_REQUEST,
-                "https://temps.sh/probs/invalid-http-check",
+                "https://web.casa/probs/invalid-http-check",
                 "Invalid HTTP Check",
             ),
             HttpChecksError::Busy { .. } => (
                 StatusCode::CONFLICT,
-                "https://temps.sh/probs/http-check-busy",
+                "https://web.casa/probs/http-check-busy",
                 "HTTP Check Busy",
             ),
             HttpChecksError::Database { .. }
@@ -53,7 +53,7 @@ impl From<HttpChecksError> for Problem {
             | HttpChecksError::HistoryStored { .. }
             | HttpChecksError::SecretHistoryStored { .. } => (
                 StatusCode::INTERNAL_SERVER_ERROR,
-                "https://temps.sh/probs/http-check-failed",
+                "https://web.casa/probs/http-check-failed",
                 "HTTP check failed",
             ),
         };

@@ -172,7 +172,7 @@ pub fn environment_has_password_wall(environment: &webcasa_entities::environment
 /// route; it is matched by the routed path it carries instead, and only
 /// kept when the proxy will handle it for the target ([`keep_path_route_for_verify`]).
 ///
-/// The Temps-login exchange is the same shape: the console sends the
+/// The Web.Casa-login exchange is the same shape: the console sends the
 /// browser back to the reserved [`GRANT_EXCHANGE_PATH`](crate::ingress::GRANT_EXCHANGE_PATH)
 /// on the host, which never matches a path route either. It is matched by
 /// the `next` path the sign-in started from, and only kept when the target
@@ -199,7 +199,7 @@ pub fn resolve_request_path_route(
     match_route(path)
 }
 
-/// The path (no query) a Temps-login exchange returns the browser to, read
+/// The path (no query) a Web.Casa-login exchange returns the browser to, read
 /// from its `next` parameter. `None` when absent, not a same-origin path, or
 /// `/` (which no path route matches).
 pub fn exchange_next_path(query: Option<&str>) -> Option<String> {
@@ -213,7 +213,7 @@ pub fn exchange_next_path(query: Option<&str>) -> Option<String> {
 
 /// Keep a path route found for a login exchange only when the proxy will
 /// answer that exchange for the target: the target enforces its ingress
-/// endpoint (only an enforced endpoint asks for a Temps login), or it is
+/// endpoint (only an enforced endpoint asks for a Web.Casa login), or it is
 /// asleep and must be woken before it can be decided. Anything else leaves
 /// the exchange with the host's own environment, as before.
 pub fn keep_path_route_for_exchange(

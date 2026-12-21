@@ -881,18 +881,18 @@ impl From<UpdateProviderRequest> for crate::services::UpdateProviderRequest {
 
 /// Problem type of a 404 for a notification provider ID that does not exist.
 pub const NOTIFICATION_PROVIDER_NOT_FOUND_PROBLEM_TYPE: &str =
-    "https://temps.sh/probs/notification-provider-not-found";
+    "https://web.casa/probs/notification-provider-not-found";
 /// Problem type of a typed endpoint called with another type's provider ID.
 pub const NOTIFICATION_PROVIDER_TYPE_MISMATCH_PROBLEM_TYPE: &str =
-    "https://temps.sh/probs/notification-provider-type-mismatch";
+    "https://web.casa/probs/notification-provider-type-mismatch";
 /// Problem type of a provider delete that would leave routes with no provider.
 pub const NOTIFICATION_PROVIDER_IN_USE_PROBLEM_TYPE: &str =
-    "https://temps.sh/probs/notification-provider-in-use";
+    "https://web.casa/probs/notification-provider-in-use";
 /// Problem type of a provider config or name refused before it is stored.
 pub const INVALID_NOTIFICATION_PROVIDER_PROBLEM_TYPE: &str =
-    "https://temps.sh/probs/invalid-notification-provider";
+    "https://web.casa/probs/invalid-notification-provider";
 /// Problem type of a notification route request or lookup that failed.
-pub const NOTIFICATION_ROUTE_PROBLEM_TYPE: &str = "https://temps.sh/probs/notification-route";
+pub const NOTIFICATION_ROUTE_PROBLEM_TYPE: &str = "https://web.casa/probs/notification-route";
 
 fn provider_not_found(provider_id: i32) -> Problem {
     ErrorBuilder::new(StatusCode::NOT_FOUND)
@@ -2223,7 +2223,7 @@ async fn trigger_weekly_digest(
         || !(auth.is_admin() || auth.has_role(&webcasa_authz::Role::PlatformAdmin))
     {
         return Err(ErrorBuilder::new(StatusCode::FORBIDDEN)
-            .type_("https://temps.sh/probs/insufficient-permissions")
+            .type_("https://web.casa/probs/insufficient-permissions")
             .title("Instance Administrator Required")
             .detail(
                 "The weekly digest aggregates data across every project on this instance, \
@@ -2554,7 +2554,7 @@ pub struct NotificationDeliveryCoverageResponse {
     pub route_ids: Vec<i32>,
     /// Enabled providers those routes deliver to.
     pub provider_ids: Vec<i32>,
-    /// Whether Temps Cloud also delivers notifications from this instance.
+    /// Whether Cloud also delivers notifications from this instance.
     pub cloud_delivery: bool,
     /// Why nothing would be delivered, when `configured` is false.
     pub reason: Option<String>,
@@ -2836,7 +2836,7 @@ mod tests {
         assert_eq!(status, StatusCode::NOT_FOUND);
         assert_eq!(
             body["type"],
-            "https://temps.sh/probs/notification-provider-not-found"
+            "https://web.casa/probs/notification-provider-not-found"
         );
         assert_eq!(body["provider_id"], 9);
         assert_eq!(body["detail"], "Notification provider with ID 9 not found");

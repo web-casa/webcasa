@@ -3,7 +3,7 @@
   "configVersion": 1,
   "workspaces": {
     "": {
-      "name": "@temps-sdk/api",
+      "name": "@webcasa/api",
       "dependencies": {
         "@hey-api/client-fetch": "^0.13.1",
       },

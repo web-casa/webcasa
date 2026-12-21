@@ -990,7 +990,7 @@ impl ExternalServiceManager {
                             info!(
                                 service_id = service.id,
                                 retry_in_secs = next_archive_refresh_pass(true).as_secs(),
-                                "not connected to Temps Cloud yet, so the WAL archiving \
+                                "not connected to Cloud yet, so the WAL archiving \
                                  credential of a worker PostgreSQL waits for the link"
                             );
                             cloud_pending = true;

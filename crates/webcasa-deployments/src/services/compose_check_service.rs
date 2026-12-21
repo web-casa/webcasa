@@ -142,7 +142,7 @@ pub struct ComposeHostStatusResponse {
     pub probed: bool,
     /// Whether the Compose CLI ran.
     pub available: bool,
-    /// Whether every `docker compose config` option Temps needs is present.
+    /// Whether every `docker compose config` option Web.Casa needs is present.
     pub supported: bool,
     pub version: Option<String>,
     pub minimum_version: String,

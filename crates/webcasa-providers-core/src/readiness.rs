@@ -101,7 +101,7 @@ pub enum InitializationFailureKind {
     Timeout,
 }
 
-/// What the operator can do about a failed initialization. Temps never
+/// What the operator can do about a failed initialization. Web.Casa never
 /// does any of these on its own.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]

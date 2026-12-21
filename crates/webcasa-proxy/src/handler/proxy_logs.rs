@@ -110,7 +110,7 @@ pub struct ProxyLogsQuery {
     pub path_exact: Option<String>,
     /// Filter by client IP address
     pub client_ip: Option<String>,
-    /// Exclude Temps status-monitor requests, including legacy monitor rows
+    /// Exclude Web.Casa status-monitor requests, including legacy monitor rows
     /// identified only by their user-agent.
     pub exclude_synthetic: Option<bool>,
 
@@ -815,7 +815,7 @@ fn validate_projects_health_window(
 }
 
 /// Get user-traffic health summaries for multiple projects (last 1 hour).
-/// Temps' own status-monitor requests are excluded.
+/// Web.Casa's own status-monitor requests are excluded.
 #[utoipa::path(
     get,
     path = "/proxy-logs/stats/projects-health",

@@ -264,7 +264,7 @@ pub trait SshEnrollmentPairings: Send + Sync {
         node_endpoint: SocketAddr,
         name: Option<&str>,
     ) -> Result<StartedPairing, Problem>;
-    /// The networks Temps addresses itself (the compute pool, the mesh
+    /// The networks Web.Casa addresses itself (the compute pool, the mesh
     /// pool): never a server to connect to over SSH.
     async fn reserved_networks(&self) -> Result<Vec<ReservedNetwork>, Problem>;
 }
@@ -363,7 +363,7 @@ fn enrollment_problem(error: NodeSshEnrollmentError) -> Problem {
 
 /// The one message for every hostname that does not lead to a usable
 /// address. Which of those it is (no such name, or a name for a loopback,
-/// metadata or Temps-internal address) is logged, never returned: a caller
+/// metadata or Web.Casa-internal address) is logged, never returned: a caller
 /// could otherwise map this control plane's DNS view and internal networks.
 fn unusable_hostname(host: &str) -> Problem {
     bad_request(
@@ -451,7 +451,7 @@ async fn resolve(host: &str, port: Option<u16>) -> Result<SocketAddr, Problem> {
         })
 }
 
-/// `resolve`, then refuse an address inside a network Temps addresses itself
+/// `resolve`, then refuse an address inside a network Web.Casa addresses itself
 /// (`reserved`): the control plane's SSH client must not be pointed at its
 /// own containers or mesh. Ordinary private ranges stay allowed.
 fn refuse_reserved(
@@ -486,7 +486,7 @@ fn refuse_reserved(
 }
 
 /// The address to connect to for `host`: resolved, and outside the networks
-/// Temps uses itself.
+/// Web.Casa uses itself.
 async fn resolve_target(
     pairings: &dyn SshEnrollmentPairings,
     host: &str,

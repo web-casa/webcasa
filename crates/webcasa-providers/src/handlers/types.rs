@@ -725,7 +725,7 @@ pub struct CreateExternalServiceRequest {
     pub parameters: HashMap<String, serde_json::Value>,
     /// Optionally link the new service to this project as part of the same
     /// request. The caller must have write access to the target project. If
-    /// linking fails, Temps removes the newly created service so callers do
+    /// linking fails, Web.Casa removes the newly created service so callers do
     /// not have to recover an ambiguous half-created resource.
     #[serde(default)]
     pub project_id: Option<i32>,
@@ -867,7 +867,7 @@ pub struct AvailableContainerInfo {
 /// Request to import a Docker container as a managed service
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct ImportExternalServiceRequest {
-    /// Name to register the service as in Temps
+    /// Name to register the service as in Web.Casa
     #[schema(example = "production-database")]
     pub name: String,
     /// Service type
@@ -993,8 +993,8 @@ pub struct ServiceDownAlertResponse {
     pub alert_severity: String,
     /// How many notification destinations *currently* receive alerts of
     /// `alert_severity`: enabled providers on enabled routes covering it,
-    /// plus Temps Cloud. This is today's configuration, not a record of who
-    /// received this alarm — Temps does not track per-alarm delivery.
+    /// plus Cloud. This is today's configuration, not a record of who
+    /// received this alarm — Web.Casa does not track per-alarm delivery.
     /// `null` when it could not be determined.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub notification_destinations: Option<u32>,

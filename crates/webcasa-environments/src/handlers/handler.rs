@@ -193,7 +193,7 @@ fn require_environment_variable_reveal(
     {
         return Err(
             webcasa_core::error_builder::ErrorBuilder::new(StatusCode::FORBIDDEN)
-                .type_("https://temps.sh/probs/insufficient-permissions")
+                .type_("https://web.casa/probs/insufficient-permissions")
                 .title("Insufficient Permissions")
                 .detail(format!(
                     "Revealing an environment variable value requires the {} or {} permission",
@@ -257,7 +257,7 @@ async fn require_project_environment_variable_reveal(
         Ok(Some(permissions)) if project_permissions_allow_reveal(&permissions) => Ok(()),
         Ok(Some(_)) => Err(
             webcasa_core::error_builder::ErrorBuilder::new(StatusCode::FORBIDDEN)
-                .type_("https://temps.sh/probs/project-permission-denied")
+                .type_("https://web.casa/probs/project-permission-denied")
                 .title("Project Permission Denied")
                 .detail(format!(
                     "Your role on project {} does not include the {} permission, which revealing an environment variable value requires",

@@ -95,7 +95,7 @@ pub struct IngressSettingsResponse {
     /// disagreement counted (`proxy.ingress_shadow_mismatches`). `enforce`:
     /// the compiled endpoint decides.
     pub mode: IngressMode,
-    /// Whether visitors must sign in to Temps.
+    /// Whether visitors must sign in to Web.Casa.
     pub require_login: bool,
     /// The console permission a visitor needs, when a login is required.
     pub login_permission: Option<String>,
@@ -717,7 +717,7 @@ fn preview_page(sandbox_id: &str, raw: &str) -> Result<PreviewPage, Problem> {
         (status = 401, description = "Unauthorized", body = webcasa_core::problemdetails::ProblemDetails),
         (status = 403, description = "Not a browser session, not the sandbox's owner, or insufficient permissions", body = webcasa_core::problemdetails::ProblemDetails),
         (status = 404, description = "Sandbox not found", body = webcasa_core::problemdetails::ProblemDetails),
-        (status = 409, description = "The sandbox's preview does not ask for a Temps login (it is public or password-protected): load the URL as it is, or use a preview link", body = webcasa_core::problemdetails::ProblemDetails),
+        (status = 409, description = "The sandbox's preview does not ask for a Web.Casa login (it is public or password-protected): load the URL as it is, or use a preview link", body = webcasa_core::problemdetails::ProblemDetails),
         (status = 500, description = "Internal server error", body = webcasa_core::problemdetails::ProblemDetails)
     ),
     security(("bearer_auth" = []))
@@ -786,7 +786,7 @@ pub async fn create_sandbox_preview_session(
         (status = 401, description = "Unauthorized", body = webcasa_core::problemdetails::ProblemDetails),
         (status = 403, description = "Not a browser session, a bad or expired signature, or insufficient permissions", body = webcasa_core::problemdetails::ProblemDetails),
         (status = 404, description = "Environment or sandbox not found", body = webcasa_core::problemdetails::ProblemDetails),
-        (status = 409, description = "The environment or sandbox preview does not require a Temps login", body = webcasa_core::problemdetails::ProblemDetails),
+        (status = 409, description = "The environment or sandbox preview does not require a Web.Casa login", body = webcasa_core::problemdetails::ProblemDetails),
         (status = 500, description = "Internal server error", body = webcasa_core::problemdetails::ProblemDetails)
     ),
     security(("bearer_auth" = []))

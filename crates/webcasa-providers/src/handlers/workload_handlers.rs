@@ -137,7 +137,7 @@ fn require_instance_admin(
         return Ok(());
     }
     Err(ErrorBuilder::new(StatusCode::FORBIDDEN)
-        .type_("https://temps.sh/probs/insufficient-permissions")
+        .type_("https://web.casa/probs/insufficient-permissions")
         .title("Instance Administrator Required")
         .detail(format!(
             "Only an instance administrator may {operation} of external service {service_id}: \

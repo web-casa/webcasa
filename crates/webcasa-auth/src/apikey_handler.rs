@@ -121,7 +121,7 @@ fn enforce_permission_ceiling(
 
 fn permission_ceiling_exceeded(perm_str: &str) -> Problem {
     webcasa_core::error_builder::ErrorBuilder::new(StatusCode::FORBIDDEN)
-        .type_("https://temps.sh/probs/permission-ceiling-exceeded")
+        .type_("https://web.casa/probs/permission-ceiling-exceeded")
         .title("Forbidden")
         .detail(format!(
             "Cannot grant permission '{perm_str}': it exceeds your own permissions"
@@ -327,7 +327,7 @@ pub async fn create_ai_preset_api_key(
 ) -> Result<impl IntoResponse, Problem> {
     if !auth.is_session() || auth.session_id().is_none() {
         return Err(webcasa_core::error_builder::ErrorBuilder::new(StatusCode::FORBIDDEN)
-            .type_("https://temps.sh/probs/browser-session-required")
+            .type_("https://web.casa/probs/browser-session-required")
             .title("Browser Session Required")
             .detail(
                 "Minting a short-lived AI pass requires an interactive human browser session; \
@@ -344,7 +344,7 @@ pub async fn create_ai_preset_api_key(
         .unwrap_or_else(|| request.preset.default_ttl_hours());
     if !(1..=24).contains(&ttl_hours) {
         return Err(webcasa_core::error_builder::ErrorBuilder::new(StatusCode::BAD_REQUEST)
-            .type_("https://temps.sh/probs/invalid-ttl")
+            .type_("https://web.casa/probs/invalid-ttl")
             .title("Invalid Short-Lived Pass TTL")
             .detail(format!(
                 "ttl_hours must be between 1 and 24 hours for short-lived AI passes (got {ttl_hours})."
@@ -356,7 +356,7 @@ pub async fn create_ai_preset_api_key(
         AiTokenPreset::ProjectDeploy => {
             let pid = request.project_id.filter(|id| *id > 0).ok_or_else(|| {
                 webcasa_core::error_builder::ErrorBuilder::new(StatusCode::BAD_REQUEST)
-                    .type_("https://temps.sh/probs/project-id-required")
+                    .type_("https://web.casa/probs/project-id-required")
                     .title("Project Scope Required")
                     .detail(
                         "The project_deploy preset requires a positive project_id so the pass is \
@@ -369,7 +369,7 @@ pub async fn create_ai_preset_api_key(
         AiTokenPreset::ReadonlyTroubleshoot | AiTokenPreset::SecurityAudit => {
             if request.project_id.is_some() || request.environment_id.is_some() {
                 return Err(webcasa_core::error_builder::ErrorBuilder::new(StatusCode::BAD_REQUEST)
-                    .type_("https://temps.sh/probs/unexpected-scope")
+                    .type_("https://web.casa/probs/unexpected-scope")
                     .title("Preset Does Not Accept Project Scope")
                     .detail(
                         "Only the project_deploy preset accepts project_id/environment_id.",
@@ -830,7 +830,7 @@ pub async fn get_api_key_permissions(RequireAuth(_auth): RequireAuth) -> impl In
 
 /// Whether the caller's external AI harness has connected.
 ///
-/// Backs the console's "Let your AI operate Temps" onboarding and its
+/// Backs the console's "Let your AI operate Web.Casa" onboarding and its
 /// app-wide "finish connecting" banner. `connected` when the dedicated
 /// `Temps AI harness` key has authenticated a request, or when a key minted
 /// by a browser-approved `temps login` after it has: the CLI falls back to

@@ -14,8 +14,12 @@ const defaultT: TranslateFn = (key, values) => translate('en', key, values)
 // which backup it reads, and whether it can still be cancelled.
 
 export const RESTORE_NOT_CANCELLABLE_TYPE =
+  'https://web.casa/probs/restore-not-cancellable'
+const LEGACY_RESTORE_NOT_CANCELLABLE_TYPE =
   'https://temps.sh/probs/restore-not-cancellable'
 export const RESTORE_NOT_ACTIVE_TYPE =
+  'https://web.casa/probs/restore-not-active'
+const LEGACY_RESTORE_NOT_ACTIVE_TYPE =
   'https://temps.sh/probs/restore-not-active'
 
 /**
@@ -77,7 +81,10 @@ export function cancelRefusal(
       : typeof problem.message === 'string'
         ? problem.message
         : undefined
-  if (problem.type === RESTORE_NOT_CANCELLABLE_TYPE) {
+  if (
+    problem.type === RESTORE_NOT_CANCELLABLE_TYPE ||
+    problem.type === LEGACY_RESTORE_NOT_CANCELLABLE_TYPE
+  ) {
     return {
       level: 'info',
       title: t('restoreTracking.cancel.refusalNotCancellableTitle'),
@@ -85,7 +92,10 @@ export function cancelRefusal(
         detail ?? t('restoreTracking.cancel.refusalNotCancellableDescription'),
     }
   }
-  if (problem.type === RESTORE_NOT_ACTIVE_TYPE) {
+  if (
+    problem.type === RESTORE_NOT_ACTIVE_TYPE ||
+    problem.type === LEGACY_RESTORE_NOT_ACTIVE_TYPE
+  ) {
     return {
       level: 'info',
       title: t('restoreTracking.cancel.refusalNotActiveTitle'),

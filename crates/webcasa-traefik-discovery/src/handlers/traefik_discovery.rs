@@ -312,7 +312,7 @@ async fn set_traefik_discovered_route_enabled(
 
 // ── ADR-041 TLS handlers ─────────────────────────────────────────────────────
 
-/// Request Temps to issue an ACME certificate for a discovered route (Path A).
+/// Request Web.Casa to issue an ACME certificate for a discovered route (Path A).
 ///
 /// The operator explicitly authorizes issuance; `cert_eligible` stays `false`
 /// so the container's own labels can never trigger this. Both `SettingsWrite`
@@ -391,7 +391,7 @@ async fn request_discovered_route_cert(
 
 /// Remove TLS authorization for a discovered route.
 ///
-/// Clears `cert_authorized` so Temps stops attempting renewal. Does **not**
+/// Clears `cert_authorized` so Web.Casa stops attempting renewal. Does **not**
 /// delete the `domains` row or the certificate — deleting live key material as
 /// a side effect of deauthorization is the kind of surprise this codebase
 /// avoids. Use `DELETE /domains/{host}` to remove the certificate itself.

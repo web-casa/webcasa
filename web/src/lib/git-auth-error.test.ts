@@ -15,10 +15,20 @@ describe('isGitAuthError', () => {
   test('matches the typed provider auth failure', () => {
     expect(
       isGitAuthError({
-        type: 'https://docs.temps.sh/errors/authentication_failed',
+        type: 'https://docs.web.casa/errors/authentication_failed',
         title: 'Authentication Failed',
         detail:
           'provider rejected the stored credential while trying to get tree for owner/repo@main: HTTP 401 Unauthorized',
+      })
+    ).toBe(true)
+  })
+
+  test('also matches the legacy temps.sh provider auth failure URI', () => {
+    expect(
+      isGitAuthError({
+        type: 'https://docs.temps.sh/errors/authentication_failed',
+        title: 'Authentication Failed',
+        detail: 'provider rejected the stored credential',
       })
     ).toBe(true)
   })
@@ -48,7 +58,7 @@ describe('isGitAuthError', () => {
   test('does NOT match a provider outage', () => {
     expect(
       isGitAuthError({
-        type: 'https://docs.temps.sh/errors/api_error',
+        type: 'https://docs.web.casa/errors/api_error',
         title: 'API Error',
         detail: 'Failed to get tree: HTTP 503 Service Unavailable',
       })

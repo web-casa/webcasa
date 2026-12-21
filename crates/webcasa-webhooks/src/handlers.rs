@@ -243,11 +243,11 @@ pub struct ListDeliveriesQuery {
 // ============================================================================
 
 /// `type` of the 400 for a webhook URL that is malformed or not allowed.
-pub const INVALID_WEBHOOK_URL_PROBLEM_TYPE: &str = "https://temps.sh/probs/invalid-webhook-url";
+pub const INVALID_WEBHOOK_URL_PROBLEM_TYPE: &str = "https://web.casa/probs/invalid-webhook-url";
 /// `type` of the 400 for any other invalid webhook field.
-pub const WEBHOOK_VALIDATION_PROBLEM_TYPE: &str = "https://temps.sh/probs/invalid-webhook";
+pub const WEBHOOK_VALIDATION_PROBLEM_TYPE: &str = "https://web.casa/probs/invalid-webhook";
 /// `type` of the 404 for a webhook that is not one of the project's.
-pub const WEBHOOK_NOT_FOUND_PROBLEM_TYPE: &str = "https://temps.sh/probs/webhook-not-found";
+pub const WEBHOOK_NOT_FOUND_PROBLEM_TYPE: &str = "https://web.casa/probs/webhook-not-found";
 
 /// The 404 for a webhook id that is not a webhook of `project_id`.
 fn webhook_not_found(project_id: i32, webhook_id: i32) -> Problem {

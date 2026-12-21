@@ -127,7 +127,7 @@ impl From<TeamError> for Problem {
                 project_id,
                 team_id,
             } => problemdetails::new(StatusCode::CONFLICT)
-                .with_type("https://temps.sh/probs/project-access-exists")
+                .with_type("https://web.casa/probs/project-access-exists")
                 .with_title("Project Access Already Granted")
                 .with_detail(error.to_string())
                 .with_value("project_id", project_id)

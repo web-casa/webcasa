@@ -11,7 +11,10 @@ import {
 } from './drop-preset-detection'
 
 describe('dropDetectionGap', () => {
-  test('returns what Temps looks for when nothing in the archive is deployable', () => {
+  test('returns what Web.Casa looks for when nothing in the archive is deployable', () => {
+    expect(DROP_NO_PROJECT_PROBLEM_TYPE).toBe(
+      'https://web.casa/probs/drop-no-deployable-project'
+    )
     expect(
       dropDetectionGap({
         type: DROP_NO_PROJECT_PROBLEM_TYPE,
@@ -20,6 +23,16 @@ describe('dropDetectionGap', () => {
         supported_files: ['Dockerfile', 'mix.exs', 42],
       })
     ).toEqual(['Dockerfile', 'mix.exs'])
+  })
+
+  test('also accepts the legacy temps.sh problem type during rolling upgrades', () => {
+    expect(
+      dropDetectionGap({
+        type: 'https://temps.sh/probs/drop-no-deployable-project',
+        title: 'No Deployable Project Found',
+        supported_files: ['package.json'],
+      })
+    ).toEqual(['package.json'])
   })
 
   test('is null for every other failure, which may be worth retrying', () => {

@@ -86,8 +86,8 @@ pub struct PrivateIngressConsent {
     /// interface's subnet, or Tailscale's ranges).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub admit: Vec<String>,
-    /// Temps may write its own entries in tailscaled's Serve configuration
-    /// (ADR 065 D2). Without it Temps never opens the LocalAPI for writing.
+    /// Web.Casa may write its own entries in tailscaled's Serve configuration
+    /// (ADR 065 D2). Without it Web.Casa never opens the LocalAPI for writing.
     #[serde(default)]
     pub tailscale_serve: bool,
     /// When the consent was last given or changed.

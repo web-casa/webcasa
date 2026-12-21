@@ -379,7 +379,7 @@ pub async fn require_sensitive_action(
         Ok(SensitiveActionDecision::Allow) => Ok(()),
         Ok(SensitiveActionDecision::RequireVerification { mfa_setup_required }) => Err(
             webcasa_core::error_builder::ErrorBuilder::new(StatusCode::PRECONDITION_REQUIRED)
-                .type_("https://temps.sh/probs/step-up-required")
+                .type_("https://web.casa/probs/step-up-required")
                 .title("Additional Verification Required")
                 .detail(format!(
                     "Sensitive action '{action_name}' requires recent MFA verification"

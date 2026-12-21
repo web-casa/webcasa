@@ -752,8 +752,8 @@ pub struct DockerComposeConfig {
 }
 
 /// The specific well-known service family a compose service's image matches,
-/// when it matches one Temps can deploy as a managed `external_services` row
-/// instead. Drives the "deploy this as a Temps-managed service" recommendation
+/// when it matches one Web.Casa can deploy as a managed `external_services` row
+/// instead. Drives the "deploy this as a Web.Casa-managed service" recommendation
 /// in `GitSettings.tsx` and the deploy-log message — kept separate from
 /// `ComposeServiceSnapshot::looks_like_database` (which stays a plain bool)
 /// because that field only gates the unrelated "may need elevated Linux
@@ -799,7 +799,7 @@ pub struct ComposeServiceSnapshot {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct ComposePortMapping {
-    /// Port inside the service container. Temps routes traffic to this port.
+    /// Port inside the service container. Web.Casa routes traffic to this port.
     pub target: u16,
     /// Optional port published on the Docker host by Compose.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -822,10 +822,10 @@ pub struct ComposePublicPort {
     /// Container port to expose (e.g. 8123)
     pub port: u16,
     /// Optional port published on the Docker host by Compose. The proxy uses
-    /// this port when Temps runs on the host or reaches a remote node.
+    /// this port when Web.Casa runs on the host or reaches a remote node.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub published: Option<u16>,
-    /// Optional user override for the public health probe. When absent, Temps
+    /// Optional user override for the public health probe. When absent, Web.Casa
     /// uses the path discovered from this service's Compose healthcheck.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub health_check_path: Option<String>,

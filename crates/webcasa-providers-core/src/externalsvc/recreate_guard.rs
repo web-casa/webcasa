@@ -84,7 +84,7 @@ const FINGERPRINT_LINE_PREFIX: &str = "TEMPSFP:";
 /// Printed last by every fingerprint query once its listing is complete.
 const FINGERPRINT_DONE: &str = "TEMPSFP_DONE";
 
-/// Engines whose containers Temps manages and may need to replace.
+/// Engines whose containers Web.Casa manages and may need to replace.
 #[derive(
     Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize, utoipa::ToSchema,
 )]

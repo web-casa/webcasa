@@ -97,7 +97,7 @@ pub struct NodeBuildLimitsChangedAudit {
     pub limits: webcasa_deployer::build_protocol::BuildLimits,
 }
 
-/// An operator removed a node, or asked to and was refused after Temps had
+/// An operator removed a node, or asked to and was refused after Web.Casa had
 /// already cleaned up containers on it. Container removal on the host is a
 /// write even when the node row stays.
 #[derive(Debug, Clone, Serialize)]
@@ -106,7 +106,7 @@ pub struct NodeRemovalAudit {
     pub node_id: i32,
     pub node_name: String,
     /// Whether the operator chose to remove the node even with containers
-    /// Temps could not confirm are gone.
+    /// Web.Casa could not confirm are gone.
     pub force: bool,
     /// `removed`, `refused_unconfirmed_containers`, `refused_still_serving`,
     /// `cleanup_interrupted` (containers may already have been removed; the

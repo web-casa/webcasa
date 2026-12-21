@@ -1068,7 +1068,7 @@ fn hides_platform_identity(req: &Request) -> bool {
 
 /// [`temps_core::api_problems::problem_details_for_unhandled`] when the
 /// operator exposes the platform identity. Its problem types name the
-/// platform (`https://temps.sh/probs/method-not-allowed`), so a hidden
+/// platform (`https://web.casa/probs/method-not-allowed`), so a hidden
 /// listener answers an unsupported method or a malformed body with the
 /// framework's bare response instead, as it answers an unknown path.
 async fn public_only_problem_details(req: Request, next: axum::middleware::Next) -> Response {
