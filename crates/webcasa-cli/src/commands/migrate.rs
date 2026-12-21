@@ -1230,6 +1230,11 @@ mod tests {
             .await
             .unwrap();
         let db = test.connection_arc();
+        if db.get_database_backend() != DatabaseBackend::Postgres {
+            eprintln!("Skipping PostgreSQL-only deferred concurrent index build test");
+            test.cleanup().await;
+            return;
+        }
         // A cancelled concurrent build leaves an invalid index behind, so ask
         // for a usable one rather than any relation of that name.
         let index_exists = || async {
@@ -1291,6 +1296,11 @@ mod tests {
             .await
             .unwrap();
         let db = test.connection();
+        if db.get_database_backend() != DatabaseBackend::Postgres {
+            eprintln!("Skipping PostgreSQL-only access_vault_links backfill retry test (no-op on embedded Turso)");
+            test.cleanup().await;
+            return;
+        }
         db.execute_unprepared("INSERT INTO projects(id,name,repo_name,repo_owner,directory,main_branch,preset,slug,created_at,updated_at) VALUES(9951,'Fixture','repo','owner','/','main','nodejs','cli-backfill-fixture',now(),now()); INSERT INTO access_vaults(id,project_id,name,service_ids) VALUES('vault_cli_retry',9951,'Fixture',ARRAY[]::text[])").await.unwrap();
         assert!(webcasa_schema::get_pending_migration_names(db)
             .await

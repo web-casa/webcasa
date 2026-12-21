@@ -8,7 +8,7 @@
 use sha2::{Digest, Sha256};
 use std::sync::Arc;
 use std::time::Duration;
-use tokio::sync::OwnedMutexGuard;
+use webcasa_database::AdvisoryLockGuard;
 
 const OWNER_LOCK: i64 = 0x54454d5053435031;
 
@@ -142,7 +142,7 @@ pub async fn prepare_storage() -> Result<(), StatelessStartupError> {
 
 /// Holds the in-process control-plane ownership lock until process shutdown.
 pub struct ControlPlaneOwner {
-    _guard: OwnedMutexGuard<()>,
+    _guard: AdvisoryLockGuard,
 }
 
 impl ControlPlaneOwner {
@@ -219,33 +219,53 @@ pub async fn reject_local_mode_for_managed_database(
     db: &sea_orm::DatabaseConnection,
 ) -> Result<(), StatelessStartupError> {
     use sea_orm::{ConnectionTrait, DatabaseBackend, Statement};
-    if db.get_database_backend() != DatabaseBackend::Postgres {
-        return Ok(());
-    }
-    let table = db
-        .query_one_raw(Statement::from_string(
-            DatabaseBackend::Postgres,
-            "SELECT to_regclass('stateless_control_plane') IS NOT NULL AS present".to_owned(),
-        ))
-        .await
-        .map_err(|error| StatelessStartupError::State {
-            detail: format!("cannot inspect installation mode: {error}"),
-        })?
-        .ok_or_else(|| StatelessStartupError::State {
-            detail: "database did not return installation-mode schema inspection".into(),
-        })?;
-    let table_present =
-        table
-            .try_get::<bool>("", "present")
+    let backend = db.get_database_backend();
+    let table_present = match backend {
+        DatabaseBackend::Sqlite => db
+            .query_one_raw(Statement::from_string(
+                DatabaseBackend::Sqlite,
+                "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'stateless_control_plane'"
+                    .to_owned(),
+            ))
+            .await
             .map_err(|error| StatelessStartupError::State {
-                detail: format!("cannot decode installation-mode schema inspection: {error}"),
-            })?;
+                detail: format!("cannot inspect installation mode: {error}"),
+            })?
+            .is_some(),
+        DatabaseBackend::Postgres => {
+            let table = db
+                .query_one_raw(Statement::from_string(
+                    DatabaseBackend::Postgres,
+                    "SELECT to_regclass('stateless_control_plane') IS NOT NULL AS present"
+                        .to_owned(),
+                ))
+                .await
+                .map_err(|error| StatelessStartupError::State {
+                    detail: format!("cannot inspect installation mode: {error}"),
+                })?
+                .ok_or_else(|| StatelessStartupError::State {
+                    detail: "database did not return installation-mode schema inspection".into(),
+                })?;
+            table
+                .try_get::<bool>("", "present")
+                .map_err(|error| StatelessStartupError::State {
+                    detail: format!("cannot decode installation-mode schema inspection: {error}"),
+                })?
+        }
+        _ => {
+            return Err(StatelessStartupError::State {
+                detail: format!(
+                    "unsupported database backend for installation-mode check: {backend:?}"
+                ),
+            });
+        }
+    };
     if !table_present {
         return Ok(());
     }
     let row = db
         .query_one_raw(Statement::from_string(
-            DatabaseBackend::Postgres,
+            backend,
             "SELECT id FROM stateless_control_plane WHERE id = 1".to_owned(),
         ))
         .await

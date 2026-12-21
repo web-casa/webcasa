@@ -1081,19 +1081,44 @@ services:
         use sea_orm::{DatabaseBackend, MockDatabase};
 
         let mut server = mockito::Server::new_async().await;
+        let commit_sha = "0123456789abcdef0123456789abcdef01234567";
         let validate_token = server
             .mock("GET", "/rate_limit")
             .match_header("authorization", "Bearer test-access-token")
             .with_status(200)
             .with_header("content-type", "application/json")
             .with_body(r#"{"resources":{"core":{"remaining":4999}}}"#)
-            .expect(3)
+            .expect(4)
+            .create_async()
+            .await;
+        let latest_commit = server
+            .mock(
+                "GET",
+                "/repos/example-owner/example-repository/commits/release-port",
+            )
+            .match_header("authorization", "Bearer test-access-token")
+            .with_status(200)
+            .with_header("content-type", "application/json")
+            .with_body(
+                serde_json::json!({
+                    "sha": commit_sha,
+                    "commit": {
+                        "message": "test commit",
+                        "author": {
+                            "name": "Example Author",
+                            "email": "author@example.test",
+                            "date": "2026-01-01T00:00:00Z"
+                        }
+                    }
+                })
+                .to_string(),
+            )
             .create_async()
             .await;
         let tree = server
             .mock(
                 "GET",
-                "/repos/example-owner/example-repository/git/trees/release-port",
+                format!("/repos/example-owner/example-repository/git/trees/{commit_sha}").as_str(),
             )
             .match_query(mockito::Matcher::UrlEncoded(
                 "recursive".to_string(),
@@ -1114,7 +1139,7 @@ services:
             )
             .match_query(mockito::Matcher::UrlEncoded(
                 "ref".to_string(),
-                "release-port".to_string(),
+                commit_sha.to_string(),
             ))
             .match_header("authorization", "Bearer test-access-token")
             .with_status(404)
@@ -1129,7 +1154,7 @@ services:
             )
             .match_query(mockito::Matcher::UrlEncoded(
                 "ref".to_string(),
-                "release-port".to_string(),
+                commit_sha.to_string(),
             ))
             .match_header("authorization", "Bearer test-access-token")
             .with_status(200)
@@ -1162,6 +1187,7 @@ services:
         let db = Arc::new(
             MockDatabase::new(DatabaseBackend::Postgres)
                 .append_query_results([[repository.clone()]])
+                .append_query_results([[connection.clone()]])
                 .append_query_results([[connection.clone()]])
                 .append_query_results([[connection.clone()]])
                 .append_query_results([[connection.clone()]])
@@ -1203,6 +1229,7 @@ services:
         assert_eq!(root.exposed_port, Some(4321));
         assert_eq!(nested.exposed_port, None);
         validate_token.assert_async().await;
+        latest_commit.assert_async().await;
         tree.assert_async().await;
         dockerfile.assert_async().await;
         missing_nested_dockerfile.assert_async().await;

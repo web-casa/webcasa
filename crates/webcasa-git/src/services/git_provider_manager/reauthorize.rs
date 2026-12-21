@@ -257,9 +257,7 @@ fn verify_account(
 mod tests {
     use super::super::test_support::*;
     use super::*;
-    use sea_orm::{
-        ConnectionTrait, DatabaseBackend, IntoActiveModel, MockDatabase, MockExecResult,
-    };
+    use sea_orm::{DatabaseBackend, IntoActiveModel, MockDatabase, MockExecResult};
 
     fn manager(db: MockDatabase) -> GitProviderManager {
         let db = Arc::new(db.into_connection());
@@ -566,10 +564,64 @@ mod tests {
         let database = webcasa_test_utils::TestDatabase::with_migrations()
             .await
             .unwrap();
-        database.connection().execute_unprepared("INSERT INTO users (id, name, email, created_at, updated_at) VALUES (7001, 'Example user', 'oauth@example.test', now(), now());
-            INSERT INTO git_providers (id, name, provider_type, auth_method, auth_config, is_active, is_default, created_at, updated_at) VALUES (7001, 'Example OAuth', 'gitlab', 'oauth', '{}', true, false, now(), now());
-            INSERT INTO git_provider_connections (id, provider_id, user_id, account_name, account_type, is_active, is_expired, health_status, health_message, consecutive_health_failures, metadata, created_at, updated_at) VALUES (7001, 7001, 7001, 'example-account', 'User', true, true, 'unhealthy', 'Expired', 3, '{\"id\":123,\"webhook_id\":\"example-hook\"}', now(), now());
-            INSERT INTO oauth_states (state, user_id, provider_id, connection_id, expires_at, created_at) VALUES ('bound-state', 7001, 7001, 7001, now() + interval '15 minutes', now())").await.unwrap();
+        let now = chrono::Utc::now();
+        webcasa_entities::users::ActiveModel {
+            id: Set(7001),
+            name: Set("Example user".to_string()),
+            email: Set("oauth@example.test".to_string()),
+            created_at: Set(now),
+            updated_at: Set(now),
+            ..Default::default()
+        }
+        .insert(database.connection())
+        .await
+        .unwrap();
+        webcasa_entities::git_providers::ActiveModel {
+            id: Set(7001),
+            name: Set("Example OAuth".to_string()),
+            provider_type: Set("gitlab".to_string()),
+            auth_method: Set("oauth".to_string()),
+            auth_config: Set(json!({})),
+            is_active: Set(true),
+            is_default: Set(false),
+            created_at: Set(now),
+            updated_at: Set(now),
+            ..Default::default()
+        }
+        .insert(database.connection())
+        .await
+        .unwrap();
+        git_provider_connections::ActiveModel {
+            id: Set(7001),
+            provider_id: Set(7001),
+            user_id: Set(Some(7001)),
+            account_name: Set("example-account".to_string()),
+            account_type: Set("User".to_string()),
+            is_active: Set(true),
+            is_expired: Set(true),
+            health_status: Set("unhealthy".to_string()),
+            health_message: Set(Some("Expired".to_string())),
+            consecutive_health_failures: Set(3),
+            metadata: Set(Some(json!({"id": 123, "webhook_id": "example-hook"}))),
+            created_at: Set(now),
+            updated_at: Set(now),
+            ..Default::default()
+        }
+        .insert(database.connection())
+        .await
+        .unwrap();
+        oauth_states::ActiveModel {
+            state: Set("bound-state".to_string()),
+            user_id: Set(7001),
+            provider_id: Set(7001),
+            connection_id: Set(Some(7001)),
+            expires_at: Set(now + chrono::Duration::minutes(15)),
+            created_at: Set(now),
+            ..Default::default()
+        }
+        .insert(database.connection())
+        .await
+        .unwrap();
         let db = database.connection_arc();
         let manager = GitProviderManager::new(
             db.clone(),

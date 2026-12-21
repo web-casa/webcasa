@@ -21,7 +21,7 @@ use axum::{
     Router,
 };
 use chrono::Utc;
-use sea_orm::{ActiveModelTrait, ConnectionTrait, IntoActiveModel};
+use sea_orm::{ActiveModelTrait, IntoActiveModel};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Mutex;
 use std::time::Duration;
@@ -154,16 +154,53 @@ impl Harness {
         let audit = Arc::new(RecordingAudit::default());
         let manager = Self::manager_for(&db, &base_url, audit.clone()).await;
 
-        db.execute_unprepared(&format!(
-            "INSERT INTO users (id, name, email, created_at, updated_at)
-                VALUES (7001, 'Example user', 'refresh@example.test', now(), now());
-             INSERT INTO git_providers (id, name, provider_type, base_url, api_url, auth_method, auth_config, is_active, is_default, created_at, updated_at)
-                VALUES (7001, 'Example GitLab', 'gitlab', '{base_url}', '{base_url}', 'oauth',
-                        '{{\"client_id\":\"example-client\",\"client_secret\":\"example-secret\",\"redirect_uri\":\"https://console.example.test/callback\"}}',
-                        true, false, now(), now());
-             INSERT INTO git_provider_connections (id, provider_id, user_id, account_name, account_type, is_active, is_expired, metadata, created_at, updated_at)
-                VALUES ({CONNECTION_ID}, 7001, 7001, 'example-account', 'User', true, false, '{{\"id\":123}}', now(), now())"
-        ))
+        let now = Utc::now();
+        webcasa_entities::users::ActiveModel {
+            id: Set(7001),
+            name: Set("Example user".to_string()),
+            email: Set("refresh@example.test".to_string()),
+            created_at: Set(now),
+            updated_at: Set(now),
+            ..Default::default()
+        }
+        .insert(db.as_ref())
+        .await
+        .unwrap();
+        webcasa_entities::git_providers::ActiveModel {
+            id: Set(7001),
+            name: Set("Example GitLab".to_string()),
+            provider_type: Set("gitlab".to_string()),
+            base_url: Set(Some(base_url.clone())),
+            api_url: Set(Some(base_url.clone())),
+            auth_method: Set("oauth".to_string()),
+            auth_config: Set(serde_json::json!({
+                "client_id": "example-client",
+                "client_secret": "example-secret",
+                "redirect_uri": "https://console.example.test/callback"
+            })),
+            is_active: Set(true),
+            is_default: Set(false),
+            created_at: Set(now),
+            updated_at: Set(now),
+            ..Default::default()
+        }
+        .insert(db.as_ref())
+        .await
+        .unwrap();
+        git_provider_connections::ActiveModel {
+            id: Set(CONNECTION_ID),
+            provider_id: Set(7001),
+            user_id: Set(Some(7001)),
+            account_name: Set("example-account".to_string()),
+            account_type: Set("User".to_string()),
+            is_active: Set(true),
+            is_expired: Set(false),
+            metadata: Set(Some(serde_json::json!({"id": 123}))),
+            created_at: Set(now),
+            updated_at: Set(now),
+            ..Default::default()
+        }
+        .insert(db.as_ref())
         .await
         .unwrap();
 

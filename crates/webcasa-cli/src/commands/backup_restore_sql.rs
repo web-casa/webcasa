@@ -964,6 +964,10 @@ ALTER ROLE temps_reader WITH LOGIN PASSWORD 'SCRAM-reader';
             return;
         };
         let db = test_db.connection();
+        if db.get_database_backend() != DatabaseBackend::Postgres {
+            eprintln!("Skipping TimescaleDB restoring-mode test on non-PostgreSQL backend");
+            return;
+        }
         let restoring = || async {
             db.query_one_raw(Statement::from_string(
                 DatabaseBackend::Postgres,

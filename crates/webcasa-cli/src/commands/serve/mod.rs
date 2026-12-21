@@ -2190,7 +2190,7 @@ mod post_migration_tests {
             Err(error) => panic!("startup identity test database failed: {error}"),
         };
         let db = database.db.as_ref();
-        const STATELESS_MIGRATION: &str = "m20260922_000001_stateless_control_plane_jobs";
+        const STATELESS_MIGRATION: &str = "m20261204_000001_webcasa_v01_baseline";
 
         db.execute_unprepared(
             "INSERT INTO stateless_control_plane \
@@ -2233,11 +2233,11 @@ mod post_migration_tests {
         // migration existed. The same guarded local startup must accept the
         // absent table and apply the pending migration normally.
         db.execute_unprepared(
-            "DROP TABLE durable_job_deliveries; \
-             DROP TABLE durable_jobs; \
-             DROP TABLE stateless_cloud_backfill_checkpoints; \
-             DROP TABLE stateless_cloud_link_state; \
-             DROP TABLE stateless_control_plane;",
+            "DROP TABLE IF EXISTS durable_job_deliveries; \
+             DROP TABLE IF EXISTS durable_jobs; \
+             DROP TABLE IF EXISTS stateless_cloud_backfill_checkpoints; \
+             DROP TABLE IF EXISTS stateless_cloud_link_state; \
+             DROP TABLE IF EXISTS stateless_control_plane;",
         )
         .await
         .expect("restore the pre-identity schema");
@@ -2257,6 +2257,18 @@ mod post_migration_tests {
                 .iter()
                 .any(|name| name == STATELESS_MIGRATION),
             "legitimate local startup should apply the pending identity migration"
+        );
+        let rebuilt = db
+            .query_one_raw(sea_orm::Statement::from_string(
+                sea_orm::DatabaseBackend::Sqlite,
+                "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'stateless_control_plane'"
+                    .to_owned(),
+            ))
+            .await
+            .expect("query sqlite_master for stateless_control_plane");
+        assert!(
+            rebuilt.is_some(),
+            "legitimate local startup must recreate the stateless_control_plane table"
         );
     }
 }

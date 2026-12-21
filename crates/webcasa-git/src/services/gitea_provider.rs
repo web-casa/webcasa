@@ -1497,8 +1497,17 @@ impl GitProviderService for GiteaProvider {
         let mut stream = response.bytes_stream();
 
         while let Some(chunk) = stream.next().await {
-            let chunk = chunk
-                .map_err(|e| GitProviderError::ApiError(format!("Failed to read chunk: {}", e)))?;
+            let chunk = match chunk {
+                Ok(chunk) => chunk,
+                Err(e) => {
+                    drop(file);
+                    let _ = tokio::fs::remove_file(target_path).await;
+                    return Err(GitProviderError::ApiError(format!(
+                        "Failed to read chunk: {}",
+                        e
+                    )));
+                }
+            };
             written = written.saturating_add(chunk.len() as u64);
 
             if written > MAX_ARCHIVE_BYTES {
@@ -1521,9 +1530,24 @@ impl GitProviderService for GiteaProvider {
             }
 
             use tokio::io::AsyncWriteExt;
-            file.write_all(&chunk)
-                .await
-                .map_err(|e| GitProviderError::Other(format!("Failed to write chunk: {}", e)))?;
+            if let Err(e) = file.write_all(&chunk).await {
+                drop(file);
+                let _ = tokio::fs::remove_file(target_path).await;
+                return Err(GitProviderError::Other(format!(
+                    "Failed to write chunk: {}",
+                    e
+                )));
+            }
+        }
+
+        use tokio::io::AsyncWriteExt;
+        if let Err(e) = file.flush().await {
+            drop(file);
+            let _ = tokio::fs::remove_file(target_path).await;
+            return Err(GitProviderError::Other(format!(
+                "Failed to flush archive file: {}",
+                e
+            )));
         }
 
         info!("Successfully downloaded Gitea archive to {:?}", target_path);
@@ -2102,6 +2126,40 @@ mod tests {
         assert!(
             updates.last().is_some_and(|last| *last < BODY_BYTES as u64),
             "updates past the buffer were dropped: {updates:?}"
+        );
+    }
+
+    #[tokio::test]
+    async fn download_archive_removes_partial_file_on_stream_error() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("bind local test server");
+        let addr = listener.local_addr().expect("local addr");
+        let server_task = tokio::spawn(async move {
+            let (mut socket, _) = listener.accept().await.expect("accept connection");
+            let mut buf = [0u8; 1024];
+            let _ = socket.read(&mut buf).await;
+            let response = b"HTTP/1.1 200 OK\r\nContent-Length: 4096\r\nConnection: close\r\n\r\npartial-archive-data";
+            let _ = socket.write_all(response).await;
+            let _ = socket.flush().await;
+            drop(socket);
+        });
+
+        let provider = make_provider(&format!("http://{addr}"));
+        let target = tempfile::tempdir().expect("tempdir");
+        let target_path = target.path().join("truncated.tar.gz");
+
+        let result = provider
+            .download_archive("test-token", "temps", "example", "main", &target_path, None)
+            .await;
+
+        server_task.await.expect("server task finishes");
+        assert!(result.is_err(), "truncated stream must return an error");
+        assert!(
+            !target_path.exists(),
+            "partial archive file must be removed when stream fails"
         );
     }
 }

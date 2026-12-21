@@ -551,7 +551,13 @@ mod tests {
             .await
             .unwrap());
         // A connection insert failure cannot leave an orphan provider or marker.
-        db.execute_unprepared("ALTER TABLE git_provider_connections ADD CONSTRAINT reject_connection_test CHECK (account_name <> 'example-owner') NOT VALID").await.unwrap();
+        db.execute_unprepared(
+            "CREATE TRIGGER reject_connection_test BEFORE INSERT ON git_provider_connections \
+             WHEN NEW.account_name = 'example-owner' \
+             BEGIN SELECT RAISE(ABORT, 'reject_connection_test'); END",
+        )
+        .await
+        .unwrap();
         let txn = db.begin().await.unwrap();
         let failure = persist_import(
             &txn,
@@ -580,13 +586,17 @@ mod tests {
             .await
             .unwrap()
             .is_empty());
+        db.execute_unprepared("DROP TRIGGER reject_connection_test")
+            .await
+            .unwrap();
+        // Forced audit failure rolls back provider, connection and marker together.
         db.execute_unprepared(
-            "ALTER TABLE git_provider_connections DROP CONSTRAINT reject_connection_test",
+            "CREATE TRIGGER reject_import_test BEFORE INSERT ON audit_logs \
+             WHEN NEW.operation_type = 'HOST_GIT_PROVIDER_IMPORTED' \
+             BEGIN SELECT RAISE(ABORT, 'reject_import_test'); END",
         )
         .await
         .unwrap();
-        // Forced audit failure rolls back provider, connection and marker together.
-        db.execute_unprepared("ALTER TABLE audit_logs ADD CONSTRAINT reject_import_test CHECK (operation_type <> 'HOST_GIT_PROVIDER_IMPORTED') NOT VALID").await.unwrap();
         let txn = db.begin().await.unwrap();
         let failure = persist_import(
             &txn,

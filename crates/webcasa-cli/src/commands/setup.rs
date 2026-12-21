@@ -3272,7 +3272,8 @@ mod tests {
         let email = "admin@example.com";
         use sea_orm::ConnectionTrait;
         db.execute_unprepared(
-            "ALTER TABLE user_roles ADD CONSTRAINT reject_test_assignment CHECK (FALSE) NOT VALID",
+            "CREATE TRIGGER reject_test_assignment BEFORE INSERT ON user_roles \
+             BEGIN SELECT RAISE(ABORT, 'reject_test_assignment'); END",
         )
         .await
         .unwrap();
@@ -3283,7 +3284,7 @@ mod tests {
             .await
             .unwrap()
             .is_none());
-        db.execute_unprepared("ALTER TABLE user_roles DROP CONSTRAINT reject_test_assignment")
+        db.execute_unprepared("DROP TRIGGER reject_test_assignment")
             .await
             .unwrap();
         let AdminUserResult::Created(first, _) =
