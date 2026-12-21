@@ -19,7 +19,7 @@
   "icon": "icon.png",
   "license": "MIT OR Apache-2.0",
   "keywords": [
-    "temps",
+    "webcasa",
     "deployment",
     "self-hosted",
     "paas",
@@ -34,20 +34,20 @@
         "${__dirname}/server/index.js"
       ],
       "env": {
-        "TEMPS_URL": "${user_config.temps_url}",
-        "TEMPS_API_KEY": "${user_config.api_key}",
-        "TEMPS_MCP_WRITE": "${user_config.enable_write_tools}"
+        "WEBCASA_URL": "${user_config.temps_url}",
+        "WEBCASA_API_KEY": "${user_config.api_key}",
+        "WEBCASA_MCP_WRITE": "${user_config.enable_write_tools}"
       }
     }
   },
   "tools": [
     {
-      "name": "temps_setup_status",
-      "description": "Report whether the extension is connected to a Temps instance and what to fix"
+      "name": "webcasa_setup_status",
+      "description": "Report whether the extension is connected to a Web.Casa instance and what to fix"
     },
     {
-      "name": "temps_install_guide",
-      "description": "Step-by-step instructions to install Temps on this computer or a server"
+      "name": "webcasa_install_guide",
+      "description": "Step-by-step instructions to install Web.Casa on this computer or a server"
     },
     {
       "name": "webcasa",
@@ -66,8 +66,8 @@
   "user_config": {
     "temps_url": {
       "type": "string",
-      "title": "Temps console URL",
-      "description": "The address of your Temps console, e.g. https://temps.example.com. Leave empty until Temps is installed: Claude can guide you through installing it.",
+      "title": "Web.Casa console URL",
+      "description": "The address of your Web.Casa console, e.g. https://webcasa.example.com. Leave empty until Web.Casa is installed: Claude can guide you through installing it.",
       "required": false
     },
     "api_key": {

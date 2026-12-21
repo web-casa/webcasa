@@ -2,14 +2,15 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 /**
- * Temps MCP bundle server.
+ * Web.Casa MCP bundle server.
  *
  * Claude Desktop starts this process from the bundle manifest and talks MCP
  * to it over stdio. The server:
  *
- * - always offers two local tools, `temps_setup_status` and
- *   `temps_install_guide`, so the extension explains itself and helps with
- *   installation before any Temps instance exists or is configured;
+ * - always offers two local tools, `webcasa_setup_status` and
+ *   `webcasa_install_guide` (and accepts legacy `temps_setup_status` and
+ *   `temps_install_guide` aliases), so the extension explains itself and helps
+ *   with installation before any Web.Casa instance exists or is configured;
  * - once a console URL and API key are configured, forwards every other tool
  *   to that instance's `POST /mcp` endpoint (ADR-039) with a bearer key.
  *
@@ -18,7 +19,7 @@
  * guide for the user or a shell-capable agent to run.
  */
 
-export const SERVER_NAME = 'temps'
+export const SERVER_NAME = 'webcasa'
 export const SERVER_VERSION = '0.1.0'
 
 /** CLI package and dist-tag every guide uses. Kept equal to the skills' channel by a test. */
@@ -37,9 +38,9 @@ const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]', '::1'])
 const TRUE_VALUES = new Set(['1', 'true', 'yes', 'on'])
 
 const SERVER_INSTRUCTIONS = [
-  'Temps is a self-hosted deployment platform.',
-  'Call temps_setup_status first when the user asks about Temps; it reports whether this extension is connected to an instance and exactly what to fix.',
-  'Use temps_install_guide when the user wants to install Temps; present its steps and let the user run them.',
+  'Web.Casa is a self-hosted deployment platform.',
+  'Call webcasa_setup_status first when the user asks about Web.Casa; it reports whether this extension is connected to an instance and exactly what to fix.',
+  'Use webcasa_install_guide when the user wants to install Web.Casa; present its steps and let the user run them.',
   'Never ask the user to paste an API key or password into the chat: the key is entered in the extension settings.',
 ].join(' ')
 
@@ -63,22 +64,22 @@ export function cleanValue(value) {
  */
 export function normalizeBaseUrl(raw) {
   const value = cleanValue(raw)
-  if (!value) return { error: 'No Temps console URL is configured.' }
+  if (!value) return { error: 'No Web.Casa console URL is configured.' }
 
   let url
   try {
     url = new URL(value)
   } catch {
-    return { error: `The configured Temps URL "${value}" is not a valid URL. Use the console address, e.g. https://temps.example.com.` }
+    return { error: `The configured Web.Casa URL "${value}" is not a valid URL. Use the console address, e.g. https://webcasa.example.com.` }
   }
   if (url.protocol !== 'https:' && url.protocol !== 'http:') {
-    return { error: `The configured Temps URL "${value}" must start with https:// (or http:// for a local instance).` }
+    return { error: `The configured Web.Casa URL "${value}" must start with https:// (or http:// for a local instance).` }
   }
   if (url.username || url.password) {
-    return { error: `The configured Temps URL for host ${url.host} must not contain credentials; enter the API key in its own field.` }
+    return { error: `The configured Web.Casa URL for host ${url.host} must not contain credentials; enter the API key in its own field.` }
   }
   if (url.search || url.hash) {
-    return { error: `The configured Temps URL "${url.origin}${url.pathname}" must not contain a query string or fragment.` }
+    return { error: `The configured Web.Casa URL "${url.origin}${url.pathname}" must not contain a query string or fragment.` }
   }
 
   let path = url.pathname.replace(/\/+$/, '')
@@ -92,13 +93,15 @@ export function isInsecureRemote(baseUrl) {
 }
 
 export function readConfig(env) {
-  const apiKey = cleanValue(env.TEMPS_API_KEY)
-  const writeEnabled = TRUE_VALUES.has(cleanValue(env.TEMPS_MCP_WRITE).toLowerCase())
-  const { baseUrl, error } = normalizeBaseUrl(env.TEMPS_URL)
+  const apiKey = cleanValue(env.WEBCASA_API_KEY) || cleanValue(env.TEMPS_API_KEY)
+  const writeRaw = cleanValue(env.WEBCASA_MCP_WRITE) || cleanValue(env.TEMPS_MCP_WRITE)
+  const writeEnabled = TRUE_VALUES.has(writeRaw.toLowerCase())
+  const urlRaw = cleanValue(env.WEBCASA_URL) || cleanValue(env.TEMPS_URL)
+  const { baseUrl, error } = normalizeBaseUrl(urlRaw)
 
   const problems = []
   if (error) problems.push(error)
-  if (!apiKey) problems.push('No Temps API key is configured.')
+  if (!apiKey) problems.push('No Web.Casa API key is configured.')
 
   return {
     baseUrl: baseUrl ?? null,
@@ -109,7 +112,7 @@ export function readConfig(env) {
   }
 }
 
-// ─── Remote Temps instance ───────────────────────────────────────────────────
+// ─── Remote Web.Casa instance ────────────────────────────────────────────────
 
 export class RemoteError extends Error {
   /**
@@ -166,14 +169,14 @@ export function createRemote(config, fetchImpl) {
     } catch (error) {
       throw new RemoteError(
         'unreachable',
-        `Could not reach Temps at ${config.baseUrl} for ${method}: ${describeFetchFailure(error)}.`,
+        `Could not reach Web.Casa at ${config.baseUrl} for ${method}: ${describeFetchFailure(error)}.`,
       )
     }
 
     if (res.status === 401) {
       throw new RemoteError(
         'unauthorized',
-        `Temps at ${config.baseUrl} rejected the API key for ${method} (401). Create a new key at ${config.baseUrl}${CONSOLE_PATHS.apiKeys} and update it in the extension settings.`,
+        `Web.Casa at ${config.baseUrl} rejected the API key for ${method} (401). Create a new key at ${config.baseUrl}${CONSOLE_PATHS.apiKeys} and update it in the extension settings.`,
       )
     }
     if (res.status === 403) {
@@ -193,7 +196,7 @@ export function createRemote(config, fetchImpl) {
       const detail = await problemDetail(res)
       throw new RemoteError(
         'http',
-        `Temps at ${config.baseUrl} returned HTTP ${res.status} for ${method}${detail ? `: ${detail}` : ''}.`,
+        `Web.Casa at ${config.baseUrl} returned HTTP ${res.status} for ${method}${detail ? `: ${detail}` : ''}.`,
       )
     }
 
@@ -203,13 +206,13 @@ export function createRemote(config, fetchImpl) {
     } catch (error) {
       throw new RemoteError(
         'invalid_response',
-        `Temps at ${config.baseUrl} sent a response to ${method} that is not JSON: ${describeFetchFailure(error)}.`,
+        `Web.Casa at ${config.baseUrl} sent a response to ${method} that is not JSON: ${describeFetchFailure(error)}.`,
       )
     }
     if (body && body.error) {
       throw new RemoteError(
         'rpc',
-        `Temps at ${config.baseUrl} rejected ${method}: ${body.error.message ?? 'unknown error'} (code ${body.error.code ?? 'unknown'}).`,
+        `Web.Casa at ${config.baseUrl} rejected ${method}: ${body.error.message ?? 'unknown error'} (code ${body.error.code ?? 'unknown'}).`,
       )
     }
     return body ? body.result : undefined
@@ -226,12 +229,12 @@ export function createRemote(config, fetchImpl) {
     } catch (error) {
       throw new RemoteError(
         'unreachable',
-        `Could not reach Temps at ${config.baseUrl}: ${describeFetchFailure(error)}.`,
+        `Could not reach Web.Casa at ${config.baseUrl}: ${describeFetchFailure(error)}.`,
       )
     }
     if (res.status === 404) return false
     if (!res.ok) {
-      throw new RemoteError('http', `Temps at ${config.baseUrl} returned HTTP ${res.status} for /mcp/tools.`)
+      throw new RemoteError('http', `Web.Casa at ${config.baseUrl} returned HTTP ${res.status} for /mcp/tools.`)
     }
     return true
   }
@@ -245,18 +248,18 @@ export const INSTALL_TARGETS = ['this_computer', 'existing_server', 'new_server'
 
 export const LOCAL_TOOLS = [
   {
-    name: 'temps_setup_status',
-    title: 'Temps connection status',
+    name: 'webcasa_setup_status',
+    title: 'Web.Casa connection status',
     description:
-      'Report whether this extension is connected to a Temps instance: the configured console URL, whether its MCP server is enabled, whether the API key works, and the exact next steps when something is missing. Call this first.',
+      'Report whether this extension is connected to a Web.Casa instance: the configured console URL, whether its MCP server is enabled, whether the API key works, and the exact next steps when something is missing. Call this first.',
     inputSchema: { type: 'object', properties: {}, additionalProperties: false },
     annotations: { readOnlyHint: true, openWorldHint: true },
   },
   {
-    name: 'temps_install_guide',
-    title: 'How to install Temps',
+    name: 'webcasa_install_guide',
+    title: 'How to install Web.Casa',
     description:
-      'Return step-by-step instructions for installing Temps on this computer, on an existing Linux server, or on a new server, followed by connecting this extension. Does not run anything: present the steps to the user.',
+      'Return step-by-step instructions for installing Web.Casa on this computer, on an existing Linux server, or on a new server, followed by connecting this extension. Does not run anything: present the steps to the user.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -264,7 +267,7 @@ export const LOCAL_TOOLS = [
           type: 'string',
           enum: INSTALL_TARGETS,
           description:
-            'this_computer: try Temps locally (needs Docker). existing_server: a Linux server the user can SSH into. new_server: the user still needs to create a server.',
+            'this_computer: try Web.Casa locally (needs Docker). existing_server: a Linux server the user can SSH into. new_server: the user still needs to create a server.',
         },
         has_domain: {
           type: 'boolean',
@@ -278,7 +281,11 @@ export const LOCAL_TOOLS = [
   },
 ]
 
-const LOCAL_TOOL_NAMES = new Set(LOCAL_TOOLS.map((tool) => tool.name))
+const LOCAL_TOOL_NAMES = new Set([
+  ...LOCAL_TOOLS.map((tool) => tool.name),
+  'temps_setup_status',
+  'temps_install_guide',
+])
 
 function cli(args) {
   return `bunx ${CLI_PACKAGE} ${args}`
@@ -289,8 +296,8 @@ const CONNECT_STEPS = [
   '',
   `1. Enable the MCP server once per instance: in the console open **Settings → MCP Server** (\`${CONSOLE_PATHS.mcpServer}\`), or run \`${cli('mcp enable')}\` as an admin.`,
   `2. Create an API key in **Settings → API Keys** (\`${CONSOLE_PATHS.apiKeys}\`). A read-only (reader) key is enough unless you want Claude to trigger deployments.`,
-  '3. In Claude Desktop open **Settings → Extensions → Temps → Configure**, enter the console URL and the API key, and save. Keep the key out of the chat.',
-  '4. Ask Claude to call `temps_setup_status` to confirm the connection.',
+  '3. In Claude Desktop open **Settings → Extensions → Web.Casa → Configure**, enter the console URL and the API key, and save. Keep the key out of the chat.',
+  '4. Ask Claude to call `webcasa_setup_status` to confirm the connection.',
   '',
   'Using a coding agent (Claude Code, Codex, Cursor) instead? Run `' +
     cli('mcp add <client>') +
@@ -326,12 +333,12 @@ function serverInstallSteps(hasDomain) {
     cli('setup --ssh user@your-server --email you@example.com --context production'),
     '```',
     '',
-    'It installs Temps over SSH, waits for it to become healthy and saves a CLI context named `production`.',
+    'It installs Web.Casa over SSH, waits for it to become healthy and saves a CLI context named `production`.',
     '',
     'Or, logged in on the server itself, download the official installer, read it, then run it:',
     '',
     '```bash',
-    'curl -fsSL https://temps.sh/deploy.sh -o deploy.sh',
+    'curl -fsSL https://web.casa/deploy.sh -o deploy.sh',
     'less deploy.sh',
     'bash deploy.sh',
     '```',
@@ -346,15 +353,15 @@ export function installGuide(args) {
 
   if (!INSTALL_TARGETS.includes(target)) {
     throw new ToolInputError(
-      `temps_install_guide: "target" must be one of ${INSTALL_TARGETS.join(', ')}; got ${JSON.stringify(args ? args.target : undefined)}.`,
+      `webcasa_install_guide: "target" must be one of ${INSTALL_TARGETS.join(', ')}; got ${JSON.stringify(args ? args.target : undefined)}.`,
     )
   }
 
   if (target === 'this_computer') {
     return [
-      '# Run Temps on this computer',
+      '# Run Web.Casa on this computer',
       '',
-      'Best for trying Temps: apps you deploy are reachable only from this machine.',
+      'Best for trying Web.Casa: apps you deploy are reachable only from this machine.',
       '',
       '## Requirements',
       '',
@@ -370,7 +377,7 @@ export function installGuide(args) {
       '',
       'Use your own email: it is your admin sign-in for the console.',
       '',
-      'It downloads the Temps server, starts its database in Docker, sets up the platform, starts it in the background, signs the CLI in and prints the console URL (http://localhost:8080 unless that port is taken). Run it again to restart Temps; `' +
+      'It downloads the Web.Casa server, starts its database in Docker, sets up the platform, starts it in the background, signs the CLI in and prints the console URL (http://localhost:8080 unless that port is taken). Run it again to restart Web.Casa; `' +
         cli('stop') +
         '` stops it.',
       '',
@@ -383,7 +390,7 @@ export function installGuide(args) {
   const intro =
     target === 'new_server'
       ? [
-          '# Install Temps on a new server',
+          '# Install Web.Casa on a new server',
           '',
           '## Create the server',
           '',
@@ -399,7 +406,7 @@ export function installGuide(args) {
           '',
           serverRequirements(),
         ]
-      : ['# Install Temps on your server', '', '## Requirements', '', serverRequirements()]
+      : ['# Install Web.Casa on your server', '', '## Requirements', '', serverRequirements()]
 
   return [...intro, '', serverInstallSteps(hasDomain), '', CLI_NOTE, '', CONNECT_STEPS].join('\n')
 }
@@ -414,6 +421,7 @@ export class ToolInputError extends Error {
 export async function setupStatus(config, remote) {
   const status = {
     configured: config.configured,
+    webcasa_url: config.baseUrl,
     temps_url: config.baseUrl,
     write_tools_enabled: config.writeEnabled,
     mcp_server: 'unknown',
@@ -431,8 +439,8 @@ export async function setupStatus(config, remote) {
 
   if (!config.baseUrl) {
     status.next_steps.push(
-      'No Temps instance yet? Call temps_install_guide with the place the user wants to run it.',
-      'Already have one? In Claude Desktop open Settings → Extensions → Temps → Configure and enter the console URL and an API key.',
+      'No Web.Casa instance yet? Call webcasa_install_guide with the place the user wants to run it.',
+      'Already have one? In Claude Desktop open Settings → Extensions → Web.Casa → Configure and enter the console URL and an API key.',
     )
     return status
   }
@@ -506,10 +514,10 @@ export function createServer({ env, fetchImpl = globalThis.fetch, log = () => {}
 
   log({
     level: 'info',
-    msg: 'temps mcp bundle starting',
+    msg: 'webcasa mcp bundle starting',
     version: SERVER_VERSION,
     configured: config.configured,
-    temps_url: config.baseUrl,
+    webcasa_url: config.baseUrl,
     write_tools_enabled: config.writeEnabled,
   })
 
@@ -522,11 +530,11 @@ export function createServer({ env, fetchImpl = globalThis.fetch, log = () => {}
         : []
       return { tools: [...LOCAL_TOOLS, ...remoteTools] }
     } catch (error) {
-      // Degrade to the local tools: temps_setup_status explains the failure.
+      // Degrade to the local tools: webcasa_setup_status explains the failure.
       log({
         level: 'warn',
-        msg: 'tools/list against Temps failed; offering local tools only',
-        temps_url: config.baseUrl,
+        msg: 'tools/list against Web.Casa failed; offering local tools only',
+        webcasa_url: config.baseUrl,
         error: error instanceof Error ? error.message : String(error),
       })
       return { tools: LOCAL_TOOLS }
@@ -537,11 +545,11 @@ export function createServer({ env, fetchImpl = globalThis.fetch, log = () => {}
     const name = params && typeof params.name === 'string' ? params.name : ''
     const args = params && params.arguments && typeof params.arguments === 'object' ? params.arguments : {}
 
-    if (name === 'temps_setup_status') {
+    if (name === 'webcasa_setup_status' || name === 'temps_setup_status') {
       const status = await setupStatus(config, remote)
       return textResult(JSON.stringify(status, null, 2))
     }
-    if (name === 'temps_install_guide') {
+    if (name === 'webcasa_install_guide' || name === 'temps_install_guide') {
       try {
         return textResult(installGuide(args))
       } catch (error) {
@@ -552,7 +560,7 @@ export function createServer({ env, fetchImpl = globalThis.fetch, log = () => {}
 
     if (!config.configured || !remote) {
       return textResult(
-        `Cannot run Temps tool "${name}": this extension is not connected to a Temps instance (${config.problems.join(' ')}) Call temps_setup_status for the steps to connect it.`,
+        `Cannot run Web.Casa tool "${name}": this extension is not connected to a Web.Casa instance (${config.problems.join(' ')}) Call webcasa_setup_status for the steps to connect it.`,
         true,
       )
     }
@@ -562,13 +570,13 @@ export function createServer({ env, fetchImpl = globalThis.fetch, log = () => {}
     } catch (error) {
       log({
         level: 'warn',
-        msg: 'tools/call against Temps failed',
+        msg: 'tools/call against Web.Casa failed',
         tool: name,
-        temps_url: config.baseUrl,
+        webcasa_url: config.baseUrl,
         error: error instanceof Error ? error.message : String(error),
       })
       return textResult(
-        `Temps tool "${name}" failed: ${error instanceof Error ? error.message : String(error)}`,
+        `Web.Casa tool "${name}" failed: ${error instanceof Error ? error.message : String(error)}`,
         true,
       )
     }
@@ -613,7 +621,7 @@ export function createServer({ env, fetchImpl = globalThis.fetch, log = () => {}
         return rpcResult(id, await callTool(message.params))
       }
       default:
-        return rpcError(id, RPC_METHOD_NOT_FOUND, `Method "${message.method}" is not supported by the Temps MCP bundle.`)
+        return rpcError(id, RPC_METHOD_NOT_FOUND, `Method "${message.method}" is not supported by the Web.Casa MCP bundle.`)
     }
   }
 
@@ -639,7 +647,7 @@ export function createServer({ env, fetchImpl = globalThis.fetch, log = () => {}
       return rpcError(
         message && 'id' in message ? message.id : null,
         -32603,
-        `Internal error in the Temps MCP bundle while handling ${message && message.method}: ${error instanceof Error ? error.message : String(error)}`,
+        `Internal error in the Web.Casa MCP bundle while handling ${message && message.method}: ${error instanceof Error ? error.message : String(error)}`,
       )
     }
   }

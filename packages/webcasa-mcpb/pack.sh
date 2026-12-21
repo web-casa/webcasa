@@ -2,7 +2,7 @@
 # SPDX-FileCopyrightText: 2024-2026 Temps Contributors
 # SPDX-License-Identifier: MIT OR Apache-2.0
 
-# Build dist/temps.mcpb, the Claude Desktop extension.
+# Build dist/webcasa.mcpb, the Claude Desktop extension.
 #
 # An MCP bundle is a zip with manifest.json at its root. This zips an
 # explicit file list with the system `zip`, so the release job (which holds
@@ -29,5 +29,5 @@ done
 rm -rf dist
 mkdir -p dist
 # -X drops extra file attributes (uid/gid, extended timestamps).
-zip -X -q dist/temps.mcpb "${files[@]}"
-echo "packages/webcasa-mcpb/dist/temps.mcpb"
+zip -X -q dist/webcasa.mcpb "${files[@]}"
+echo "packages/webcasa-mcpb/dist/webcasa.mcpb"

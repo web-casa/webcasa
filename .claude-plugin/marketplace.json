@@ -1,25 +1,25 @@
 {
-  "name": "temps",
-  "description": "Agent skills for installing, deploying to and operating Temps, the self-hosted deployment platform.",
+  "name": "webcasa",
+  "description": "Agent skills for installing, deploying to and operating Web.Casa, the self-hosted deployment platform.",
   "owner": {
-    "name": "Temps Contributors"
+    "name": "Web.Casa Contributors"
   },
   "plugins": [
     {
-      "name": "temps",
-      "displayName": "Temps",
+      "name": "webcasa",
+      "displayName": "Web.Casa",
       "source": "./",
-      "description": "Install Temps on this computer or a server, then deploy, operate and instrument apps on it with the pinned Temps CLI.",
+      "description": "Install Web.Casa on this computer or a server, then deploy, operate and instrument apps on it with the pinned Web.Casa CLI.",
       "author": {
-        "name": "Temps Contributors",
-        "url": "https://temps.sh"
+        "name": "Web.Casa Contributors",
+        "url": "https://web.casa"
       },
-      "homepage": "https://temps.sh",
-      "repository": "https://github.com/gotempsh/temps",
+      "homepage": "https://web.casa",
+      "repository": "https://github.com/web-casa/webcasa",
       "license": "MIT OR Apache-2.0",
-      "keywords": ["temps", "deployment", "self-hosted", "paas", "observability"],
+      "keywords": ["webcasa", "deployment", "self-hosted", "paas", "observability"],
       "skills": [
-        "./skills/temps",
+        "./skills/webcasa",
         "./skills/webcasa-platform-setup",
         "./skills/webcasa-cli",
         "./skills/webcasa-best-practices",
