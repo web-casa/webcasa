@@ -121,13 +121,15 @@ async fn wait_for_key_scope_waiter(test_db: &TestDatabase, project_id: i32, key:
 }
 
 async fn soft_delete_environment(db: Arc<webcasa_database::DbConnection>, environment_id: i32) {
-    db.execute_raw(Statement::from_sql_and_values(
-        DatabaseBackend::Postgres,
-        "UPDATE environments SET deleted_at = NOW() WHERE id = $1",
-        [environment_id.into()],
-    ))
-    .await
-    .expect("environment soft deletion should succeed");
+    environments::Entity::update_many()
+        .col_expr(
+            environments::Column::DeletedAt,
+            sea_orm::sea_query::Expr::value(Some(Utc::now())),
+        )
+        .filter(environments::Column::Id.eq(environment_id))
+        .exec(db.as_ref())
+        .await
+        .expect("environment soft deletion should succeed");
 }
 
 #[tokio::test]
@@ -385,6 +387,104 @@ async fn create_holds_environment_share_lock_until_binding_commits() {
     };
     let project = create_project(&test_db, "create-delete-race").await;
     let environment = create_environment(&test_db, project.id, "create-delete-race").await;
+    if test_db.connection().get_database_backend() != DatabaseBackend::Postgres {
+        let lock_guard =
+            webcasa_database::acquire_named_lock(&format!("secret:{}:LOCKED_CREATE", project.id))
+                .await;
+        let service = secret_service(&test_db);
+        let project_id = project.id;
+        let environment_id = environment.id;
+        let (started_tx, started_rx) = tokio::sync::oneshot::channel();
+        let mut create = tokio::spawn(async move {
+            let _ = started_tx.send(());
+            create_secret(
+                &service,
+                project_id,
+                vec![environment_id],
+                "LOCKED_CREATE",
+                "value",
+            )
+            .await
+        });
+        started_rx.await.expect("create task should start");
+        assert!(
+            webcasa_database::try_acquire_named_lock(&format!("secret:{project_id}:LOCKED_CREATE"))
+                .is_none(),
+            "in-process secret key-scope lock must remain held"
+        );
+        tokio::task::yield_now().await;
+        let finished_while_locked = tokio::select! {
+            res = &mut create => Some(res),
+            _ = tokio::time::sleep(Duration::from_millis(20)) => None,
+        };
+        assert!(
+            finished_while_locked.is_none(),
+            "create must wait for the in-process secret key-scope lock"
+        );
+        drop(lock_guard);
+        create
+            .await
+            .expect("create task should complete")
+            .expect("create should succeed after lock release");
+
+        // Concurrent interleaving test on Turso/SQLite: secret create vs soft delete
+        // must finish without deadlocking and preserve strict atomicity.
+        let race_env = create_environment(&test_db, project.id, "create-delete-race-turso").await;
+        let race_service = secret_service(&test_db);
+        let race_db = test_db.connection_arc();
+        let race_env_id = race_env.id;
+        let (create_res, delete_res) = tokio::time::timeout(Duration::from_secs(5), async {
+            tokio::join!(
+                tokio::spawn(async move {
+                    create_secret(
+                        &race_service,
+                        project_id,
+                        vec![race_env_id],
+                        "RACED_CREATE",
+                        "value",
+                    )
+                    .await
+                }),
+                tokio::spawn(soft_delete_environment(race_db, race_env_id)),
+            )
+        })
+        .await
+        .expect("concurrent secret create and environment soft-delete must not deadlock");
+        delete_res.expect("soft-delete task should complete");
+        let env_after = environments::Entity::find_by_id(race_env_id)
+            .one(test_db.connection())
+            .await
+            .expect("read environment after race")
+            .expect("environment row should still exist");
+        assert!(env_after.deleted_at.is_some());
+        match create_res.expect("create task should complete") {
+            Ok(created) => {
+                assert_eq!(bound_environment_ids(&test_db, created.id).await, vec![race_env_id]);
+            }
+            Err(SecretError::EnvironmentNotFound {
+                environment_id,
+                project_id: pid,
+            }) => {
+                assert_eq!(environment_id, race_env_id);
+                assert_eq!(pid, project_id);
+                let orphan_secret = secrets::Entity::find()
+                    .filter(secrets::Column::ProjectId.eq(project_id))
+                    .filter(secrets::Column::Key.eq("RACED_CREATE"))
+                    .one(test_db.connection())
+                    .await
+                    .expect("query orphan secret");
+                assert!(orphan_secret.is_none(), "no orphan secret may be written");
+                let orphan_bindings = secret_environments::Entity::find()
+                    .filter(secret_environments::Column::EnvironmentId.eq(race_env_id))
+                    .all(test_db.connection())
+                    .await
+                    .expect("query orphan bindings");
+                assert!(orphan_bindings.is_empty(), "no orphan binding may be written");
+            }
+            Err(other) => panic!("unexpected create error during concurrent delete: {other:?}"),
+        }
+        return;
+    }
     let blocker = hold_key_scope_lock(&test_db, project.id, "LOCKED_CREATE").await;
     let service = secret_service(&test_db);
     let project_id = project.id;
@@ -439,6 +539,114 @@ async fn update_holds_environment_share_lock_until_binding_commits() {
     )
     .await
     .expect("secret fixture should insert");
+    if test_db.connection().get_database_backend() != DatabaseBackend::Postgres {
+        let lock_guard =
+            webcasa_database::acquire_named_lock(&format!("secret:{}:LOCKED_UPDATE", project.id))
+                .await;
+        let update_service = service.clone();
+        let project_id = project.id;
+        let target_id = target.id;
+        let (started_tx, started_rx) = tokio::sync::oneshot::channel();
+        let mut update = tokio::spawn(async move {
+            let _ = started_tx.send(());
+            update_service
+                .update(
+                    project_id,
+                    secret.id,
+                    None,
+                    Some(vec![target_id]),
+                    Some(false),
+                    Some(Vec::new()),
+                )
+                .await
+        });
+        started_rx.await.expect("update task should start");
+        assert!(
+            webcasa_database::try_acquire_named_lock(&format!("secret:{project_id}:LOCKED_UPDATE"))
+                .is_none(),
+            "in-process secret key-scope lock must remain held"
+        );
+        tokio::task::yield_now().await;
+        let finished_while_locked = tokio::select! {
+            res = &mut update => Some(res),
+            _ = tokio::time::sleep(Duration::from_millis(20)) => None,
+        };
+        assert!(
+            finished_while_locked.is_none(),
+            "update must wait for the in-process secret key-scope lock"
+        );
+        drop(lock_guard);
+        update
+            .await
+            .expect("update task should complete")
+            .expect("update should succeed after lock release");
+
+        // Concurrent interleaving test on Turso/SQLite: secret update vs soft delete
+        // must finish without deadlocking and preserve strict atomicity.
+        let race_target =
+            create_environment(&test_db, project.id, "update-delete-race-target-turso").await;
+        let race_secret = create_secret(
+            &service,
+            project.id,
+            vec![source.id],
+            "RACED_UPDATE",
+            "old",
+        )
+        .await
+        .expect("race secret fixture should insert");
+        let race_service = service.clone();
+        let race_db = test_db.connection_arc();
+        let race_target_id = race_target.id;
+        let race_secret_id = race_secret.id;
+        let (update_res, delete_res) = tokio::time::timeout(Duration::from_secs(5), async {
+            tokio::join!(
+                tokio::spawn(async move {
+                    race_service
+                        .update(
+                            project_id,
+                            race_secret_id,
+                            None,
+                            Some(vec![race_target_id]),
+                            Some(false),
+                            Some(Vec::new()),
+                        )
+                        .await
+                }),
+                tokio::spawn(soft_delete_environment(race_db, race_target_id)),
+            )
+        })
+        .await
+        .expect("concurrent secret update and environment soft-delete must not deadlock");
+        delete_res.expect("soft-delete task should complete");
+        let target_after = environments::Entity::find_by_id(race_target_id)
+            .one(test_db.connection())
+            .await
+            .expect("read target environment after race")
+            .expect("target environment row should still exist");
+        assert!(target_after.deleted_at.is_some());
+        match update_res.expect("update task should complete") {
+            Ok(_) => {
+                assert_eq!(
+                    bound_environment_ids(&test_db, race_secret_id).await,
+                    vec![race_target_id]
+                );
+            }
+            Err(SecretError::EnvironmentNotFound {
+                environment_id,
+                project_id: pid,
+            }) => {
+                assert_eq!(environment_id, race_target_id);
+                assert_eq!(pid, project_id);
+                assert_eq!(
+                    bound_environment_ids(&test_db, race_secret_id).await,
+                    vec![source.id],
+                    "rejected update must preserve original binding without writing orphan binding"
+                );
+            }
+            Err(other) => panic!("unexpected update error during concurrent delete: {other:?}"),
+        }
+        return;
+    }
     let blocker = hold_key_scope_lock(&test_db, project.id, "LOCKED_UPDATE").await;
     let update_service = service.clone();
     let project_id = project.id;
@@ -486,12 +694,13 @@ async fn deletion_committing_first_makes_create_reject_environment() {
         .begin()
         .await
         .expect("deletion transaction should begin");
-    deletion
-        .execute_raw(Statement::from_sql_and_values(
-            DatabaseBackend::Postgres,
-            "UPDATE environments SET deleted_at = NOW() WHERE id = $1",
-            [environment.id.into()],
-        ))
+    environments::Entity::update_many()
+        .col_expr(
+            environments::Column::DeletedAt,
+            sea_orm::sea_query::Expr::value(Some(Utc::now())),
+        )
+        .filter(environments::Column::Id.eq(environment.id))
+        .exec(&deletion)
         .await
         .expect("environment should be fenced");
     let service = secret_service(&test_db);
@@ -536,12 +745,13 @@ async fn deletion_committing_first_makes_update_reject_environment() {
         .begin()
         .await
         .expect("deletion transaction should begin");
-    deletion
-        .execute_raw(Statement::from_sql_and_values(
-            DatabaseBackend::Postgres,
-            "UPDATE environments SET deleted_at = NOW() WHERE id = $1",
-            [target.id.into()],
-        ))
+    environments::Entity::update_many()
+        .col_expr(
+            environments::Column::DeletedAt,
+            sea_orm::sea_query::Expr::value(Some(Utc::now())),
+        )
+        .filter(environments::Column::Id.eq(target.id))
+        .exec(&deletion)
         .await
         .expect("environment should be fenced");
     let project_id = project.id;
@@ -570,6 +780,89 @@ async fn secret_writes_and_running_checks_never_deadlock() {
         return;
     };
     let project = create_project(&test_db, "lock-order").await;
+    if test_db.connection().get_database_backend() != DatabaseBackend::Postgres {
+        let service = secret_service(&test_db);
+        let secret = create_secret(&service, project.id, vec![], "LOCK_ORDER_TURSO", "first")
+            .await
+            .expect("secret fixture should insert");
+        let check = webcasa_entities::http_checks::ActiveModel {
+            project_id: Set(project.id),
+            secret_id: Set(Some(secret.id)),
+            kind: Set("local".to_string()),
+            name: Set("Credential expiry".to_string()),
+            encrypted_spec: Set("ciphertext".to_string()),
+            enabled: Set(true),
+            interval_seconds: Set(60),
+            next_check_at: Set(Utc::now()),
+            last_notified_fingerprint: Set(String::new()),
+            consecutive_unknowns: Set(0),
+            created_at: Set(Utc::now()),
+            updated_at: Set(Utc::now()),
+            ..Default::default()
+        }
+        .insert(test_db.connection())
+        .await
+        .expect("check fixture should insert");
+
+        let db_for_check = test_db.connection_arc();
+        let writer_service = service.clone();
+        let (project_id, secret_id, check_id) = (project.id, secret.id, check.id);
+        let writer = tokio::spawn(async move {
+            for i in 0..10 {
+                writer_service
+                    .update(
+                        project_id,
+                        secret_id,
+                        Some(format!("rotated-{i}")),
+                        Some(vec![]),
+                        Some(false),
+                        Some(vec![]),
+                    )
+                    .await?;
+            }
+            Ok::<(), SecretError>(())
+        });
+        let checker = tokio::spawn(async move {
+            for i in 0..10 {
+                let row = webcasa_entities::http_checks::Entity::find_by_id(check_id)
+                    .one(db_for_check.as_ref())
+                    .await?
+                    .expect("http_check row should exist");
+                let mut active: webcasa_entities::http_checks::ActiveModel = row.into();
+                active.last_checked_at = Set(Some(Utc::now()));
+                active.last_result = Set(Some(serde_json::json!({
+                    "status": "healthy",
+                    "round": i,
+                    "findings": [],
+                    "checked_at": "2026-10-03T00:00:00Z"
+                })));
+                active.updated_at = Set(Utc::now());
+                active.update(db_for_check.as_ref()).await?;
+                tokio::task::yield_now().await;
+            }
+            Ok::<(), sea_orm::DbErr>(())
+        });
+
+        let (write_res, check_res) =
+            tokio::time::timeout(Duration::from_secs(5), async {
+                tokio::join!(writer, checker)
+            })
+            .await
+            .expect("concurrent secret updates and http_checks read/write must not deadlock");
+        write_res
+            .expect("writer task should not panic")
+            .expect("secret updates should succeed");
+        check_res
+            .expect("checker task should not panic")
+            .expect("http_checks read/write should succeed");
+        let updated_check = webcasa_entities::http_checks::Entity::find_by_id(check_id)
+            .one(test_db.connection())
+            .await
+            .expect("final check read")
+            .expect("check row still exists");
+        assert!(updated_check.last_checked_at.is_some());
+        return;
+    }
     for operation in ["update", "delete"] {
         let service = secret_service(&test_db);
         let secret = create_secret(

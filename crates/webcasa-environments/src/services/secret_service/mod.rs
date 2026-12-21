@@ -381,7 +381,7 @@ impl SecretService {
         key: &str,
         environment_ids: &[i32],
         excluded_secret_id: Option<i32>,
-    ) -> Result<tokio::sync::OwnedMutexGuard<()>, SecretError> {
+    ) -> Result<webcasa_database::AdvisoryLockGuard, SecretError> {
         let lock =
             webcasa_database::acquire_named_lock(&format!("secret:{project_id}:{key}")).await;
 
@@ -598,6 +598,20 @@ impl SecretService {
                     };
                     let row = new_row.insert(txn).await?;
 
+                    secret_history::ActiveModel {
+                        project_id: Set(project_id),
+                        secret_id: Set(row.id),
+                        kind: Set("created".into()),
+                        details: Set(serde_json::json!({
+                            "key": row.key,
+                            "include_in_preview": include_in_preview,
+                        })),
+                        created_at: Set(chrono::Utc::now()),
+                        ..Default::default()
+                    }
+                    .insert(txn)
+                    .await?;
+
                     let mut envs = Vec::new();
                     for (env_id, env) in environment_ids.iter().zip(scoped_environments) {
                         let junction = secret_environments::ActiveModel {
@@ -706,8 +720,18 @@ impl SecretService {
                 let environment_ids = environment_ids.clone();
                 let encrypted_new = encrypted_new.clone();
                 let compose_services = compose_services.clone();
+                let new_value = new_value.clone();
+                let encryption_service = self.encryption_service.clone();
                 Box::pin(async move {
                     let row = Self::lock_for_write(txn, project_id, secret_id).await?;
+                    let previous_include_in_preview = row.include_in_preview;
+                    let value_changed = match new_value.as_deref() {
+                        Some(plain) => {
+                            encryption_service.decrypt_string(&row.value).ok().as_deref()
+                                != Some(plain)
+                        }
+                        None => false,
+                    };
 
                     let previous_bindings = secret_environments::Entity::find()
                         .filter(secret_environments::Column::SecretId.eq(secret_id))
@@ -788,6 +812,35 @@ impl SecretService {
                         }
                         None => previous_services.clone(),
                     };
+
+                    if value_changed {
+                        secret_history::ActiveModel {
+                            project_id: Set(project_id),
+                            secret_id: Set(secret_id),
+                            kind: Set("value_changed".into()),
+                            details: Set(serde_json::json!({})),
+                            created_at: Set(chrono::Utc::now()),
+                            ..Default::default()
+                        }
+                        .insert(txn)
+                        .await?;
+                    }
+                    if let Some(next_preview) = include_in_preview {
+                        if next_preview != previous_include_in_preview {
+                            secret_history::ActiveModel {
+                                project_id: Set(project_id),
+                                secret_id: Set(secret_id),
+                                kind: Set("settings_changed".into()),
+                                details: Set(serde_json::json!({
+                                    "include_in_preview": next_preview,
+                                })),
+                                created_at: Set(chrono::Utc::now()),
+                                ..Default::default()
+                            }
+                            .insert(txn)
+                            .await?;
+                        }
+                    }
 
                     if let Some(details) = scope_change(
                         previous_environments,
@@ -946,6 +999,11 @@ impl SecretService {
 
                     secret_environments::Entity::delete_many()
                         .filter(secret_environments::Column::SecretId.eq(secret_id))
+                        .exec(txn)
+                        .await?;
+
+                    secret_history::Entity::delete_many()
+                        .filter(secret_history::Column::SecretId.eq(secret_id))
                         .exec(txn)
                         .await?;
 

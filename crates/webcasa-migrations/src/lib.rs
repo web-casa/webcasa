@@ -477,4 +477,220 @@ mod tests {
             .await
             .expect("graceful shutdown");
     }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn ingress_endpoints_and_secret_history_migration_backfills_triggers_and_rolls_back() {
+        let dir = TempDir::new().expect("tempdir");
+        let url = webcasa_database::default_database_url(dir.path());
+        let db = webcasa_database::connect_pooled(&url)
+            .await
+            .expect("open embedded Turso db");
+
+        Migrator::up(&db, None).await.expect("initial up");
+        let manager = SchemaManager::new(&db);
+
+        // Roll back the new migration so we can simulate an existing environment
+        // without a default ingress_endpoints row.
+        migration::m20261221_000001_ingress_endpoints_and_secret_history::Migration
+            .down(&manager)
+            .await
+            .expect("down drops triggers");
+
+        db.execute_raw(Statement::from_string(
+            DbBackend::Sqlite,
+            "INSERT INTO projects (name, slug, preset) VALUES ('mig-demo', 'mig-demo', 'dockerfile')"
+                .to_string(),
+        ))
+        .await
+        .expect("insert project");
+        let project_id: i32 = db
+            .query_one_raw(Statement::from_string(
+                DbBackend::Sqlite,
+                "SELECT id FROM projects WHERE slug = 'mig-demo'".to_string(),
+            ))
+            .await
+            .expect("select project")
+            .expect("project row")
+            .try_get("", "id")
+            .expect("project id");
+
+        db.execute_raw(Statement::from_sql_and_values(
+            DbBackend::Sqlite,
+            "INSERT INTO environments (name, slug, subdomain, project_id, branch) \
+             VALUES ('legacy-prod', 'legacy-prod', 'mig-demo-legacy', ?1, 'main')",
+            [project_id.into()],
+        ))
+        .await
+        .expect("insert pre-migration environment");
+        let legacy_env_id: i32 = db
+            .query_one_raw(Statement::from_sql_and_values(
+                DbBackend::Sqlite,
+                "SELECT id FROM environments WHERE slug = 'legacy-prod' AND project_id = ?1",
+                [project_id.into()],
+            ))
+            .await
+            .expect("select legacy env")
+            .expect("legacy env row")
+            .try_get("", "id")
+            .expect("legacy env id");
+
+        // Re-apply migration (twice to verify idempotency) and check backfill.
+        migration::m20261221_000001_ingress_endpoints_and_secret_history::Migration
+            .up(&manager)
+            .await
+            .expect("up backfills and installs triggers");
+        migration::m20261221_000001_ingress_endpoints_and_secret_history::Migration
+            .up(&manager)
+            .await
+            .expect("second up is idempotent");
+
+        let legacy_ep_count: i64 = db
+            .query_one_raw(Statement::from_sql_and_values(
+                DbBackend::Sqlite,
+                "SELECT COUNT(*) AS n FROM ingress_endpoints \
+                 WHERE owner_kind = 'environment' AND owner_id = ?1 AND environment_id = ?1 \
+                 AND target = '{\"type\":\"product\"}' AND path_prefix IS NULL AND protocol = 'http'",
+                [legacy_env_id.into()],
+            ))
+            .await
+            .expect("count legacy ingress_endpoints")
+            .expect("count row")
+            .try_get("", "n")
+            .expect("n");
+        assert_eq!(legacy_ep_count, 1, "legacy environment must be backfilled once");
+
+        // Inserting a new environment must automatically create its default endpoint.
+        db.execute_raw(Statement::from_sql_and_values(
+            DbBackend::Sqlite,
+            "INSERT INTO environments (name, slug, subdomain, project_id, branch) \
+             VALUES ('new-prod', 'new-prod', 'mig-demo-new', ?1, 'main')",
+            [project_id.into()],
+        ))
+        .await
+        .expect("insert post-migration environment");
+        let new_env_id: i32 = db
+            .query_one_raw(Statement::from_sql_and_values(
+                DbBackend::Sqlite,
+                "SELECT id FROM environments WHERE slug = 'new-prod' AND project_id = ?1",
+                [project_id.into()],
+            ))
+            .await
+            .expect("select new env")
+            .expect("new env row")
+            .try_get("", "id")
+            .expect("new env id");
+        let new_ep_count: i64 = db
+            .query_one_raw(Statement::from_sql_and_values(
+                DbBackend::Sqlite,
+                "SELECT COUNT(*) AS n FROM ingress_endpoints \
+                 WHERE owner_kind = 'environment' AND owner_id = ?1 AND environment_id = ?1 \
+                 AND target = '{\"type\":\"product\"}' AND path_prefix IS NULL AND protocol = 'http'",
+                [new_env_id.into()],
+            ))
+            .await
+            .expect("count new ingress_endpoints")
+            .expect("count row")
+            .try_get("", "n")
+            .expect("n");
+        assert_eq!(new_ep_count, 1, "trigger must create default ingress endpoint");
+
+        // Partial unique index must reject a second default (path_prefix IS NULL)
+        // endpoint for the same environment.
+        let dup_default = db
+            .execute_raw(Statement::from_sql_and_values(
+                DbBackend::Sqlite,
+                "INSERT INTO ingress_endpoints \
+                 (owner_kind, owner_id, environment_id, target, path_prefix, protocol, created_at, updated_at) \
+                 VALUES ('environment', ?1, ?1, '{\"type\":\"product\"}', NULL, 'http', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)",
+                [new_env_id.into()],
+            ))
+            .await;
+        assert!(
+            dup_default.is_err(),
+            "partial unique index must reject a second default ingress_endpoints row for the same environment"
+        );
+
+        // Deleting a secret must delete its secret_history rows via trigger.
+        db.execute_raw(Statement::from_sql_and_values(
+            DbBackend::Sqlite,
+            "INSERT INTO secrets (project_id, key, value) VALUES (?1, 'API_TOKEN', 'enc')",
+            [project_id.into()],
+        ))
+        .await
+        .expect("insert secret");
+        let secret_id: i32 = db
+            .query_one_raw(Statement::from_sql_and_values(
+                DbBackend::Sqlite,
+                "SELECT id FROM secrets WHERE project_id = ?1 AND key = 'API_TOKEN'",
+                [project_id.into()],
+            ))
+            .await
+            .expect("select secret")
+            .expect("secret row")
+            .try_get("", "id")
+            .expect("secret id");
+        db.execute_raw(Statement::from_sql_and_values(
+            DbBackend::Sqlite,
+            "INSERT INTO secret_history (project_id, secret_id, kind, details) \
+             VALUES (?1, ?2, 'created', '{}')",
+            [project_id.into(), secret_id.into()],
+        ))
+        .await
+        .expect("insert secret_history");
+        db.execute_raw(Statement::from_sql_and_values(
+            DbBackend::Sqlite,
+            "DELETE FROM secrets WHERE id = ?1",
+            [secret_id.into()],
+        ))
+        .await
+        .expect("delete secret");
+        let history_count: i64 = db
+            .query_one_raw(Statement::from_sql_and_values(
+                DbBackend::Sqlite,
+                "SELECT COUNT(*) AS n FROM secret_history WHERE secret_id = ?1",
+                [secret_id.into()],
+            ))
+            .await
+            .expect("count secret_history")
+            .expect("row")
+            .try_get("", "n")
+            .expect("n");
+        assert_eq!(history_count, 0, "trigger must clean up secret_history on delete");
+
+        // Rolling back removes both triggers without deleting backfilled rows.
+        migration::m20261221_000001_ingress_endpoints_and_secret_history::Migration
+            .down(&manager)
+            .await
+            .expect("down succeeds");
+        let trigger_count: i64 = db
+            .query_one_raw(Statement::from_string(
+                DbBackend::Sqlite,
+                "SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'trigger' \
+                 AND name IN ('trg_environments_insert_ingress_endpoint', 'trg_secrets_delete_cleanup_history')"
+                    .to_string(),
+            ))
+            .await
+            .expect("count triggers")
+            .expect("row")
+            .try_get("", "n")
+            .expect("n");
+        assert_eq!(trigger_count, 0, "down must drop both triggers");
+
+        let preserved_ep_count: i64 = db
+            .query_one_raw(Statement::from_sql_and_values(
+                DbBackend::Sqlite,
+                "SELECT COUNT(*) AS n FROM ingress_endpoints WHERE environment_id = ?1",
+                [legacy_env_id.into()],
+            ))
+            .await
+            .expect("count preserved endpoints")
+            .expect("row")
+            .try_get("", "n")
+            .expect("n");
+        assert_eq!(preserved_ep_count, 1, "down must preserve existing data");
+
+        webcasa_database::shutdown_database(&db)
+            .await
+            .expect("graceful shutdown");
+    }
 }

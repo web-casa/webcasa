@@ -1,9 +1,11 @@
 // SPDX-FileCopyrightText: 2024-2026 Temps Contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-//! Change and verification history for project secrets. Rows are written by
-//! database triggers on `secrets` and `http_checks`, and by `SecretService` for
-//! scope changes; values are never recorded.
+//! Change and verification history for project secrets. In Web.Casa 2.0,
+//! `SecretService` writes change events inside the same transaction as the
+//! secret mutation, and the `trg_secrets_delete_cleanup_history` trigger removes
+//! history rows on secret deletion as a fallback; secret values are never
+//! recorded.
 use sea_orm::entity::prelude::*;
 #[derive(Clone, Debug, PartialEq, DeriveEntityModel)]
 #[sea_orm(table_name = "secret_history")]

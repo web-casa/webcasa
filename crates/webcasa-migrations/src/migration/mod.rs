@@ -18,6 +18,7 @@ mod m20261214_000002_external_service_public_endpoints;
 mod m20261214_000003_public_endpoint_pooler;
 mod m20261214_000004_external_service_branches;
 mod m20261214_000005_dbaas_api_gateway;
+pub(crate) mod m20261221_000001_ingress_endpoints_and_secret_history;
 
 pub struct Migrator;
 
@@ -40,6 +41,7 @@ impl MigratorTrait for Migrator {
             Box::new(m20261214_000003_public_endpoint_pooler::Migration),
             Box::new(m20261214_000004_external_service_branches::Migration),
             Box::new(m20261214_000005_dbaas_api_gateway::Migration),
+            Box::new(m20261221_000001_ingress_endpoints_and_secret_history::Migration),
         ]
     }
 }

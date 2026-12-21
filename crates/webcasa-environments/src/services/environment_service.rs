@@ -14,7 +14,9 @@ use webcasa_core::secret_string::SecretString;
 use webcasa_core::{
     EnvironmentCreatedJob, EnvironmentDeletedJob, Job, JobQueue, PublicHostnameStrategy,
 };
-use webcasa_entities::{domain_delivery_bindings, environment_domains, environments, projects};
+use webcasa_entities::{
+    domain_delivery_bindings, environment_domains, environments, ingress_endpoints, projects,
+};
 use thiserror::Error;
 use tracing::{info, warn};
 
@@ -558,6 +560,39 @@ impl EnvironmentService {
         Ok(())
     }
 
+    /// Ensure the environment has its default host-wide `ingress_endpoints` row.
+    /// SQLite/Turso also creates this via `trg_environments_insert_ingress_endpoint`,
+    /// so this checks first and inserts only when absent.
+    async fn ensure_default_ingress_endpoint<C: ConnectionTrait>(
+        conn: &C,
+        environment_id: i32,
+    ) -> Result<(), EnvironmentError> {
+        let existing = ingress_endpoints::Entity::find()
+            .filter(ingress_endpoints::Column::EnvironmentId.eq(environment_id))
+            .filter(ingress_endpoints::Column::PathPrefix.is_null())
+            .one(conn)
+            .await?;
+        if existing.is_some() {
+            return Ok(());
+        }
+        ingress_endpoints::ActiveModel {
+            owner_kind: Set("environment".to_string()),
+            owner_id: Set(environment_id as i64),
+            environment_id: Set(Some(environment_id)),
+            target: Set(ingress_endpoints::StoredTarget(
+                webcasa_workload_ingress::EndpointTarget::Product,
+            )),
+            path_prefix: Set(None),
+            protocol: Set("http".to_string()),
+            created_at: Set(chrono::Utc::now()),
+            updated_at: Set(chrono::Utc::now()),
+            ..Default::default()
+        }
+        .insert(conn)
+        .await?;
+        Ok(())
+    }
+
     #[allow(clippy::too_many_arguments)]
     pub async fn create_environment(
         &self,
@@ -594,6 +629,7 @@ impl EnvironmentService {
             active_env.updated_at = Set(chrono::Utc::now());
             active_env.current_deployment_id = Set(None);
             let restored = active_env.update(&txn).await?;
+            Self::ensure_default_ingress_endpoint(&txn, restored.id).await?;
             self.reconcile_managed_domain(&txn, &restored, project.source_type, None)
                 .await?;
             txn.commit().await?;
@@ -633,6 +669,7 @@ impl EnvironmentService {
         };
 
         let environment = new_environment.insert(&txn).await?;
+        Self::ensure_default_ingress_endpoint(&txn, environment.id).await?;
 
         // Create the environment domain with the stored identifier from main_url
         let new_domain = environment_domains::ActiveModel {
@@ -850,6 +887,7 @@ impl EnvironmentService {
                 .update(&txn)
                 .await
                 .map_err(|e| EnvironmentError::Other(e.to_string()))?;
+            Self::ensure_default_ingress_endpoint(&txn, restored.id).await?;
             self.reconcile_managed_domain(&txn, &restored, project.source_type, None)
                 .await?;
             txn.commit()
@@ -943,6 +981,7 @@ impl EnvironmentService {
                 .update(&txn)
                 .await
                 .map_err(|e| EnvironmentError::Other(e.to_string()))?;
+            Self::ensure_default_ingress_endpoint(&txn, restored.id).await?;
             self.reconcile_managed_domain(&txn, &restored, project.source_type, None)
                 .await?;
             txn.commit()
@@ -987,6 +1026,7 @@ impl EnvironmentService {
             .insert(&txn)
             .await
             .map_err(|e| EnvironmentError::Other(e.to_string()))?;
+        Self::ensure_default_ingress_endpoint(&txn, environment.id).await?;
 
         // Create the environment domain with the stored identifier from main_url
         let new_domain = environment_domains::ActiveModel {
@@ -1418,22 +1458,17 @@ impl EnvironmentService {
         if let Some(on_demand) = settings.on_demand {
             deployment_config.on_demand = on_demand;
         }
-        if deployment_config.on_demand {
-            let parent_project_config = projects::Entity::find_by_id(project_id_param)
-                .one(&txn)
-                .await?
-                .and_then(|p| p.deployment_config);
-            if webcasa_entities::deployment_config::DeploymentConfig::resolve_target_ssh_server_id(
+        if deployment_config.on_demand
+            && webcasa_entities::deployment_config::DeploymentConfig::resolve_target_ssh_server_id(
                 Some(&deployment_config),
-                parent_project_config.as_ref(),
+                parent_project.deployment_config.as_ref(),
             )
             .is_some()
-            {
-                return Err(EnvironmentError::InvalidInput(
-                    "On-demand scale-to-zero is not supported for agentless SSH deployment targets yet"
-                        .to_string(),
-                ));
-            }
+        {
+            return Err(EnvironmentError::InvalidInput(
+                "On-demand scale-to-zero is not supported for agentless SSH deployment targets yet"
+                    .to_string(),
+            ));
         }
         if let Some(idle_timeout_seconds) = settings.idle_timeout_seconds {
             deployment_config.idle_timeout_seconds = idle_timeout_seconds;
@@ -1512,17 +1547,11 @@ impl EnvironmentService {
         {
             // Only a legacy "attack off" on an inheriting environment needs
             // to know whether the project is in attack mode.
-            let project = projects::Entity::find_by_id(project_id_param)
-                .one(&txn)
-                .await?
-                .ok_or_else(|| {
-                    EnvironmentError::NotFound(format!("Project {project_id_param} not found"))
-                })?;
             webcasa_shield::ShieldMode::effective(
                 None,
-                &project.shield_mode,
+                &parent_project.shield_mode,
                 None,
-                project.attack_mode,
+                parent_project.attack_mode,
             )
         } else {
             webcasa_shield::ShieldMode::default()
@@ -1862,10 +1891,15 @@ impl EnvironmentService {
         };
 
         // A hostname attached to a status page (#1412) is reserved for it;
-        // checked and claimed under the shared hostname lock.
+        // acquire the shared hostname lock before `begin()` so the lock order
+        // is always `hostname_claim -> db_connection`.
+        let _hostname_lock = webcasa_entities::status_page_domains::lock_hostname_claim(
+            self.db.as_ref(),
+            &normalized,
+        )
+        .await?;
         let txn = self.db.begin().await?;
         let inserted = async {
-            webcasa_entities::status_page_domains::lock_hostname_claim(&txn, &normalized).await?;
             // Again now the lock is held: the console or the ingress may have
             // taken the name since the check above, which reads a cache.
             if webcasa_config::ConfigService::settings_on(&txn)
@@ -2783,7 +2817,11 @@ mod tests {
         let db = MockDatabase::new(DatabaseBackend::Postgres)
             // 1. get_environment query
             .append_query_results(vec![vec![current_env]])
-            // 2. update returns the updated model
+            // 2. parent project lookup
+            .append_query_results(vec![vec![hosting_project(
+                webcasa_entities::source_type::SourceType::Git,
+            )]])
+            // 3. update returns the updated model
             .append_query_results(vec![vec![updated_env]])
             .append_exec_results(vec![MockExecResult {
                 last_insert_id: 0,
@@ -2858,6 +2896,9 @@ mod tests {
             let environment = make_env_model(false, false);
             let db = MockDatabase::new(DatabaseBackend::Postgres)
                 .append_query_results(vec![vec![environment.clone()]])
+                .append_query_results(vec![vec![hosting_project(
+                    webcasa_entities::source_type::SourceType::Git,
+                )]])
                 .append_query_results(vec![vec![environment]])
                 .append_exec_results(vec![MockExecResult {
                     last_insert_id: 0,
@@ -2949,6 +2990,9 @@ mod tests {
 
         let db = MockDatabase::new(DatabaseBackend::Postgres)
             .append_query_results(vec![vec![current_env]])
+            .append_query_results(vec![vec![hosting_project(
+                webcasa_entities::source_type::SourceType::Git,
+            )]])
             .append_query_results(vec![vec![updated_env]])
             .append_exec_results(vec![MockExecResult {
                 last_insert_id: 0,
@@ -3111,6 +3155,9 @@ mod tests {
             let db = Arc::new(
                 MockDatabase::new(DatabaseBackend::Postgres)
                     .append_query_results([vec![current]])
+                    .append_query_results([vec![hosting_project(
+                        webcasa_entities::source_type::SourceType::Git,
+                    )]])
                     .append_query_results([vec![updated]])
                     .append_exec_results([MockExecResult {
                         last_insert_id: 0,
@@ -3174,6 +3221,9 @@ mod tests {
             let db = Arc::new(
                 MockDatabase::new(DatabaseBackend::Postgres)
                     .append_query_results([vec![current]])
+                    .append_query_results([vec![hosting_project(
+                        webcasa_entities::source_type::SourceType::Git,
+                    )]])
                     .append_query_results([vec![updated]])
                     .append_exec_results([MockExecResult {
                         last_insert_id: 0,
@@ -3209,10 +3259,9 @@ mod tests {
         let db = Arc::new(
             MockDatabase::new(DatabaseBackend::Postgres)
                 .append_query_results([vec![env_for_ceiling_test()]])
-                .append_exec_results([MockExecResult {
-                    last_insert_id: 0,
-                    rows_affected: 1,
-                }])
+                .append_query_results([vec![hosting_project(
+                    webcasa_entities::source_type::SourceType::Git,
+                )]])
                 .into_connection(),
         );
         let service = service_with_ceilings(db, Default::default());
@@ -3246,11 +3295,10 @@ mod tests {
         };
         let db = Arc::new(
             MockDatabase::new(DatabaseBackend::Postgres)
-                .append_exec_results([MockExecResult {
-                    last_insert_id: 0,
-                    rows_affected: 1,
-                }])
                 .append_query_results([vec![current]])
+                .append_query_results([vec![hosting_project(
+                    webcasa_entities::source_type::SourceType::Git,
+                )]])
                 .append_query_results([vec![updated]])
                 .append_exec_results([MockExecResult {
                     last_insert_id: 0,
@@ -3258,6 +3306,8 @@ mod tests {
                 }])
                 .into_connection(),
         );
+        let mut events = webcasa_database::control_plane_events().subscribe();
+        while events.try_recv().is_ok() {}
         let service = service_with_ceilings(db.clone(), Default::default());
         let result = service
             .update_environment_settings(
@@ -3276,11 +3326,23 @@ mod tests {
         drop(service);
         let log = format!("{:?}", Arc::try_unwrap(db).unwrap().into_transaction_log());
         // The UPDATE carries the mode, attack mode and the trimmed paths,
-        // and the proxy is told to reload.
+        // and the proxy is told to reload via the control-plane event bus.
         assert!(log.contains(r#"String(Some("attack"))"#), "{log}");
         assert!(log.contains("Bool(Some(true))"), "{log}");
         assert!(log.contains(r#"String("/api/*")"#), "{log}");
-        assert!(log.contains("NOTIFY route_table_changes"), "{log}");
+        // `update_environment_settings_with_ssh_auth` notifies `route_table_changes`
+        // with an empty payload (`""`).
+        let mut matched = false;
+        while let Ok(event) = events.try_recv() {
+            if event.channel == "route_table_changes" && event.payload.is_empty() {
+                matched = true;
+                break;
+            }
+        }
+        assert!(
+            matched,
+            "expected a route_table_changes notification with empty payload on the control-plane event bus"
+        );
     }
 
     /// An older console that turns attack mode off on an environment that
@@ -3299,10 +3361,6 @@ mod tests {
         };
         let db = Arc::new(
             MockDatabase::new(DatabaseBackend::Postgres)
-                .append_exec_results([MockExecResult {
-                    last_insert_id: 0,
-                    rows_affected: 1,
-                }])
                 .append_query_results([vec![current]])
                 .append_query_results([vec![project]])
                 .append_query_results([vec![updated]])
@@ -3492,12 +3550,10 @@ mod tests {
         let env = env_for_ceiling_test();
         let db = Arc::new(
             MockDatabase::new(DatabaseBackend::Postgres)
-                // The node placement lock the save takes first.
-                .append_exec_results(vec![MockExecResult {
-                    last_insert_id: 0,
-                    rows_affected: 1,
-                }])
                 .append_query_results(vec![vec![env]])
+                .append_query_results(vec![vec![hosting_project(
+                    webcasa_entities::source_type::SourceType::Git,
+                )]])
                 .into_connection(),
         );
         let svc = service_with_ceilings(
@@ -3545,6 +3601,9 @@ mod tests {
         let db = Arc::new(
             MockDatabase::new(DatabaseBackend::Postgres)
                 .append_query_results(vec![vec![env]])
+                .append_query_results(vec![vec![hosting_project(
+                    webcasa_entities::source_type::SourceType::Git,
+                )]])
                 .append_query_results(vec![vec![updated]])
                 .append_exec_results(vec![MockExecResult {
                     last_insert_id: 0,
@@ -3836,9 +3895,26 @@ mod tests {
             if !initial_creation {
                 mock = mock.append_query_results(vec![Vec::<environments::Model>::new()]);
             }
+            let default_endpoint = ingress_endpoints::Model {
+                id: 1,
+                owner_kind: "environment".to_string(),
+                owner_id: env.id as i64,
+                environment_id: Some(env.id),
+                sandbox_id: None,
+                workload_id: None,
+                target: ingress_endpoints::StoredTarget(
+                    webcasa_workload_ingress::EndpointTarget::Product,
+                ),
+                path_prefix: None,
+                protocol: "http".to_string(),
+                created_at: chrono::Utc::now(),
+                updated_at: chrono::Utc::now(),
+            };
             let db = Arc::new(
                 mock.append_query_results(vec![Vec::<environments::Model>::new()])
                     .append_query_results(vec![vec![env.clone()]])
+                    .append_query_results(vec![Vec::<ingress_endpoints::Model>::new()])
+                    .append_query_results(vec![vec![default_endpoint]])
                     .append_exec_results(vec![MockExecResult {
                         rows_affected: 1,
                         last_insert_id: 0,
@@ -3969,7 +4045,7 @@ mod tests {
             ..make_env_model(false, false)
         };
         let db = Arc::new(
-            MockDatabase::new(DatabaseBackend::Postgres)
+            MockDatabase::new(DatabaseBackend::Sqlite)
                 .append_query_results(vec![vec![hosting_project(SourceType::External)]])
                 .append_query_results(vec![Vec::<environments::Model>::new()])
                 .append_query_results(vec![vec![stale]])
@@ -4362,13 +4438,20 @@ mod tests {
             Err(error) => panic!("placement race test database setup failed: {error:#}"),
         };
         let db = test_db.connection_arc();
+        if db.get_database_backend() != sea_orm::DatabaseBackend::Postgres {
+            eprintln!(
+                "Skipping Postgres placement lock race test on {:?} (lock_node_placements is a no-op on embedded Turso)",
+                db.get_database_backend()
+            );
+            return;
+        }
         let node_id: i32 = db
             .query_one_raw(Statement::from_string(
-                sea_orm::DatabaseBackend::Postgres,
+                db.get_database_backend(),
                 "INSERT INTO nodes (name, token_hash, address, private_address, role, status, \
                  labels, capacity, created_at, updated_at) VALUES ('worker-race', 'hash', \
-                 'https://10.100.0.9:3100', '10.100.0.9', 'worker', 'active', '{}', '{}', now(), \
-                 now()) RETURNING id"
+                 'https://10.100.0.9:3100', '10.100.0.9', 'worker', 'active', '{}', '{}', \
+                 CURRENT_TIMESTAMP, CURRENT_TIMESTAMP) RETURNING id"
                     .to_string(),
             ))
             .await

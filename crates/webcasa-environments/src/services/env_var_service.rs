@@ -457,7 +457,7 @@ impl EnvVarService {
         key: &str,
         requested_environment_ids: &[i32],
         excluded_var_id: Option<i32>,
-    ) -> Result<tokio::sync::OwnedMutexGuard<()>, EnvVarError> {
+    ) -> Result<webcasa_database::AdvisoryLockGuard, EnvVarError> {
         // Namespaced so env vars and secrets of the same key do not contend.
         let lock =
             webcasa_database::acquire_named_lock(&format!("env_var:{project_id}:{key}")).await;
@@ -1327,7 +1327,6 @@ mod tests {
         let db = Arc::new(
             MockDatabase::new(DatabaseBackend::Postgres)
                 // No environments requested: no environment lookup.
-                .append_exec_results([key_locked()])
                 .append_query_results(vec![vec![(
                     existing_var,
                     None::<env_var_environments::Model>,
@@ -1336,28 +1335,47 @@ mod tests {
         );
         let service = EnvVarService::new(db.clone(), make_encryption_service());
 
-        let result = service
-            .create_environment_variable(
-                10,
-                vec![],
-                "LOG_LEVEL".to_string(),
-                "debug".to_string(),
-                false,
-                false,
-            )
-            .await;
+        // Hold the in-process named lock to verify creation serializes on it.
+        let lock_guard = webcasa_database::acquire_named_lock("env_var:10:LOG_LEVEL").await;
+        let (started_tx, started_rx) = tokio::sync::oneshot::channel();
+        let mut create = tokio::spawn({
+            let service = service.clone();
+            async move {
+                let _ = started_tx.send(());
+                service
+                    .create_environment_variable(
+                        10,
+                        vec![],
+                        "LOG_LEVEL".to_string(),
+                        "debug".to_string(),
+                        false,
+                        false,
+                    )
+                    .await
+            }
+        });
+        started_rx.await.expect("create task should start");
+        assert!(
+            webcasa_database::try_acquire_named_lock("env_var:10:LOG_LEVEL").is_none(),
+            "in-process key-scope named lock must remain held"
+        );
+        tokio::task::yield_now().await;
+        let finished_while_locked = tokio::select! {
+            res = &mut create => Some(res),
+            _ = tokio::time::sleep(std::time::Duration::from_millis(20)) => None,
+        };
+        assert!(
+            finished_while_locked.is_none(),
+            "creation must wait for the in-process key-scope named lock"
+        );
+        drop(lock_guard);
+
+        let result = create.await.expect("create task should complete");
 
         assert!(
             matches!(&result, Err(EnvVarError::AlreadyExists { key }) if key == "LOG_LEVEL"),
             "got {result:?}"
         );
-        // The check ran under the per-key lock, inside the transaction.
-        drop(service);
-        let log = Arc::try_unwrap(db)
-            .expect("service dropped, so the test holds the only handle")
-            .into_transaction_log();
-        let statements = format!("{log:?}");
-        assert!(statements.contains("pg_advisory_xact_lock"), "{statements}");
     }
 
     #[tokio::test]
@@ -2490,13 +2508,13 @@ mod integration_tests {
     }
 
     async fn soft_delete_environment(test_db: &TestDatabase, environment_id: i32) {
-        test_db
-            .connection()
-            .execute_raw(Statement::from_sql_and_values(
-                DatabaseBackend::Postgres,
-                "UPDATE environments SET deleted_at = NOW() WHERE id = $1",
-                [environment_id.into()],
-            ))
+        environments::Entity::update_many()
+            .col_expr(
+                environments::Column::DeletedAt,
+                sea_orm::sea_query::Expr::value(Some(Utc::now())),
+            )
+            .filter(environments::Column::Id.eq(environment_id))
+            .exec(test_db.connection())
             .await
             .expect("environment soft deletion should succeed");
     }
@@ -2690,6 +2708,101 @@ mod integration_tests {
         .expect("project fixture should insert");
         let encryption =
             Arc::new(EncryptionService::new(ENCRYPTION_KEY).expect("test key should be valid"));
+        if test_db.connection().get_database_backend() != DatabaseBackend::Postgres {
+            let service = EnvVarService::new(test_db.connection_arc(), encryption.clone());
+            let key = "LOCK_ORDER_TURSO_CONCURRENT".to_string();
+            let variable = service
+                .create_environment_variable(
+                    project.id,
+                    vec![],
+                    key.clone(),
+                    "first".into(),
+                    false,
+                    false,
+                )
+                .await
+                .expect("env var fixture should insert");
+            let check = webcasa_entities::http_checks::ActiveModel {
+                project_id: Set(project.id),
+                env_var_id: Set(Some(variable.id)),
+                kind: Set("local".to_string()),
+                name: Set("Credential expiry".to_string()),
+                encrypted_spec: Set("ciphertext".to_string()),
+                enabled: Set(true),
+                interval_seconds: Set(60),
+                next_check_at: Set(Utc::now()),
+                last_notified_fingerprint: Set(String::new()),
+                consecutive_unknowns: Set(0),
+                created_at: Set(Utc::now()),
+                updated_at: Set(Utc::now()),
+                ..Default::default()
+            }
+            .insert(test_db.connection())
+            .await
+            .expect("check fixture should insert");
+
+            let db_for_check = test_db.connection_arc();
+            let writer_service = service.clone();
+            let project_id = project.id;
+            let var_id = variable.id;
+            let writer = tokio::spawn(async move {
+                for i in 0..10 {
+                    writer_service
+                        .update_environment_variable(
+                            project_id,
+                            var_id,
+                            key.clone(),
+                            Some(format!("rotated-{i}")),
+                            vec![],
+                            false,
+                            None,
+                        )
+                        .await?;
+                }
+                Ok::<(), EnvVarError>(())
+            });
+            let check_id = check.id;
+            let checker = tokio::spawn(async move {
+                for i in 0..10 {
+                    let row = webcasa_entities::http_checks::Entity::find_by_id(check_id)
+                        .one(db_for_check.as_ref())
+                        .await?
+                        .expect("http_check row should exist");
+                    let mut active: webcasa_entities::http_checks::ActiveModel = row.into();
+                    active.last_checked_at = Set(Some(Utc::now()));
+                    active.last_result = Set(Some(serde_json::json!({
+                        "status": "healthy",
+                        "round": i,
+                        "findings": [],
+                        "checked_at": "2026-10-03T00:00:00Z"
+                    })));
+                    active.updated_at = Set(Utc::now());
+                    active.update(db_for_check.as_ref()).await?;
+                    tokio::task::yield_now().await;
+                }
+                Ok::<(), sea_orm::DbErr>(())
+            });
+
+            let (write_res, check_res) = tokio::time::timeout(
+                std::time::Duration::from_secs(5),
+                async { tokio::join!(writer, checker) },
+            )
+            .await
+            .expect("concurrent env var updates and http_checks read/write must not deadlock");
+            write_res
+                .expect("writer task should not panic")
+                .expect("env var updates should succeed");
+            check_res
+                .expect("checker task should not panic")
+                .expect("http_checks read/write should succeed");
+            let updated_check = webcasa_entities::http_checks::Entity::find_by_id(check_id)
+                .one(test_db.connection())
+                .await
+                .expect("final check read")
+                .expect("check row still exists");
+            assert!(updated_check.last_checked_at.is_some());
+            return;
+        }
         for operation in ["update", "delete"] {
             let service = EnvVarService::new(test_db.connection_arc(), encryption.clone());
             let key = format!("LOCK_ORDER_{}", operation.to_uppercase());
