@@ -194,13 +194,14 @@ jobs:
               cd /build/web && bun install && \
                 RSBUILD_OUTPUT_PATH=/build/crates/webcasa-cli/dist bun run build
               cd /build
-              cargo build --profile fast --bin temps --package webcasa-cli
-              cp target/fast/temps ci-prebuilt/temps
+              cargo build --profile fast --bin webcasa --package webcasa-cli
+              cp target/fast/webcasa ci-prebuilt/temps
+              cp target/fast/webcasa ci-prebuilt/webcasa
               chown -R '"$(id -u):$(id -g)"' /build/target /usr/local/cargo/registry \
                 ci-prebuilt crates/webcasa-cli/dist
             '
-          chmod +x ci-prebuilt/temps
-          file ci-prebuilt/temps
+          chmod +x ci-prebuilt/temps ci-prebuilt/webcasa
+          file ci-prebuilt/webcasa
 
       - name: Upload temps binary
         uses: actions/upload-artifact@v7

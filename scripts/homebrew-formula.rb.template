@@ -1,50 +1,30 @@
-class Temps < Formula
-  desc "Temps - Modern deployment platform for web applications"
-  homepage "https://github.com/gotempsh/temps"
+# SPDX-FileCopyrightText: 2024-2026 Temps Contributors
+# SPDX-License-Identifier: MIT OR Apache-2.0
+#
+# Matches the published Linux release matrix only (webcasa-linux-x86_64.tar.gz
+# and webcasa-linux-aarch64.tar.gz). macOS release archives are not published.
+
+class Webcasa < Formula
+  desc "Web.Casa - Self-hosted deployment platform for web applications"
+  homepage "https://github.com/web-casa/webcasa"
   version "{{VERSION}}"
   license "MIT OR Apache-2.0"
 
-  on_macos do
+  on_linux do
     if Hardware::CPU.arm?
-      url "https://github.com/gotempsh/temps/releases/download/v{{VERSION}}/temps-darwin-arm64.tar.gz"
-      sha256 "{{SHA256_DARWIN_ARM64}}"
-
-      def install
-        bin.install "temps"
-      end
+      url "https://github.com/web-casa/webcasa/releases/download/v{{VERSION}}/webcasa-linux-aarch64.tar.gz"
+      sha256 "{{SHA256_LINUX_AARCH64}}"
     else
-      url "https://github.com/gotempsh/temps/releases/download/v{{VERSION}}/temps-darwin-amd64.tar.gz"
-      sha256 "{{SHA256_DARWIN_AMD64}}"
-
-      def install
-        bin.install "temps"
-      end
+      url "https://github.com/web-casa/webcasa/releases/download/v{{VERSION}}/webcasa-linux-x86_64.tar.gz"
+      sha256 "{{SHA256_LINUX_X86_64}}"
     end
   end
 
-  on_linux do
-    if Hardware::CPU.arm?
-      url "https://github.com/gotempsh/temps/releases/download/v{{VERSION}}/temps-linux-arm64.tar.gz"
-      sha256 "{{SHA256_LINUX_ARM64}}"
-
-      def install
-        bin.install "temps"
-        # Firecracker guest agent; `temps firecracker setup` looks for it next to temps.
-        bin.install "temps-vm-agent" if File.exist?("temps-vm-agent")
-      end
-    else
-      url "https://github.com/gotempsh/temps/releases/download/v{{VERSION}}/temps-linux-amd64.tar.gz"
-      sha256 "{{SHA256_LINUX_AMD64}}"
-
-      def install
-        bin.install "temps"
-        # Firecracker guest agent; `temps firecracker setup` looks for it next to temps.
-        bin.install "temps-vm-agent" if File.exist?("temps-vm-agent")
-      end
-    end
+  def install
+    bin.install "webcasa"
   end
 
   test do
-    system "#{bin}/temps", "--version"
+    system "#{bin}/webcasa", "--version"
   end
 end

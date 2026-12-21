@@ -1,6 +1,6 @@
-# Contributing to Temps
+# Contributing to Web.Casa
 
-Thank you for your interest in contributing to Temps. Whether you are reporting a bug, suggesting a feature, improving documentation, or writing code, your contributions are welcome and appreciated.
+Thank you for your interest in contributing to Web.Casa. Whether you are reporting a bug, suggesting a feature, improving documentation, or writing code, your contributions are welcome and appreciated.
 
 ## Ways to Contribute
 
@@ -64,8 +64,8 @@ cargo install wasm-pack --version 0.15.0 --locked
 ### Clone and Build
 
 ```bash
-git clone https://github.com/gotempsh/temps.git
-cd temps
+git clone https://github.com/web-casa/webcasa.git
+cd webcasa
 
 # Build the WASM captcha module (required before workspace compilation)
 cd crates/temps-captcha-wasm
@@ -105,7 +105,7 @@ docker run -d \
 ### Run the Server
 
 ```bash
-cargo run --bin temps -- serve --database-url "postgresql://temps:temps@localhost:5432/temps"
+cargo run --bin webcasa -- serve --database-url "postgresql://temps:temps@localhost:5432/temps"
 ```
 
 ### Pre-commit Hooks
@@ -118,7 +118,7 @@ Set up git hooks to enforce formatting, linting, and commit message conventions:
 
 ## Architecture Overview
 
-Temps is organized as a Cargo workspace with 30+ crates, each focused on a specific domain.
+Web.Casa is organized as a Cargo workspace with 30+ crates, each focused on a specific domain.
 
 ### Three-Layer Architecture
 
@@ -143,11 +143,11 @@ HTTP Handlers  ->  Service Layer  ->  Data Access (Sea-ORM)
 
 ### Notable Crates
 
-- `temps-core` -- shared types and utilities
-- `temps-deployer` -- Docker/container deployment runtime
-- `temps-proxy` -- reverse proxy with TLS/ACME support
-- `temps-auth` -- authentication and permission system
-- `temps-providers` -- external service providers (PostgreSQL, Redis, S3)
+- `webcasa-core` -- shared types and utilities
+- `webcasa-deployer` -- Docker/container deployment runtime
+- `webcasa-proxy` -- reverse proxy with TLS/ACME support
+- `webcasa-auth` -- authentication and permission system
+- `webcasa-providers` -- external service providers (PostgreSQL, Redis, S3)
 - `temps-otel` -- OpenTelemetry ingest and query (OTLP/protobuf, requires `protoc`)
 
 ## Coding Standards
@@ -262,7 +262,7 @@ conflicted on that file. Generating it eliminates that entire class of conflict.
 cargo test --lib
 
 # Run tests for a specific crate
-cargo test --lib -p temps-deployments
+cargo test --lib -p webcasa-deployments
 
 # Run frontend tests
 cd web && bun run test
@@ -291,8 +291,8 @@ for them:
   a database or Docker. `python3 scripts/ci_test_coverage.py --on-request` lists
   them; they do not run on a pull request without `ci-integration` or `ci-full`.
   For some crates that is every test binary they have, library tests included
-  (`temps-deployments`, `temps-projects`, `temps-nodes`, `temps-backup`,
-  `temps-migrations`); for others it is only some integration binaries, and the
+  (`webcasa-deployments`, `webcasa-projects`, `webcasa-nodes`, `webcasa-backup`,
+  `webcasa-migrations`); for others it is only some integration binaries, and the
   rest of the crate's tests run on every pull request. Run the listed tests
   locally (`cargo test -p <crate>`), and ask for the label when your change
   touches a crate on that list.
@@ -332,7 +332,7 @@ Pre-commit hooks run automatically on each commit to check formatting (`cargo fm
 
 ## Good First Issues
 
-If you are new to the project, look for issues labeled [`good first issue`](https://github.com/gotempsh/temps/labels/good%20first%20issue). These are scoped tasks that provide a good introduction to the codebase.
+If you are new to the project, look for issues labeled [`good first issue`](https://github.com/web-casa/webcasa/labels/good%20first%20issue). These are scoped tasks that provide a good introduction to the codebase.
 
 ## Code of Conduct
 
@@ -340,10 +340,10 @@ This project follows a Code of Conduct to ensure a welcoming and inclusive commu
 
 ## License
 
-Temps is dual-licensed under the [MIT License](LICENSE-MIT) and [Apache License 2.0](LICENSE). By contributing, you agree that your contributions will be licensed under the same terms, and you certify their origin under the [Developer Certificate of Origin](DCO) by signing off each commit.
+Web.Casa is dual-licensed under the [MIT License](LICENSE-MIT) and [Apache License 2.0](LICENSE). By contributing, you agree that your contributions will be licensed under the same terms, and you certify their origin under the [Developer Certificate of Origin](DCO) by signing off each commit.
 
-Forks may rename, rebrand, modify, and redistribute Temps under either license.
-When redistributing Temps code, retain its SPDX copyright and license headers
+Forks may rename, rebrand, modify, and redistribute Web.Casa under either license.
+When redistributing Web.Casa code, retain its SPDX copyright and license headers
 and the notices required by the license you choose. You may add a copyright
 notice for your own modifications alongside the existing notices.
 

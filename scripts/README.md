@@ -1,6 +1,6 @@
 # Scripts
 
-Helper scripts for Temps development and operations.
+Helper scripts for Web.Casa development and operations.
 
 ## Release Script
 
@@ -53,7 +53,7 @@ Checking web build...
 Updating version in Cargo.toml files...
 Version updated in:
   - Cargo.toml
-  - crates/temps-cli/Cargo.toml
+  - Cargo.lock
 
 Please review CHANGELOG.md and update it for this release
 Press Enter when ready to continue...
@@ -73,7 +73,7 @@ Next steps:
      git push origin v1.0.0
 
   3. Monitor the release workflow:
-     https://github.com/gotempsh/temps/actions
+     https://github.com/web-casa/webcasa/actions
 
 Push now? (y/N)
 ```
@@ -103,8 +103,8 @@ itself starts refusing connections.
 
 ## Worker Agent Service
 
-`install-agent-service.sh` installs a joined Temps worker agent as a
-restartable systemd service. Run `temps join` first so `agent.json` and the
+`install-agent-service.sh` installs a joined Web.Casa worker agent as a
+restartable systemd service. Run `webcasa join` first so `agent.json` and the
 node's mTLS certificates exist, then install the service:
 
 ```bash
@@ -117,12 +117,12 @@ For foreground debugging, use `sudo ./scripts/install-agent-service.sh run`;
 press Ctrl-C to stop it.
 
 The installer discovers `/root/.temps/agent.json` by default. Use
-`--data-dir` when the node was joined elsewhere and `--binary` when the Temps
+`--data-dir` when the node was joined elsewhere and `--binary` when the Web.Casa
 binary is not in `PATH`. Preview the exact unit without changing the machine:
 
 ```bash
 ./scripts/install-agent-service.sh install --dry-run \
-  --binary /usr/local/bin/temps \
+  --binary /usr/local/bin/webcasa \
   --data-dir /root/.temps
 ```
 
@@ -136,11 +136,11 @@ sudo ./scripts/install-agent-service.sh uninstall
 ## Managed S3 End-to-End Check
 
 `test-managed-s3-e2e.sh` exercises the managed S3 backends (RustFS and Garage)
-against a running `temps serve`: per-environment credentials and bucket
+against a running `webcasa serve`: per-environment credentials and bucket
 isolation, stop/start, migration in both directions with checksums,
 backup/restore and unlink revocation. It needs Docker, `curl`, `python3` and an
 admin API key, and cleans up what it creates (except the backup source, which
-Temps keeps while a backup record references it - use a scratch instance).
+Web.Casa keeps while a backup record references it - use a scratch instance).
 
 ```bash
 TEMPS_E2E_API=http://127.0.0.1:3001/api TEMPS_E2E_API_KEY=tk_... \

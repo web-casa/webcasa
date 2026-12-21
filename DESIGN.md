@@ -1,4 +1,4 @@
-# Temps console design standard
+# Web.Casa console design standard
 
 This is the authoritative UI reference for existing contributions to
 `web/src`. Use the existing shadcn/ui components, Tailwind semantic tokens,
@@ -507,7 +507,7 @@ the shared implementation rather than creating a competing design guide.
 
 ## 9. Embedded plugin workspaces
 
-Plugins inherit the resolved Temps light/dark theme and follow live changes. They do not expose an independent theme toggle or persist a separate theme preference. Standalone previews may follow the OS preference.
+Plugins inherit the resolved Web.Casa light/dark theme and follow live changes. They do not expose an independent theme toggle or persist a separate theme preference. Standalone previews may follow the OS preference.
 
 The host owns plugin identity. Inside the plugin, use a compact view title rather than repeating the plugin name and description. Multi-view plugins use an internal sidebar with Lucide icons and text labels; on narrow screens it becomes a navigation strip that wraps.
 

@@ -2,7 +2,7 @@
 
 ## Supported Versions
 
-Temps follows [Semantic Versioning](https://semver.org/). From 1.0 onwards,
+Web.Casa follows [Semantic Versioning](https://semver.org/). From 1.0 onwards,
 security fixes are provided for:
 
 | Version                              | Supported                                                                 |
@@ -15,13 +15,13 @@ security fixes are provided for:
 Security fixes are released as patch versions (for example `1.4.2`) of every
 supported minor line. Upgrading within a minor line never requires a
 configuration change. See the
-[upgrade guide](https://temps.sh/docs/upgrade) for moving between releases.
+[upgrade guide](https://docs.web.casa/upgrade) for moving between releases.
 
 ## Reporting a Vulnerability
 
 **Please do not report security vulnerabilities through public GitHub issues.**
 
-Instead, please report them via email to **david@temps.sh**.
+Instead, please report them via email to **contact@web.casa**.
 
 You should receive a response within 48 hours. If for some reason you do not, please follow up via email to ensure we received your original message.
 
@@ -56,12 +56,12 @@ your report:
 
 ## Security Best Practices for Self-Hosters
 
-When deploying Temps, please ensure:
+When deploying Web.Casa, please ensure:
 
 1. **Use HTTPS** — Always configure TLS certificates for your deployment.
 2. **Strong passwords** — Use strong passwords for admin accounts and database connections.
-3. **Firewall rules** — Restrict access to management ports at the network/OS level, and use the [Admin Listener](https://temps.sh/docs/admin-listener) to bind the admin/dashboard surface to a private interface with CIDR + Host allowlists.
-4. **Keep updated** — Run `temps upgrade` regularly to get the latest security patches.
+3. **Firewall rules** — Restrict access to management ports at the network/OS level, and use the [Admin Listener](https://docs.web.casa/admin-listener) to bind the admin/dashboard surface to a private interface with CIDR + Host allowlists.
+4. **Keep updated** — Run `webcasa upgrade` regularly to get the latest security patches.
 5. **Database security** — Use strong PostgreSQL credentials and restrict network access.
 6. **API keys** — Rotate API keys periodically and use the minimum required permissions.
 
@@ -69,7 +69,7 @@ When deploying Temps, please ensure:
 
 The following are in scope:
 
-- The Temps server binary (`temps`)
+- The Web.Casa server binary (`webcasa`)
 - The web UI
 - The reverse proxy (Pingora-based)
 - Authentication and authorization systems
@@ -79,6 +79,6 @@ The following are in scope:
 The following are out of scope:
 
 - Third-party dependencies (report these to the respective maintainers)
-- Issues in applications deployed on Temps (report to the application owners)
+- Issues in applications deployed on Web.Casa (report to the application owners)
 - Social engineering attacks
 - Denial of service attacks

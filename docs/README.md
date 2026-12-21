@@ -1,18 +1,18 @@
-# Temps Documentation
+# Web.Casa Documentation
 
-These docs are rendered at [temps.sh/docs](https://temps.sh/docs).
+These docs are rendered at [docs.web.casa](https://docs.web.casa).
 
-Start with [What Temps supports](capabilities/page.mdx): platforms, server
+Start with [What Web.Casa supports](capabilities/page.mdx): platforms, server
 layouts, upgrades, backups and observability on one page.
 
-The documentation uses MDX (Markdown + JSX) and is pulled into the
-[temps-landing](https://github.com/gotempsh/temps-landing-new) site at build time.
+The documentation uses MDX (Markdown + JSX) and is sourced from the
+[web-casa/webcasa](https://github.com/web-casa/webcasa) repository.
 
 ## Operational runbooks
 
 - [Production hardening checklist](howto/production-hardening/page.mdx)
 - [Troubleshooting](reference/troubleshooting/page.mdx)
-- [Restore a Temps instance from S3](howto/restore-instance-from-s3/page.mdx)
+- [Restore a Web.Casa instance from S3](howto/restore-instance-from-s3/page.mdx)
 - [Test multi-node over WireGuard locally](howto/test-multi-node-wireguard/page.mdx)
 
 ## Feature configuration

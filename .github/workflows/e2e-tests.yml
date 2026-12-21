@@ -391,12 +391,12 @@ jobs:
             -H "Content-Type: application/json" \
             -d '{
               "name": "e2e-console-ui",
-              "repo_name": "temps",
-              "repo_owner": "gotempsh",
+              "repo_name": "webcasa",
+              "repo_owner": "web-casa",
               "directory": "examples/nextjs/basic",
               "main_branch": "main",
               "preset": "nextjs",
-              "git_url": "https://github.com/gotempsh/temps.git",
+              "git_url": "https://github.com/web-casa/webcasa.git",
               "is_public_repo": true,
               "automatic_deploy": false,
               "storage_service_ids": [],

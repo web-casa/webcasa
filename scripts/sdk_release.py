@@ -350,7 +350,7 @@ def runs_generate(script):
 
 def registry_json(url, parse=json.load, missing=(404,)):
     """Fetch registry metadata; only the listed statuses mean "does not exist"."""
-    request = urllib.request.Request(url, headers={'User-Agent': 'temps-sdk-release (https://github.com/gotempsh/temps)'})
+    request = urllib.request.Request(url, headers={'User-Agent': 'webcasa-sdk-release (https://github.com/web-casa/webcasa)'})
     for attempt in range(3):
         try:
             with urllib.request.urlopen(request, timeout=30) as response:

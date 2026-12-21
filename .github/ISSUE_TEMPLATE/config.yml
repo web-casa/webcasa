@@ -4,8 +4,8 @@
 blank_issues_enabled: false
 contact_links:
   - name: Documentation
-    url: https://temps.sh/docs
+    url: https://docs.web.casa
     about: Check the documentation for usage guides and reference.
   - name: Discussions
-    url: https://github.com/gotempsh/temps/discussions
+    url: https://github.com/web-casa/webcasa/discussions
     about: Ask questions and discuss ideas with the community.

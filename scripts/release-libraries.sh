@@ -137,7 +137,7 @@ read -r PUSH
 
 if [ "$PUSH" = "y" ] || [ "$PUSH" = "Y" ]; then
     git push origin "$TAG"
-    echo -e "${GREEN}Done! Check GitHub Actions: https://github.com/gotempsh/temps/actions${NC}"
+    echo -e "${GREEN}Done! Check GitHub Actions: https://github.com/web-casa/webcasa/actions${NC}"
 else
     echo -e "${YELLOW}Not pushed. Push it when ready:${NC}"
     echo "  git push origin ${TAG}"

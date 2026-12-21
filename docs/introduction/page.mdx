@@ -1,38 +1,44 @@
 export const metadata = {
-  title: "Introduction to Temps",
+  title: "Introduction to Web.Casa",
   description:
-    "Get started with Temps - the self-hosted deployment platform. Install on Ubuntu in minutes.",
+    "Get started with Web.Casa - the self-hosted deployment platform. Install on Linux in minutes.",
   alternates: {
     canonical: "/docs/introduction",
   },
 };
 
-# Introduction to Temps
+# Introduction to Web.Casa
 
-Temps is your **self-hosted deployment platform** that makes it effortless to deploy and manage ANY application - from React frontends to Node.js APIs, Python backends, static sites, and everything in between. {{ className: 'lead' }}
+Web.Casa is your **self-hosted deployment platform** that makes it effortless to deploy and manage ANY application - from React frontends to Node.js APIs, Python backends, static sites, and everything in between. {{ className: 'lead' }}
 
 ---
 
 ## Quick Start
 
-Get Temps up and running with a single command. The provisioning wizard handles everything: Docker, database, SSL certificates, DNS, and the Temps binary.
+Get Web.Casa up and running with a single command. The installer verifies the SHA-256 checksum, installs `/usr/local/bin/webcasa`, and starts a `webcasa.service` systemd unit on Linux (`x86_64` and `aarch64`).
 
 ```bash
-curl -fsSL https://temps.sh/deploy.sh | bash
+curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/main/scripts/install.sh | sudo bash
+```
+
+Or run the provisioning wizard:
+
+```bash
+curl -fsSL https://web.casa/deploy.sh | bash
 ```
 
 The wizard walks you through each step interactively:
 
 1. **Docker** - Installs and verifies Docker Engine
-2. **Database** - Sets up TimescaleDB (PostgreSQL) in a Docker container
-3. **Domain & SSL** - Provisions your domain and TLS certificates (via Temps Cloud auto-subdomain or your own domain with Let's Encrypt)
-4. **Temps binary** - Downloads and configures the Temps server
-5. **Background service** - Creates a systemd service so Temps starts on boot
-6. **Verification** - Generates an API key and confirms the console is reachable
+2. **Database** - Configures the database
+3. **Domain & SSL** - Provisions your domain and TLS certificates (Let's Encrypt or custom)
+4. **Web.Casa binary** - Downloads and configures the `webcasa` server
+5. **Background service** - Creates a systemd service so Web.Casa starts on boot
+6. **Verification** - Confirms the console is reachable
 
 <Note>
-  The wizard supports both Linux (Ubuntu, Debian, RHEL) and macOS. It is
-  idempotent — you can re-run it safely if something fails.
+  `scripts/install.sh` supports Linux (`x86_64` and `aarch64`, systemd). It is
+  idempotent — you can re-run it safely to upgrade.
 </Note>
 
 Once complete, open the console URL shown at the end and you're ready to deploy.
@@ -82,37 +88,32 @@ Wait a few seconds for the database to initialize, then verify it's running:
 docker logs temps-postgres
 ```
 
-### Step 2: Download Temps
+### Step 2: Download Web.Casa
 
-<CodeGroup title="Install Temps">
+<CodeGroup title="Install Web.Casa">
 
 ```bash {{ title: 'Linux (x86_64)' }}
-curl -LO https://github.com/gotempsh/temps/releases/latest/download/temps-linux-amd64.tar.gz
-tar -xzf temps-linux-amd64.tar.gz
-sudo mv temps /usr/local/bin/temps
-temps --version
+curl -LO https://github.com/web-casa/webcasa/releases/latest/download/webcasa-linux-x86_64.tar.gz
+tar -xzf webcasa-linux-x86_64.tar.gz
+sudo mv webcasa /usr/local/bin/webcasa
+webcasa --version
 ```
 
-```bash {{ title: 'macOS (Homebrew)' }}
-brew tap gotempsh/tap && brew install temps
-temps --version
-```
-
-```bash {{ title: 'macOS (Apple Silicon)' }}
-curl -LO https://github.com/gotempsh/temps/releases/latest/download/temps-darwin-arm64.tar.gz
-tar -xzf temps-darwin-arm64.tar.gz
-sudo mv temps /usr/local/bin/temps
-temps --version
+```bash {{ title: 'Linux (ARM64)' }}
+curl -LO https://github.com/web-casa/webcasa/releases/latest/download/webcasa-linux-aarch64.tar.gz
+tar -xzf webcasa-linux-aarch64.tar.gz
+sudo mv webcasa /usr/local/bin/webcasa
+webcasa --version
 ```
 
 </CodeGroup>
 
 ### Step 3: Run Setup
 
-The setup command configures Temps with your credentials and generates the necessary certificates:
+The setup command configures Web.Casa with your credentials and generates the necessary certificates:
 
 ```bash
-temps setup \
+webcasa setup \
   --database-url "postgresql://postgres:temps@localhost:16432/temps" \
   --admin-email "your-email@example.com" \
   --wildcard-domain "*.yourdomain.com" \
@@ -146,12 +147,12 @@ temps setup \
   </Property>
 </Properties>
 
-### Step 4: Start Temps
+### Step 4: Start Web.Casa
 
-Start the Temps server:
+Start the Web.Casa server:
 
 ```bash
-temps serve \
+webcasa serve \
   --database-url "postgresql://postgres:temps@localhost:16432/temps" \
   --address 0.0.0.0:80 \
   --tls-address 0.0.0.0:443 \
@@ -170,33 +171,33 @@ temps serve \
     deployments.
   </Property>
   <Property name="--console-address">
-    Admin console address. Access the Temps dashboard at this port.
+    Admin console address. Access the Web.Casa dashboard at this port.
   </Property>
 </Properties>
 
-That's it! Open `https://temps.yourdomain.com` to access the Temps console.
+That's it! Open `https://webcasa.yourdomain.com` to access the Web.Casa console.
 
 ### Step 5: Run as a Service (Optional)
 
-To keep Temps running after you log out, create a systemd service. Keep the
+To keep Web.Casa running after you log out, create a systemd service. Keep the
 database URL in a root-owned `0600` environment file rather than on
-`ExecStart`, where its password would show up in `ps` and `systemctl cat temps`:
+`ExecStart`, where its password would show up in `ps` and `systemctl cat webcasa`:
 
 ```bash
-sudo install -d -m 0755 /etc/temps
-sudo install -m 0600 /dev/null /etc/temps/temps.env
+sudo install -d -m 0755 /etc/webcasa
+sudo install -m 0600 /dev/null /etc/webcasa/webcasa.env
 echo 'TEMPS_DATABASE_URL=postgresql://postgres:temps@localhost:16432/temps' \
-  | sudo tee /etc/temps/temps.env > /dev/null
+  | sudo tee /etc/webcasa/webcasa.env > /dev/null
 
-sudo tee /etc/systemd/system/temps.service > /dev/null <<EOF
+sudo tee /etc/systemd/system/webcasa.service > /dev/null <<EOF
 [Unit]
-Description=Temps Platform
+Description=Web.Casa Platform
 After=network.target
 
 [Service]
 Type=simple
-EnvironmentFile=/etc/temps/temps.env
-ExecStart=/usr/local/bin/temps serve \
+EnvironmentFile=/etc/webcasa/webcasa.env
+ExecStart=/usr/local/bin/webcasa serve \
   --address 0.0.0.0:80 \
   --tls-address 0.0.0.0:443 \
   --console-address 0.0.0.0:8081
@@ -209,7 +210,7 @@ WantedBy=multi-user.target
 EOF
 
 sudo systemctl daemon-reload
-sudo systemctl enable --now temps
+sudo systemctl enable --now webcasa
 ```
 
 ---
@@ -263,11 +264,11 @@ Temps supports **any application that can run in a container**:
 | **Databases**     | PostgreSQL, Redis, MySQL             | Managed services    |
 | **Custom Apps**   | Anything with a Dockerfile           | Full Docker support |
 
-For the platforms Temps runs on, multi-node setups, upgrades and backups, see [What Temps supports](/docs/capabilities).
+For the platforms Web.Casa runs on, multi-node setups, upgrades and backups, see [What Web.Casa supports](/docs/capabilities).
 
 ---
 
-## Why Temps?
+## Why Web.Casa?
 
 <Row>
   <Col>
@@ -286,7 +287,7 @@ Running 5 apps with analytics, error tracking, and monitoring:
 
 | Platform                    | Monthly Cost    |
 | --------------------------- | --------------- |
-| **Temps** (self-hosted)     | ~$50 (VPS only) |
+| **Web.Casa** (self-hosted)  | ~$50 (VPS only) |
 | Vercel + Sentry + Analytics | ~$500+          |
 | AWS + third-party tools     | ~$800+          |
 
@@ -302,7 +303,7 @@ Running 5 apps with analytics, error tracking, and monitoring:
     Detailed installation guide
   </Button>
   <Button href="/docs/capabilities" variant="text" arrow="right">
-    What Temps supports
+    What Web.Casa supports
   </Button>
   <Button href="/docs/cli" variant="text" arrow="right">
     CLI reference

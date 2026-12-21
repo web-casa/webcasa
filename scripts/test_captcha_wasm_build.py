@@ -70,7 +70,7 @@ class CaptchaWasmBuildTests(unittest.TestCase):
         workflow = (ROOT / ".github/workflows/rust-tests.yml").read_text()
         self.assertNotIn("scripts/verify-captcha-wasm.sh", workflow)
         self.assertLess(workflow.index("name: Rebuild CAPTCHA WASM in toolchain container"),
-                        workflow.index("cargo build --profile fast --bin temps"))
+                        workflow.index("cargo build --profile fast --bin webcasa"))
 
     def test_rebuild_uses_amd64_for_image_and_container(self):
         script = (ROOT / "scripts/rebuild-captcha-wasm.sh").read_text()

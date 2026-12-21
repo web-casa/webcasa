@@ -1,11 +1,11 @@
 # First-run suite and quiet-logs soak
 
-Two checks that a brand-new Temps install works the way a first-time operator
+Two checks that a brand-new Web.Casa install works the way a first-time operator
 expects, run nightly by [`.github/workflows/first-run.yml`](../../.github/workflows/first-run.yml)
 (04:15 UTC, after the nightly release cut), on manual dispatch, and on pull
 requests that change the suite itself.
 
-Both start from nothing: the `temps` binary, an empty database, and the
+Both start from nothing: the `webcasa` binary, an empty database, and the
 initial admin created from the one-shot bootstrap variables
 (`TEMPS_ADMIN_EMAIL` + `TEMPS_ADMIN_PASSWORD_FILE`). There is no `temps setup`
 and no database seeding; the API key the suites use is minted by logging in as
@@ -87,7 +87,7 @@ the workflow accepts `soak_minutes` up to about 320.
 ### Linux
 
 ```bash
-export TEMPS_BIN=$PWD/target/release/temps          # cargo build --release --bin temps
+export TEMPS_BIN=$PWD/target/release/webcasa        # cargo build --release --bin webcasa
 export DATABASE_URL=postgres://temps:temps@localhost:5432/temps_first_run   # empty DB
 scripts/first-run/temps-instance.sh start
 export TEMPS_URL=http://127.0.0.1:8760
@@ -114,7 +114,7 @@ scripts/first-run/macos-colima.sh            # both; or `first-run` / `quiet-log
 ```
 
 The script picks up Colima's Docker socket from the active `docker context`,
-builds `temps` unless `TEMPS_BIN` is set, starts a throwaway TimescaleDB
+builds `webcasa` unless `TEMPS_BIN` is set, starts a throwaway TimescaleDB
 container unless `DATABASE_URL` is set, runs the suites, and removes the
 server and that container afterwards (`KEEP_RUNNING=1` keeps them). It works
 the same with Docker Desktop or OrbStack. Reports are written to the

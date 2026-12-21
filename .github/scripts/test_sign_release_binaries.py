@@ -73,10 +73,18 @@ class BinarySigningTests(unittest.TestCase):
     def test_workflow_signs_before_publishing_and_uploads_bundles(self):
         workflow = SCRIPT.parents[1] / "workflows" / "release.yml"
         source = workflow.read_text()
-        self.assertLess(source.index("run: bash .github/scripts/sign-release-binaries.sh release"),
-                        source.index('gh release upload "$RELEASE_TAG"'))
-        self.assertIn("release/temps-*.tar.gz.sigstore.json", source)
-        self.assertIn("CERTIFICATE_IDENTITY: https://github.com/${{ github.repository }}/.github/workflows/release.yml@${{ github.ref }}", source)
+        sign_x86 = source.index("--bundle webcasa-linux-x86_64.tar.gz.sigstore.json")
+        sign_arm = source.index("--bundle webcasa-linux-aarch64.tar.gz.sigstore.json")
+        publish_upload = source.index('gh release upload "${GITHUB_REF_NAME}"')
+        publish_create = source.index('gh release create "${GITHUB_REF_NAME}"')
+        self.assertLess(sign_x86, publish_upload)
+        self.assertLess(sign_arm, publish_upload)
+        self.assertLess(sign_x86, publish_create)
+        self.assertLess(sign_arm, publish_create)
+        self.assertIn("webcasa-linux-x86_64.tar.gz.sigstore.json", source[publish_upload:])
+        self.assertIn("webcasa-linux-aarch64.tar.gz.sigstore.json", source[publish_upload:])
+        self.assertIn("webcasa-linux-x86_64.tar.gz.sigstore.json", source[publish_create:])
+        self.assertIn("webcasa-linux-aarch64.tar.gz.sigstore.json", source[publish_create:])
 
 
 if __name__ == "__main__":

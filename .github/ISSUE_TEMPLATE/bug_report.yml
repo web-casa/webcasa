@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT OR Apache-2.0
 
 name: Bug Report
-description: Report a bug in Temps
+description: Report a bug in Web.Casa
 labels: ["bug"]
 body:
   - type: markdown
@@ -60,11 +60,11 @@ body:
       required: true
 
   - type: input
-    id: temps-version
+    id: webcasa-version
     attributes:
-      label: Temps version
-      description: Output of `temps --version`.
-      placeholder: e.g. 0.1.0
+      label: Web.Casa version
+      description: Output of `webcasa --version`.
+      placeholder: e.g. 2.0.0
     validations:
       required: true
 

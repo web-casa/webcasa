@@ -1,7 +1,7 @@
 export const metadata = {
   title: "Quickstart",
   description:
-    "Deploy your first application on Temps in under 5 minutes. Connect your Git repo, configure your project, and ship to production instantly.",
+    "Deploy your first application on Web.Casa in under 5 minutes. Connect your Git repo, configure your project, and ship to production instantly.",
   alternates: {
     canonical: "/docs/quickstart",
   },
@@ -9,7 +9,7 @@ export const metadata = {
 
 # Quickstart
 
-Deploy your first app in 60 seconds. No configuration files, no Docker Compose, no Kubernetes manifests. Just point Temps at your Git repo and deploy. {{ className: 'lead' }}
+Deploy your first app in 60 seconds. No configuration files, no Docker Compose, no Kubernetes manifests. Just point Web.Casa at your Git repo and deploy. {{ className: 'lead' }}
 
 ---
 
@@ -22,9 +22,54 @@ Before you begin, make sure you have:
 
 ---
 
-## Step 1: Start PostgreSQL with TimescaleDB
+## Choose Your Install Path
 
-Temps requires PostgreSQL with TimescaleDB. Run this one-time setup:
+### Option 1: Systemd Installer (Recommended)
+
+`scripts/install.sh` installs `/usr/local/bin/webcasa`, configures and starts `webcasa.service` with embedded storage, binds the admin console to loopback (`127.0.0.1:3000` by default) rather than exposing `:8080`, and prints the console URL and initial admin credentials.
+
+<CodeGroup>
+
+```bash {{ title: 'Linux (install.sh)' }}
+curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/main/scripts/install.sh | sudo bash
+```
+
+```bash {{ title: 'Linux (control-plane, no local Docker)' }}
+curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/main/scripts/install.sh | sudo WEBCASA_PROFILE=control-plane bash
+```
+
+```bash {{ title: 'Linux (wizard)' }}
+curl -fsSL https://web.casa/deploy.sh | bash
+```
+
+</CodeGroup>
+
+Verify that the binary and systemd unit are healthy:
+
+```bash
+webcasa --version
+sudo systemctl status webcasa
+```
+
+<Note>
+  **Do not run `webcasa serve` after `scripts/install.sh`.** The installer already enables and starts `webcasa.service`; starting a second process causes port and database conflicts.
+</Note>
+
+Open the **admin console URL printed by the installer** (default `http://127.0.0.1:3000`). On a remote server, forward the loopback port with the SSH command printed at the end of the install:
+
+```bash
+ssh -L 3000:127.0.0.1:3000 root@<server-ip>
+```
+
+Then open [http://127.0.0.1:3000](http://127.0.0.1:3000) locally and sign in with the initial email and password printed by the installer. To check public HTTPS, open your public hostname from another network. If it times out, see [DNS and inbound-port troubleshooting](/docs/installation#dns-resolves-but-https-does-not-connect).
+
+---
+
+### Option 2: Manual / Local Standalone (`webcasa serve`)
+
+Use this path only when running the `webcasa` binary directly **without** systemd (for example, local evaluation or your own supervisor). If you previously ran `scripts/install.sh`, stop and disable `webcasa.service` first to avoid port or database conflicts.
+
+#### 1. Start PostgreSQL with TimescaleDB
 
 ```bash
 # Create a persistent volume for your database
@@ -42,53 +87,30 @@ docker run -d \
   timescale/timescaledb-ha:pg18
 ```
 
----
+#### 2. Set `DATABASE_URL` and Listen Address, then Start
 
-## Step 2: Install Temps
-
-Choose your installation method:
-
-<CodeGroup>
-
-```bash {{ title: 'macOS (Homebrew)' }}
-brew tap gotempsh/tap && brew install temps
-```
-
-```bash {{ title: 'Linux/macOS (curl)' }}
-curl -fsSL https://temps.sh/deploy.sh | bash
-```
-
-</CodeGroup>
-
-Verify the installation:
+Set `TEMPS_DATABASE_URL` (or pass `--database-url`) and choose a listen address explicitly (prefer loopback `127.0.0.1:8080` unless behind a firewall or TLS reverse proxy):
 
 ```bash
-temps --version
+export TEMPS_DATABASE_URL=postgresql://postgres:temps@localhost:16432/temps
+export TEMPS_ADDRESS=127.0.0.1:8080
+
+webcasa serve
 ```
 
----
-
-## Step 3: Start Temps
-
-```bash
-temps serve \
-  --address 0.0.0.0:8080 \
-  --database-url postgresql://postgres:temps@localhost:16432/temps
-```
-
-Open [http://localhost:8080](http://localhost:8080) in your browser on the server. To check public HTTPS, open the public hostname from another network. If it times out, see [DNS and inbound-port troubleshooting](/docs/installation#dns-resolves-but-https-does-not-connect).
+Open [http://127.0.0.1:8080](http://127.0.0.1:8080) in your browser (or forward port `8080` over SSH). For separate public and admin listeners in production, see [Installation](/docs/installation#running-temps) and [Admin Listener](/docs/admin-listener).
 
 ---
 
-## Step 4: Complete the Onboarding
+## Complete the Onboarding
 
-1. **Create your admin account** - Follow the on-screen wizard
-2. **Connect your Git provider** - Choose GitHub, GitLab, Bitbucket, Gitea, or another HTTPS Git server and authorize access.
-3. **Authorize Temps** - Grant access to your repositories
+1. **Sign in or create your admin account** — For `scripts/install.sh`, sign in with the initial credentials printed by the installer and change the password immediately. For manual standalone installs, follow the on-screen onboarding wizard.
+2. **Connect your Git provider** — Choose GitHub, GitLab, Bitbucket, Gitea, or another HTTPS Git server and authorize access.
+3. **Authorize Web.Casa** — Grant access to your repositories.
 
 ---
 
-## Step 5: Deploy Your First App
+## Deploy Your First App
 
 1. Go to **Projects → New Project**
 2. Select your repository from the list
@@ -96,7 +118,7 @@ Open [http://localhost:8080](http://localhost:8080) in your browser on the serve
 4. Click **Deploy**
 
 <Note>
-  **No Git account?** Create your admin account in Step 4 and skip connecting a Git provider. In Step 5, choose the **Drop files** tab on the **New service** page (via **Create service**) and drop a folder, an HTML file or a ZIP archive instead of selecting a repository. Temps detects the app and deploys it. See [Deploy from local files](/docs/deploy-from-local-files).
+  **No Git account?** Sign in and skip connecting a Git provider. Choose the **Drop files** tab on the **New service** page (via **Create service**) and drop a folder, an HTML file or a ZIP archive instead of selecting a repository. Temps detects the app and deploys it. See [Deploy from local files](/docs/deploy-from-local-files).
 </Note>
 
 That's it! Watch the build logs in real-time. Your app will be live in ~30-60 seconds with:
@@ -153,4 +175,4 @@ Now that your app is deployed:
 - **View analytics** - Check the Analytics tab in your project
 - **Set up error tracking** - Get your DSN from Error Tracking → DSN & Setup
 
-For a more detailed installation guide with production configuration, see the [Installation](/docs/installation) page. For everything a self-hosted install supports, see [What Temps supports](/docs/capabilities).
+For a more detailed installation guide with production configuration, see the [Installation](/docs/installation) page. For everything a self-hosted install supports, see [What Web.Casa supports](/docs/capabilities).

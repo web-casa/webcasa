@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2024-2026 Temps Contributors
 # SPDX-License-Identifier: MIT OR Apache-2.0
 #
-# Source-free production manifest: pulls the pre-built `temps` server image
+# Source-free production manifest: pulls the pre-built `webcasa` server image
 # from ghcr.io instead of compiling the Rust workspace on the target host.
 # Same services, topology, volumes, and env var contract as `docker-compose.yml`
 # (that file stays build-from-source, for local dev) -- see the "Docker
@@ -11,7 +11,7 @@
 # `temps-ingress`/`temps-admin-ingress` still build from source: unlike the
 # `temps` service, `Dockerfile.ingress` only installs nginx into Alpine (no
 # Rust compilation), so it is fast and light enough to build on a small VPS,
-# and there is currently no published `ghcr.io/gotempsh/temps-ingress` image
+# and there is currently no published `ghcr.io/web-casa/webcasa-ingress` image
 # to pull instead.
 
 services:
@@ -184,12 +184,12 @@ services:
       retries: 10
       start_period: 30s
 
-  # Temps Application
+  # Web.Casa Application
   # Pulls the pre-built release image instead of compiling the Rust workspace
-  # (see the file header). Pin TEMPS_VERSION to a released tag (e.g. v0.12.0)
+  # (see the file header). Pin TEMPS_VERSION to a released tag (e.g. v2.0.0)
   # for a reproducible, non-drifting deployment; it defaults to `latest`.
   temps:
-    image: ghcr.io/gotempsh/temps:${TEMPS_VERSION:-latest}
+    image: ghcr.io/web-casa/webcasa:${TEMPS_VERSION:-latest}
     container_name: temps-app
     restart: unless-stopped
     # Docker socket access is root-equivalent. Temps needs it to manage
@@ -224,7 +224,7 @@ services:
       # unset for a fully self-hosted instance; set to a code minted from the
       # Temps Cloud console to link on first boot with no human present. See
       # the doc comment on `TEMPS_CLOUD_ENROLLMENT_CODE_VAR` in
-      # crates/temps-cli/src/commands/serve/console.rs.
+      # crates/webcasa-cli/src/commands/serve/console.rs.
       TEMPS_CLOUD_ENROLLMENT_CODE: ${TEMPS_CLOUD_ENROLLMENT_CODE:-}
 
       # Logging

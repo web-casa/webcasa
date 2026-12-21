@@ -330,7 +330,7 @@ jobs:
           bun test
           bun run validate
           bash pack.sh
-          unzip -l dist/temps.mcpb
+          unzip -l dist/webcasa.mcpb
 
   otel-protobuf-compat:
     name: OTEL protobuf compatibility (Ubuntu 22.04)
@@ -569,14 +569,15 @@ jobs:
               cd /build/web && bun install && \
                 RSBUILD_OUTPUT_PATH=/build/crates/webcasa-cli/dist bun run build
               cd /build
-              cargo build --profile fast --bin temps --package webcasa-cli \
+              cargo build --profile fast --bin webcasa --package webcasa-cli \
                 --message-format=json-render-diagnostics > cargo-build-messages.json
-              cp target/fast/temps ci-prebuilt/temps
+              cp target/fast/webcasa ci-prebuilt/temps
+              cp target/fast/webcasa ci-prebuilt/webcasa
               chown -R '"$(id -u):$(id -g)"' /build/target /usr/local/cargo/registry \
                 ci-prebuilt crates/webcasa-cli/dist cargo-build-messages.json
             '
-          chmod +x ci-prebuilt/temps
-          file ci-prebuilt/temps
+          chmod +x ci-prebuilt/temps ci-prebuilt/webcasa
+          file ci-prebuilt/webcasa
 
       # Restoring from the newest older entry and saving under a new key
       # carries every earlier generation of build output forward: each
@@ -611,7 +612,7 @@ jobs:
             temps-toolchain:ci \
             sh -ec '
               git config --global --add safe.directory /build
-              cargo build --profile fast --bin temps --package webcasa-cli \
+              cargo build --profile fast --bin webcasa --package webcasa-cli \
                 --message-format=json-render-diagnostics > cargo-verify-messages.json
               chown -R '"$(id -u):$(id -g)"' /build/target /usr/local/cargo/registry \
                 cargo-verify-messages.json
@@ -764,7 +765,9 @@ jobs:
           path: ci-prebuilt
 
       - name: Restore executable bit
-        run: chmod +x ci-prebuilt/temps
+        run: |
+          chmod +x ci-prebuilt/temps
+          cp ci-prebuilt/temps ci-prebuilt/webcasa
 
       # Assemble the production runtime stage around the prebuilt binary —
       # the builder stage is skipped entirely, so this takes ~1 minute.
@@ -775,7 +778,7 @@ jobs:
           load: true
           tags: temps-compose-security:ci
           build-args: |
-            TEMPS_ARTIFACTS=artifacts-prebuilt
+            WEBCASA_ARTIFACTS=artifacts-prebuilt
 
       - name: Validate secure Compose defaults
         env:
@@ -1260,8 +1263,9 @@ jobs:
       - name: Collect debug temps binary
         run: |
           mkdir -p ci-prebuilt
-          cp target/debug/temps ci-prebuilt/temps
-          ci-prebuilt/temps --version
+          cp target/debug/webcasa ci-prebuilt/temps
+          cp target/debug/webcasa ci-prebuilt/webcasa
+          ci-prebuilt/webcasa --version
 
       - name: Upload debug temps binary
         if: needs.changes.outputs.e2e != 'false' || needs.changes.outputs.scenarios != 'false'

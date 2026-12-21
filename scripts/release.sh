@@ -153,9 +153,6 @@ echo -e "${GREEN}Updating version in Cargo.toml files...${NC}"
 # Update workspace Cargo.toml
 sed -i.bak "s/^version = \".*\"/version = \"${VERSION}\"/" Cargo.toml && rm Cargo.toml.bak
 
-# Update temps-cli Cargo.toml
-sed -i.bak "s/^version = \".*\"/version = \"${VERSION}\"/" crates/temps-cli/Cargo.toml && rm crates/temps-cli/Cargo.toml.bak
-
 # Keep workspace package versions in the committed lockfile in sync.
 # --workspace retains locked third-party dependency versions.
 cargo update --workspace
@@ -164,7 +161,7 @@ cargo check --lib
 # Show changes
 echo -e "${GREEN}Version updated in:${NC}"
 echo "  - Cargo.toml"
-echo "  - crates/temps-cli/Cargo.toml"
+echo "  - Cargo.lock"
 
 # Regenerate CHANGELOG.md from Conventional Commits with git-cliff.
 # CHANGELOG.md is a generated artifact — it is NOT hand-edited in PRs (see
@@ -187,7 +184,7 @@ read -r
 
 # Commit version bump
 echo -e "${GREEN}Committing version bump...${NC}"
-git add Cargo.toml crates/temps-cli/Cargo.toml Cargo.lock CHANGELOG.md
+git add Cargo.toml Cargo.lock CHANGELOG.md
 git commit -s -m "chore: bump version to v${VERSION}"
 
 # Create tag
@@ -208,7 +205,7 @@ echo -e "     ${YELLOW}git push origin main${NC}"
 echo -e "     ${YELLOW}git push origin v${VERSION}${NC}"
 echo ""
 echo "  3. Monitor the release workflow:"
-echo "     https://github.com/gotempsh/temps/actions"
+echo "     https://github.com/web-casa/webcasa/actions"
 echo ""
 echo -e "${YELLOW}Push now? (y/N)${NC}"
 read -r PUSH

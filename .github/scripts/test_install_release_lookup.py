@@ -1,697 +1,487 @@
 # SPDX-FileCopyrightText: 2024-2026 Temps Contributors
 # SPDX-License-Identifier: MIT OR Apache-2.0
 
-"""Exercise installer release lookup without network access.
+"""Exercise scripts/install.sh contracts and runtime behavior without network access or root."""
 
-A fake `curl` serves canned GitHub API responses and refuses every download,
-so each run stops right after the installer has decided what to fetch; the
-download URL in the failure message tells us which release it picked. A fake
-`uname` pins the platform (linux-amd64 unless a test says otherwise).
-
-`CompletedInstallTests` instead hands the fake `curl` a local archive, so the
-installer runs to the end inside a temporary directory and its final output
-can be checked. `SignatureVerificationTests` adds fake `cosign` and `gh`
-binaries to check which verifier runs, with which pinned identity, and that a
-failed or missing signature aborts the install.
-"""
-
-import json
+import hashlib
+import io
 import os
 from pathlib import Path
 import shutil
+import stat
 import subprocess
 import tarfile
 import tempfile
-import time
 import unittest
 
 
 INSTALLER = Path(__file__).resolve().parents[2] / "scripts" / "install.sh"
-API = "https://api.github.com/repos/gotempsh/temps/"
-DOWNLOAD = "https://github.com/gotempsh/temps/releases/download/"
-
-FAKE_CURL = r'''#!/usr/bin/env python3
-import json, os, sys
-url = sys.argv[-1]
-with open(os.environ["FAKE_CALLS"], "a") as calls:
-    calls.write(url + "\n")
-if "api.github.com" not in url:
-    archive = os.environ.get("FAKE_ARCHIVE")
-    if not archive:
-        sys.stderr.write("download refused by test\n")
-        sys.exit(22)
-    output = sys.argv[sys.argv.index("--output") + 1]
-    if url.endswith(".sigstore.json"):
-        if os.environ.get("FAKE_CURL_ARGS"):
-            with open(os.environ["FAKE_CURL_ARGS"], "a") as recorded:
-                recorded.write("\t".join(sys.argv[1:]) + "\n")
-        bundle = os.environ.get("FAKE_BUNDLE")
-        if bundle is None:
-            sys.stdout.write("404")
-        else:
-            open(output, "w").write(bundle)
-            sys.stdout.write("200")
-        sys.exit(0)
-    if url.endswith(".sha256"):
-        import hashlib
-        digest = hashlib.sha256(open(archive, "rb").read()).hexdigest()
-        open(output, "w").write(digest + "  archive.tar.gz\n")
-    else:
-        open(output, "wb").write(open(archive, "rb").read())
-    sys.exit(0)
-routes = json.load(open(os.environ["FAKE_ROUTES"]))
-status, body, *exit_codes = routes.get(url.split("/repos/gotempsh/temps/", 1)[1], routes["default"])
-sys.stdout.write(body + "\n" + status)
-sys.exit(exit_codes[0] if exit_codes else 0)
-'''
+CAPABILITIES_URL = "https://web.casa/docs/capabilities"
+REAL_TAR = shutil.which("tar") or "/usr/bin/tar"
 
 
-# A verifier stand-in: records its arguments, exits with FAKE_<NAME>_EXIT. A
-# succeeding `gh attestation verify` prints, like gh's `--format json`, one
-# attestation built from FAKE_GH_SOURCE_REF (default: the ref named in
-# --cert-identity), pretty-printed as gh does.
-FAKE_VERIFIER = r'''#!/usr/bin/env python3
-import json, os, sys
-name = os.path.basename(sys.argv[0])
-with open(os.environ["FAKE_TOOL_CALLS"], "a") as calls:
-    calls.write(name + "\t" + "\t".join(sys.argv[1:]) + "\n")
-if name == "gh" and sys.argv[1:3] == ["auth", "status"]:
-    sys.exit(int(os.environ.get("FAKE_GH_AUTH_EXIT", "0")))
-if name == "gh" and "--source-ref" in sys.argv:
-    # gh before 2.68.0 has no --source-ref and prints its usage text.
-    sys.stderr.write("unknown flag: --source-ref\nUsage:  gh attestation verify\n")
-    sys.exit(1)
-code = int(os.environ.get("FAKE_" + name.upper() + "_EXIT", "0"))
-if code:
-    sys.stderr.write(name + ": verification refused by test\n")
-elif name == "gh" and sys.argv[1:3] == ["attestation", "verify"]:
-    identity = sys.argv[sys.argv.index("--cert-identity") + 1]
-    ref = os.environ.get("FAKE_GH_SOURCE_REF", identity.split("@", 1)[1])
-    print(json.dumps([{"verificationResult": {"signature": {"certificate": {
-        "sourceRepositoryRef": ref}}}}], indent=2))
-sys.exit(code)
-'''
+def run_sourced(body: str, env=None) -> subprocess.CompletedProcess:
+    script = f'set -euo pipefail\nsource "{INSTALLER}"\n{body}\n'
+    return subprocess.run(
+        ["bash", "-c", script],
+        capture_output=True,
+        text=True,
+        env=env,
+        timeout=30,
+    )
 
 
-def system_tool_dir(root):
-    """Every command in /usr/bin and /bin except the ones a test controls.
+def build_fixture_tarball(path: Path, version_output: str = "webcasa 2.0.0-test") -> str:
+    """Create a valid .tar.gz containing an executable `webcasa` binary and return its SHA-256."""
+    payload = (
+        "#!/usr/bin/env bash\n"
+        'if [[ "${1:-}" == "--version" ]]; then\n'
+        f'  echo "{version_output}"\n'
+        "  exit 0\n"
+        "fi\n"
+        "exit 0\n"
+    ).encode("utf-8")
+    with tarfile.open(path, "w:gz") as tf:
+        info = tarfile.TarInfo(name="webcasa")
+        info.size = len(payload)
+        info.mode = 0o755
+        tf.addfile(info, io.BytesIO(payload))
+    return hashlib.sha256(path.read_bytes()).hexdigest()
 
-    A runner image may ship `gh` (GitHub's does) or `cosign`; the tests decide
-    whether a verifier exists, so those are left out, as is any `temps`.
-    """
-    farm = root / "system-bin"
-    farm.mkdir()
-    for directory in ("/usr/bin", "/bin"):
-        for entry in sorted(Path(directory).iterdir()):
-            if entry.name in ("gh", "cosign", "temps") or (farm / entry.name).exists():
-                continue
-            if os.access(entry, os.X_OK) and not entry.is_dir():
-                (farm / entry.name).symlink_to(entry)
-    return farm
+
+def write_executable(path: Path, content: str) -> None:
+    path.write_text(content, encoding="utf-8")
+    path.chmod(path.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
 
 
-def release(tag, platforms=("linux-amd64", "darwin-arm64"), body=""):
-    """A GitHub release object shaped like the REST API's."""
-    return {
-        "url": f"{API}releases/1",
-        "tag_name": tag,
-        "name": tag,
-        "draft": False,
-        "prerelease": "-" in tag,
-        "body": body,
-        "assets": [
-            {
-                "name": f"temps-{platform}.tar.gz",
-                "url": f"{API}releases/assets/1",
-                "browser_download_url": f"{DOWNLOAD}{tag}/temps-{platform}.tar.gz",
-            }
-            for platform in platforms
-        ],
+def render_sandboxed_installer(root: Path) -> tuple[Path, dict[str, Path]]:
+    """Redirect only root-owned paths and the EUID guard in a temp copy of scripts/install.sh."""
+    paths = {
+        "install_bin": root / "usr_local_bin" / "webcasa",
+        "data_dir": root / "var_lib_webcasa",
+        "config_dir": root / "etc_webcasa",
+        "service_file": root / "etc_systemd_system" / "webcasa.service",
+        "dropin_dir": root / "run_systemd_system" / "webcasa.service.d",
+        "tmp_root": root / "tmp",
     }
+    paths["install_bin"].parent.mkdir(parents=True, exist_ok=True)
+    paths["service_file"].parent.mkdir(parents=True, exist_ok=True)
+    paths["tmp_root"].mkdir(parents=True, exist_ok=True)
 
-
-def minified(value):
-    return json.dumps(value, separators=(",", ":"))
-
-
-def pretty(value):
-    return json.dumps(value, indent=2)
-
-
-class InstallerRun:
-    def __init__(self, returncode, output, calls):
-        self.returncode = returncode
-        self.output = output
-        self.calls = calls
-
-    @property
-    def api_calls(self):
-        return [call for call in self.calls if "api.github.com" in call]
-
-    @property
-    def downloads(self):
-        return [call for call in self.calls if "api.github.com" not in call]
-
-
-class ReleaseLookupTests(unittest.TestCase):
-    def install(self, *arguments, routes=None, status="404", platform="Linux x86_64"):
-        """Run the installer against canned API routes (path -> (status, body))."""
-        table = {"default": [status, "{}"]}
-        table.update(routes or {})
-        with tempfile.TemporaryDirectory(prefix="temps-install-lookup-") as temporary:
-            root = Path(temporary)
-            bin_dir = root / "bin"
-            bin_dir.mkdir()
-            (bin_dir / "curl").write_text(FAKE_CURL)
-            (bin_dir / "uname").write_text(f'#!/bin/sh\necho "{platform}"\n')
-            for tool in ("curl", "uname"):
-                (bin_dir / tool).chmod(0o755)
-            (root / "routes.json").write_text(json.dumps(table))
-            calls = root / "calls"
-            calls.touch()
-            environment = dict(
-                os.environ,
-                PATH=str(bin_dir) + os.pathsep + os.environ["PATH"],
-                HOME=str(root / "home"),
-                TEMPS_INSTALL=str(root / "install"),
-                FAKE_ROUTES=str(root / "routes.json"),
-                FAKE_CALLS=str(calls),
+    source = INSTALLER.read_text(encoding="utf-8")
+    replacements = [
+        (
+            'BOOTSTRAP_DROPIN_DIR="/run/systemd/system/webcasa.service.d"',
+            f'BOOTSTRAP_DROPIN_DIR="{paths["dropin_dir"]}"',
+        ),
+        (
+            '  local INSTALL_BIN="/usr/local/bin/webcasa"',
+            f'  local INSTALL_BIN="{paths["install_bin"]}"',
+        ),
+        (
+            '  local DATA_DIR="${WEBCASA_DATA_DIR:-/var/lib/webcasa}"',
+            f'  local DATA_DIR="${{WEBCASA_DATA_DIR:-{paths["data_dir"]}}}"',
+        ),
+        (
+            '  local CONFIG_DIR="/etc/webcasa"',
+            f'  local CONFIG_DIR="{paths["config_dir"]}"',
+        ),
+        (
+            '  local SERVICE_FILE="/etc/systemd/system/webcasa.service"',
+            f'  local SERVICE_FILE="{paths["service_file"]}"',
+        ),
+        (
+            '  if [[ "${EUID}" -ne 0 ]]; then',
+            "  if false; then",
+        ),
+    ]
+    for old, new in replacements:
+        if source.count(old) != 1:
+            raise AssertionError(
+                f"expected exactly 1 occurrence of {old!r} in scripts/install.sh, found {source.count(old)}"
             )
-            result = subprocess.run(
-                ["bash", str(INSTALLER), *arguments],
-                env=environment,
+        source = source.replace(old, new, 1)
+
+    sandboxed = root / "install_sandboxed.sh"
+    write_executable(sandboxed, source)
+    return sandboxed, paths
+
+
+def run_sandboxed_installer(
+    *,
+    arch: str = "x86_64",
+    curl_mode: str = "happy",
+    extra_env: dict[str, str] | None = None,
+) -> dict:
+    """Execute the real scripts/install.sh flow inside an isolated temp directory with PATH shims."""
+    with tempfile.TemporaryDirectory(prefix="webcasa-install-rt-") as temporary:
+        root = Path(temporary)
+        fake_bin = root / "fake_bin"
+        fake_bin.mkdir(parents=True)
+        tarball = root / "fixture.tar.gz"
+        tarball_sha = build_fixture_tarball(tarball)
+
+        curl_log = root / "curl.log"
+        tar_log = root / "tar.log"
+        systemctl_log = root / "systemctl.log"
+
+        write_executable(
+            fake_bin / "uname",
+            f"""#!/usr/bin/env bash
+if [[ "${{1:-}}" == "-m" ]]; then
+  echo "{arch}"
+  exit 0
+fi
+if [[ "${{1:-}}" == "-r" ]]; then
+  echo "6.8.0-test"
+  exit 0
+fi
+exec /usr/bin/uname "$@"
+""",
+        )
+
+        write_executable(
+            fake_bin / "curl",
+            f"""#!/usr/bin/env bash
+set -euo pipefail
+printf '%s\\n' "$*" >> "{curl_log}"
+out=""
+url=""
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    -o)
+      out="$2"
+      shift 2
+      ;;
+    http://*|https://*)
+      url="$1"
+      shift
+      ;;
+    *)
+      shift
+      ;;
+  esac
+done
+
+case "{curl_mode}" in
+  download_fail)
+    if [[ "$url" == *.tar.gz ]]; then
+      echo "simulated curl failure for $url" >&2
+      exit 22
+    fi
+    ;;
+esac
+
+if [[ "$url" == *.tar.gz.sha256 ]]; then
+  case "{curl_mode}" in
+    missing_sha)
+      echo "simulated 404 for $url" >&2
+      exit 22
+      ;;
+    wrong_sha)
+      printf '%s  %s\\n' "0000000000000000000000000000000000000000000000000000000000000000" "$(basename "${{url%.sha256}}")" > "$out"
+      exit 0
+      ;;
+    invalid_sha)
+      printf 'not-a-valid-sha256\\n' > "$out"
+      exit 0
+      ;;
+    happy)
+      printf '%s  %s\\n' "{tarball_sha}" "$(basename "${{url%.sha256}}")" > "$out"
+      exit 0
+      ;;
+  esac
+fi
+
+if [[ "$url" == *.tar.gz ]]; then
+  cp "{tarball}" "$out"
+  exit 0
+fi
+
+if [[ "$url" == http://127.0.0.1:*/readyz || "$url" == http://127.0.0.1:*/ ]]; then
+  exit 0
+fi
+
+echo "unexpected curl invocation: url=$url out=$out" >&2
+exit 99
+""",
+        )
+
+        write_executable(
+            fake_bin / "tar",
+            f"""#!/usr/bin/env bash
+printf '%s\\n' "$*" >> "{tar_log}"
+exec "{REAL_TAR}" "$@"
+""",
+        )
+
+        write_executable(
+            fake_bin / "systemctl",
+            f"""#!/usr/bin/env bash
+printf '%s\\n' "$*" >> "{systemctl_log}"
+if [[ "${{1:-}}" == "is-active" ]]; then
+  exit 1
+fi
+exit 0
+""",
+        )
+
+        write_executable(
+            fake_bin / "journalctl",
+            "#!/usr/bin/env bash\nexit 0\n",
+        )
+
+        sandboxed, paths = render_sandboxed_installer(root)
+        env = {
+            k: v
+            for k, v in os.environ.items()
+            if not k.startswith("WEBCASA_") and not k.startswith("TEMPS_")
+        }
+        env["PATH"] = f"{fake_bin}:{env.get('PATH', '/usr/bin:/bin')}"
+        env["TMPDIR"] = str(paths["tmp_root"])
+        env["WEBCASA_PROFILE"] = "control-plane"
+        if extra_env:
+            env.update(extra_env)
+
+        proc = subprocess.run(
+            ["bash", str(sandboxed)],
+            capture_output=True,
+            text=True,
+            env=env,
+            timeout=30,
+        )
+
+        installed_bin = paths["install_bin"]
+        installed_exists = installed_bin.exists()
+        installed_exec = installed_exists and os.access(installed_bin, os.X_OK)
+        installed_version = ""
+        if installed_exec:
+            ver_proc = subprocess.run(
+                [str(installed_bin), "--version"],
                 capture_output=True,
                 text=True,
-                timeout=30,
+                timeout=10,
             )
-            run = InstallerRun(result.returncode, result.stdout + result.stderr,
-                               calls.read_text().splitlines())
-        # Downloads are always refused, so every run ends in an error.
-        self.assertEqual(run.returncode, 1, run.output)
-        return run
+            installed_version = ver_proc.stdout.strip()
 
-    def assert_picked(self, run, tag):
-        self.assertEqual(run.downloads, [f"{DOWNLOAD}{tag}/temps-linux-amd64.tar.gz"], run.output)
-
-    def assert_picked_nothing(self, run):
-        self.assertEqual(run.downloads, [], run.output)
-
-    # -- API failures -------------------------------------------------------
-
-    def test_missing_stable_explains_beta_opt_in(self):
-        run = self.install(status="404")
-        self.assertIn("has not published a stable release yet", run.output)
-        self.assertIn("--channel beta", run.output)
-        self.assert_picked_nothing(run)
-
-    def test_rate_limit_is_not_reported_as_no_stable_release(self):
-        for status in ["403", "429"]:
-            with self.subTest(status=status):
-                run = self.install(status=status)
-                self.assertIn("GitHub API rate limit", run.output)
-                self.assertNotIn("has not published a stable release", run.output)
-
-    def test_network_error_is_explained(self):
-        run = self.install(status="000")
-        self.assertIn("network or DNS failure", run.output)
-
-    def test_timed_out_beta_listing_discards_partial_http_200(self):
-        partial = minified([release("v1.0.0-beta.1")])[:-1]
-        run = self.install("--channel", "beta", routes={
-            "releases?per_page=100&page=1": ("200", partial, 28),
-        })
-        self.assertIn("network or DNS failure", run.output)
-        self.assert_picked_nothing(run)
-
-    def test_beta_lookup_reports_api_errors(self):
-        run = self.install("--channel", "beta", status="403")
-        self.assertIn("Could not query GitHub for beta releases", run.output)
-        self.assert_picked_nothing(run)
-
-    # -- stable -------------------------------------------------------------
-
-    def test_stable_parses_minified_and_pretty_latest_release(self):
-        for encode in (minified, pretty):
-            with self.subTest(encoding=encode.__name__):
-                latest = release("v0.2.0", body="Upgrade from v0.1.0 first.")
-                run = self.install(routes={
-                    "releases/latest": ("200", encode(latest)),
-                    "releases?per_page=100": ("200", encode([latest])),
-                })
-                self.assert_picked(run, "v0.2.0")
-                self.assertEqual(run.api_calls[0], f"{API}releases/latest")
-
-    def test_stable_without_platform_asset_is_refused(self):
-        latest = release("v0.2.0", platforms=("darwin-arm64",))
-        run = self.install(routes={"releases/latest": ("200", minified(latest))})
-        self.assertIn("has no temps-linux-amd64.tar.gz asset", run.output)
-        self.assert_picked_nothing(run)
-
-    def test_stable_warns_when_it_predates_the_beta_line(self):
-        latest = release("v0.0.9")
-        listing = [release("v0.1.0-rc.10"), release("v0.1.0-nightly.20261005.abc12345"), latest]
-        run = self.install(routes={
-            "releases/latest": ("200", minified(latest)),
-            "releases?per_page=100": ("200", minified(listing)),
-        })
-        self.assert_picked(run, "v0.0.9")
-        self.assertIn("predates the current beta", run.output)
-        self.assertIn("newest: v0.1.0-rc.10", run.output)
-
-    def test_nightly_only_optional_warning_does_not_abort_stable_install(self):
-        source = INSTALLER.read_text()
-        begin = source.index("release_tag_pattern=")
-        end = source.index("\n# Explain", begin)
-        listing = minified([release("v0.1.0-nightly.20261005.abc12345")])
-        script = "set -euo pipefail\ntarget=linux-amd64\n" + source[begin:end] + "\n" + f'''
-github_api_get() {{ api_status=200; api_body='{listing}'; }}
-warning() {{ echo warning; }}
-warn_if_stable_predates_beta v1.0.0
-echo stable-install-continues
-'''
-        result = subprocess.run(["bash", "-c", script], capture_output=True, text=True)
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("stable-install-continues", result.stdout)
-        self.assertNotIn("warning", result.stdout)
-
-    # -- beta and nightly ---------------------------------------------------
-
-    def beta_listing(self):
-        # Newest-created first, as the API orders them -- deliberately not
-        # version order, and full of releases that must never be picked.
-        return [
-            release("v0.1.0-rc.2"),
-            release("v9.9.9-rc.1", platforms=("darwin-arm64",)),  # no linux tarball
-            release("test-v9.9.9"),  # release-workflow smoke test
-            release("v0.1.0-nightly.20261006.abc12345"),
-            release("v0.1.0-rc.10"),
-            release("v8.0.0", platforms=(),
-                    body=f"curl -LO {DOWNLOAD}v8.0.0/temps-linux-amd64.tar.gz"),
-            release("v0.1.0-rc.9"),
-            release("v0.1.0-beta.99"),
-        ]
-
-    def test_beta_picks_highest_installable_semver_not_newest_created(self):
-        for encode in (minified, pretty):
-            with self.subTest(encoding=encode.__name__):
-                run = self.install("--channel", "beta", routes={
-                    "releases?per_page=100&page=1": ("200", encode(self.beta_listing())),
-                })
-                self.assert_picked(run, "v0.1.0-rc.10")
-
-    def test_beta_picks_stable_release_when_it_is_highest(self):
-        listing = [release("v0.1.0-rc.10"), release("v0.1.0"), release("v0.1.0-nightly.20261007.abc12345")]
-        run = self.install("--channel=beta", routes={
-            "releases?per_page=100&page=1": ("200", minified(listing)),
-        })
-        self.assert_picked(run, "v0.1.0")
-
-    def test_short_page_stops_pagination(self):
-        run = self.install("--channel", "beta", routes={
-            "releases?per_page=100&page=1": ("200", minified(self.beta_listing())),
-        })
-        self.assertEqual(run.api_calls, [f"{API}releases?per_page=100&page=1"])
-
-    def test_beta_compares_across_pages(self):
-        page_one = [release(f"v0.0.1-beta.{number}") for number in range(100)]
-        page_two = [release("v0.0.2-rc.1"), release("v0.0.1")]
-        run = self.install("--channel", "beta", routes={
-            "releases?per_page=100&page=1": ("200", minified(page_one)),
-            "releases?per_page=100&page=2": ("200", minified(page_two)),
-        })
-        self.assert_picked(run, "v0.0.2-rc.1")
-
-    def test_rate_limited_later_page_falls_back_to_first_page(self):
-        page_one = [release(f"v0.0.1-beta.{number}") for number in range(100)]
-        run = self.install("--channel", "beta", routes={
-            "releases?per_page=100&page=1": ("200", minified(page_one)),
-            "releases?per_page=100&page=2": ("403", "{}"),
-        })
-        self.assertIn("Could not read page 2", run.output)
-        self.assert_picked(run, "v0.0.1-beta.99")
-
-    def test_nightly_picks_highest_nightly(self):
-        listing = [
-            release("v0.1.0-nightly.20261004.ffff0000"),
-            release("v0.1.0-nightly.20261006.abc12345", platforms=("darwin-arm64",)),
-            release("v0.1.0-nightly.20261005.0abc1234"),
-            release("v0.1.0-rc.10"),
-            release("v0.1.0"),
-        ]
-        run = self.install("--channel", "nightly", routes={
-            "releases?per_page=100&page=1": ("200", minified(listing)),
-        })
-        self.assert_picked(run, "v0.1.0-nightly.20261005.0abc1234")
-
-    def test_channel_without_installable_release_explains(self):
-        listing = [release("test-v1.0.0"), release("v1.0.0-rc.1", platforms=())]
-        run = self.install("--channel", "beta", routes={
-            "releases?per_page=100&page=1": ("200", minified(listing)),
-        })
-        self.assertIn("No installable release found on channel 'beta'", run.output)
-        self.assert_picked_nothing(run)
-
-    # -- explicit versions --------------------------------------------------
-
-    def test_pinned_version_is_normalized_without_api_lookup(self):
-        for argument, tag in [("0.1.0", "v0.1.0"), ("v0.1.0", "v0.1.0"),
-                              ("0.1.0-rc.1", "v0.1.0-rc.1"),
-                              ("v0.1.0-nightly.20261005.abc12345", "v0.1.0-nightly.20261005.abc12345")]:
-            with self.subTest(argument=argument):
-                run = self.install(argument)
-                self.assert_picked(run, tag)
-                self.assertEqual(run.api_calls, [])
-
-    def test_arm64_linux_picks_the_arm64_archive(self):
-        for platform in ("Linux aarch64", "Linux arm64"):
-            with self.subTest(platform=platform):
-                run = self.install("v0.1.0", platform=platform)
-                self.assertEqual(run.downloads,
-                                 [f"{DOWNLOAD}v0.1.0/temps-linux-arm64.tar.gz"], run.output)
-
-    def test_malformed_pinned_version_is_rejected(self):
-        for argument in ["latest", "v1.2", "1.2.3.4", "v1.2.3-", "v1.2.3-rc..1",
-                         "1.2.3/../../other", "test-v0.1.0", "vv1.2.3", ""]:
-            with self.subTest(argument=argument):
-                run = self.install(argument)
-                self.assertIn("is not a release version", run.output)
-                self.assertEqual(run.calls, [])
-
-    # -- semver ordering ----------------------------------------------------
-
-    def test_highest_semver_tag_ordering(self):
-        source = INSTALLER.read_text()
-        begin = source.index("highest_semver_tag()")
-        end = source.index("\n# Print, one per line", begin)
-        cases = [
-            (["v0.1.0-rc.2", "v0.1.0-rc.10", "v0.1.0-rc.9"], "v0.1.0-rc.10"),
-            (["v0.1.0-rc.10", "v0.1.0", "v0.1.0-beta.99"], "v0.1.0"),
-            (["v0.1.0-beta.56", "v0.1.0-rc.1"], "v0.1.0-rc.1"),
-            (["v0.9.0", "v0.10.0", "v0.2.0"], "v0.10.0"),
-            (["v1.0.0", "v0.99.99"], "v1.0.0"),
-            (["v1.0.0-alpha", "v1.0.0-alpha.1"], "v1.0.0-alpha.1"),
-            (["v1.0.0-alpha.beta", "v1.0.0-alpha.1"], "v1.0.0-alpha.beta"),
-            (["v1.0.0-beta.11", "v1.0.0-beta.2", "v1.0.0-beta"], "v1.0.0-beta.11"),
-            (["v0.1.0-nightly.20261004.ffff0000", "v0.1.0-nightly.20261005.0abc1234"],
-             "v0.1.0-nightly.20261005.0abc1234"),
-            ([], ""),
-        ]
-        for tags, expected in cases:
-            with self.subTest(tags=tags):
-                script = source[begin:end] + "\nhighest_semver_tag\n"
-                result = subprocess.run(["bash", "-c", script], input="\n".join(tags) + "\n",
-                                        capture_output=True, text=True)
-                self.assertEqual(result.returncode, 0, result.stderr)
-                self.assertEqual(result.stdout.strip(), expected)
-
-
-CAPABILITIES_URL = "https://temps.sh/docs/capabilities"
-
-
-RELEASE_IDENTITY = "https://github.com/gotempsh/temps/.github/workflows/release.yml@refs/tags/v0.1.0"
-OIDC_ISSUER = "https://token.actions.githubusercontent.com"
-
-
-class InstallResult:
-    def __init__(self, returncode, output, installed, tool_calls):
-        self.returncode = returncode
-        self.output = output
-        self.installed = installed
-        self.tool_calls = tool_calls
-
-    def calls_to(self, tool):
-        return [call[1:] for call in self.tool_calls if call[0] == tool]
-
-
-# A `timeout` stand-in: records its arguments, then runs the command.
-FAKE_TIMEOUT = """#!/bin/sh
-printf '%s\\n' "$*" >> "$FAKE_TIMEOUT_CALLS"
-shift
-exec "$@"
-"""
-
-
-def run_install(arguments=("v0.1.0",), tools=(), bundle="{}", environment_extra=None,
-                temps_already_on_path=False, fake_timeout=False):
-    """Run the installer to the end against a local archive.
-
-    `tools` names fake verifiers to put on PATH (`cosign`, `gh`); `bundle` is
-    the body served for `<tarball>.sigstore.json`, or None for a 404.
-    """
-    with tempfile.TemporaryDirectory(prefix="temps-install-complete-") as temporary:
-        root = Path(temporary)
-        bin_dir = root / "bin"
-        bin_dir.mkdir()
-        (bin_dir / "curl").write_text(FAKE_CURL)
-        (bin_dir / "uname").write_text('#!/bin/sh\necho "Linux x86_64"\n')
-        names = ["curl", "uname"]
-        if temps_already_on_path:
-            (bin_dir / "temps").write_text("#!/bin/sh\n")
-            names.append("temps")
-        for tool in tools:
-            (bin_dir / tool).write_text(FAKE_VERIFIER)
-            names.append(tool)
-        if fake_timeout:
-            (bin_dir / "timeout").write_text(FAKE_TIMEOUT)
-            names.append("timeout")
-        for name in names:
-            (bin_dir / name).chmod(0o755)
-
-        payload = root / "payload"
-        payload.mkdir()
-        (payload / "temps").write_text("#!/bin/sh\necho fake temps\n")
-        archive = root / "temps-linux-amd64.tar.gz"
-        with tarfile.open(archive, "w:gz") as bundle_archive:
-            bundle_archive.add(payload / "temps", arcname="temps")
-
-        home = root / "home"
-        home.mkdir()
-        calls = root / "calls"
-        calls.touch()
-        tool_calls = root / "tool-calls"
-        tool_calls.touch()
-        environment = dict(
-            os.environ,
-            PATH=os.pathsep.join([str(bin_dir), str(system_tool_dir(root))]),
-            HOME=str(home),
-            SHELL="/bin/bash",
-            TEMPS_INSTALL=str(root / "install"),
-            FAKE_ROUTES=str(root / "routes.json"),
-            FAKE_CALLS=str(calls),
-            FAKE_ARCHIVE=str(archive),
-            FAKE_TOOL_CALLS=str(tool_calls),
+        service_text = (
+            paths["service_file"].read_text(encoding="utf-8")
+            if paths["service_file"].exists()
+            else ""
         )
-        for name in ("XDG_CONFIG_HOME", "FAKE_BUNDLE", "GH_TOKEN", "GITHUB_TOKEN"):
-            environment.pop(name, None)
-        if bundle is not None:
-            environment["FAKE_BUNDLE"] = bundle
-        environment.update(environment_extra or {})
+        env_file = paths["config_dir"] / "webcasa.env"
+        env_text = env_file.read_text(encoding="utf-8") if env_file.exists() else ""
+
+        return {
+            "returncode": proc.returncode,
+            "stdout": proc.stdout,
+            "stderr": proc.stderr,
+            "curl_log": curl_log.read_text(encoding="utf-8") if curl_log.exists() else "",
+            "tar_invoked": tar_log.exists(),
+            "tar_log": tar_log.read_text(encoding="utf-8") if tar_log.exists() else "",
+            "systemctl_log": (
+                systemctl_log.read_text(encoding="utf-8") if systemctl_log.exists() else ""
+            ),
+            "installed_exists": installed_exists,
+            "installed_exec": installed_exec,
+            "installed_version": installed_version,
+            "service_text": service_text,
+            "env_text": env_text,
+            "tarball_sha": tarball_sha,
+            "dropin_cleaned": not (paths["dropin_dir"] / "10-bootstrap.conf").exists(),
+        }
+
+
+class InstallerContractTests(unittest.TestCase):
+    def test_static_release_and_integrity_contract(self):
+        source = INSTALLER.read_text(encoding="utf-8")
+        self.assertIn('local REPO="${WEBCASA_REPO:-web-casa/webcasa}"', source)
+        self.assertIn('local INSTALL_BIN="/usr/local/bin/webcasa"', source)
+        self.assertIn('local ASSET_NAME="webcasa-${ASSET_ARCH}.tar.gz"', source)
+        self.assertIn(f'echo "capabilities_url={CAPABILITIES_URL}"', source)
+        self.assertIn('echo "${EXPECTED_SHA}  ${TMP_DIR}/${ASSET_NAME}" | sha256sum -c -', source)
+        # Fail-closed: checksum check must happen before tarball extraction.
+        self.assertLess(
+            source.index("sha256sum -c -"),
+            source.index('tar -xzf "${TMP_DIR}/${ASSET_NAME}"'),
+        )
+        self.assertIn("Refusing to execute unverified download", source)
+        # Keep docs and tests honest: install.sh verifies SHA-256 only (no cosign/gh).
+        self.assertNotIn("cosign verify-blob", source)
+        self.assertNotIn("gh attestation verify", source)
+
+    def test_non_root_execution_is_refused(self):
+        if subprocess.check_output(["id", "-u"], text=True).strip() == "0":
+            self.skipTest("already running as root")
         result = subprocess.run(
-            ["bash", str(INSTALLER), *arguments],
-            env=environment,
+            ["bash", str(INSTALLER)],
             capture_output=True,
             text=True,
             timeout=30,
         )
-        return InstallResult(
-            result.returncode,
-            result.stdout + result.stderr,
-            (root / "install" / "bin" / "temps").is_file(),
-            [line.split("\t") for line in tool_calls.read_text().splitlines()],
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("Please run as root", result.stderr)
+
+
+class InstallerRuntimeBehaviorTests(unittest.TestCase):
+    def test_arch_mapping_and_latest_happy_path_x86_64(self):
+        res = run_sandboxed_installer(arch="x86_64", curl_mode="happy")
+        self.assertEqual(res["returncode"], 0, res["stderr"])
+        self.assertIn(
+            "https://github.com/web-casa/webcasa/releases/latest/download/webcasa-linux-x86_64.tar.gz",
+            res["curl_log"],
         )
+        self.assertIn(
+            "https://github.com/web-casa/webcasa/releases/latest/download/webcasa-linux-x86_64.tar.gz.sha256",
+            res["curl_log"],
+        )
+        self.assertTrue(res["tar_invoked"])
+        self.assertIn("webcasa-linux-x86_64.tar.gz", res["tar_log"])
+        self.assertTrue(res["installed_exists"])
+        self.assertTrue(res["installed_exec"])
+        self.assertEqual(res["installed_version"], "webcasa 2.0.0-test")
+        self.assertIn("daemon-reload", res["systemctl_log"])
+        self.assertIn("enable --now webcasa", res["systemctl_log"])
+        self.assertIn("WEBCASA_PROFILE=control-plane", res["env_text"])
+        self.assertIn("--console-admin-address 127.0.0.1:3000", res["service_text"])
+        self.assertIn(f"capabilities_url={CAPABILITIES_URL}", res["stdout"])
+        self.assertTrue(res["dropin_cleaned"])
+
+    def test_arch_mapping_and_pinned_version_aarch64(self):
+        res = run_sandboxed_installer(
+            arch="aarch64",
+            curl_mode="happy",
+            extra_env={"WEBCASA_VERSION": "v2.0.0-rc.7"},
+        )
+        self.assertEqual(res["returncode"], 0, res["stderr"])
+        self.assertIn(
+            "https://github.com/web-casa/webcasa/releases/download/v2.0.0-rc.7/webcasa-linux-aarch64.tar.gz",
+            res["curl_log"],
+        )
+        self.assertIn(
+            "https://github.com/web-casa/webcasa/releases/download/v2.0.0-rc.7/webcasa-linux-aarch64.tar.gz.sha256",
+            res["curl_log"],
+        )
+        self.assertNotIn("/releases/latest/", res["curl_log"])
+        self.assertTrue(res["installed_exists"])
+        self.assertTrue(res["installed_exec"])
+        self.assertEqual(res["installed_version"], "webcasa 2.0.0-test")
+
+    def test_download_failure_aborts_without_extract_or_install(self):
+        res = run_sandboxed_installer(arch="x86_64", curl_mode="download_fail")
+        self.assertNotEqual(res["returncode"], 0)
+        self.assertFalse(res["tar_invoked"], f"tar should not run on download failure: {res['tar_log']}")
+        self.assertFalse(res["installed_exists"], "binary should not be installed on download failure")
+        self.assertNotIn("enable --now webcasa", res["systemctl_log"])
+
+    def test_missing_sha256_aborts_before_extract_or_install(self):
+        res = run_sandboxed_installer(arch="x86_64", curl_mode="missing_sha")
+        self.assertNotEqual(res["returncode"], 0)
+        self.assertFalse(res["tar_invoked"], f"tar should not run when .sha256 is missing: {res['tar_log']}")
+        self.assertFalse(res["installed_exists"], "binary should not be installed when .sha256 is missing")
+        self.assertNotIn("enable --now webcasa", res["systemctl_log"])
+
+    def test_wrong_sha256_aborts_before_extract_or_install(self):
+        res = run_sandboxed_installer(arch="x86_64", curl_mode="wrong_sha")
+        self.assertNotEqual(res["returncode"], 0)
+        self.assertFalse(res["tar_invoked"], f"tar should not run on checksum mismatch: {res['tar_log']}")
+        self.assertFalse(res["installed_exists"], "binary should not be installed on checksum mismatch")
+        self.assertNotIn("enable --now webcasa", res["systemctl_log"])
+
+    def test_invalid_sha256_format_aborts_before_extract_or_install(self):
+        res = run_sandboxed_installer(arch="x86_64", curl_mode="invalid_sha")
+        self.assertNotEqual(res["returncode"], 0)
+        self.assertIn("Refusing to execute unverified download", res["stderr"])
+        self.assertFalse(res["tar_invoked"], f"tar should not run on invalid checksum: {res['tar_log']}")
+        self.assertFalse(res["installed_exists"], "binary should not be installed on invalid checksum")
 
 
-class CompletedInstallTests(unittest.TestCase):
-    """Run a pinned install to the end against a local archive."""
+class InstallerHelperTests(unittest.TestCase):
+    def test_validate_host_port_accepts_ipv4_and_bracketed_ipv6(self):
+        for value in ("127.0.0.1:3000", "0.0.0.0:8080", "localhost:65535", "[::1]:3000", "[::]:8080"):
+            with self.subTest(value=value):
+                result = run_sourced(f'validate_host_port WEBCASA_CONSOLE_ADDRESS "{value}"')
+                self.assertEqual(result.returncode, 0, result.stderr)
 
-    def install(self, temps_already_on_path):
-        result = run_install(temps_already_on_path=temps_already_on_path)
-        self.assertEqual(result.returncode, 0, result.output)
-        self.assertTrue(result.installed, result.output)
-        return result.output
+    def test_validate_host_port_rejects_malformed_values(self):
+        for value in ("", "3000", ":3000", "127.0.0.1:0", "127.0.0.1:65536",
+                      "127.0.0.1:03000", "::1:3000", "bad host:3000", "127.0.0.1:abc"):
+            with self.subTest(value=value):
+                result = run_sourced(f'validate_host_port WEBCASA_CONSOLE_ADDRESS "{value}"')
+                self.assertNotEqual(result.returncode, 0, f"expected rejection for {value!r}")
 
-    def test_fresh_install_links_to_capabilities_page(self):
-        output = self.install(temps_already_on_path=False)
-        self.assertIn("temps --help", output)
-        self.assertIn(CAPABILITIES_URL, output)
+    def test_escape_systemd_env_value_doubles_percent(self):
+        result = run_sourced('escape_systemd_env_value "100%ready%n"')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, "100%%ready%%n")
 
-    def test_reinstall_with_temps_on_path_links_to_capabilities_page(self):
-        output = self.install(temps_already_on_path=True)
-        self.assertIn("Run 'temps --help' to get started", output)
-        self.assertIn(CAPABILITIES_URL, output)
+    def test_validate_systemd_env_value_rejects_quotes_and_backslashes(self):
+        for bad in ('a"b', r"a\b"):
+            with self.subTest(bad=bad):
+                result = run_sourced(f"validate_systemd_env_value TEST {bad!r}")
+                self.assertNotEqual(result.returncode, 0)
 
+    def test_render_systemd_unit_for_full_and_control_plane_profiles(self):
+        full = run_sourced(
+            'render_systemd_unit /usr/local/bin/webcasa full 127.0.0.1:3000 127.0.0.1:3001 /var/lib/webcasa /etc/webcasa/webcasa.env'
+        )
+        self.assertEqual(full.returncode, 0, full.stderr)
+        self.assertIn("After=network-online.target docker.service", full.stdout)
+        self.assertIn("ExecStart=/usr/local/bin/webcasa serve --profile full --console-admin-address 127.0.0.1:3000 --console-address 127.0.0.1:3001 --address 0.0.0.0:8080 --data-dir /var/lib/webcasa", full.stdout)
 
-def with_deadline_source():
-    """The installer's `with_deadline` function, to run on its own."""
-    text = INSTALLER.read_text()
-    start = text.index("with_deadline() {")
-    end = text.index("\n}\n", start) + 3
-    return text[start:end]
+        cp = run_sourced(
+            'render_systemd_unit /usr/local/bin/webcasa control-plane 127.0.0.1:3000 127.0.0.1:3001 /var/lib/webcasa /etc/webcasa/webcasa.env'
+        )
+        self.assertEqual(cp.returncode, 0, cp.stderr)
+        self.assertIn("After=network-online.target\n", cp.stdout)
+        self.assertNotIn("docker.service", cp.stdout)
 
+    def test_render_bootstrap_dropin_escapes_percent_specifiers(self):
+        result = run_sourced('render_bootstrap_dropin "admin%1@example.com" "/etc/webcasa/pw%file"')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('Environment="TEMPS_ADMIN_EMAIL=admin%%1@example.com"', result.stdout)
+        self.assertIn('Environment="TEMPS_ADMIN_PASSWORD_FILE=/etc/webcasa/pw%%file"', result.stdout)
 
-def run_with_deadline(command, deadline, with_timeout_tool):
-    """Run `with_deadline <command>` under bash with the given deadline, with
-    or without a `timeout` tool on PATH; returns (exit code, output, seconds)."""
-    with tempfile.TemporaryDirectory(prefix="temps-install-deadline-") as temporary:
-        root = Path(temporary)
-        farm = system_tool_dir(root)
-        if not with_timeout_tool and (farm / "timeout").exists():
-            (farm / "timeout").unlink()
-        script = (f"set -euo pipefail\nverifier_deadline={deadline}\n"
-                  f"{with_deadline_source()}\n"
-                  f'output=$(with_deadline {command}) && code=0 || code=$?\n'
-                  'printf "%s|%s" "$code" "$output"\n')
-        started = time.monotonic()
-        result = subprocess.run(["bash", "-c", script], env=dict(os.environ, PATH=str(farm)),
-                                capture_output=True, text=True, timeout=60)
-        elapsed = time.monotonic() - started
-    code, _, output = result.stdout.partition("|")
-    return int(code), output, elapsed
+    def test_env_and_unit_helpers_preserve_existing_configuration(self):
+        with tempfile.TemporaryDirectory(prefix="webcasa-install-test-") as temporary:
+            root = Path(temporary)
+            env_file = root / "webcasa.env"
+            unit_file = root / "webcasa.service"
+            unit_file.write_text(
+                "[Service]\nExecStart=/usr/local/bin/webcasa serve --profile control-plane --console-admin-address 127.0.0.1:4000\n",
+                encoding="utf-8",
+            )
+            body = f'''
+TMP_DIR="{root}"
+upsert_env_value "{env_file}" WEBCASA_PROFILE control-plane
+upsert_env_value "{env_file}" WEBCASA_CONSOLE_ADDRESS 127.0.0.1:4000
+upsert_env_value "{env_file}" WEBCASA_PROFILE full
+printf 'profile=%s\\n' "$(read_env_value "{env_file}" WEBCASA_PROFILE)"
+printf 'addr=%s\\n' "$(read_env_value "{env_file}" WEBCASA_CONSOLE_ADDRESS)"
+printf 'flag_profile=%s\\n' "$(extract_unit_flag "{unit_file}" --profile)"
+printf 'flag_addr=%s\\n' "$(extract_unit_flag "{unit_file}" --console-admin-address)"
+'''
+            result = run_sourced(body)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn("profile=full\n", result.stdout)
+            self.assertIn("addr=127.0.0.1:4000\n", result.stdout)
+            self.assertIn("flag_profile=control-plane\n", result.stdout)
+            self.assertIn("flag_addr=127.0.0.1:4000\n", result.stdout)
 
-
-class DeadlineTests(unittest.TestCase):
-    def test_a_hung_verifier_is_stopped_without_a_timeout_tool(self):
-        code, _, elapsed = run_with_deadline("sleep 30", 1, with_timeout_tool=False)
-        self.assertNotEqual(code, 0)
-        self.assertLess(elapsed, 15)
-
-    def test_a_verifier_keeps_its_output_and_status_without_a_timeout_tool(self):
-        code, output, elapsed = run_with_deadline("sh -c 'echo checked; exit 3'", 30,
-                                                  with_timeout_tool=False)
-        self.assertEqual((code, output), (3, "checked"))
-        # The watcher must not hold the captured pipe open until the deadline.
-        self.assertLess(elapsed, 15)
-
-    def test_a_hung_verifier_is_stopped_with_a_timeout_tool(self):
-        if not shutil.which("timeout"):
-            self.skipTest("no coreutils timeout on this host")
-        code, _, elapsed = run_with_deadline("sleep 30", 1, with_timeout_tool=True)
-        self.assertNotEqual(code, 0)
-        self.assertLess(elapsed, 15)
-
-
-class SignatureVerificationTests(unittest.TestCase):
-    def assert_installed(self, result):
-        self.assertEqual(result.returncode, 0, result.output)
-        self.assertTrue(result.installed, result.output)
-
-    def assert_aborted(self, result):
-        self.assertEqual(result.returncode, 1, result.output)
-        self.assertFalse(result.installed, result.output)
-
-    def test_without_a_verifier_installs_and_says_origin_was_not_verified(self):
-        result = run_install()
-        self.assert_installed(result)
-        self.assertIn("origin of", result.output)
-        self.assertIn("NOT verified", result.output)
-        # The manual command carries the pinned identity for this tag.
-        self.assertIn(f"--certificate-identity {RELEASE_IDENTITY}", result.output)
-        self.assertEqual(result.tool_calls, [])
-
-    def test_signature_download_is_bounded_in_time_and_retried(self):
-        with tempfile.TemporaryDirectory(prefix="temps-install-curl-args-") as temporary:
-            recorded = Path(temporary) / "curl-args"
-            result = run_install(environment_extra={"FAKE_CURL_ARGS": str(recorded)})
-            (line,) = recorded.read_text().splitlines()
-        self.assert_installed(result)
-        arguments = line.split("\t")
-        self.assertEqual(arguments[arguments.index("--connect-timeout") + 1], "15")
-        self.assertEqual(arguments[arguments.index("--max-time") + 1], "60")
-        self.assertEqual(arguments[arguments.index("--retry") + 1], "3")
-
-    def test_verifiers_run_under_a_deadline_where_timeout_exists(self):
-        with tempfile.TemporaryDirectory(prefix="temps-install-timeout-") as temporary:
-            recorded = Path(temporary) / "timeout-calls"
-            recorded.touch()
-            result = run_install(tools=("gh",), fake_timeout=True,
-                                 environment_extra={"FAKE_TIMEOUT_CALLS": str(recorded)})
-            calls = recorded.read_text().splitlines()
-        self.assert_installed(result)
-        self.assertEqual([call.split()[:4] for call in calls],
-                         [["300", "gh", "auth", "status"],
-                          ["300", "gh", "attestation", "verify"]])
-
-    def test_cosign_verifies_with_the_pinned_identity_and_issuer(self):
-        result = run_install(tools=("cosign", "gh"))
-        self.assert_installed(result)
-        self.assertIn("Signature verified (cosign)", result.output)
-        (arguments,) = result.calls_to("cosign")
-        self.assertEqual(arguments[0], "verify-blob")
-        self.assertEqual(arguments[arguments.index("--certificate-identity") + 1],
-                         RELEASE_IDENTITY)
-        self.assertEqual(arguments[arguments.index("--certificate-oidc-issuer") + 1],
-                         OIDC_ISSUER)
-        self.assertTrue(arguments[arguments.index("--bundle") + 1]
-                        .endswith("temps-linux-amd64.tar.gz.sigstore.json"))
-        self.assertTrue(arguments[-1].endswith("temps-linux-amd64.tar.gz"))
-        # cosign wins; gh is not consulted.
-        self.assertEqual(result.calls_to("gh"), [])
-
-    def test_cosign_failure_aborts_the_install(self):
-        result = run_install(tools=("cosign",), environment_extra={"FAKE_COSIGN_EXIT": "1"})
-        self.assert_aborted(result)
-        self.assertIn("Signature verification FAILED", result.output)
-        self.assertIn(RELEASE_IDENTITY, result.output)
-        self.assertIn("verification refused by test", result.output)
-
-    def test_authenticated_gh_verifies_the_release_workflow_at_the_tag(self):
-        result = run_install(tools=("gh",))
-        self.assert_installed(result)
-        self.assertIn("Build provenance verified (gh)", result.output)
-        auth, verify = result.calls_to("gh")
-        self.assertEqual(auth[:2], ["auth", "status"])
-        self.assertEqual(verify[:2], ["attestation", "verify"])
-        self.assertEqual(verify[verify.index("--repo") + 1], "gotempsh/temps")
-        # Exact identity, never --signer-workflow (a prefix match in some gh
-        # releases, which `release.yml-x.yml` would also satisfy).
-        self.assertNotIn("--signer-workflow", verify)
-        self.assertEqual(verify[verify.index("--cert-identity") + 1], RELEASE_IDENTITY)
-        # The source ref is checked on gh's JSON output: --source-ref only exists
-        # in gh 2.68.0+, and an older gh rejected it, aborting genuine installs.
-        self.assertNotIn("--source-ref", verify)
-        self.assertEqual(verify[verify.index("--format") + 1], "json")
-
-    def test_gh_attestation_from_another_ref_aborts_the_install(self):
-        for ref in ("refs/heads/main", "refs/tags/V0.1.0", "refs/tags/v0.1.0-rc.1"):
-            with self.subTest(ref=ref):
-                result = run_install(tools=("gh",),
-                                     environment_extra={"FAKE_GH_SOURCE_REF": ref})
-                self.assert_aborted(result)
-                self.assertIn("not as built from refs/tags/v0.1.0", result.output)
-
-    def test_gh_failure_aborts_the_install(self):
-        result = run_install(tools=("gh",), environment_extra={"FAKE_GH_EXIT": "1"})
-        self.assert_aborted(result)
-        self.assertIn("Build provenance verification FAILED", result.output)
-
-    def test_unauthenticated_gh_counts_as_no_verifier(self):
-        # gh refuses to run without a login, which must not abort the install.
-        result = run_install(tools=("gh",), environment_extra={"FAKE_GH_AUTH_EXIT": "1"})
-        self.assert_installed(result)
-        self.assertIn("NOT verified", result.output)
-        self.assertEqual([call[0] for call in result.calls_to("gh")], ["auth"])
-
-    def test_release_without_a_signature_is_refused(self):
-        for tools in ((), ("cosign",)):
-            with self.subTest(tools=tools):
-                result = run_install(tools=tools, bundle=None)
-                self.assert_aborted(result)
-                self.assertIn("publishes no Sigstore signature", result.output)
-                self.assertIn("temps-linux-amd64.tar.gz.sigstore.json", result.output)
-                self.assertIn("--allow-unsigned v0.1.0", result.output)
-
-    def test_allow_unsigned_installs_a_release_without_a_signature(self):
-        result = run_install(arguments=("--allow-unsigned", "v0.1.0"), tools=("cosign",),
-                             bundle=None)
-        self.assert_installed(result)
-        self.assertIn("--allow-unsigned was passed", result.output)
-        self.assertEqual(result.calls_to("cosign"), [])
-
-    def test_allow_unsigned_never_excuses_a_failed_signature(self):
-        result = run_install(arguments=("--allow-unsigned", "v0.1.0"), tools=("cosign",),
-                             environment_extra={"FAKE_COSIGN_EXIT": "1"})
-        self.assert_aborted(result)
-        self.assertIn("Signature verification FAILED", result.output)
+    def test_diagnose_missing_docker_socket_hints_about_newer_kernel_with_xt_addrtype(self):
+        with tempfile.TemporaryDirectory(prefix="webcasa-kernel-test-") as temporary:
+            modules_root = Path(temporary)
+            (modules_root / "6.1.0-1").mkdir(parents=True)
+            newer = modules_root / "6.1.0-2" / "kernel" / "net" / "netfilter"
+            newer.mkdir(parents=True)
+            (newer / "xt_addrtype.ko.zst").write_bytes(b"")
+            result = run_sourced(
+                f'diagnose_missing_docker_socket 1 "{modules_root}" "6.1.0-1"'
+            )
+            self.assertEqual(result.returncode, 0)
+            self.assertIn("lacks xt_addrtype", result.stderr)
+            self.assertIn("6.1.0-2", result.stderr)
+            self.assertIn("WEBCASA_PROFILE=control-plane", result.stderr)
 
 
 if __name__ == "__main__":

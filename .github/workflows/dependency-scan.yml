@@ -353,12 +353,9 @@ jobs:
     permissions:
       contents: read
       security-events: write
-      # ghcr.io/${{ github.repository_owner }}/temps is a private package --
-      # anonymous pulls 401 (confirmed: `curl
-      # https://ghcr.io/token?scope=repository:gotempsh/temps:pull` returns
-      # UNAUTHORIZED even for this public repo's own image). Trivy's `remote`
-      # fallback therefore needs an authenticated pull, same as release.yml
-      # uses to publish the image in the first place.
+      # ghcr.io/${{ github.repository }} may be private, so Trivy's `remote`
+      # fallback uses an authenticated pull with GITHUB_TOKEN, matching
+      # release.yml.
       packages: read
     steps:
       - name: Checkout code
@@ -375,9 +372,9 @@ jobs:
         id: published_image
         env:
           CHANNEL: ${{ matrix.channel }}
-          OWNER: ${{ github.repository_owner }}
         run: |
-          image="ghcr.io/${OWNER}/temps:${CHANNEL}"
+          REPO_LOWER="${GITHUB_REPOSITORY,,}"
+          image="ghcr.io/${REPO_LOWER}:${CHANNEL}"
           digest="$(docker buildx imagetools inspect "$image" --format '{{json .Manifest}}' | jq -r '.digest // empty')"
           if [[ ! "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]; then
             echo "Could not resolve a valid digest for $image" >&2

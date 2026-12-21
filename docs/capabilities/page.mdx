@@ -1,14 +1,14 @@
 export const metadata = {
-  title: 'What Temps Supports',
+  title: 'What Web.Casa Supports',
   description:
-    'What a self-hosted Temps installation can do, on one page: operating systems and CPU architectures, single-node and multi-node setups, builder nodes, monorepo deploys, upgrades, backups and observability.',
+    'What a self-hosted Web.Casa installation can do, on one page: operating systems and CPU architectures, single-node and multi-node setups, builder nodes, monorepo deploys, upgrades, backups and observability.',
   alternates: {
     canonical: '/docs/capabilities',
   },
 }
 
 export const sections = [
-  { title: 'Where Temps runs', id: 'platforms' },
+  { title: 'Where Web.Casa runs', id: 'platforms' },
   { title: 'Ways to install', id: 'install-methods' },
   { title: 'Server layouts', id: 'topologies' },
   { title: 'What you can deploy', id: 'deploy-sources' },
@@ -20,27 +20,23 @@ export const sections = [
   { title: 'Not supported', id: 'not-supported' },
 ]
 
-# What Temps Supports
+# What Web.Casa Supports
 
-Everything a self-hosted Temps installation can do, on one page, with a link to the full guide for each. Labels such as **Beta** follow [feature maturity](/docs/feature-maturity); a row without a label is Stable. {{ className: 'lead' }}
+Everything a self-hosted Web.Casa installation can do, on one page, with a link to the full guide for each. Labels such as **Beta** follow [feature maturity](/docs/feature-maturity); a row without a label is Stable. {{ className: 'lead' }}
 
 ---
 
-## Where Temps runs {{ anchor: true, id: 'platforms' }}
+## Where Web.Casa runs {{ anchor: true, id: 'platforms' }}
 
-Releases on [GitHub Releases](https://github.com/gotempsh/temps/releases) publish one archive per platform, each with a SHA-256 checksum.
+Releases on [GitHub Releases](https://github.com/web-casa/webcasa/releases) publish Linux binary archives, each with a SHA-256 checksum and a Sigstore signature bundle (`*.sigstore.json`) for `v2*` tags.
 
 | Platform | Release archive | Notes |
 | --- | --- | --- |
-| Linux x86_64 (amd64) | `temps-linux-amd64.tar.gz` | glibc 2.35 or newer (Ubuntu 22.04+, Debian 12+) |
-| Linux ARM64 (aarch64) | `temps-linux-arm64.tar.gz` | Same glibc floor. Runs on kernels with 4K, 16K or 64K memory pages |
-| macOS Intel | `temps-darwin-amd64.tar.gz` | |
-| macOS Apple Silicon | `temps-darwin-arm64.tar.gz` | |
-| Container image | `ghcr.io/gotempsh/temps` | Multi-arch: `linux/amd64` and `linux/arm64`. Tags `latest` (stable), `beta`, `nightly`, and one per version |
+| Linux x86_64 (amd64) | `webcasa-linux-x86_64.tar.gz` | glibc 2.39 or newer (Ubuntu 24.04+, Debian 13+) |
+| Linux ARM64 (aarch64) | `webcasa-linux-aarch64.tar.gz` | Same glibc floor. Runs on kernels with 4K, 16K or 64K memory pages |
+| Container image | `ghcr.io/web-casa/webcasa` | Multi-arch: `linux/amd64` and `linux/arm64`. Immutable `v2.x.y` tags; `:v2` and `:latest` are promoted on stable `v2.X.Y` releases |
 
-- **ARM64 Linux runs the full server**, not only a worker. Current beta and nightly releases ship `temps-linux-arm64.tar.gz`; older releases may not. If the newest stable release has none, the install script stops and says so: install with `--channel beta` or pin a version.
-- **Linux archives also carry the sandbox guest agents** (`temps-vm-agent` for Firecracker and `temps-pty-agent` for sandbox terminals). macOS archives do not.
-- **Distributions with an older glibc** (RHEL 8/9, Amazon Linux 2 and 2023) cannot run the release binaries; [build from source](/docs/installation#build-from-source) there.
+- **ARM64 Linux runs the full server**, not only a worker.
 - **Docker is required on the server** in the default `full` profile, which builds images and runs workloads locally. A [control plane started with `--profile control-plane`](/docs/multi-node#control-plane-profile) needs no Docker daemon and runs workloads on worker nodes instead.
 
 Hardware sizing, ports and the database setup are in [Installation](/docs/installation#system-requirements).
@@ -51,12 +47,11 @@ Hardware sizing, ports and the database setup are in [Installation](/docs/instal
 
 | Method | What it does |
 | --- | --- |
-| `curl -fsSL https://temps.sh/deploy.sh \| bash` | Provisioning wizard: Docker, database, domain and TLS, the binary and a background service. See [Quickstart](/docs/quickstart) |
-| `install.sh` | Installs the binary into `~/.temps/bin` without provisioning anything else, picking the archive for your OS and CPU. Channels: `stable` (default), `beta`, `nightly`, or a pinned version |
-| Homebrew | A `temps.rb` formula is attached to every release |
-| Manual download | Download and verify an archive yourself; releases also carry cosign signatures and an SBOM. See [Verify release downloads](/docs/installation#verify-release-downloads) |
-| Docker Compose | `docker-compose.release.yml` pulls the published server image |
-| From source | `cargo build --release --bin temps` |
+| `curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/main/scripts/install.sh \| sudo bash` | Installs `/usr/local/bin/webcasa` on Linux (`x86_64`/`aarch64`), verifies SHA-256 checksum (fail-closed before extraction), and configures `webcasa.service` |
+| `curl -fsSL https://web.casa/deploy.sh \| bash` | Provisioning wizard: Docker, database, domain and TLS, the binary and a background service. See [Quickstart](/docs/quickstart) |
+| Manual download | Download `webcasa-linux-<arch>.tar.gz`, verify its SHA-256 checksum and `.sigstore.json` bundle manually with `cosign`. See [Verify release downloads](/docs/installation#verify-release-downloads) |
+| Docker Compose | `docker-compose.release.yml` pulls `ghcr.io/web-casa/webcasa` |
+| From source | `cargo build --release --bin webcasa` |
 
 All methods are described in [Installation](/docs/installation).
 
@@ -105,12 +100,12 @@ PostgreSQL, MariaDB, Redis and S3-compatible object storage, provisioned on your
 
 ## Upgrades {{ anchor: true, id: 'upgrades' }}
 
-- **`temps upgrade`** downloads the release for your platform, verifies its checksum and replaces the binary. Use `--channel beta`, `--version <tag>` or `--check`.
+- **`webcasa upgrade`** downloads the release for your platform, verifies its checksum and replaces the binary. Use `--channel beta`, `--version <tag>` or `--check`.
 - **From the console**: **Update now** downloads the new binary, runs the migrations and restarts. Start the server with `--disable-self-update` to turn this off.
-- **Database migrations** run when `temps serve` starts, or explicitly with `temps migrate`. With `--pre-migration-backup`, Temps backs up its database first.
+- **Database migrations** run when `webcasa serve` starts, or explicitly with `webcasa migrate`. With `--pre-migration-backup`, Web.Casa backs up its database first.
 - **Rolling back** needs the previous binary and the database as it was before the upgrade.
 
-See [Upgrading Temps](/docs/upgrade).
+See [Upgrading Web.Casa](/docs/upgrade).
 
 ---
 
@@ -149,4 +144,4 @@ Built in, stored on your own servers, no third-party service required.
 - **Linux distributions older than glibc 2.35** with the release binaries; build from source instead.
 - **A highly available control plane**: there is one control plane, and losing its host interrupts public ingress even when workloads on worker nodes keep running.
 
-Missing something? Search the [issue tracker](https://github.com/gotempsh/temps/issues) or open a new issue.
+Missing something? Search the [issue tracker](https://github.com/web-casa/webcasa/issues) or open a new issue.

@@ -9,7 +9,7 @@
 #   scripts/first-run/macos-colima.sh [first-run|quiet-logs|all]   (default: all)
 #
 # Environment (all optional):
-#   TEMPS_BIN       temps binary to test; built with `cargo build --release` if unset
+#   TEMPS_BIN       webcasa binary to test; built with `cargo build --release` if unset
 #   DATABASE_URL    an EMPTY database; if unset a throwaway TimescaleDB container
 #                   (temps-first-run-db-<pid>) is started and removed afterwards
 #   SOAK_MINUTES    quiet-logs idle period (20; use 1440 for the 24 h soak)
@@ -42,7 +42,7 @@ done
 python3 -c 'import sys; sys.exit(0 if sys.version_info >= (3, 11) else 1)' ||
   die "python3 >= 3.11 is required for the quiet-logs check (brew install python)"
 
-# Temps talks to the Docker API directly. Colima's socket is not at
+# Web.Casa talks to the Docker API directly. Colima's socket is not at
 # /var/run/docker.sock unless linked, so take it from the active context.
 if [[ -z "${DOCKER_HOST:-}" ]]; then
   context_host="$(docker context inspect --format '{{.Endpoints.docker.Host}}' 2> /dev/null || true)"
@@ -52,9 +52,9 @@ docker info > /dev/null 2>&1 || die "Docker is not reachable (start it with: col
 echo "Docker: ${DOCKER_HOST:-default socket} ($(docker info --format '{{.OperatingSystem}}'))"
 
 if [[ -z "${TEMPS_BIN:-}" ]]; then
-  echo "Building temps (release, with the web console)..."
-  (cd "$ROOT" && cargo build --release --bin temps)
-  TEMPS_BIN="$ROOT/target/release/temps"
+  echo "Building webcasa (release, with the web console)..."
+  (cd "$ROOT" && cargo build --release --bin webcasa)
+  TEMPS_BIN="$ROOT/target/release/webcasa"
 fi
 export TEMPS_BIN
 
