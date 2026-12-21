@@ -4,6 +4,7 @@
   "DELETE /lb/routes/{domain}",
   "DELETE /projects/{project_id}/deployments/{deployment_id}/teardown",
   "DELETE /projects/{project_id}/environments/{env_id}/teardown",
+  "GET /auth/captcha/challenge",
   "GET /auth/email-status",
   "GET /auth/oidc/callback",
   "GET /auth/oidc/cloud/login",

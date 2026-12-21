@@ -27,8 +27,11 @@ export function registerApikeysEndpoints(program: Command): void {
     description: "Update api key",
     path: { id: 'int' },
     body: {
+      downgrade_to_readonly: 'bool',
       expires_at: 'string',
       is_active: 'bool',
+      mcp_autonomy_expires_at: 'string',
+      mcp_autonomy_mode: { kind: 'string', values: ['guarded', 'autonomous_no_delete', 'autonomous_full'] },
       name: 'string',
       permissions: 'strings',
     },

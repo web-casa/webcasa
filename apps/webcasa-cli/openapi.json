@@ -1,6 +1,15 @@
 {
   "components": {
     "schemas": {
+      "AcmeKeyAlgorithm": {
+        "description": "Private key algorithm used when generating ACME Certificate Signing Requests (CSRs).",
+        "enum": [
+          "ecdsa_p384",
+          "ecdsa_p256",
+          "rsa_2048"
+        ],
+        "type": "string"
+      },
       "AcmeOrderResponse": {
         "properties": {
           "authorizations": {},
@@ -84,6 +93,15 @@
           "updated_at"
         ],
         "type": "object"
+      },
+      "AcmeProfile": {
+        "description": "ACME certificate profile selection (`draft-ietf-acme-profiles`, e.g. Let's Encrypt profiles).",
+        "enum": [
+          "default",
+          "tlsserver",
+          "shortlived"
+        ],
+        "type": "string"
       },
       "ActionItem": {
         "description": "One actionable item returned by `GET /system/action-items`.",
@@ -937,6 +955,130 @@
         ],
         "type": "object"
       },
+      "AiApprovalDecisionRequest": {
+        "properties": {
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "AiApprovalListResponse": {
+        "properties": {
+          "approvals": {
+            "items": {
+              "$ref": "#/components/schemas/AiApprovalResponse"
+            },
+            "type": "array"
+          },
+          "pending_count": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "total": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "approvals",
+          "total",
+          "pending_count"
+        ],
+        "type": "object"
+      },
+      "AiApprovalResponse": {
+        "properties": {
+          "action_kind": {
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "decided_at": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "decided_by_user_id": {
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "expires_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "payload_sha256": {
+            "type": "string"
+          },
+          "project_id": {
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "redacted_preview": {},
+          "requested_by_key_id": {
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "requested_by_user_id": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "result_summary": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "risk_tier": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "tool_name": {
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "action_kind",
+          "tool_name",
+          "risk_tier",
+          "requested_by_user_id",
+          "redacted_preview",
+          "payload_sha256",
+          "status",
+          "expires_at",
+          "created_at",
+          "updated_at"
+        ],
+        "type": "object"
+      },
       "AiChatLimitsSettings": {
         "description": "Bounds on one AI chat turn.\n\nA turn is bounded by TIME rather than by a number of steps. A step count\nsays nothing about cost or about how long someone has been watching a\nspinner, and it cuts short exactly the long, productive turns the chat\nexists for. The user can already see each tool call and press Stop; the\ndeadline is what guarantees an *unattended* turn still ends.\n\nThe right value is a property of the model, which is why it is configurable\nrather than compiled in: a full alert-suggestion turn takes ~10 minutes\nagainst a slow local model and seconds against a hosted one.",
         "properties": {
@@ -1177,6 +1319,15 @@
           "request_count"
         ],
         "type": "object"
+      },
+      "AiTokenPreset": {
+        "description": "Server-enforced short-lived AI pass presets.\n\nPermissions and TTL ceilings are fixed on the server so clients cannot widen\ngrants or mint long-lived credentials through the preset endpoint.",
+        "enum": [
+          "readonly_troubleshoot",
+          "project_deploy",
+          "security_audit"
+        ],
+        "type": "string"
       },
       "AiWorkspaceFileLimitsSettings": {
         "description": "Runtime limits for workspace file transfer and browser previews.\n\nThe HTTP layer additionally enforces absolute ceilings so a malformed or\nlegacy settings row cannot turn a configurable limit into unbounded control\nplane memory use.",
@@ -1573,6 +1724,112 @@
         },
         "type": "object"
       },
+      "ApiGatewayStatus": {
+        "description": "Public API gateway status returned to the console & MCP (never contains secrets).",
+        "properties": {
+          "allowed_cidrs": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "cors_allowed_origins": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "http_sql_enabled": {
+            "type": "boolean"
+          },
+          "http_sql_has_token": {
+            "type": "boolean"
+          },
+          "http_sql_max_rows": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "http_sql_mode": {
+            "type": "string"
+          },
+          "http_sql_path": {
+            "type": "string"
+          },
+          "http_sql_statement_timeout_ms": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "http_sql_token_prefix": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "postgrest_allow_unauthenticated": {
+            "type": "boolean"
+          },
+          "postgrest_anon_role": {
+            "type": "string"
+          },
+          "postgrest_enabled": {
+            "type": "boolean"
+          },
+          "postgrest_has_jwt_secret": {
+            "type": "boolean"
+          },
+          "postgrest_max_rows": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "postgrest_path": {
+            "type": "string"
+          },
+          "postgrest_running": {
+            "type": "boolean"
+          },
+          "postgrest_schemas": {
+            "type": "string"
+          },
+          "service_id": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "service_type": {
+            "type": "string"
+          },
+          "supported": {
+            "type": "boolean"
+          },
+          "unsupported_reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "service_id",
+          "service_type",
+          "supported",
+          "postgrest_enabled",
+          "postgrest_running",
+          "postgrest_allow_unauthenticated",
+          "postgrest_schemas",
+          "postgrest_anon_role",
+          "postgrest_max_rows",
+          "postgrest_has_jwt_secret",
+          "postgrest_path",
+          "cors_allowed_origins",
+          "http_sql_enabled",
+          "http_sql_mode",
+          "http_sql_has_token",
+          "http_sql_statement_timeout_ms",
+          "http_sql_max_rows",
+          "http_sql_path",
+          "allowed_cidrs"
+        ],
+        "type": "object"
+      },
       "ApiKeyListResponse": {
         "properties": {
           "api_keys": {
@@ -1632,6 +1889,19 @@
               "string",
               "null"
             ]
+          },
+          "mcp_autonomy_expires_at": {
+            "description": "Optional deadline after which autonomous modes fall back to `guarded`.",
+            "example": "2030-12-31T23:59:59Z",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "mcp_autonomy_mode": {
+            "$ref": "#/components/schemas/McpAutonomyMode",
+            "description": "Per-key MCP execution autonomy policy (`guarded`, `autonomous_no_delete`, `autonomous_full`)."
           },
           "name": {
             "type": "string"
@@ -1736,6 +2006,18 @@
             "type": [
               "boolean",
               "null"
+            ]
+          },
+          "auth_captcha": {
+            "default": null,
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AuthCaptchaSettings",
+                "description": "Built-in ALTCHA proof-of-work verification settings for console login\nand password reset requests. `None` means an older client did not send\nthe field; the settings handler preserves the stored choice on PUT and\nreaders default to `AuthCaptchaSettings::default()` (enabled)."
+              },
+              {
+                "type": "null"
+              }
             ]
           },
           "backup_executor": {
@@ -1954,7 +2236,9 @@
             "$ref": "#/components/schemas/LetsEncryptSettings",
             "default": {
               "email": null,
-              "environment": "production"
+              "environment": "production",
+              "key_algorithm": null,
+              "profile": null
             }
           },
           "loopback_ja4_header": {
@@ -2184,6 +2468,18 @@
             },
             "description": "Ceilings the operator places on what a *tenant* may configure for\ntheir own project/environment. Entirely unenforced by default, so an\nupgrade never changes what an existing config means."
           },
+          "tls_pqc_policy": {
+            "default": null,
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/TlsPqcPolicy",
+                "description": "Key-exchange group policy for the built-in Pingora HTTPS listener.\n`None` means an older client did not send the field; the settings\nhandler preserves the stored choice on PUT and readers default to\n`TlsPqcPolicy::PqcPreferred`."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "trust_loopback_forwarded_ip": {
             "default": null,
             "description": "Allow the proxy to use forwarding headers from a loopback peer for\nclient IP attribution. `None` means an older client did not send the\nfield; the settings handler preserves the stored decision on PUT.\nThis is the sole control surface — there is no CLI/env override.",
@@ -2231,6 +2527,10 @@
           "analytics_retention": {
             "$ref": "#/components/schemas/AnalyticsRetentionSettings",
             "description": "Retention of analytics events and of the visitors and client IP\naddresses attached to them."
+          },
+          "auth_captcha": {
+            "$ref": "#/components/schemas/AuthCaptchaSettings",
+            "description": "Built-in ALTCHA PoW verification settings for console login and password reset."
           },
           "backup_executor": {
             "$ref": "#/components/schemas/BackupExecutorSettings",
@@ -2433,6 +2733,10 @@
             "$ref": "#/components/schemas/TenantResourceCeilings",
             "description": "Upper bounds a project/environment override may not exceed. No\nsensitive content — this is operator policy the settings UI edits\ndirectly. Unenforced by default."
           },
+          "tls_pqc_policy": {
+            "$ref": "#/components/schemas/TlsPqcPolicy",
+            "description": "Key-exchange group policy for the built-in Pingora HTTPS listener."
+          },
           "trust_loopback_forwarded_ip": {
             "description": "Database-backed opt-in; this is the sole control surface for every\nproxy process, including a standalone `temps proxy`.",
             "type": "boolean"
@@ -2467,6 +2771,8 @@
           "trust_loopback_forwarded_ip",
           "trusted_proxy_cidrs",
           "expose_platform_identity",
+          "tls_pqc_policy",
+          "auth_captcha",
           "docker_registry",
           "disk_space_alert",
           "container_logs",
@@ -2883,6 +3189,53 @@
           "name",
           "email"
         ],
+        "type": "object"
+      },
+      "AuthCaptchaDifficulty": {
+        "description": "Computational difficulty tier for the built-in ALTCHA SHA-256 PoW challenge.",
+        "enum": [
+          "low",
+          "standard",
+          "high"
+        ],
+        "type": "string"
+      },
+      "AuthCaptchaMode": {
+        "description": "When the built-in ALTCHA proof-of-work challenge is required on public\ncredential endpoints (`/api/auth/login` and `/api/auth/password-reset/request`).",
+        "enum": [
+          "always",
+          "after_failures"
+        ],
+        "type": "string"
+      },
+      "AuthCaptchaSettings": {
+        "description": "Settings for the built-in self-hosted ALTCHA PoW challenge on console\nauthentication endpoints.",
+        "properties": {
+          "difficulty": {
+            "$ref": "#/components/schemas/AuthCaptchaDifficulty",
+            "default": "standard",
+            "description": "Computational difficulty tier (`low`, `standard`, or `high`)."
+          },
+          "enabled": {
+            "default": true,
+            "description": "Enable built-in ALTCHA proof-of-work verification. Enabled by default.",
+            "example": true,
+            "type": "boolean"
+          },
+          "failure_threshold": {
+            "default": 3,
+            "description": "Failed-attempt threshold when `mode == after_failures` (valid range: 1..=20).",
+            "example": 3,
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "mode": {
+            "$ref": "#/components/schemas/AuthCaptchaMode",
+            "default": "always",
+            "description": "Trigger mode (`always` or `after_failures`)."
+          }
+        },
         "type": "object"
       },
       "AuthResponse": {
@@ -3422,6 +3775,23 @@
         ],
         "type": "object"
       },
+      "BindCustomDnsRequest": {
+        "properties": {
+          "hostname": {
+            "description": "Custom FQDN under an active managed DNS zone (e.g. `pg-prod.example.com`).",
+            "type": "string"
+          },
+          "target_ip": {
+            "description": "Public IPv4 or IPv6 address of this server for the DNS-Only A/AAAA record.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "hostname",
+          "target_ip"
+        ],
+        "type": "object"
+      },
       "BitbucketAuthInput": {
         "description": "Authentication input for a Bitbucket Cloud provider. Use `access_token` for\na Repository or Workspace Access Token (PAT), or `username` + `app_password`\nfor App Password (HTTP Basic) authentication.",
         "oneOf": [
@@ -3471,6 +3841,40 @@
             "type": "object"
           }
         ]
+      },
+      "BloatCandidate": {
+        "properties": {
+          "dead_tuple_ratio": {
+            "format": "double",
+            "type": "number"
+          },
+          "dead_tuples": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "live_tuples": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "schema": {
+            "type": "string"
+          },
+          "suggested_sql": {
+            "type": "string"
+          },
+          "table": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "schema",
+          "table",
+          "live_tuples",
+          "dead_tuples",
+          "dead_tuple_ratio",
+          "suggested_sql"
+        ],
+        "type": "object"
       },
       "BlobSettings": {
         "description": "Settings of the managed Blob service (the RustFS container behind `/blob`).\n\nSame reasoning as [`KvSettings`]: the container is named\n`rustfs-<service name>`.",
@@ -3567,6 +3971,110 @@
         "required": [
           "branches",
           "truncated"
+        ],
+        "type": "object"
+      },
+      "BranchOverviewResponse": {
+        "properties": {
+          "child_branches": {
+            "items": {
+              "$ref": "#/components/schemas/BranchSummaryResponse"
+            },
+            "type": "array"
+          },
+          "current_branch": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/BranchSummaryResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "service_id": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "service_type": {
+            "type": "string"
+          },
+          "supported": {
+            "type": "boolean"
+          },
+          "unsupported_reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "service_id",
+          "service_type",
+          "supported",
+          "child_branches"
+        ],
+        "type": "object"
+      },
+      "BranchSummaryResponse": {
+        "properties": {
+          "branch_name": {
+            "type": "string"
+          },
+          "clone_mode": {
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "parent_service_id": {
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "parent_service_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "service_id": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "service_name": {
+            "type": "string"
+          },
+          "service_status": {
+            "type": "string"
+          },
+          "service_type": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "service_id",
+          "service_name",
+          "service_type",
+          "service_status",
+          "branch_name",
+          "clone_mode",
+          "status",
+          "created_at"
         ],
         "type": "object"
       },
@@ -3864,6 +4372,155 @@
         ],
         "type": "object"
       },
+      "CaptchaChallengeResponse": {
+        "description": "Public challenge response returned by `GET /api/auth/captcha/challenge`.",
+        "properties": {
+          "algorithm": {
+            "description": "Hash algorithm (`SHA-256`) when `required == true`.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "challenge": {
+            "description": "Hex-encoded target digest `SHA256(salt || number)`.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "expires_at": {
+            "description": "ISO 8601 UTC expiration timestamp.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "maxnumber": {
+            "description": "Upper bound for the solution search space.",
+            "format": "int64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "required": {
+            "description": "Whether the caller must complete a PoW challenge before submitting.",
+            "type": "boolean"
+          },
+          "salt": {
+            "description": "Random salt carrying `?expires=<unix_seconds>`.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "signature": {
+            "description": "Server HMAC-SHA256 signature binding challenge, expiry, and client IP.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "required"
+        ],
+        "type": "object"
+      },
+      "CertAuditFinding": {
+        "properties": {
+          "code": {
+            "description": "Stable machine-readable finding code for i18n rendering and automation.",
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "severity": {
+            "$ref": "#/components/schemas/CertFindingSeverity"
+          }
+        },
+        "required": [
+          "code",
+          "severity",
+          "detail"
+        ],
+        "type": "object"
+      },
+      "CertAuditLimitations": {
+        "properties": {
+          "ct_sct_verification": {
+            "type": "string"
+          },
+          "revocation_check": {
+            "type": "string"
+          },
+          "trust_store_verification": {
+            "type": "string"
+          },
+          "validity_uses_not_before_approximation": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "trust_store_verification",
+          "ct_sct_verification",
+          "revocation_check",
+          "validity_uses_not_before_approximation"
+        ],
+        "type": "object"
+      },
+      "CertAuditStatus": {
+        "description": "Overall offline inspection outcome for a domain certificate.\n\nIntentionally avoids a `compliant` label that could be mistaken for full\nChrome Root Store / CT / revocation verification.",
+        "enum": [
+          "no_findings",
+          "attention",
+          "action_required",
+          "unknown",
+          "unissued"
+        ],
+        "type": "string"
+      },
+      "CertChainEntrySummary": {
+        "properties": {
+          "is_ca": {
+            "type": "boolean"
+          },
+          "issuer": {
+            "type": "string"
+          },
+          "not_after": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "not_before": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "public_key_algorithm": {
+            "type": "string"
+          },
+          "signature_algorithm": {
+            "type": "string"
+          },
+          "subject": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "subject",
+          "issuer",
+          "public_key_algorithm",
+          "signature_algorithm",
+          "is_ca",
+          "not_before",
+          "not_after"
+        ],
+        "type": "object"
+      },
       "CertFailureCause": {
         "description": "Why the last certificate attempt for a domain failed.",
         "enum": [
@@ -3876,6 +4533,14 @@
           "ca_transient",
           "config",
           "unknown"
+        ],
+        "type": "string"
+      },
+      "CertFindingSeverity": {
+        "enum": [
+          "info",
+          "attention",
+          "action_required"
         ],
         "type": "string"
       },
@@ -3915,6 +4580,45 @@
         },
         "required": [
           "hostname"
+        ],
+        "type": "object"
+      },
+      "CertificateAuditSummary": {
+        "description": "Summary counts across the audited domains on this page / total domain count.",
+        "properties": {
+          "action_required_count": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "attention_count": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "no_findings_count": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "total_domains": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "unissued_count": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "unknown_count": {
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total_domains",
+          "no_findings_count",
+          "attention_count",
+          "action_required_count",
+          "unknown_count",
+          "unissued_count"
         ],
         "type": "object"
       },
@@ -7859,6 +8563,48 @@
         ],
         "type": "string"
       },
+      "CreateAiPresetApiKeyRequest": {
+        "properties": {
+          "environment_id": {
+            "description": "Optional environment confinement for `project_deploy`.",
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "name": {
+            "description": "Optional custom label; defaults to a timestamped preset name.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "preset": {
+            "$ref": "#/components/schemas/AiTokenPreset"
+          },
+          "project_id": {
+            "description": "Required when `preset == \"project_deploy\"`; ignored/rejected for unscoped presets.",
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "ttl_hours": {
+            "description": "Optional lifetime in hours (must be in `1..=24`; defaults to the preset's TTL).",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "preset"
+        ],
+        "type": "object"
+      },
       "CreateApiKeyRequest": {
         "properties": {
           "environment_id": {
@@ -7875,6 +8621,26 @@
             "type": [
               "string",
               "null"
+            ]
+          },
+          "mcp_autonomy_expires_at": {
+            "description": "Optional deadline after which autonomous modes silently fall back to `guarded`.",
+            "example": "2030-12-31T23:59:59Z",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "mcp_autonomy_mode": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/McpAutonomyMode",
+                "description": "Optional MCP autonomy policy (`guarded`, `autonomous_no_delete`, `autonomous_full`).\nEnabling autonomous modes requires a human browser session."
+              },
+              {
+                "type": "null"
+              }
             ]
           },
           "name": {
@@ -7946,6 +8712,17 @@
           },
           "key_prefix": {
             "type": "string"
+          },
+          "mcp_autonomy_expires_at": {
+            "example": "2030-12-31T23:59:59Z",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "mcp_autonomy_mode": {
+            "$ref": "#/components/schemas/McpAutonomyMode"
           },
           "name": {
             "type": "string"
@@ -8076,6 +8853,33 @@
         "required": [
           "name",
           "auth"
+        ],
+        "type": "object"
+      },
+      "CreateBranchRequest": {
+        "properties": {
+          "branch_name": {
+            "description": "Short branch slug (e.g. `pr-42`, `staging`, `ai-test`).",
+            "type": "string"
+          },
+          "clone_mode": {
+            "description": "`\"full\"` (default, schema + data) or `\"schema_only\"`.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ttl_minutes": {
+            "description": "Optional TTL in minutes (15..=43200). Omit or null for a permanent branch.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "branch_name"
         ],
         "type": "object"
       },
@@ -11088,6 +11892,22 @@
         ],
         "type": "object"
       },
+      "DeleteRowRequest": {
+        "properties": {
+          "primary_key": {
+            "additionalProperties": {},
+            "description": "Exact primary key column -> value map identifying the single target row.",
+            "propertyNames": {
+              "type": "string"
+            },
+            "type": "object"
+          }
+        },
+        "required": [
+          "primary_key"
+        ],
+        "type": "object"
+      },
       "DeletedEnvironmentVolumeResponse": {
         "properties": {
           "backing_kept_reason": {
@@ -11108,6 +11928,51 @@
         "required": [
           "volume",
           "backing_removed"
+        ],
+        "type": "object"
+      },
+      "DeletionLockEntry": {
+        "properties": {
+          "created_at": {
+            "type": "string"
+          },
+          "locked_by_user_id": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "resource_id": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "resource_type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "resource_type",
+          "resource_id",
+          "locked_by_user_id",
+          "created_at"
+        ],
+        "type": "object"
+      },
+      "DeletionLockListResponse": {
+        "properties": {
+          "locks": {
+            "items": {
+              "$ref": "#/components/schemas/DeletionLockEntry"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "locks"
         ],
         "type": "object"
       },
@@ -11450,6 +12315,122 @@
         },
         "required": [
           "static_bundle_id"
+        ],
+        "type": "object"
+      },
+      "DeployIntentDatabaseRequirement": {
+        "properties": {
+          "existing_candidates": {
+            "items": {
+              "$ref": "#/components/schemas/ExistingManagedServiceCandidate"
+            },
+            "type": "array"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "service_type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "service_type",
+          "reason",
+          "existing_candidates"
+        ],
+        "type": "object"
+      },
+      "DeployIntentPlanRequest": {
+        "properties": {
+          "branch": {
+            "description": "Optional branch name for repository inspection.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "compose_yaml": {
+            "description": "Optional pasted docker-compose.yml content (<= 256 KiB).",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "docker_image": {
+            "description": "Optional container image reference (e.g. `ghcr.io/org/app:latest`).",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "project_name": {
+            "description": "Optional project name override.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "repo_url": {
+            "description": "Optional public GitHub or GitLab HTTPS repository URL (zero git clone).",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "DeployIntentPlanResponse": {
+        "properties": {
+          "build_strategy": {
+            "type": "string"
+          },
+          "detected_runtime": {
+            "type": "string"
+          },
+          "exposed_port": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "required_databases": {
+            "items": {
+              "$ref": "#/components/schemas/DeployIntentDatabaseRequirement"
+            },
+            "type": "array"
+          },
+          "source_kind": {
+            "type": "string"
+          },
+          "suggested_env_keys": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "suggested_name": {
+            "type": "string"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "source_kind",
+          "suggested_name",
+          "detected_runtime",
+          "build_strategy",
+          "exposed_port",
+          "required_databases",
+          "suggested_env_keys",
+          "summary",
+          "warnings"
         ],
         "type": "object"
       },
@@ -12899,6 +13880,107 @@
           "local_artifacts",
           "detection_rule_count"
         ],
+        "type": "object"
+      },
+      "DiagnosticBundleContainerSummary": {
+        "properties": {
+          "container_name": {
+            "type": "string"
+          },
+          "error_message": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "exit_code": {
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "health_state": {
+            "type": "string"
+          },
+          "oom_killed": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "status": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "container_name",
+          "health_state"
+        ],
+        "type": "object"
+      },
+      "DiagnosticBundleJobSummary": {
+        "properties": {
+          "error_message": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "job_type": {
+            "type": "string"
+          },
+          "log_tail": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "log_truncated": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "job_type",
+          "name",
+          "status",
+          "log_truncated"
+        ],
+        "type": "object"
+      },
+      "DiagnosticBundleQuery": {
+        "properties": {
+          "deployment_id": {
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "environment_id": {
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "log_tail_lines": {
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
         "type": "object"
       },
       "DigestSections": {
@@ -15373,6 +16455,153 @@
         ],
         "type": "string"
       },
+      "DomainCertificateAudit": {
+        "properties": {
+          "audit_status": {
+            "$ref": "#/components/schemas/CertAuditStatus"
+          },
+          "chain_entries": {
+            "items": {
+              "$ref": "#/components/schemas/CertChainEntrySummary"
+            },
+            "type": "array"
+          },
+          "chain_length": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "days_remaining": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "domain": {
+            "type": "string"
+          },
+          "domain_id": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "domain_status": {
+            "type": "string"
+          },
+          "eku_has_client_auth": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "eku_has_server_auth": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "findings": {
+            "items": {
+              "$ref": "#/components/schemas/CertAuditFinding"
+            },
+            "type": "array"
+          },
+          "issuer_cn": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "issuer_org": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "leaf_key_algorithm": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "leaf_signature_algorithm": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "limitations": {
+            "$ref": "#/components/schemas/CertAuditLimitations"
+          },
+          "not_after": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "not_before": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "validity_days": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "domain_id",
+          "domain",
+          "domain_status",
+          "audit_status",
+          "chain_length",
+          "chain_entries",
+          "findings",
+          "limitations"
+        ],
+        "type": "object"
+      },
+      "DomainCertificateAuditListResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/DomainCertificateAudit"
+            },
+            "type": "array"
+          },
+          "page": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "page_size": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "summary": {
+            "$ref": "#/components/schemas/CertificateAuditSummary"
+          },
+          "total": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "summary",
+          "items",
+          "total",
+          "page",
+          "page_size"
+        ],
+        "type": "object"
+      },
       "DomainCertificateSettings": {
         "description": "Policy for future certificate orders. Saving it never changes the serving certificate.",
         "properties": {
@@ -16150,8 +17379,15 @@
         "type": "object"
       },
       "EmailRequest": {
-        "description": "Request body carrying just an email address (password-reset request).",
+        "description": "Request body carrying an email address (password-reset request).",
         "properties": {
+          "captcha_payload": {
+            "description": "Optional Base64-encoded ALTCHA v1 proof-of-work solution payload.\nRequired when built-in login PoW verification is active.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "email": {
             "type": "string"
           }
@@ -16244,6 +17480,30 @@
           }
         },
         "required": [
+          "message"
+        ],
+        "type": "object"
+      },
+      "EnablePgvectorResponse": {
+        "properties": {
+          "database": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "message": {
+            "type": "string"
+          },
+          "service_id": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "service_id",
+          "enabled",
+          "database",
           "message"
         ],
         "type": "object"
@@ -17486,6 +18746,30 @@
         ],
         "type": "object"
       },
+      "ExistingManagedServiceCandidate": {
+        "properties": {
+          "id": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "service_type": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "service_type",
+          "status"
+        ],
+        "type": "object"
+      },
       "ExpirationRule": {
         "properties": {
           "field": {
@@ -17580,6 +18864,19 @@
           "service_type",
           "capabilities",
           "hierarchy"
+        ],
+        "type": "object"
+      },
+      "ExtendBranchTtlRequest": {
+        "properties": {
+          "add_minutes": {
+            "description": "Minutes to add to the branch expiration (15..=43200).",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "add_minutes"
         ],
         "type": "object"
       },
@@ -19895,6 +21192,136 @@
         ],
         "type": "object"
       },
+      "HttpSqlMode": {
+        "enum": [
+          "read_only",
+          "read_write"
+        ],
+        "type": "string"
+      },
+      "HttpSqlQueryResult": {
+        "properties": {
+          "affected_rows": {
+            "format": "int64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "columns": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "duration_ms": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "row_count": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "rows": {
+            "items": {
+              "items": {},
+              "type": "array"
+            },
+            "type": "array"
+          },
+          "truncated": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "columns",
+          "rows",
+          "row_count",
+          "truncated",
+          "duration_ms"
+        ],
+        "type": "object"
+      },
+      "HttpSqlRequest": {
+        "properties": {
+          "params": {
+            "description": "Positional parameters (`$1`, `$2`, ...) for `query`.",
+            "items": {},
+            "type": "array"
+          },
+          "query": {
+            "description": "Single parameterized SQL statement (mutually exclusive with `transaction`).",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "transaction": {
+            "description": "Atomic transaction batch (max 20 statements, mutually exclusive with `query`).",
+            "items": {
+              "$ref": "#/components/schemas/HttpSqlStatementInput"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "HttpSqlResponse": {
+        "properties": {
+          "mode": {
+            "type": "string"
+          },
+          "result": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/HttpSqlQueryResult"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/HttpSqlQueryResult"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "total_duration_ms": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "mode",
+          "total_duration_ms"
+        ],
+        "type": "object"
+      },
+      "HttpSqlStatementInput": {
+        "properties": {
+          "params": {
+            "items": {},
+            "type": "array"
+          },
+          "query": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "query"
+        ],
+        "type": "object"
+      },
       "IdenticalBuildActivityResponse": {
         "description": "What coordination did for this project in the last 30 days.",
         "properties": {
@@ -21173,6 +22600,22 @@
         ],
         "type": "string"
       },
+      "InsertRowRequest": {
+        "properties": {
+          "values": {
+            "additionalProperties": {},
+            "description": "Column name -> JSON value map to insert.",
+            "propertyNames": {
+              "type": "string"
+            },
+            "type": "object"
+          }
+        },
+        "required": [
+          "values"
+        ],
+        "type": "object"
+      },
       "InstantiateTemplateRequest": {
         "description": "Create a template.",
         "properties": {
@@ -21769,6 +23212,30 @@
           "environment": {
             "default": "production",
             "type": "string"
+          },
+          "key_algorithm": {
+            "default": null,
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AcmeKeyAlgorithm",
+                "description": "Optional CSR key algorithm override (`None` preserves the stored value on PUT and defaults to `ecdsa_p384`)."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "profile": {
+            "default": null,
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AcmeProfile",
+                "description": "Optional ACME profile override (`None` preserves the stored value on PUT and defaults to `default`)."
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object"
@@ -21804,6 +23271,33 @@
         "required": [
           "project_id"
         ],
+        "type": "object"
+      },
+      "ListAiApprovalsQuery": {
+        "properties": {
+          "page": {
+            "format": "int64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "page_size": {
+            "format": "int64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "status": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
         "type": "object"
       },
       "ListApiKeysQuery": {
@@ -22359,8 +23853,82 @@
         },
         "type": "object"
       },
+      "LocalTlsProbeOutcome": {
+        "description": "Typed result returned by a loopback TLS 1.3 PQC handshake probe.",
+        "properties": {
+          "cipher": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "detail": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "domain": {
+            "type": "string"
+          },
+          "negotiated_group": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "peer_trust_verified": {
+            "description": "Always `false` for loopback probes that bypass public PKI verification;\nconfirms only that this listener negotiated the reported protocol/group.",
+            "type": "boolean"
+          },
+          "pqc_status": {
+            "$ref": "#/components/schemas/PqcNegotiationState"
+          },
+          "probed_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "protocol": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "$ref": "#/components/schemas/LocalTlsProbeStatus"
+          }
+        },
+        "required": [
+          "domain",
+          "status",
+          "pqc_status",
+          "peer_trust_verified",
+          "probed_at"
+        ],
+        "type": "object"
+      },
+      "LocalTlsProbeStatus": {
+        "description": "Outcome category for an on-demand loopback TLS 1.3 PQC handshake probe.",
+        "enum": [
+          "ok",
+          "certificate_unavailable",
+          "listener_disabled",
+          "unsupported_topology",
+          "handshake_failed",
+          "timeout",
+          "rate_limited"
+        ],
+        "type": "string"
+      },
       "LoginRequest": {
         "properties": {
+          "captcha_payload": {
+            "description": "Optional Base64-encoded ALTCHA v1 proof-of-work solution payload.\nRequired when built-in login PoW verification is active.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "email": {
             "type": "string"
           },
@@ -22663,6 +24231,136 @@
           "experimental"
         ],
         "type": "string"
+      },
+      "McpAutonomyMode": {
+        "description": "Per-API-key MCP write execution autonomy policy.\n\nAlways fails closed to [`McpAutonomyMode::Guarded`] on unknown or expired\nvalues.",
+        "enum": [
+          "guarded",
+          "autonomous_no_delete",
+          "autonomous_full"
+        ],
+        "type": "string"
+      },
+      "McpDiagnosticsResponse": {
+        "description": "Diagnostics overview returned by `GET /api/ai/mcp/diagnostics`.",
+        "properties": {
+          "approval_queue_registered": {
+            "type": "boolean"
+          },
+          "extension_count": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "extension_tool_names": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "mcp_enabled": {
+            "type": "boolean"
+          },
+          "read_tool_count": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "setup_path": {
+            "type": "string"
+          },
+          "user_telemetry": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/UserMcpTelemetry"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "write_enabled": {
+            "type": "boolean"
+          },
+          "write_only_tool_count": {
+            "description": "Number of additional tools advertised only when write mode is enabled.",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "mcp_enabled",
+          "write_enabled",
+          "approval_queue_registered",
+          "read_tool_count",
+          "write_only_tool_count",
+          "extension_count",
+          "extension_tool_names",
+          "setup_path"
+        ],
+        "type": "object"
+      },
+      "McpSelfTestResponse": {
+        "description": "Result of `POST /api/ai/mcp/selftest`.",
+        "properties": {
+          "checked_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "passed": {
+            "type": "boolean"
+          },
+          "steps": {
+            "items": {
+              "$ref": "#/components/schemas/McpSelfTestStep"
+            },
+            "type": "array"
+          },
+          "total_latency_ms": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "passed",
+          "checked_at",
+          "total_latency_ms",
+          "steps"
+        ],
+        "type": "object"
+      },
+      "McpSelfTestStep": {
+        "description": "Individual check step inside `POST /api/ai/mcp/selftest`.",
+        "properties": {
+          "detail": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "latency_ms": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "passed": {
+            "type": "boolean"
+          },
+          "skipped": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "passed",
+          "skipped",
+          "latency_ms",
+          "detail"
+        ],
+        "type": "object"
       },
       "McpServerSettings": {
         "description": "MCP server settings (ADR-039).\n\nThe MCP endpoint lets AI tools (e.g. the Web.Casa CLI wizard) interact with\nthis Web.Casa instance through the Model Context Protocol.  Disabled by\ndefault so new installs do not expose the endpoint until the operator\nexplicitly opts in.\n\n`bool` defaults to `false` in Rust and JSON (`#[serde(default)]`), so the\nsafe-off behaviour is automatic for new installs and legacy settings rows.",
@@ -23188,6 +24886,100 @@
           "expires_at",
           "max_uses",
           "message"
+        ],
+        "type": "object"
+      },
+      "MintPostgrestTokensRequest": {
+        "properties": {
+          "include_service_role": {
+            "description": "Also mint a `wc_service_role` (`BYPASSRLS`) token for server-side callers\n(requires Admin role).",
+            "type": "boolean"
+          },
+          "rotate_secret": {
+            "description": "Rotate the underlying HS256 JWT signing secret (invalidates all old tokens).",
+            "type": "boolean"
+          },
+          "ttl_days": {
+            "description": "Token lifetime in days (1..=90, default 7).",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "MintedHttpSqlToken": {
+        "description": "One-time minted Edge HTTP SQL bearer token (returned once with `Cache-Control: no-store`).",
+        "properties": {
+          "mode": {
+            "type": "string"
+          },
+          "service_id": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "sql_path": {
+            "type": "string"
+          },
+          "token": {
+            "type": "string"
+          },
+          "token_prefix": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "service_id",
+          "token",
+          "token_prefix",
+          "mode",
+          "sql_path"
+        ],
+        "type": "object"
+      },
+      "MintedPostgrestTokens": {
+        "description": "One-time minted PostgREST JWTs (returned once with `Cache-Control: no-store`).",
+        "properties": {
+          "anon_token": {
+            "type": "string"
+          },
+          "audience": {
+            "type": "string"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "issuer": {
+            "type": "string"
+          },
+          "rest_path": {
+            "type": "string"
+          },
+          "rotated_jwt_secret": {
+            "type": "boolean"
+          },
+          "service_id": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "service_role_token": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "service_id",
+          "audience",
+          "issuer",
+          "anon_token",
+          "rotated_jwt_secret",
+          "expires_at",
+          "rest_path"
         ],
         "type": "object"
       },
@@ -27299,6 +29091,74 @@
         ],
         "type": "object"
       },
+      "PgPerformanceAdvisorReport": {
+        "properties": {
+          "active_connections": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "bloat_candidates": {
+            "items": {
+              "$ref": "#/components/schemas/BloatCandidate"
+            },
+            "type": "array"
+          },
+          "cache_hit_ratio": {
+            "format": "double",
+            "type": "number"
+          },
+          "database": {
+            "type": "string"
+          },
+          "deadlocks": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "high_seq_scan_tables": {
+            "items": {
+              "$ref": "#/components/schemas/SeqScanCandidate"
+            },
+            "type": "array"
+          },
+          "service_id": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "slow_query_summary": {
+            "$ref": "#/components/schemas/SlowQueryAggregateSummary"
+          },
+          "stats_reset_at": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "temp_bytes": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "unused_indexes": {
+            "items": {
+              "$ref": "#/components/schemas/UnusedIndexCandidate"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "service_id",
+          "database",
+          "cache_hit_ratio",
+          "active_connections",
+          "deadlocks",
+          "temp_bytes",
+          "high_seq_scan_tables",
+          "unused_indexes",
+          "bloat_candidates",
+          "slow_query_summary"
+        ],
+        "type": "object"
+      },
       "PgUpgradeLogResponse": {
         "properties": {
           "content": {
@@ -28036,6 +29896,48 @@
         ],
         "type": "object"
       },
+      "PqcNegotiationState": {
+        "description": "Three-state classification of the negotiated TLS key-exchange group.\nNever collapses an unreadable/unknown group into `classical_only`.",
+        "enum": [
+          "hybrid_pqc",
+          "classical_only",
+          "unknown"
+        ],
+        "type": "string"
+      },
+      "PqcRuntimeResponse": {
+        "description": "Persisted PQC/ACME settings paired with the observed proxy TLS runtime\nsnapshot and outbound Rustls provider capability.",
+        "properties": {
+          "acme_key_algorithm": {
+            "$ref": "#/components/schemas/AcmeKeyAlgorithm",
+            "description": "Persisted ACME CSR key algorithm (`ecdsa_p384`, `ecdsa_p256`, or `rsa_2048`)."
+          },
+          "acme_profile": {
+            "$ref": "#/components/schemas/AcmeProfile",
+            "description": "Persisted ACME profile (`default`, `tlsserver`, or `shortlived`)."
+          },
+          "configured_policy": {
+            "$ref": "#/components/schemas/TlsPqcPolicy",
+            "description": "Persisted TLS key-exchange policy in the database (`pqc_preferred` or `classical_only`)."
+          },
+          "outbound_rustls_pqc_capable": {
+            "description": "Whether this process's outbound Rustls `CryptoProvider` (`aws-lc-rs`) advertises\nhybrid post-quantum key exchange (`X25519MLKEM768`).",
+            "type": "boolean"
+          },
+          "proxy_runtime": {
+            "$ref": "#/components/schemas/ProxyTlsRuntimeSnapshot",
+            "description": "Observed runtime state of the Pingora HTTPS listener (separated from persisted config)."
+          }
+        },
+        "required": [
+          "configured_policy",
+          "acme_key_algorithm",
+          "acme_profile",
+          "proxy_runtime",
+          "outbound_rustls_pqc_capable"
+        ],
+        "type": "object"
+      },
       "PresetConfigSchema": {
         "description": "Union type for preset configurations\nUse the appropriate configuration type based on your preset",
         "oneOf": [
@@ -28768,6 +30670,66 @@
         "required": [
           "project_id",
           "environment_overrides"
+        ],
+        "type": "object"
+      },
+      "ProjectDiagnosticBundleResponse": {
+        "properties": {
+          "containers": {
+            "items": {
+              "$ref": "#/components/schemas/DiagnosticBundleContainerSummary"
+            },
+            "type": "array"
+          },
+          "deployment_slug": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "deployment_state": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "environment_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "jobs": {
+            "items": {
+              "$ref": "#/components/schemas/DiagnosticBundleJobSummary"
+            },
+            "type": "array"
+          },
+          "markdown_prompt": {
+            "type": "string"
+          },
+          "project_id": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "project_name": {
+            "type": "string"
+          },
+          "project_slug": {
+            "type": "string"
+          },
+          "redaction_disclaimer": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "project_id",
+          "project_name",
+          "project_slug",
+          "containers",
+          "jobs",
+          "redaction_disclaimer",
+          "markdown_prompt"
         ],
         "type": "object"
       },
@@ -30557,6 +32519,62 @@
         ],
         "type": "object"
       },
+      "ProxyTlsRuntimeSnapshot": {
+        "description": "Runtime snapshot of the Pingora HTTPS listener's OpenSSL & PQC posture.",
+        "properties": {
+          "effective_groups": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "effective_policy": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "observed_at": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "openssl_supports_mlkem": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "openssl_version": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "$ref": "#/components/schemas/ProxyTlsRuntimeStatus"
+          },
+          "tls_listener_enabled": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "status",
+          "tls_listener_enabled"
+        ],
+        "type": "object"
+      },
+      "ProxyTlsRuntimeStatus": {
+        "description": "Observation status for the Pingora HTTPS proxy listener's runtime TLS state.",
+        "enum": [
+          "observed_in_process",
+          "unknown_split_topology",
+          "tls_listener_disabled"
+        ],
+        "type": "string"
+      },
       "PublicComposePreviewRequest": {
         "properties": {
           "branch": {
@@ -30714,6 +32732,280 @@
           "branch",
           "path",
           "services"
+        ],
+        "type": "object"
+      },
+      "PublicCredentialMintResponse": {
+        "properties": {
+          "direct_url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "note": {
+            "type": "string"
+          },
+          "password": {
+            "type": "string"
+          },
+          "pooled_url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "pooled_verified_url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "pooler_sync_warning": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "role_name": {
+            "type": "string"
+          },
+          "service_id": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "verified_url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "service_id",
+          "role_name",
+          "password",
+          "note"
+        ],
+        "type": "object"
+      },
+      "PublicEndpointStatusResponse": {
+        "description": "Public endpoint status and masked connection templates.",
+        "properties": {
+          "active_connections": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "allowed_cidrs": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "allows_all_ipv4": {
+            "type": "boolean"
+          },
+          "allows_all_ipv6": {
+            "type": "boolean"
+          },
+          "cert_fingerprint_sha256": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "cert_not_after": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "cert_subject_alt_names": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "default_pool_size": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "direct_port": {
+            "format": "int32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "direct_url_template": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "dns_auto_manage_available": {
+            "type": "boolean"
+          },
+          "effective_host": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "has_public_role_password": {
+            "type": "boolean"
+          },
+          "host_override": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "last_error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "listening": {
+            "type": "boolean"
+          },
+          "managed_dns_hostname": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "managed_dns_record_type": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "managed_dns_target_ip": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "max_client_connections": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "pgvector_image_ready": {
+            "type": "boolean"
+          },
+          "pool_mode": {
+            "type": "string"
+          },
+          "pooled_active_connections": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "pooled_enabled": {
+            "type": "boolean"
+          },
+          "pooled_listening": {
+            "type": "boolean"
+          },
+          "pooled_port": {
+            "format": "int32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "pooled_rejected_connections": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "pooled_supported": {
+            "type": "boolean"
+          },
+          "pooled_url_template": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "pooled_verified_url_template": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "pooler_engine": {
+            "type": "string"
+          },
+          "public_role_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "rejected_connections": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "service_id": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "service_type": {
+            "type": "string"
+          },
+          "supported": {
+            "type": "boolean"
+          },
+          "tls_mode": {
+            "type": "string"
+          },
+          "unsupported_reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "verified_url_template": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "service_id",
+          "service_type",
+          "supported",
+          "enabled",
+          "listening",
+          "effective_host",
+          "max_client_connections",
+          "allowed_cidrs",
+          "allows_all_ipv4",
+          "allows_all_ipv6",
+          "tls_mode",
+          "has_public_role_password",
+          "pooled_supported",
+          "pooled_enabled",
+          "pooled_listening",
+          "pooler_engine",
+          "pool_mode",
+          "default_pool_size",
+          "pooled_active_connections",
+          "pooled_rejected_connections",
+          "cert_subject_alt_names",
+          "active_connections",
+          "rejected_connections",
+          "pgvector_image_ready",
+          "dns_auto_manage_available"
         ],
         "type": "object"
       },
@@ -31644,6 +33936,86 @@
         ],
         "type": "string"
       },
+      "ReadonlyQueryRequest": {
+        "properties": {
+          "limit_rows": {
+            "description": "Optional row cap (1..=200, default 200).",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "sql": {
+            "description": "Single SQL statement executed strictly inside a database-enforced READ ONLY transaction.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "sql"
+        ],
+        "type": "object"
+      },
+      "ReadonlyQueryResult": {
+        "description": "Structured result of an engine-enforced read-only query.",
+        "properties": {
+          "columns": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "database": {
+            "type": "string"
+          },
+          "duration_ms": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "enforcement": {
+            "type": "string"
+          },
+          "row_count": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "rows": {
+            "items": {
+              "items": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "type": "array"
+            },
+            "type": "array"
+          },
+          "service_id": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "service_type": {
+            "type": "string"
+          },
+          "truncated": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "service_id",
+          "service_type",
+          "database",
+          "columns",
+          "rows",
+          "row_count",
+          "truncated",
+          "duration_ms",
+          "enforcement"
+        ],
+        "type": "object"
+      },
       "ReassignCustomDomainRequest": {
         "properties": {
           "target_environment_id": {
@@ -32089,6 +34461,29 @@
           "email",
           "password",
           "name"
+        ],
+        "type": "object"
+      },
+      "RegisterRestoredBranchRequest": {
+        "properties": {
+          "branch_name": {
+            "type": "string"
+          },
+          "child_service_id": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "ttl_minutes": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "child_service_id",
+          "branch_name"
         ],
         "type": "object"
       },
@@ -34376,6 +36771,36 @@
         ],
         "type": "object"
       },
+      "RowMutationResult": {
+        "properties": {
+          "action": {
+            "type": "string"
+          },
+          "affected_rows": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "schema": {
+            "type": "string"
+          },
+          "service_id": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "table": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "service_id",
+          "schema",
+          "table",
+          "action",
+          "affected_rows"
+        ],
+        "type": "object"
+      },
       "RunBackupRequest": {
         "properties": {
           "backup_type": {
@@ -35248,6 +37673,81 @@
         ],
         "type": "object"
       },
+      "SchemaColumnInfo": {
+        "description": "Column description inside [`SchemaTableInfo`].",
+        "properties": {
+          "data_type": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "nullable": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name",
+          "data_type",
+          "nullable"
+        ],
+        "type": "object"
+      },
+      "SchemaOverview": {
+        "description": "Read-only schema overview designed for AI/MCP introspection.",
+        "properties": {
+          "database": {
+            "type": "string"
+          },
+          "service_id": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "service_type": {
+            "type": "string"
+          },
+          "tables": {
+            "items": {
+              "$ref": "#/components/schemas/SchemaTableInfo"
+            },
+            "type": "array"
+          },
+          "truncated": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "service_id",
+          "service_type",
+          "database",
+          "tables",
+          "truncated"
+        ],
+        "type": "object"
+      },
+      "SchemaTableInfo": {
+        "description": "Table description inside [`SchemaTableInfo`].",
+        "properties": {
+          "columns": {
+            "items": {
+              "$ref": "#/components/schemas/SchemaColumnInfo"
+            },
+            "type": "array"
+          },
+          "name": {
+            "type": "string"
+          },
+          "schema": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "schema",
+          "name",
+          "columns"
+        ],
+        "type": "object"
+      },
       "ScreenshotSettings": {
         "properties": {
           "enabled": {
@@ -35351,6 +37851,104 @@
         "required": [
           "reason",
           "message"
+        ],
+        "type": "object"
+      },
+      "SecurityBaselineCheck": {
+        "properties": {
+          "auto_fixable": {
+            "type": "boolean"
+          },
+          "category": {
+            "type": "string"
+          },
+          "current_value": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "passed": {
+            "type": "boolean"
+          },
+          "recommended_value": {
+            "type": "string"
+          },
+          "setup_path": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "severity": {
+            "type": "string"
+          },
+          "zero_downtime": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "category",
+          "passed",
+          "severity",
+          "auto_fixable",
+          "zero_downtime",
+          "current_value",
+          "recommended_value"
+        ],
+        "type": "object"
+      },
+      "SecurityBaselineFixResponse": {
+        "properties": {
+          "baseline": {
+            "$ref": "#/components/schemas/SecurityBaselineResponse"
+          },
+          "check_id": {
+            "type": "string"
+          },
+          "fixed": {
+            "type": "boolean"
+          },
+          "restart_required": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "check_id",
+          "fixed",
+          "restart_required",
+          "baseline"
+        ],
+        "type": "object"
+      },
+      "SecurityBaselineResponse": {
+        "properties": {
+          "checks": {
+            "items": {
+              "$ref": "#/components/schemas/SecurityBaselineCheck"
+            },
+            "type": "array"
+          },
+          "passed_count": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "score": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "total_count": {
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "score",
+          "passed_count",
+          "total_count",
+          "checks"
         ],
         "type": "object"
       },
@@ -35695,6 +38293,40 @@
         ],
         "type": "object"
       },
+      "SeqScanCandidate": {
+        "properties": {
+          "advisory": {
+            "type": "string"
+          },
+          "idx_scan": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "live_tuples": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "schema": {
+            "type": "string"
+          },
+          "seq_scan": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "table": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "schema",
+          "table",
+          "seq_scan",
+          "idx_scan",
+          "live_tuples",
+          "advisory"
+        ],
+        "type": "object"
+      },
       "ServerInspection": {
         "description": "Structured host inspection snapshot.",
         "properties": {
@@ -35768,6 +38400,13 @@
           },
           "os": {
             "type": "string"
+          },
+          "ssh_kex_algorithm": {
+            "description": "SSH key-exchange algorithm negotiated during the inspection connection\n(e.g. `mlkem768x25519-sha256` or `curve25519-sha256`). `None` for legacy\nsnapshots recorded before KEX reporting was added.",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "uptime_seconds": {
             "format": "int64",
@@ -37210,6 +39849,23 @@
         ],
         "type": "object"
       },
+      "SetDeletionLockRequest": {
+        "properties": {
+          "locked": {
+            "type": "boolean"
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "locked"
+        ],
+        "type": "object"
+      },
       "SetGroupRepositoryRequest": {
         "properties": {
           "git_provider_connection_id": {
@@ -38349,6 +41005,32 @@
           "page",
           "page_size",
           "total_count"
+        ],
+        "type": "object"
+      },
+      "SlowQueryAggregateSummary": {
+        "properties": {
+          "max_mean_exec_time_ms": {
+            "format": "double",
+            "type": "number"
+          },
+          "pg_stat_statements_available": {
+            "type": "boolean"
+          },
+          "queries_over_100ms_count": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "total_queries_tracked": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "pg_stat_statements_available",
+          "total_queries_tracked",
+          "queries_over_100ms_count",
+          "max_mean_exec_time_ms"
         ],
         "type": "object"
       },
@@ -40748,6 +43430,14 @@
         ],
         "type": "string"
       },
+      "TlsPqcPolicy": {
+        "description": "Key-exchange group policy for the built-in Pingora HTTPS listener.\n\nApplied when the HTTPS listener binds on startup; changing this setting\nrequires restarting the proxy process to take effect.",
+        "enum": [
+          "pqc_preferred",
+          "classical_only"
+        ],
+        "type": "string"
+      },
       "TodayStatsResponse": {
         "description": "Today's stats response",
         "properties": {
@@ -41803,6 +44493,38 @@
         ],
         "type": "object"
       },
+      "UnusedIndexCandidate": {
+        "properties": {
+          "advisory": {
+            "type": "string"
+          },
+          "index_name": {
+            "type": "string"
+          },
+          "index_size_bytes": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "schema": {
+            "type": "string"
+          },
+          "suggested_sql": {
+            "type": "string"
+          },
+          "table": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "schema",
+          "table",
+          "index_name",
+          "index_size_bytes",
+          "suggested_sql",
+          "advisory"
+        ],
+        "type": "object"
+      },
       "UpdateAdminGateRequest": {
         "properties": {
           "allowed_hosts": {
@@ -41828,8 +44550,91 @@
         ],
         "type": "object"
       },
+      "UpdateApiGatewayInput": {
+        "description": "Configuration patch input from management API.",
+        "properties": {
+          "allowed_cidrs": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "cors_allowed_origins": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "http_sql_enabled": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "http_sql_max_rows": {
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "http_sql_mode": {
+            "description": "`\"read_only\"` (default) or `\"read_write\"` (DML only, never DDL).",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "http_sql_statement_timeout_ms": {
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "postgrest_allow_unauthenticated": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "postgrest_enabled": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "postgrest_max_rows": {
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "postgrest_schemas": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
       "UpdateApiKeyRequest": {
         "properties": {
+          "downgrade_to_readonly": {
+            "description": "One-click in-place tighten: downgrades the key to `reader` role and\n`guarded` MCP mode without rotating its secret string.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
           "expires_at": {
             "description": "A new expiry, which must be in the future. Leave it out, or send the\nkey's current expiry back unchanged (even one that has passed), to\nkeep it: an expired key can be renamed or deactivated without\nextending it. API keys always expire, so `null` is refused for a key\nthat has an expiry.",
             "example": "2030-12-31T23:59:59Z",
@@ -41843,6 +44648,26 @@
             "type": [
               "boolean",
               "null"
+            ]
+          },
+          "mcp_autonomy_expires_at": {
+            "description": "Update or clear the autonomy auto-downgrade deadline.",
+            "example": "2030-12-31T23:59:59Z",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "mcp_autonomy_mode": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/McpAutonomyMode",
+                "description": "Update the key's MCP autonomy mode (e.g. downgrade from autonomous to `guarded`)."
+              },
+              {
+                "type": "null"
+              }
             ]
           },
           "name": {
@@ -43714,6 +46539,71 @@
         },
         "type": "object"
       },
+      "UpdatePublicEndpointRequest": {
+        "properties": {
+          "allowed_cidrs": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "default_pool_size": {
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "direct_port": {
+            "format": "int32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "host_override": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "max_client_connections": {
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "pool_mode": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "pooled_enabled": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "pooled_port": {
+            "format": "int32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "enabled"
+        ],
+        "type": "object"
+      },
       "UpdatePublicIngressLeaseRequest": {
         "description": "`PUT /internal/nodes/{node_id}/public-ingress/lease`.",
         "properties": {
@@ -43805,6 +46695,31 @@
           "host",
           "port",
           "enabled"
+        ],
+        "type": "object"
+      },
+      "UpdateRowRequest": {
+        "properties": {
+          "primary_key": {
+            "additionalProperties": {},
+            "description": "Exact primary key column -> value map identifying the single target row.",
+            "propertyNames": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "values": {
+            "additionalProperties": {},
+            "description": "Non-empty column -> new value map to update.",
+            "propertyNames": {
+              "type": "string"
+            },
+            "type": "object"
+          }
+        },
+        "required": [
+          "primary_key",
+          "values"
         ],
         "type": "object"
       },
@@ -44585,6 +47500,102 @@
           "unavailable"
         ],
         "type": "string"
+      },
+      "UserMcpTelemetry": {
+        "description": "Per-user MCP handshake, tool call, and self-reported skill telemetry snapshot.",
+        "properties": {
+          "last_client_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "last_client_version": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "last_initialize_at": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "last_key_id": {
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "last_skill_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "last_skill_seen_at": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "last_tool_call_at": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "last_tool_error_at": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "last_tool_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "last_tools_list_at": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "last_write_enabled": {
+            "type": "boolean"
+          },
+          "total_initialize_count": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "total_tool_calls": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "total_tool_errors": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "last_write_enabled",
+          "total_initialize_count",
+          "total_tool_calls",
+          "total_tool_errors"
+        ],
+        "type": "object"
       },
       "UserResponse": {
         "properties": {
@@ -46904,6 +49915,263 @@
         ]
       }
     },
+    "/ai/approvals": {
+      "get": {
+        "operationId": "list_ai_approvals",
+        "parameters": [
+          {
+            "description": "Optional status filter (pending, executed, rejected, expired, failed, unknown)",
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Page number (default: 1)",
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Page size (default: 20, max: 100)",
+            "in": "query",
+            "name": "page_size",
+            "required": false,
+            "schema": {
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiApprovalListResponse"
+                }
+              }
+            },
+            "description": "List of guarded AI action approvals"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ],
+        "tags": [
+          "AI Approvals"
+        ],
+        "x-maturity": "beta"
+      }
+    },
+    "/ai/approvals/{id}/approve": {
+      "post": {
+        "operationId": "approve_ai_action",
+        "parameters": [
+          {
+            "description": "Approval UUID",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiApprovalResponse"
+                }
+              }
+            },
+            "description": "Guarded AI action approved and executed"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden (non-browser session, CSRF failure, or dual-principal permission denied)"
+          },
+          "404": {
+            "description": "Approval not found"
+          },
+          "409": {
+            "description": "Approval already decided or expired"
+          },
+          "428": {
+            "description": "Recent MFA verification required"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ],
+        "tags": [
+          "AI Approvals"
+        ],
+        "x-maturity": "beta"
+      }
+    },
+    "/ai/approvals/{id}/reject": {
+      "post": {
+        "operationId": "reject_ai_action",
+        "parameters": [
+          {
+            "description": "Approval UUID",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/AiApprovalDecisionRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiApprovalResponse"
+                }
+              }
+            },
+            "description": "Guarded AI action rejected"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden (non-browser session or CSRF failure)"
+          },
+          "404": {
+            "description": "Approval not found"
+          },
+          "409": {
+            "description": "Approval already decided or expired"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ],
+        "tags": [
+          "AI Approvals"
+        ],
+        "x-maturity": "beta"
+      }
+    },
+    "/ai/mcp/diagnostics": {
+      "get": {
+        "operationId": "get_mcp_diagnostics",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/McpDiagnosticsResponse"
+                }
+              }
+            },
+            "description": "MCP diagnostics snapshot"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Insufficient permissions"
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ],
+        "summary": "`GET /api/ai/mcp/diagnostics` — live MCP server readiness and per-user\nhandshake / tool-call / declared-skill telemetry.",
+        "tags": [
+          "MCP Diagnostics"
+        ],
+        "x-maturity": "beta"
+      }
+    },
+    "/ai/mcp/selftest": {
+      "post": {
+        "operationId": "run_mcp_selftest",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/McpSelfTestResponse"
+                }
+              }
+            },
+            "description": "In-process MCP self-test result"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Insufficient permissions"
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ],
+        "summary": "`POST /api/ai/mcp/selftest` — run an in-process MCP component check\n(`feature_flag` -> `initialize` -> `tools/list` -> read-only `webcasa --help`\n-> `approval_queue`). Short-circuits dependent steps when MCP is disabled.",
+        "tags": [
+          "MCP Diagnostics"
+        ],
+        "x-maturity": "beta"
+      }
+    },
     "/api-keys": {
       "get": {
         "operationId": "list_api_keys",
@@ -47065,6 +50333,59 @@
           },
           "401": {
             "description": "Unauthorized"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ],
+        "tags": [
+          "API Keys"
+        ]
+      }
+    },
+    "/api-keys/presets": {
+      "post": {
+        "operationId": "create_ai_preset_api_key",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateAiPresetApiKeyRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreateApiKeyResponse"
+                }
+              }
+            },
+            "description": "Short-lived AI preset pass created"
+          },
+          "400": {
+            "description": "Bad request: missing project_id for project_deploy or invalid ttl_hours"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden: requires interactive human browser session and same-origin request"
+          },
+          "409": {
+            "description": "Conflict - API key name already exists"
+          },
+          "428": {
+            "description": "Recent MFA verification required"
           },
           "500": {
             "description": "Internal server error"
@@ -47548,6 +50869,30 @@
         ]
       }
     },
+    "/auth/captcha/challenge": {
+      "get": {
+        "operationId": "get_auth_captcha_challenge",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CaptchaChallengeResponse"
+                }
+              }
+            },
+            "description": "ALTCHA proof-of-work challenge (or required=false when skipped)"
+          },
+          "503": {
+            "description": "Security verification configuration unavailable"
+          }
+        },
+        "tags": [
+          "Authentication"
+        ],
+        "x-maturity": "experimental"
+      }
+    },
     "/auth/cli/device/approve": {
       "post": {
         "operationId": "cli_device_approve",
@@ -47845,6 +51190,9 @@
             },
             "description": "Login successful, session cookie set"
           },
+          "400": {
+            "description": "Security verification required, expired, or invalid"
+          },
           "401": {
             "description": "Invalid credentials, or the account's role requires MFA enrollment that has not been completed"
           },
@@ -48061,6 +51409,9 @@
               }
             },
             "description": "Reset email sent if account exists"
+          },
+          "400": {
+            "description": "Security verification required, expired, or invalid"
           },
           "503": {
             "description": "Email service not configured"
@@ -52140,6 +55491,53 @@
         ]
       }
     },
+    "/deployments/plan": {
+      "post": {
+        "operationId": "plan_deployment_intent",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeployIntentPlanRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeployIntentPlanResponse"
+                }
+              }
+            },
+            "description": "Read-only deployment intent plan generated without cloning or mutating state"
+          },
+          "400": {
+            "description": "Bad request: unsupported URL, oversized compose YAML, or missing input"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ],
+        "tags": [
+          "Deployments"
+        ]
+      }
+    },
     "/deployments/{id}/metrics": {
       "get": {
         "operationId": "DeploymentMetricsGetRange",
@@ -53639,6 +57037,85 @@
         ]
       }
     },
+    "/domains/certificate-audit": {
+      "get": {
+        "description": "Inspects only public X.509 PEM chains stored in the database (never reads\nprivate keys or performs outbound network calls). Reports key/signature\nalgorithms, CA/B Forum phased validity limits, and Chrome 2027-03-15\n`serverAuth`-only EKU readiness.",
+        "operationId": "list_certificate_audits",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page_size",
+            "required": false,
+            "schema": {
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainCertificateAuditListResponse"
+                }
+              }
+            },
+            "description": "Offline certificate audit results"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Insufficient permissions"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ],
+        "summary": "Audit stored domain certificates offline for 2027-03 readiness",
+        "tags": [
+          "Domains"
+        ]
+      }
+    },
     "/domains/on-demand-certs": {
       "get": {
         "description": "Returns rows from the append-only `on_demand_cert_attempts` audit log\n(ADR-018 §5), newest first, each joined with the current authoritative cert\nstate (`status`, `expiration_time`, `backoff_until`) from the `domains` row.\nThis backs the console \"Certificates\" surface. No certificate or private-key\nmaterial is returned — only audit metadata.",
@@ -54075,6 +57552,85 @@
           }
         ],
         "summary": "Finalize ACME order for a domain",
+        "tags": [
+          "Domains"
+        ]
+      }
+    },
+    "/domains/{domain_id}/pqc-probe": {
+      "post": {
+        "description": "Connects ONLY to the instance's own trusted local TLS listener with SNI set\nto the registered domain (never accepts user-supplied hosts or URLs). Skips\nhandshake whenever the domain has no active, unexpired certificate stored so\nthe probe can never trigger on-demand ACME issuance.",
+        "operationId": "probe_domain_pqc",
+        "parameters": [
+          {
+            "description": "Registered domain ID",
+            "in": "path",
+            "name": "domain_id",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LocalTlsProbeOutcome"
+                }
+              }
+            },
+            "description": "Loopback TLS 1.3 PQC probe outcome"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Insufficient permissions"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Domain not found"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ],
+        "summary": "Probe the local Pingora HTTPS listener for TLS 1.3 hybrid PQC negotiation",
         "tags": [
           "Domains"
         ]
@@ -55422,6 +58978,472 @@
         ]
       }
     },
+    "/external-services/{id}/api-gateway": {
+      "get": {
+        "operationId": "get_service_api_gateway",
+        "parameters": [
+          {
+            "description": "External service ID",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiGatewayStatus"
+                }
+              }
+            },
+            "description": "API gateway status (PostgREST & Edge HTTP SQL)"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Service not found"
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ],
+        "tags": [
+          "External Services"
+        ]
+      },
+      "put": {
+        "operationId": "update_service_api_gateway",
+        "parameters": [
+          {
+            "description": "External service ID",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateApiGatewayInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiGatewayStatus"
+                }
+              }
+            },
+            "description": "Updated API gateway configuration"
+          },
+          "400": {
+            "description": "Invalid configuration or unsupported service"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Service not found"
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ],
+        "tags": [
+          "External Services"
+        ]
+      }
+    },
+    "/external-services/{id}/api-gateway/http-sql/token": {
+      "post": {
+        "operationId": "mint_http_sql_token",
+        "parameters": [
+          {
+            "description": "External service ID",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MintedHttpSqlToken"
+                }
+              }
+            },
+            "description": "One-time minted Edge HTTP SQL bearer token (Cache-Control: no-store)"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "503": {
+            "description": "Edge HTTP SQL disabled"
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ],
+        "tags": [
+          "External Services"
+        ]
+      }
+    },
+    "/external-services/{id}/api-gateway/postgrest/tokens": {
+      "post": {
+        "operationId": "mint_postgrest_tokens",
+        "parameters": [
+          {
+            "description": "External service ID",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MintPostgrestTokensRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MintedPostgrestTokens"
+                }
+              }
+            },
+            "description": "One-time minted PostgREST JWTs (Cache-Control: no-store)"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "503": {
+            "description": "PostgREST disabled"
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ],
+        "tags": [
+          "External Services"
+        ]
+      }
+    },
+    "/external-services/{id}/branch/extend": {
+      "post": {
+        "operationId": "extend_service_branch_ttl",
+        "parameters": [
+          {
+            "description": "Branch external service ID",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExtendBranchTtlRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BranchSummaryResponse"
+                }
+              }
+            },
+            "description": "Branch TTL extended"
+          },
+          "400": {
+            "description": "Invalid TTL"
+          },
+          "404": {
+            "description": "Branch not found"
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ],
+        "tags": [
+          "External Services"
+        ]
+      }
+    },
+    "/external-services/{id}/branch/promote": {
+      "post": {
+        "operationId": "promote_service_branch",
+        "parameters": [
+          {
+            "description": "Branch external service ID",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BranchSummaryResponse"
+                }
+              }
+            },
+            "description": "Temporary branch promoted to permanent database"
+          },
+          "404": {
+            "description": "Branch not found"
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ],
+        "tags": [
+          "External Services"
+        ]
+      }
+    },
+    "/external-services/{id}/branches": {
+      "get": {
+        "operationId": "get_service_branches",
+        "parameters": [
+          {
+            "description": "External service ID",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BranchOverviewResponse"
+                }
+              }
+            },
+            "description": "Branch lineage and child branches"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Insufficient permissions"
+          },
+          "404": {
+            "description": "Service not found"
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ],
+        "tags": [
+          "External Services"
+        ]
+      },
+      "post": {
+        "operationId": "create_service_branch",
+        "parameters": [
+          {
+            "description": "Parent external service ID",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateBranchRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BranchSummaryResponse"
+                }
+              }
+            },
+            "description": "Isolated database branch created and cloned"
+          },
+          "400": {
+            "description": "Validation or eligibility error"
+          },
+          "403": {
+            "description": "Insufficient permissions"
+          },
+          "404": {
+            "description": "Parent service not found"
+          },
+          "429": {
+            "description": "Too many concurrent branch clones"
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ],
+        "tags": [
+          "External Services"
+        ]
+      }
+    },
+    "/external-services/{id}/branches/register-restored": {
+      "post": {
+        "operationId": "register_restored_service_branch",
+        "parameters": [
+          {
+            "description": "Parent external service ID",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegisterRestoredBranchRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BranchSummaryResponse"
+                }
+              }
+            },
+            "description": "Registered S3-restored service as tracked branch"
+          },
+          "400": {
+            "description": "Invalid branch name/TTL, cycle, or engine mismatch"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Parent or child service not found"
+          },
+          "409": {
+            "description": "Child already registered or branch name already exists"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ],
+        "tags": [
+          "External Services"
+        ]
+      }
+    },
     "/external-services/{id}/cluster-health": {
       "get": {
         "description": "Reads pg_auto_failover's `pgautofailover.node` table from the cluster's\nmonitor (TLS, autoctl_node) and joins each member with its\n`pg_stat_replication` row from the current primary. Returns one row per\ndata member with role/state, sync state, and replay lag.\n\nReturns `200` with `monitor_error` set when the monitor is briefly\nunreachable (UI surfaces it as a banner above the table); the table\nitself is empty in that case. Returns `400` for non-cluster services.",
@@ -56073,6 +60095,52 @@
           }
         },
         "summary": "Reveal a service's basic environment variables in plaintext, before it is\nlinked to any project. Used by the new-project wizard to fill a detected\nvariable (e.g. `DATABASE_URL`) from a service the user just picked or\ncreated — every successful reveal is recorded, matching the audited\nsingle-variable reveal used once a service is project-linked.",
+        "tags": [
+          "External Services"
+        ]
+      }
+    },
+    "/external-services/{id}/extensions/pgvector": {
+      "post": {
+        "operationId": "enable_pgvector_extension",
+        "parameters": [
+          {
+            "description": "External service ID",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnablePgvectorResponse"
+                }
+              }
+            },
+            "description": "pgvector extension enabled"
+          },
+          "400": {
+            "description": "Service is not a running PostgreSQL instance or image lacks pgvector"
+          },
+          "403": {
+            "description": "Insufficient permissions"
+          },
+          "404": {
+            "description": "Service not found"
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ],
         "tags": [
           "External Services"
         ]
@@ -57446,6 +61514,64 @@
         ]
       }
     },
+    "/external-services/{id}/performance-advisor": {
+      "get": {
+        "operationId": "get_service_performance_advisor",
+        "parameters": [
+          {
+            "description": "External service ID",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PgPerformanceAdvisorReport"
+                }
+              }
+            },
+            "description": "PostgreSQL performance & index advisor report (no raw SQL text)"
+          },
+          "400": {
+            "description": "Unsupported service or service not running"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Service not found"
+          },
+          "500": {
+            "description": "Internal server error"
+          },
+          "502": {
+            "description": "PostgreSQL engine error"
+          },
+          "504": {
+            "description": "Advisor query timed out"
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ],
+        "tags": [
+          "External Services"
+        ]
+      }
+    },
     "/external-services/{id}/preview-environment-masked": {
       "get": {
         "operationId": "get_service_preview_environment_variables_masked",
@@ -58008,6 +62134,341 @@
         ]
       }
     },
+    "/external-services/{id}/public-endpoint": {
+      "get": {
+        "operationId": "get_public_endpoint",
+        "parameters": [
+          {
+            "description": "External service ID",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicEndpointStatusResponse"
+                }
+              }
+            },
+            "description": "Public TLS endpoint status and masked connection templates"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Insufficient permissions"
+          },
+          "404": {
+            "description": "Service not found"
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ],
+        "tags": [
+          "External Services"
+        ]
+      },
+      "put": {
+        "operationId": "update_public_endpoint",
+        "parameters": [
+          {
+            "description": "External service ID",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdatePublicEndpointRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicEndpointStatusResponse"
+                }
+              }
+            },
+            "description": "Public endpoint updated and reconciled"
+          },
+          "400": {
+            "description": "Validation or eligibility error"
+          },
+          "403": {
+            "description": "Instance administrator required"
+          },
+          "404": {
+            "description": "Service not found"
+          },
+          "409": {
+            "description": "Port conflict"
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ],
+        "tags": [
+          "External Services"
+        ]
+      }
+    },
+    "/external-services/{id}/public-endpoint/ca.pem": {
+      "get": {
+        "operationId": "download_public_endpoint_ca",
+        "parameters": [
+          {
+            "description": "External service ID",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Managed-services public CA certificate PEM"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Insufficient permissions"
+          },
+          "404": {
+            "description": "Service or CA not found"
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ],
+        "tags": [
+          "External Services"
+        ]
+      }
+    },
+    "/external-services/{id}/public-endpoint/credentials": {
+      "post": {
+        "operationId": "mint_public_postgres_credential",
+        "parameters": [
+          {
+            "description": "External service ID",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicCredentialMintResponse"
+                }
+              }
+            },
+            "description": "Dedicated public PostgreSQL role minted/rotated; password returned ONCE"
+          },
+          "400": {
+            "description": "Only supported for running local standalone PostgreSQL"
+          },
+          "403": {
+            "description": "Instance administrator required"
+          },
+          "404": {
+            "description": "Service not found"
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ],
+        "tags": [
+          "External Services"
+        ]
+      }
+    },
+    "/external-services/{id}/public-endpoint/dns": {
+      "delete": {
+        "operationId": "unbind_public_endpoint_dns",
+        "parameters": [
+          {
+            "description": "External service ID",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicEndpointStatusResponse"
+                }
+              }
+            },
+            "description": "Managed DNS-Only record removed"
+          },
+          "403": {
+            "description": "Instance administrator required"
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ],
+        "tags": [
+          "External Services"
+        ]
+      },
+      "post": {
+        "operationId": "bind_public_endpoint_dns",
+        "parameters": [
+          {
+            "description": "External service ID",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BindCustomDnsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicEndpointStatusResponse"
+                }
+              }
+            },
+            "description": "DNS-Only A/AAAA record provisioned and SAN updated"
+          },
+          "400": {
+            "description": "Invalid hostname/IP or unmanaged DNS zone"
+          },
+          "403": {
+            "description": "Instance administrator required"
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ],
+        "tags": [
+          "External Services"
+        ]
+      }
+    },
+    "/external-services/{id}/readonly-query": {
+      "post": {
+        "operationId": "execute_readonly_query",
+        "parameters": [
+          {
+            "description": "External service ID",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReadonlyQueryRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReadonlyQueryResult"
+                }
+              }
+            },
+            "description": "Engine-enforced read-only query results (max 200 rows, 5s timeout)"
+          },
+          "400": {
+            "description": "Query rejected by validation or engine READ ONLY transaction"
+          },
+          "403": {
+            "description": "Insufficient permissions"
+          },
+          "404": {
+            "description": "Service not found"
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ],
+        "tags": [
+          "External Services"
+        ]
+      }
+    },
     "/external-services/{id}/resources": {
       "patch": {
         "description": "Persists the new caps to the encrypted config AND live-applies them\nvia Docker's update API. Memory and CPU can be hot-changed without a\nrestart on running containers; stopped containers also accept the\nupdate and pick up the new caps on next start.\n\nPass `null` (or omit) any field to leave it unlimited. A request where\nevery field is `null` removes any existing limits.\n\nThe response includes a per-container `applied[]` list so the caller\ncan tell which members got the update and which were skipped (e.g.,\ncontainer not yet created, or `docker update` rejected because the\nnew memory cap is below current usage).",
@@ -58560,6 +63021,49 @@
         ]
       }
     },
+    "/external-services/{id}/schema-overview": {
+      "get": {
+        "operationId": "get_service_schema_overview",
+        "parameters": [
+          {
+            "description": "External service ID",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SchemaOverview"
+                }
+              }
+            },
+            "description": "Read-only schema overview (tables and columns) for AI/MCP"
+          },
+          "403": {
+            "description": "Insufficient permissions"
+          },
+          "404": {
+            "description": "Service not found"
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ],
+        "tags": [
+          "External Services"
+        ]
+      }
+    },
     "/external-services/{id}/start": {
       "post": {
         "operationId": "start_service",
@@ -58684,6 +63188,278 @@
           }
         },
         "summary": "Stop an external service",
+        "tags": [
+          "External Services"
+        ]
+      }
+    },
+    "/external-services/{id}/tables/{schema}/{table}/rows": {
+      "delete": {
+        "operationId": "delete_service_table_row",
+        "parameters": [
+          {
+            "description": "External service ID",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "PostgreSQL schema name",
+            "in": "path",
+            "name": "schema",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "PostgreSQL table name",
+            "in": "path",
+            "name": "table",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeleteRowRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RowMutationResult"
+                }
+              }
+            },
+            "description": "Row deleted"
+          },
+          "400": {
+            "description": "Invalid PK"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Row or service not found"
+          },
+          "409": {
+            "description": "Constraint violation or deletion affected more than 1 row"
+          },
+          "413": {
+            "description": "Payload exceeds 256 KiB limit"
+          },
+          "500": {
+            "description": "Internal server error"
+          },
+          "502": {
+            "description": "PostgreSQL engine error"
+          },
+          "504": {
+            "description": "Row mutation timed out"
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ],
+        "tags": [
+          "External Services"
+        ]
+      },
+      "patch": {
+        "operationId": "update_service_table_row",
+        "parameters": [
+          {
+            "description": "External service ID",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "PostgreSQL schema name",
+            "in": "path",
+            "name": "schema",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "PostgreSQL table name",
+            "in": "path",
+            "name": "table",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateRowRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RowMutationResult"
+                }
+              }
+            },
+            "description": "Row updated"
+          },
+          "400": {
+            "description": "Invalid PK or column values"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Row or service not found"
+          },
+          "409": {
+            "description": "Constraint violation or mutation affected more than 1 row"
+          },
+          "413": {
+            "description": "Payload exceeds 256 KiB limit"
+          },
+          "500": {
+            "description": "Internal server error"
+          },
+          "502": {
+            "description": "PostgreSQL engine error"
+          },
+          "504": {
+            "description": "Row mutation timed out"
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ],
+        "tags": [
+          "External Services"
+        ]
+      },
+      "post": {
+        "operationId": "insert_service_table_row",
+        "parameters": [
+          {
+            "description": "External service ID",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "PostgreSQL schema name",
+            "in": "path",
+            "name": "schema",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "PostgreSQL table name",
+            "in": "path",
+            "name": "table",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InsertRowRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RowMutationResult"
+                }
+              }
+            },
+            "description": "Row inserted"
+          },
+          "400": {
+            "description": "Invalid row payload or non-editable table"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Service not found"
+          },
+          "409": {
+            "description": "Constraint violation"
+          },
+          "413": {
+            "description": "Payload exceeds 256 KiB limit"
+          },
+          "500": {
+            "description": "Internal server error"
+          },
+          "502": {
+            "description": "PostgreSQL engine error"
+          },
+          "504": {
+            "description": "Row mutation timed out"
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ],
         "tags": [
           "External Services"
         ]
@@ -76821,6 +81597,85 @@
         ]
       }
     },
+    "/projects/{project_id}/diagnostic-bundle": {
+      "get": {
+        "operationId": "get_project_diagnostic_bundle",
+        "parameters": [
+          {
+            "description": "Project ID",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Optional environment ID",
+            "in": "query",
+            "name": "environment_id",
+            "required": false,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Optional deployment ID",
+            "in": "query",
+            "name": "deployment_id",
+            "required": false,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Log tail lines per job (default 80, max 200)",
+            "in": "query",
+            "name": "log_tail_lines",
+            "required": false,
+            "schema": {
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectDiagnosticBundleResponse"
+                }
+              }
+            },
+            "description": "Best-effort redacted diagnostic bundle ready to review and share with an AI assistant"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Project not found"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ],
+        "tags": [
+          "Deployments"
+        ]
+      }
+    },
     "/projects/{project_id}/domain-delivery-bindings": {
       "get": {
         "description": "Newest first by default. `sort_by` accepts `created_at` (default),\n`hostname` or `updated_at`; `sort_order` accepts `asc` or `desc`\n(default), case-insensitive. Binding ID breaks ties in the same direction.\n`page_size` defaults to 20 and is clamped to 1..=100.",
@@ -89047,6 +93902,218 @@
         ]
       }
     },
+    "/security/baseline": {
+      "get": {
+        "operationId": "get_security_baseline",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SecurityBaselineResponse"
+                }
+              }
+            },
+            "description": "Current security baseline posture"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ],
+        "tags": [
+          "Settings"
+        ]
+      }
+    },
+    "/security/baseline/{check_id}/fix": {
+      "post": {
+        "operationId": "fix_security_baseline_check",
+        "parameters": [
+          {
+            "description": "Auto-fixable baseline check identifier",
+            "in": "path",
+            "name": "check_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SecurityBaselineFixResponse"
+                }
+              }
+            },
+            "description": "Zero-downtime baseline check hardened"
+          },
+          "400": {
+            "description": "Check is unknown or not auto-fixable"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ],
+        "tags": [
+          "Settings"
+        ]
+      }
+    },
+    "/security/deletion-locks": {
+      "get": {
+        "operationId": "list_deletion_locks",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeletionLockListResponse"
+                }
+              }
+            },
+            "description": "Active resource deletion protection locks"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ],
+        "tags": [
+          "Settings"
+        ]
+      }
+    },
+    "/security/deletion-locks/{resource_type}/{resource_id}": {
+      "put": {
+        "operationId": "set_deletion_lock",
+        "parameters": [
+          {
+            "description": "Resource type: project or external_service",
+            "in": "path",
+            "name": "resource_type",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Resource ID",
+            "in": "path",
+            "name": "resource_id",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetDeletionLockRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Deletion lock state updated"
+          },
+          "400": {
+            "description": "Invalid resource type or ID"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ],
+        "tags": [
+          "Settings"
+        ]
+      }
+    },
+    "/security/pqc-runtime": {
+      "get": {
+        "operationId": "get_pqc_runtime",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PqcRuntimeResponse"
+                }
+              }
+            },
+            "description": "TLS PQC runtime and ACME configuration summary"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Insufficient permissions"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ],
+        "summary": "Return the instance's TLS PQC policy, ACME issuance settings, observed proxy\nOpenSSL runtime posture, and outbound Rustls PQC capability.",
+        "tags": [
+          "Settings"
+        ]
+      }
+    },
     "/settings": {
       "get": {
         "operationId": "get_settings",
@@ -94129,6 +99196,10 @@
   ],
   "tags": [
     {
+      "description": "Invisible secure-by-default baseline and deletion protection locks",
+      "name": "Settings"
+    },
+    {
       "description": "Platform information and compatibility",
       "name": "Platform"
     },
@@ -94253,12 +99324,20 @@
       "name": "Workload Volumes"
     },
     {
+      "description": "Out-of-band human approval queue for guarded AI writes",
+      "name": "AI Approvals"
+    },
+    {
+      "description": "MCP & Skills connection telemetry and in-process component diagnostics",
+      "name": "MCP Diagnostics"
+    },
+    {
       "description": "Web.Casa AI Ops Memory (Turso F32_BLOB vector store) and embedding settings",
       "name": "Ops Memory"
     },
     {
-      "description": "Import workloads from external sources",
-      "name": "Imports"
+      "description": "Zero-clone deployment intent planner and redacted AI diagnostic bundles",
+      "name": "Deployments"
     },
     {
       "description": "Unified alarm history — list, summarise, acknowledge, resolve",
@@ -94307,6 +99386,10 @@
     {
       "description": "Static file serving endpoints",
       "name": "Files"
+    },
+    {
+      "description": "Import workloads from external sources",
+      "name": "Imports"
     }
   ]
 }

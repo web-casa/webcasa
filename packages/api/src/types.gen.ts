@@ -7,6 +7,11 @@ export type ClientOptions = {
   baseUrl: `${string}://${string}/api` | (string & {});
 };
 
+/**
+ * Private key algorithm used when generating ACME Certificate Signing Requests (CSRs).
+ */
+export type AcmeKeyAlgorithm = "ecdsa_p384" | "ecdsa_p256" | "rsa_2048";
+
 export type AcmeOrderResponse = {
   authorizations?: unknown;
   certificate_url?: string | null;
@@ -24,6 +29,11 @@ export type AcmeOrderResponse = {
   status: string;
   updated_at: string;
 };
+
+/**
+ * ACME certificate profile selection (`draft-ietf-acme-profiles`, e.g. Let's Encrypt profiles).
+ */
+export type AcmeProfile = "default" | "tlsserver" | "shortlived";
 
 /**
  * One actionable item returned by `GET /system/action-items`.
@@ -481,6 +491,35 @@ export type AiAgentTimelineRow = {
   request_count: number;
 };
 
+export type AiApprovalDecisionRequest = {
+  reason?: string | null;
+};
+
+export type AiApprovalListResponse = {
+  approvals: Array<AiApprovalResponse>;
+  pending_count: number;
+  total: number;
+};
+
+export type AiApprovalResponse = {
+  action_kind: string;
+  created_at: string;
+  decided_at?: string | null;
+  decided_by_user_id?: number | null;
+  expires_at: string;
+  id: string;
+  payload_sha256: string;
+  project_id?: number | null;
+  redacted_preview: unknown;
+  requested_by_key_id?: number | null;
+  requested_by_user_id: number;
+  result_summary?: string | null;
+  risk_tier: string;
+  status: string;
+  tool_name: string;
+  updated_at: string;
+};
+
 /**
  * Bounds on one AI chat turn.
  *
@@ -621,6 +660,15 @@ export type AiStatusBreakdownRow = {
    */
   status_class: string;
 };
+
+/**
+ * Server-enforced short-lived AI pass presets.
+ *
+ * Permissions and TTL ceilings are fixed on the server so clients cannot widen
+ * grants or mint long-lived credentials through the preset endpoint.
+ */
+export type AiTokenPreset =
+  "readonly_troubleshoot" | "project_deploy" | "security_audit";
 
 /**
  * Runtime limits for workspace file transfer and browser previews.
@@ -825,6 +873,33 @@ export type AnalyticsRetentionSettings = {
   visitor_days?: number | null;
 };
 
+/**
+ * Public API gateway status returned to the console & MCP (never contains secrets).
+ */
+export type ApiGatewayStatus = {
+  allowed_cidrs: Array<string>;
+  cors_allowed_origins: Array<string>;
+  http_sql_enabled: boolean;
+  http_sql_has_token: boolean;
+  http_sql_max_rows: number;
+  http_sql_mode: string;
+  http_sql_path: string;
+  http_sql_statement_timeout_ms: number;
+  http_sql_token_prefix?: string | null;
+  postgrest_allow_unauthenticated: boolean;
+  postgrest_anon_role: string;
+  postgrest_enabled: boolean;
+  postgrest_has_jwt_secret: boolean;
+  postgrest_max_rows: number;
+  postgrest_path: string;
+  postgrest_running: boolean;
+  postgrest_schemas: string;
+  service_id: number;
+  service_type: string;
+  supported: boolean;
+  unsupported_reason?: string | null;
+};
+
 export type ApiKeyListResponse = {
   api_keys: Array<ApiKeyResponse>;
   total: number;
@@ -838,6 +913,14 @@ export type ApiKeyResponse = {
   is_active: boolean;
   key_prefix: string;
   last_used_at?: string | null;
+  /**
+   * Optional deadline after which autonomous modes fall back to `guarded`.
+   */
+  mcp_autonomy_expires_at?: string | null;
+  /**
+   * Per-key MCP execution autonomy policy (`guarded`, `autonomous_no_delete`, `autonomous_full`).
+   */
+  mcp_autonomy_mode?: McpAutonomyMode;
   name: string;
   permissions?: Array<string> | null;
   /**
@@ -891,6 +974,7 @@ export type AppSettings = {
    * an older client round-tripping the whole document cannot flip it.
    */
   anonymous_telemetry_enabled?: boolean | null;
+  auth_captcha?: AuthCaptchaSettings | null;
   /**
    * Backup executor concurrency. Replaces
    * `TEMPS_BACKUP_EXECUTOR_MAX_CONCURRENT`; applied at the next restart.
@@ -1169,6 +1253,7 @@ export type AppSettings = {
    * upgrade never changes what an existing config means.
    */
   tenant_resource_ceilings?: TenantResourceCeilings;
+  tls_pqc_policy?: TlsPqcPolicy | null;
   /**
    * Allow the proxy to use forwarding headers from a loopback peer for
    * client IP attribution. `None` means an older client did not send the
@@ -1212,6 +1297,10 @@ export type AppSettingsResponse = {
    * addresses attached to them.
    */
   analytics_retention: AnalyticsRetentionSettings;
+  /**
+   * Built-in ALTCHA PoW verification settings for console login and password reset.
+   */
+  auth_captcha: AuthCaptchaSettings;
   /**
    * Backup executor concurrency. No sensitive content.
    */
@@ -1396,6 +1485,10 @@ export type AppSettingsResponse = {
    * directly. Unenforced by default.
    */
   tenant_resource_ceilings: TenantResourceCeilings;
+  /**
+   * Key-exchange group policy for the built-in Pingora HTTPS listener.
+   */
+  tls_pqc_policy: TlsPqcPolicy;
   /**
    * Database-backed opt-in; this is the sole control surface for every
    * proxy process, including a standalone `temps proxy`.
@@ -1636,6 +1729,40 @@ export type AuditLogUserInfo = {
    * User's name
    */
   name: string;
+};
+
+/**
+ * Computational difficulty tier for the built-in ALTCHA SHA-256 PoW challenge.
+ */
+export type AuthCaptchaDifficulty = "low" | "standard" | "high";
+
+/**
+ * When the built-in ALTCHA proof-of-work challenge is required on public
+ * credential endpoints (`/api/auth/login` and `/api/auth/password-reset/request`).
+ */
+export type AuthCaptchaMode = "always" | "after_failures";
+
+/**
+ * Settings for the built-in self-hosted ALTCHA PoW challenge on console
+ * authentication endpoints.
+ */
+export type AuthCaptchaSettings = {
+  /**
+   * Computational difficulty tier (`low`, `standard`, or `high`).
+   */
+  difficulty?: AuthCaptchaDifficulty;
+  /**
+   * Enable built-in ALTCHA proof-of-work verification. Enabled by default.
+   */
+  enabled?: boolean;
+  /**
+   * Failed-attempt threshold when `mode == after_failures` (valid range: 1..=20).
+   */
+  failure_threshold?: number;
+  /**
+   * Trigger mode (`always` or `after_failures`).
+   */
+  mode?: AuthCaptchaMode;
 };
 
 export type AuthResponse = {
@@ -1891,6 +2018,17 @@ export type BackupScheduleResponse = {
   updated_at: string;
 };
 
+export type BindCustomDnsRequest = {
+  /**
+   * Custom FQDN under an active managed DNS zone (e.g. `pg-prod.example.com`).
+   */
+  hostname: string;
+  /**
+   * Public IPv4 or IPv6 address of this server for the DNS-Only A/AAAA record.
+   */
+  target_ip: string;
+};
+
 /**
  * Authentication input for a Bitbucket Cloud provider. Use `access_token` for
  * a Repository or Workspace Access Token (PAT), or `username` + `app_password`
@@ -1915,6 +2053,15 @@ export type BitbucketAuthInput =
        */
       username: string;
     };
+
+export type BloatCandidate = {
+  dead_tuple_ratio: number;
+  dead_tuples: number;
+  live_tuples: number;
+  schema: string;
+  suggested_sql: string;
+  table: string;
+};
 
 /**
  * Settings of the managed Blob service (the RustFS container behind `/blob`).
@@ -1971,6 +2118,29 @@ export type BranchListResponse = {
    * missing.
    */
   truncated: boolean;
+};
+
+export type BranchOverviewResponse = {
+  child_branches: Array<BranchSummaryResponse>;
+  current_branch?: BranchSummaryResponse | null;
+  service_id: number;
+  service_type: string;
+  supported: boolean;
+  unsupported_reason?: string | null;
+};
+
+export type BranchSummaryResponse = {
+  branch_name: string;
+  clone_mode: string;
+  created_at: string;
+  expires_at?: string | null;
+  parent_service_id?: number | null;
+  parent_service_name?: string | null;
+  service_id: number;
+  service_name: string;
+  service_status: string;
+  service_type: string;
+  status: string;
 };
 
 /**
@@ -2187,6 +2357,75 @@ export type Candidate = {
 };
 
 /**
+ * Public challenge response returned by `GET /api/auth/captcha/challenge`.
+ */
+export type CaptchaChallengeResponse = {
+  /**
+   * Hash algorithm (`SHA-256`) when `required == true`.
+   */
+  algorithm?: string | null;
+  /**
+   * Hex-encoded target digest `SHA256(salt || number)`.
+   */
+  challenge?: string | null;
+  /**
+   * ISO 8601 UTC expiration timestamp.
+   */
+  expires_at?: string | null;
+  /**
+   * Upper bound for the solution search space.
+   */
+  maxnumber?: number | null;
+  /**
+   * Whether the caller must complete a PoW challenge before submitting.
+   */
+  required: boolean;
+  /**
+   * Random salt carrying `?expires=<unix_seconds>`.
+   */
+  salt?: string | null;
+  /**
+   * Server HMAC-SHA256 signature binding challenge, expiry, and client IP.
+   */
+  signature?: string | null;
+};
+
+export type CertAuditFinding = {
+  /**
+   * Stable machine-readable finding code for i18n rendering and automation.
+   */
+  code: string;
+  detail: string;
+  severity: CertFindingSeverity;
+};
+
+export type CertAuditLimitations = {
+  ct_sct_verification: string;
+  revocation_check: string;
+  trust_store_verification: string;
+  validity_uses_not_before_approximation: boolean;
+};
+
+/**
+ * Overall offline inspection outcome for a domain certificate.
+ *
+ * Intentionally avoids a `compliant` label that could be mistaken for full
+ * Chrome Root Store / CT / revocation verification.
+ */
+export type CertAuditStatus =
+  "no_findings" | "attention" | "action_required" | "unknown" | "unissued";
+
+export type CertChainEntrySummary = {
+  is_ca: boolean;
+  issuer: string;
+  not_after: string;
+  not_before: string;
+  public_key_algorithm: string;
+  signature_algorithm: string;
+  subject: string;
+};
+
+/**
  * Why the last certificate attempt for a domain failed.
  */
 export type CertFailureCause =
@@ -2199,6 +2438,8 @@ export type CertFailureCause =
   | "ca_transient"
   | "config"
   | "unknown";
+
+export type CertFindingSeverity = "info" | "attention" | "action_required";
 
 /**
  * Current on-demand cert status for a single hostname (ADR-018 §5). Backs
@@ -2218,6 +2459,18 @@ export type CertStatusResponse = {
    * Current cert lifecycle status from the `domains` row, when one exists.
    */
   status?: string | null;
+};
+
+/**
+ * Summary counts across the audited domains on this page / total domain count.
+ */
+export type CertificateAuditSummary = {
+  action_required_count: number;
+  attention_count: number;
+  no_findings_count: number;
+  total_domains: number;
+  unissued_count: number;
+  unknown_count: number;
 };
 
 /**
@@ -4485,6 +4738,26 @@ export type CostAnalysis = {
 export type CreatableServiceTypeRoute =
   "mariadb" | "mysql" | "mongodb" | "postgres" | "redis" | "valkey" | "tursodb";
 
+export type CreateAiPresetApiKeyRequest = {
+  /**
+   * Optional environment confinement for `project_deploy`.
+   */
+  environment_id?: number | null;
+  /**
+   * Optional custom label; defaults to a timestamped preset name.
+   */
+  name?: string | null;
+  preset: AiTokenPreset;
+  /**
+   * Required when `preset == "project_deploy"`; ignored/rejected for unscoped presets.
+   */
+  project_id?: number | null;
+  /**
+   * Optional lifetime in hours (must be in `1..=24`; defaults to the preset's TTL).
+   */
+  ttl_hours?: number | null;
+};
+
 export type CreateApiKeyRequest = {
   environment_id?: number | null;
   /**
@@ -4492,6 +4765,11 @@ export type CreateApiKeyRequest = {
    * year after creation when left out: API keys always expire.
    */
   expires_at?: string | null;
+  /**
+   * Optional deadline after which autonomous modes silently fall back to `guarded`.
+   */
+  mcp_autonomy_expires_at?: string | null;
+  mcp_autonomy_mode?: McpAutonomyMode | null;
   /**
    * Up to 255 characters, unique among the caller's keys. Surrounding
    * whitespace is trimmed; a blank name is refused.
@@ -4522,6 +4800,8 @@ export type CreateApiKeyResponse = {
   expires_at?: string | null;
   id: number;
   key_prefix: string;
+  mcp_autonomy_expires_at?: string | null;
+  mcp_autonomy_mode?: McpAutonomyMode;
   name: string;
   permissions?: Array<string> | null;
   /**
@@ -4587,6 +4867,21 @@ export type CreateBitbucketRequest = {
    * Display name for this provider.
    */
   name: string;
+};
+
+export type CreateBranchRequest = {
+  /**
+   * Short branch slug (e.g. `pr-42`, `staging`, `ai-test`).
+   */
+  branch_name: string;
+  /**
+   * `"full"` (default, schema + data) or `"schema_only"`.
+   */
+  clone_mode?: string | null;
+  /**
+   * Optional TTL in minutes (15..=43200). Omit or null for a permanent branch.
+   */
+  ttl_minutes?: number | null;
 };
 
 export type CreateCloudflareProviderRequest = {
@@ -6076,6 +6371,15 @@ export type DefaultReach = {
   way: ReachWay;
 };
 
+export type DeleteRowRequest = {
+  /**
+   * Exact primary key column -> value map identifying the single target row.
+   */
+  primary_key: {
+    [key: string]: unknown;
+  };
+};
+
 export type DeletedEnvironmentVolumeResponse = {
   /**
    * Why the data was kept, when it was.
@@ -6086,6 +6390,18 @@ export type DeletedEnvironmentVolumeResponse = {
    */
   backing_removed: boolean;
   volume: EnvironmentVolumeResponse;
+};
+
+export type DeletionLockEntry = {
+  created_at: string;
+  locked_by_user_id: number;
+  reason?: string | null;
+  resource_id: number;
+  resource_type: string;
+};
+
+export type DeletionLockListResponse = {
+  locks: Array<DeletionLockEntry>;
 };
 
 export type DeliveryCapabilityResponse = {
@@ -6242,6 +6558,47 @@ export type DeployFromStaticRequest = {
    * Static bundle ID (required)
    */
   static_bundle_id: number;
+};
+
+export type DeployIntentDatabaseRequirement = {
+  existing_candidates: Array<ExistingManagedServiceCandidate>;
+  reason: string;
+  service_type: string;
+};
+
+export type DeployIntentPlanRequest = {
+  /**
+   * Optional branch name for repository inspection.
+   */
+  branch?: string | null;
+  /**
+   * Optional pasted docker-compose.yml content (<= 256 KiB).
+   */
+  compose_yaml?: string | null;
+  /**
+   * Optional container image reference (e.g. `ghcr.io/org/app:latest`).
+   */
+  docker_image?: string | null;
+  /**
+   * Optional project name override.
+   */
+  project_name?: string | null;
+  /**
+   * Optional public GitHub or GitLab HTTPS repository URL (zero git clone).
+   */
+  repo_url?: string | null;
+};
+
+export type DeployIntentPlanResponse = {
+  build_strategy: string;
+  detected_runtime: string;
+  exposed_port: number;
+  required_databases: Array<DeployIntentDatabaseRequirement>;
+  source_kind: string;
+  suggested_env_keys: Array<string>;
+  suggested_name: string;
+  summary: string;
+  warnings: Array<string>;
 };
 
 /**
@@ -7022,6 +7379,30 @@ export type DetectionView = {
    * values or token claims.
    */
   local_artifacts: Array<ExpiringArtifact>;
+};
+
+export type DiagnosticBundleContainerSummary = {
+  container_name: string;
+  error_message?: string | null;
+  exit_code?: number | null;
+  health_state: string;
+  oom_killed?: boolean | null;
+  status?: string | null;
+};
+
+export type DiagnosticBundleJobSummary = {
+  error_message?: string | null;
+  job_type: string;
+  log_tail?: string | null;
+  log_truncated: boolean;
+  name: string;
+  status: string;
+};
+
+export type DiagnosticBundleQuery = {
+  deployment_id?: number | null;
+  environment_id?: number | null;
+  log_tail_lines?: number | null;
 };
 
 /**
@@ -8129,6 +8510,35 @@ export type DockerfileVariant = "file" | "custom" | "workflow-worker";
  */
 export type DomainAction = "import" | "skip";
 
+export type DomainCertificateAudit = {
+  audit_status: CertAuditStatus;
+  chain_entries: Array<CertChainEntrySummary>;
+  chain_length: number;
+  days_remaining?: number | null;
+  domain: string;
+  domain_id: number;
+  domain_status: string;
+  eku_has_client_auth?: boolean | null;
+  eku_has_server_auth?: boolean | null;
+  findings: Array<CertAuditFinding>;
+  issuer_cn?: string | null;
+  issuer_org?: string | null;
+  leaf_key_algorithm?: string | null;
+  leaf_signature_algorithm?: string | null;
+  limitations: CertAuditLimitations;
+  not_after?: string | null;
+  not_before?: string | null;
+  validity_days?: number | null;
+};
+
+export type DomainCertificateAuditListResponse = {
+  items: Array<DomainCertificateAudit>;
+  page: number;
+  page_size: number;
+  summary: CertificateAuditSummary;
+  total: number;
+};
+
 /**
  * Policy for future certificate orders. Saving it never changes the serving certificate.
  */
@@ -8467,9 +8877,14 @@ export type EmailConfig = {
 };
 
 /**
- * Request body carrying just an email address (password-reset request).
+ * Request body carrying an email address (password-reset request).
  */
 export type EmailRequest = {
+  /**
+   * Optional Base64-encoded ALTCHA v1 proof-of-work solution payload.
+   * Required when built-in login PoW verification is active.
+   */
+  captcha_payload?: string | null;
   email: string;
 };
 
@@ -8502,6 +8917,13 @@ export type EnablePgStatStatementsResponse = {
    * Human-readable message confirming the action.
    */
   message: string;
+};
+
+export type EnablePgvectorResponse = {
+  database: string;
+  enabled: boolean;
+  message: string;
+  service_id: number;
 };
 
 /**
@@ -9156,6 +9578,13 @@ export type ExecuteOperationRequest = {
   operation: string;
 };
 
+export type ExistingManagedServiceCandidate = {
+  id: number;
+  name: string;
+  service_type: string;
+  status: string;
+};
+
 export type ExpirationRule = {
   field: ResponseField;
   warning_days: Array<number>;
@@ -9201,6 +9630,13 @@ export type ExplorerSupportResponse = {
    * Whether the service supports query explorer functionality
    */
   supported: boolean;
+};
+
+export type ExtendBranchTtlRequest = {
+  /**
+   * Minutes to add to the branch expiration (15..=43200).
+   */
+  add_minutes: number;
 };
 
 export type ExternalImageResponse = {
@@ -10359,6 +10795,44 @@ export type HttpChecksCapabilities = {
   detection_rule_count: number;
 };
 
+export type HttpSqlMode = "read_only" | "read_write";
+
+export type HttpSqlQueryResult = {
+  affected_rows?: number | null;
+  columns: Array<string>;
+  duration_ms: number;
+  row_count: number;
+  rows: Array<Array<unknown>>;
+  truncated: boolean;
+};
+
+export type HttpSqlRequest = {
+  /**
+   * Positional parameters (`$1`, `$2`, ...) for `query`.
+   */
+  params?: Array<unknown>;
+  /**
+   * Single parameterized SQL statement (mutually exclusive with `transaction`).
+   */
+  query?: string | null;
+  /**
+   * Atomic transaction batch (max 20 statements, mutually exclusive with `query`).
+   */
+  transaction?: Array<HttpSqlStatementInput> | null;
+};
+
+export type HttpSqlResponse = {
+  mode: string;
+  result?: HttpSqlQueryResult | null;
+  results?: Array<HttpSqlQueryResult> | null;
+  total_duration_ms: number;
+};
+
+export type HttpSqlStatementInput = {
+  params?: Array<unknown>;
+  query: string;
+};
+
 /**
  * What coordination did for this project in the last 30 days.
  */
@@ -11155,6 +11629,15 @@ export type InitializationFailure = {
 export type InitializationFailureKind =
   "store_init_failed" | "restart_loop" | "timeout";
 
+export type InsertRowRequest = {
+  /**
+   * Column name -> JSON value map to insert.
+   */
+  values: {
+    [key: string]: unknown;
+  };
+};
+
 /**
  * Create a template.
  */
@@ -11429,6 +11912,8 @@ export type LatestDeploymentMediaResponseItem = {
 export type LetsEncryptSettings = {
   email?: string | null;
   environment?: string;
+  key_algorithm?: AcmeKeyAlgorithm | null;
+  profile?: AcmeProfile | null;
 };
 
 export type LinkServiceRequest = {
@@ -11448,6 +11933,12 @@ export type LinkServiceRequest = {
     [key: string]: string;
   };
   project_id: number;
+};
+
+export type ListAiApprovalsQuery = {
+  page?: number | null;
+  page_size?: number | null;
+  status?: string | null;
 };
 
 export type ListApiKeysQuery = {
@@ -11679,7 +12170,43 @@ export type LocalCheckSpec = {
   warning_days?: Array<number>;
 };
 
+/**
+ * Typed result returned by a loopback TLS 1.3 PQC handshake probe.
+ */
+export type LocalTlsProbeOutcome = {
+  cipher?: string | null;
+  detail?: string | null;
+  domain: string;
+  negotiated_group?: string | null;
+  /**
+   * Always `false` for loopback probes that bypass public PKI verification;
+   * confirms only that this listener negotiated the reported protocol/group.
+   */
+  peer_trust_verified: boolean;
+  pqc_status: PqcNegotiationState;
+  probed_at: string;
+  protocol?: string | null;
+  status: LocalTlsProbeStatus;
+};
+
+/**
+ * Outcome category for an on-demand loopback TLS 1.3 PQC handshake probe.
+ */
+export type LocalTlsProbeStatus =
+  | "ok"
+  | "certificate_unavailable"
+  | "listener_disabled"
+  | "unsupported_topology"
+  | "handshake_failed"
+  | "timeout"
+  | "rate_limited";
+
 export type LoginRequest = {
+  /**
+   * Optional Base64-encoded ALTCHA v1 proof-of-work solution payload.
+   * Required when built-in login PoW verification is active.
+   */
+  captcha_payload?: string | null;
   email: string;
   password: string;
 };
@@ -11824,6 +12351,55 @@ export type ManualActionTiming =
   "before-migration" | "after-migration" | "within-hours";
 
 export type Maturity = "stable" | "beta" | "experimental";
+
+/**
+ * Per-API-key MCP write execution autonomy policy.
+ *
+ * Always fails closed to [`McpAutonomyMode::Guarded`] on unknown or expired
+ * values.
+ */
+export type McpAutonomyMode =
+  "guarded" | "autonomous_no_delete" | "autonomous_full";
+
+/**
+ * Diagnostics overview returned by `GET /api/ai/mcp/diagnostics`.
+ */
+export type McpDiagnosticsResponse = {
+  approval_queue_registered: boolean;
+  extension_count: number;
+  extension_tool_names: Array<string>;
+  mcp_enabled: boolean;
+  read_tool_count: number;
+  setup_path: string;
+  user_telemetry?: UserMcpTelemetry | null;
+  write_enabled: boolean;
+  /**
+   * Number of additional tools advertised only when write mode is enabled.
+   */
+  write_only_tool_count: number;
+};
+
+/**
+ * Result of `POST /api/ai/mcp/selftest`.
+ */
+export type McpSelfTestResponse = {
+  checked_at: string;
+  passed: boolean;
+  steps: Array<McpSelfTestStep>;
+  total_latency_ms: number;
+};
+
+/**
+ * Individual check step inside `POST /api/ai/mcp/selftest`.
+ */
+export type McpSelfTestStep = {
+  detail: string;
+  id: string;
+  label: string;
+  latency_ms: number;
+  passed: boolean;
+  skipped: boolean;
+};
 
 /**
  * MCP server settings (ADR-039).
@@ -12161,6 +12737,47 @@ export type MintEnrollmentTokenResponse = {
    * The plaintext enrollment token — shown only once, save it now.
    */
   token: string;
+};
+
+export type MintPostgrestTokensRequest = {
+  /**
+   * Also mint a `wc_service_role` (`BYPASSRLS`) token for server-side callers
+   * (requires Admin role).
+   */
+  include_service_role?: boolean;
+  /**
+   * Rotate the underlying HS256 JWT signing secret (invalidates all old tokens).
+   */
+  rotate_secret?: boolean;
+  /**
+   * Token lifetime in days (1..=90, default 7).
+   */
+  ttl_days?: number | null;
+};
+
+/**
+ * One-time minted Edge HTTP SQL bearer token (returned once with `Cache-Control: no-store`).
+ */
+export type MintedHttpSqlToken = {
+  mode: string;
+  service_id: number;
+  sql_path: string;
+  token: string;
+  token_prefix: string;
+};
+
+/**
+ * One-time minted PostgREST JWTs (returned once with `Cache-Control: no-store`).
+ */
+export type MintedPostgrestTokens = {
+  anon_token: string;
+  audience: string;
+  expires_at: string;
+  issuer: string;
+  rest_path: string;
+  rotated_jwt_secret: boolean;
+  service_id: number;
+  service_role_token?: string | null;
 };
 
 /**
@@ -14289,6 +14906,20 @@ export type PermissionInfo = {
   name: string;
 };
 
+export type PgPerformanceAdvisorReport = {
+  active_connections: number;
+  bloat_candidates: Array<BloatCandidate>;
+  cache_hit_ratio: number;
+  database: string;
+  deadlocks: number;
+  high_seq_scan_tables: Array<SeqScanCandidate>;
+  service_id: number;
+  slow_query_summary: SlowQueryAggregateSummary;
+  stats_reset_at?: string | null;
+  temp_bytes: number;
+  unused_indexes: Array<UnusedIndexCandidate>;
+};
+
 export type PgUpgradeLogResponse = {
   content: string;
   log_id: string;
@@ -14690,6 +15321,40 @@ export type PostgresWalHealth = {
    * Computed warnings, ordered by severity (critical first).
    */
   warnings: Array<WalWarning>;
+};
+
+/**
+ * Three-state classification of the negotiated TLS key-exchange group.
+ * Never collapses an unreadable/unknown group into `classical_only`.
+ */
+export type PqcNegotiationState = "hybrid_pqc" | "classical_only" | "unknown";
+
+/**
+ * Persisted PQC/ACME settings paired with the observed proxy TLS runtime
+ * snapshot and outbound Rustls provider capability.
+ */
+export type PqcRuntimeResponse = {
+  /**
+   * Persisted ACME CSR key algorithm (`ecdsa_p384`, `ecdsa_p256`, or `rsa_2048`).
+   */
+  acme_key_algorithm: AcmeKeyAlgorithm;
+  /**
+   * Persisted ACME profile (`default`, `tlsserver`, or `shortlived`).
+   */
+  acme_profile: AcmeProfile;
+  /**
+   * Persisted TLS key-exchange policy in the database (`pqc_preferred` or `classical_only`).
+   */
+  configured_policy: TlsPqcPolicy;
+  /**
+   * Whether this process's outbound Rustls `CryptoProvider` (`aws-lc-rs`) advertises
+   * hybrid post-quantum key exchange (`X25519MLKEM768`).
+   */
+  outbound_rustls_pqc_capable: boolean;
+  /**
+   * Observed runtime state of the Pingora HTTPS listener (separated from persisted config).
+   */
+  proxy_runtime: ProxyTlsRuntimeSnapshot;
 };
 
 /**
@@ -15122,6 +15787,19 @@ export type ProjectDeliverySettingsResponse = {
   effective_default_profile?: DeliveryProfileResponse | null;
   environment_overrides: Array<EnvironmentDeliveryOverride>;
   project_id: number;
+};
+
+export type ProjectDiagnosticBundleResponse = {
+  containers: Array<DiagnosticBundleContainerSummary>;
+  deployment_slug?: string | null;
+  deployment_state?: string | null;
+  environment_name?: string | null;
+  jobs: Array<DiagnosticBundleJobSummary>;
+  markdown_prompt: string;
+  project_id: number;
+  project_name: string;
+  project_slug: string;
+  redaction_disclaimer: string;
 };
 
 /**
@@ -15971,6 +16649,25 @@ export type ProxyLogsPaginatedResponse = {
   total_pages: number;
 };
 
+/**
+ * Runtime snapshot of the Pingora HTTPS listener's OpenSSL & PQC posture.
+ */
+export type ProxyTlsRuntimeSnapshot = {
+  effective_groups?: string | null;
+  effective_policy?: string | null;
+  observed_at?: string | null;
+  openssl_supports_mlkem?: boolean | null;
+  openssl_version?: string | null;
+  status: ProxyTlsRuntimeStatus;
+  tls_listener_enabled: boolean;
+};
+
+/**
+ * Observation status for the Pingora HTTPS proxy listener's runtime TLS state.
+ */
+export type ProxyTlsRuntimeStatus =
+  "observed_in_process" | "unknown_split_topology" | "tls_listener_disabled";
+
 export type PublicComposePreviewRequest = {
   branch?: string | null;
   composeOverride?: string | null;
@@ -16035,6 +16732,64 @@ export type PublicComposeServicesResponse = {
   branch: string;
   path: string;
   services: Array<PublicComposeServicePreview>;
+};
+
+export type PublicCredentialMintResponse = {
+  direct_url?: string | null;
+  note: string;
+  password: string;
+  pooled_url?: string | null;
+  pooled_verified_url?: string | null;
+  pooler_sync_warning?: string | null;
+  role_name: string;
+  service_id: number;
+  verified_url?: string | null;
+};
+
+/**
+ * Public endpoint status and masked connection templates.
+ */
+export type PublicEndpointStatusResponse = {
+  active_connections: number;
+  allowed_cidrs: Array<string>;
+  allows_all_ipv4: boolean;
+  allows_all_ipv6: boolean;
+  cert_fingerprint_sha256?: string | null;
+  cert_not_after?: string | null;
+  cert_subject_alt_names: Array<string>;
+  default_pool_size: number;
+  direct_port?: number | null;
+  direct_url_template?: string | null;
+  dns_auto_manage_available: boolean;
+  effective_host: string;
+  enabled: boolean;
+  has_public_role_password: boolean;
+  host_override?: string | null;
+  last_error?: string | null;
+  listening: boolean;
+  managed_dns_hostname?: string | null;
+  managed_dns_record_type?: string | null;
+  managed_dns_target_ip?: string | null;
+  max_client_connections: number;
+  pgvector_image_ready: boolean;
+  pool_mode: string;
+  pooled_active_connections: number;
+  pooled_enabled: boolean;
+  pooled_listening: boolean;
+  pooled_port?: number | null;
+  pooled_rejected_connections: number;
+  pooled_supported: boolean;
+  pooled_url_template?: string | null;
+  pooled_verified_url_template?: string | null;
+  pooler_engine: string;
+  public_role_name?: string | null;
+  rejected_connections: number;
+  service_id: number;
+  service_type: string;
+  supported: boolean;
+  tls_mode: string;
+  unsupported_reason?: string | null;
+  verified_url_template?: string | null;
 };
 
 /**
@@ -16538,6 +17293,32 @@ export type ReadinessNextAction =
  */
 export type ReadinessPhase = "starting" | "failed";
 
+export type ReadonlyQueryRequest = {
+  /**
+   * Optional row cap (1..=200, default 200).
+   */
+  limit_rows?: number | null;
+  /**
+   * Single SQL statement executed strictly inside a database-enforced READ ONLY transaction.
+   */
+  sql: string;
+};
+
+/**
+ * Structured result of an engine-enforced read-only query.
+ */
+export type ReadonlyQueryResult = {
+  columns: Array<string>;
+  database: string;
+  duration_ms: number;
+  enforcement: string;
+  row_count: number;
+  rows: Array<Array<string | null>>;
+  service_id: number;
+  service_type: string;
+  truncated: boolean;
+};
+
 export type ReassignCustomDomainRequest = {
   target_environment_id: number;
   target_project_id: number;
@@ -16754,6 +17535,12 @@ export type RegisterRequest = {
   email: string;
   name: string;
   password: string;
+};
+
+export type RegisterRestoredBranchRequest = {
+  branch_name: string;
+  child_service_id: number;
+  ttl_minutes?: number | null;
 };
 
 /**
@@ -17868,6 +18655,14 @@ export type RouteUserWithRoles = {
   user: RouteUser;
 };
 
+export type RowMutationResult = {
+  action: string;
+  affected_rows: number;
+  schema: string;
+  service_id: number;
+  table: string;
+};
+
 export type RunBackupRequest = {
   /**
    * Type of backup to perform
@@ -18321,6 +19116,35 @@ export type ScheduleRunSummaryList = {
   total: number;
 };
 
+/**
+ * Column description inside [`SchemaTableInfo`].
+ */
+export type SchemaColumnInfo = {
+  data_type: string;
+  name: string;
+  nullable: boolean;
+};
+
+/**
+ * Read-only schema overview designed for AI/MCP introspection.
+ */
+export type SchemaOverview = {
+  database: string;
+  service_id: number;
+  service_type: string;
+  tables: Array<SchemaTableInfo>;
+  truncated: boolean;
+};
+
+/**
+ * Table description inside [`SchemaTableInfo`].
+ */
+export type SchemaTableInfo = {
+  columns: Array<SchemaColumnInfo>;
+  name: string;
+  schema: string;
+};
+
 export type ScreenshotSettings = {
   enabled?: boolean;
   provider?: string;
@@ -18369,6 +19193,32 @@ export type SecretSuggestionResponse = {
    */
   message: string;
   reason: SecretSuggestionReason;
+};
+
+export type SecurityBaselineCheck = {
+  auto_fixable: boolean;
+  category: string;
+  current_value: string;
+  id: string;
+  passed: boolean;
+  recommended_value: string;
+  setup_path?: string | null;
+  severity: string;
+  zero_downtime: boolean;
+};
+
+export type SecurityBaselineFixResponse = {
+  baseline: SecurityBaselineResponse;
+  check_id: string;
+  fixed: boolean;
+  restart_required: boolean;
+};
+
+export type SecurityBaselineResponse = {
+  checks: Array<SecurityBaselineCheck>;
+  passed_count: number;
+  score: number;
+  total_count: number;
 };
 
 /**
@@ -18561,6 +19411,15 @@ export type SensitiveValueResponse = {
   value: string;
 };
 
+export type SeqScanCandidate = {
+  advisory: string;
+  idx_scan: number;
+  live_tuples: number;
+  schema: string;
+  seq_scan: number;
+  table: string;
+};
+
 /**
  * Structured host inspection snapshot.
  */
@@ -18581,6 +19440,12 @@ export type ServerInspection = {
   memory_total_bytes: number;
   memory_used_bytes: number;
   os: string;
+  /**
+   * SSH key-exchange algorithm negotiated during the inspection connection
+   * (e.g. `mlkem768x25519-sha256` or `curve25519-sha256`). `None` for legacy
+   * snapshots recorded before KEX reporting was added.
+   */
+  ssh_kex_algorithm?: string | null;
   uptime_seconds: number;
 };
 
@@ -19380,6 +20245,11 @@ export type SetAlternateSourcesRequest = {
   allow_alternate_sources: boolean;
 };
 
+export type SetDeletionLockRequest = {
+  locked: boolean;
+  reason?: string | null;
+};
+
 export type SetGroupRepositoryRequest = {
   /**
    * The connection to read the repository through. Set exactly one of
@@ -19965,6 +20835,13 @@ export type SlowQueriesResponse = {
    * Total number of qualifying rows across all pages.
    */
   total_count: number;
+};
+
+export type SlowQueryAggregateSummary = {
+  max_mean_exec_time_ms: number;
+  pg_stat_statements_available: boolean;
+  queries_over_100ms_count: number;
+  total_queries_tracked: number;
 };
 
 /**
@@ -21175,6 +22052,14 @@ export type TimeBucketStatsResponse = {
 export type TlsMode = "None" | "Starttls" | "Tls";
 
 /**
+ * Key-exchange group policy for the built-in Pingora HTTPS listener.
+ *
+ * Applied when the HTTPS listener binds on startup; changing this setting
+ * requires restarting the proxy process to take effect.
+ */
+export type TlsPqcPolicy = "pqc_preferred" | "classical_only";
+
+/**
  * Today's stats response
  */
 export type TodayStatsResponse = {
@@ -21632,13 +22517,46 @@ export type UnsupportedFeature = {
   reason: string;
 };
 
+export type UnusedIndexCandidate = {
+  advisory: string;
+  index_name: string;
+  index_size_bytes: number;
+  schema: string;
+  suggested_sql: string;
+  table: string;
+};
+
 export type UpdateAdminGateRequest = {
   allowed_hosts: Array<string>;
   allowed_ips: Array<string>;
   trust_forwarded_for: boolean;
 };
 
+/**
+ * Configuration patch input from management API.
+ */
+export type UpdateApiGatewayInput = {
+  allowed_cidrs?: Array<string> | null;
+  cors_allowed_origins?: Array<string> | null;
+  http_sql_enabled?: boolean | null;
+  http_sql_max_rows?: number | null;
+  /**
+   * `"read_only"` (default) or `"read_write"` (DML only, never DDL).
+   */
+  http_sql_mode?: string | null;
+  http_sql_statement_timeout_ms?: number | null;
+  postgrest_allow_unauthenticated?: boolean | null;
+  postgrest_enabled?: boolean | null;
+  postgrest_max_rows?: number | null;
+  postgrest_schemas?: string | null;
+};
+
 export type UpdateApiKeyRequest = {
+  /**
+   * One-click in-place tighten: downgrades the key to `reader` role and
+   * `guarded` MCP mode without rotating its secret string.
+   */
+  downgrade_to_readonly?: boolean | null;
   /**
    * A new expiry, which must be in the future. Leave it out, or send the
    * key's current expiry back unchanged (even one that has passed), to
@@ -21648,6 +22566,11 @@ export type UpdateApiKeyRequest = {
    */
   expires_at?: string | null;
   is_active?: boolean | null;
+  /**
+   * Update or clear the autonomy auto-downgrade deadline.
+   */
+  mcp_autonomy_expires_at?: string | null;
+  mcp_autonomy_mode?: McpAutonomyMode | null;
   /**
    * New name, trimmed; a blank name is refused. Leave it out to keep the
    * current one.
@@ -22621,6 +23544,18 @@ export type UpdateProviderRequest = {
   name?: string | null;
 };
 
+export type UpdatePublicEndpointRequest = {
+  allowed_cidrs?: Array<string>;
+  default_pool_size?: number | null;
+  direct_port?: number | null;
+  enabled: boolean;
+  host_override?: string | null;
+  max_client_connections?: number | null;
+  pool_mode?: string | null;
+  pooled_enabled?: boolean | null;
+  pooled_port?: number | null;
+};
+
 /**
  * `PUT /internal/nodes/{node_id}/public-ingress/lease`.
  */
@@ -22662,6 +23597,21 @@ export type UpdateRouteRequest = {
    * "tls" matches on TLS SNI hostname for TCP passthrough
    */
   route_type?: string | null;
+};
+
+export type UpdateRowRequest = {
+  /**
+   * Exact primary key column -> value map identifying the single target row.
+   */
+  primary_key: {
+    [key: string]: unknown;
+  };
+  /**
+   * Non-empty column -> new value map to update.
+   */
+  values: {
+    [key: string]: unknown;
+  };
 };
 
 export type UpdateS3SourceRequest = {
@@ -22996,6 +23946,26 @@ export type UptimeMonitorIpBlock = {
  * How the "actual usage" numbers were obtained
  */
 export type UsageSource = "metrics-api" | "requests-only" | "unavailable";
+
+/**
+ * Per-user MCP handshake, tool call, and self-reported skill telemetry snapshot.
+ */
+export type UserMcpTelemetry = {
+  last_client_name?: string | null;
+  last_client_version?: string | null;
+  last_initialize_at?: string | null;
+  last_key_id?: number | null;
+  last_skill_name?: string | null;
+  last_skill_seen_at?: string | null;
+  last_tool_call_at?: string | null;
+  last_tool_error_at?: string | null;
+  last_tool_name?: string | null;
+  last_tools_list_at?: string | null;
+  last_write_enabled: boolean;
+  total_initialize_count: number;
+  total_tool_calls: number;
+  total_tool_errors: number;
+};
 
 export type UserResponse = {
   avatar_url: string;
@@ -23886,6 +24856,7 @@ export type AppSettingsWritable = {
    * an older client round-tripping the whole document cannot flip it.
    */
   anonymous_telemetry_enabled?: boolean | null;
+  auth_captcha?: AuthCaptchaSettings | null;
   /**
    * Backup executor concurrency. Replaces
    * `TEMPS_BACKUP_EXECUTOR_MAX_CONCURRENT`; applied at the next restart.
@@ -24164,6 +25135,7 @@ export type AppSettingsWritable = {
    * upgrade never changes what an existing config means.
    */
   tenant_resource_ceilings?: TenantResourceCeilings;
+  tls_pqc_policy?: TlsPqcPolicy | null;
   /**
    * Allow the proxy to use forwarding headers from a loopback peer for
    * client IP attribution. `None` means an older client did not send the
@@ -24666,6 +25638,201 @@ export type DeleteOidcRoleMappingResponses = {
 export type DeleteOidcRoleMappingResponse =
   DeleteOidcRoleMappingResponses[keyof DeleteOidcRoleMappingResponses];
 
+export type ListAiApprovalsData = {
+  body?: never;
+  path?: never;
+  query?: {
+    /**
+     * Optional status filter (pending, executed, rejected, expired, failed, unknown)
+     */
+    status?: string;
+    /**
+     * Page number (default: 1)
+     */
+    page?: number;
+    /**
+     * Page size (default: 20, max: 100)
+     */
+    page_size?: number;
+  };
+  url: "/ai/approvals";
+};
+
+export type ListAiApprovalsErrors = {
+  /**
+   * Unauthorized
+   */
+  401: unknown;
+  /**
+   * Forbidden
+   */
+  403: unknown;
+  /**
+   * Internal server error
+   */
+  500: unknown;
+};
+
+export type ListAiApprovalsResponses = {
+  /**
+   * List of guarded AI action approvals
+   */
+  200: AiApprovalListResponse;
+};
+
+export type ListAiApprovalsResponse =
+  ListAiApprovalsResponses[keyof ListAiApprovalsResponses];
+
+export type ApproveAiActionData = {
+  body?: never;
+  path: {
+    /**
+     * Approval UUID
+     */
+    id: string;
+  };
+  query?: never;
+  url: "/ai/approvals/{id}/approve";
+};
+
+export type ApproveAiActionErrors = {
+  /**
+   * Unauthorized
+   */
+  401: unknown;
+  /**
+   * Forbidden (non-browser session, CSRF failure, or dual-principal permission denied)
+   */
+  403: unknown;
+  /**
+   * Approval not found
+   */
+  404: unknown;
+  /**
+   * Approval already decided or expired
+   */
+  409: unknown;
+  /**
+   * Recent MFA verification required
+   */
+  428: unknown;
+  /**
+   * Internal server error
+   */
+  500: unknown;
+};
+
+export type ApproveAiActionResponses = {
+  /**
+   * Guarded AI action approved and executed
+   */
+  200: AiApprovalResponse;
+};
+
+export type ApproveAiActionResponse =
+  ApproveAiActionResponses[keyof ApproveAiActionResponses];
+
+export type RejectAiActionData = {
+  body?: AiApprovalDecisionRequest | null;
+  path: {
+    /**
+     * Approval UUID
+     */
+    id: string;
+  };
+  query?: never;
+  url: "/ai/approvals/{id}/reject";
+};
+
+export type RejectAiActionErrors = {
+  /**
+   * Unauthorized
+   */
+  401: unknown;
+  /**
+   * Forbidden (non-browser session or CSRF failure)
+   */
+  403: unknown;
+  /**
+   * Approval not found
+   */
+  404: unknown;
+  /**
+   * Approval already decided or expired
+   */
+  409: unknown;
+  /**
+   * Internal server error
+   */
+  500: unknown;
+};
+
+export type RejectAiActionResponses = {
+  /**
+   * Guarded AI action rejected
+   */
+  200: AiApprovalResponse;
+};
+
+export type RejectAiActionResponse =
+  RejectAiActionResponses[keyof RejectAiActionResponses];
+
+export type GetMcpDiagnosticsData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: "/ai/mcp/diagnostics";
+};
+
+export type GetMcpDiagnosticsErrors = {
+  /**
+   * Unauthorized
+   */
+  401: unknown;
+  /**
+   * Insufficient permissions
+   */
+  403: unknown;
+};
+
+export type GetMcpDiagnosticsResponses = {
+  /**
+   * MCP diagnostics snapshot
+   */
+  200: McpDiagnosticsResponse;
+};
+
+export type GetMcpDiagnosticsResponse =
+  GetMcpDiagnosticsResponses[keyof GetMcpDiagnosticsResponses];
+
+export type RunMcpSelftestData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: "/ai/mcp/selftest";
+};
+
+export type RunMcpSelftestErrors = {
+  /**
+   * Unauthorized
+   */
+  401: unknown;
+  /**
+   * Insufficient permissions
+   */
+  403: unknown;
+};
+
+export type RunMcpSelftestResponses = {
+  /**
+   * In-process MCP self-test result
+   */
+  200: McpSelfTestResponse;
+};
+
+export type RunMcpSelftestResponse =
+  RunMcpSelftestResponses[keyof RunMcpSelftestResponses];
+
 export type ListApiKeysData = {
   body?: never;
   path?: never;
@@ -24810,6 +25977,50 @@ export type GetApiKeyPermissionsResponses = {
 
 export type GetApiKeyPermissionsResponse =
   GetApiKeyPermissionsResponses[keyof GetApiKeyPermissionsResponses];
+
+export type CreateAiPresetApiKeyData = {
+  body: CreateAiPresetApiKeyRequest;
+  path?: never;
+  query?: never;
+  url: "/api-keys/presets";
+};
+
+export type CreateAiPresetApiKeyErrors = {
+  /**
+   * Bad request: missing project_id for project_deploy or invalid ttl_hours
+   */
+  400: unknown;
+  /**
+   * Unauthorized
+   */
+  401: unknown;
+  /**
+   * Forbidden: requires interactive human browser session and same-origin request
+   */
+  403: unknown;
+  /**
+   * Conflict - API key name already exists
+   */
+  409: unknown;
+  /**
+   * Recent MFA verification required
+   */
+  428: unknown;
+  /**
+   * Internal server error
+   */
+  500: unknown;
+};
+
+export type CreateAiPresetApiKeyResponses = {
+  /**
+   * Short-lived AI preset pass created
+   */
+  201: CreateApiKeyResponse;
+};
+
+export type CreateAiPresetApiKeyResponse =
+  CreateAiPresetApiKeyResponses[keyof CreateAiPresetApiKeyResponses];
 
 export type DeleteApiKeyData = {
   body?: never;
@@ -25171,6 +26382,30 @@ export type GetAuditLogResponses = {
 export type GetAuditLogResponse =
   GetAuditLogResponses[keyof GetAuditLogResponses];
 
+export type GetAuthCaptchaChallengeData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: "/auth/captcha/challenge";
+};
+
+export type GetAuthCaptchaChallengeErrors = {
+  /**
+   * Security verification configuration unavailable
+   */
+  503: unknown;
+};
+
+export type GetAuthCaptchaChallengeResponses = {
+  /**
+   * ALTCHA proof-of-work challenge (or required=false when skipped)
+   */
+  200: CaptchaChallengeResponse;
+};
+
+export type GetAuthCaptchaChallengeResponse =
+  GetAuthCaptchaChallengeResponses[keyof GetAuthCaptchaChallengeResponses];
+
 export type CliDeviceApproveData = {
   body: CliDeviceApproveRequest;
   path?: never;
@@ -25416,6 +26651,10 @@ export type LoginData = {
 
 export type LoginErrors = {
   /**
+   * Security verification required, expired, or invalid
+   */
+  400: unknown;
+  /**
    * Invalid credentials, or the account's role requires MFA enrollment that has not been completed
    */
   401: unknown;
@@ -25548,6 +26787,10 @@ export type RequestPasswordResetData = {
 };
 
 export type RequestPasswordResetErrors = {
+  /**
+   * Security verification required, expired, or invalid
+   */
+  400: unknown;
   /**
    * Email service not configured
    */
@@ -27906,6 +29149,42 @@ export type ListManagedEnvironmentVariablesResponses = {
 export type ListManagedEnvironmentVariablesResponse =
   ListManagedEnvironmentVariablesResponses[keyof ListManagedEnvironmentVariablesResponses];
 
+export type PlanDeploymentIntentData = {
+  body: DeployIntentPlanRequest;
+  path?: never;
+  query?: never;
+  url: "/deployments/plan";
+};
+
+export type PlanDeploymentIntentErrors = {
+  /**
+   * Bad request: unsupported URL, oversized compose YAML, or missing input
+   */
+  400: unknown;
+  /**
+   * Unauthorized
+   */
+  401: unknown;
+  /**
+   * Forbidden
+   */
+  403: unknown;
+  /**
+   * Internal server error
+   */
+  500: unknown;
+};
+
+export type PlanDeploymentIntentResponses = {
+  /**
+   * Read-only deployment intent plan generated without cloning or mutating state
+   */
+  200: DeployIntentPlanResponse;
+};
+
+export type PlanDeploymentIntentResponse =
+  PlanDeploymentIntentResponses[keyof PlanDeploymentIntentResponses];
+
 export type DeploymentMetricsGetRangeData = {
   body?: never;
   path: {
@@ -28936,6 +30215,44 @@ export type GetOnDemandCertStatusResponses = {
 export type GetOnDemandCertStatusResponse =
   GetOnDemandCertStatusResponses[keyof GetOnDemandCertStatusResponses];
 
+export type ListCertificateAuditsData = {
+  body?: never;
+  path?: never;
+  query?: {
+    page?: number;
+    page_size?: number;
+  };
+  url: "/domains/certificate-audit";
+};
+
+export type ListCertificateAuditsErrors = {
+  /**
+   * Unauthorized
+   */
+  401: ProblemDetails;
+  /**
+   * Insufficient permissions
+   */
+  403: ProblemDetails;
+  /**
+   * Internal server error
+   */
+  500: ProblemDetails;
+};
+
+export type ListCertificateAuditsError =
+  ListCertificateAuditsErrors[keyof ListCertificateAuditsErrors];
+
+export type ListCertificateAuditsResponses = {
+  /**
+   * Offline certificate audit results
+   */
+  200: DomainCertificateAuditListResponse;
+};
+
+export type ListCertificateAuditsResponse =
+  ListCertificateAuditsResponses[keyof ListCertificateAuditsResponses];
+
 export type ListOnDemandCertsData = {
   body?: never;
   path?: never;
@@ -29230,6 +30547,50 @@ export type FinalizeOrderResponses = {
 
 export type FinalizeOrderResponse =
   FinalizeOrderResponses[keyof FinalizeOrderResponses];
+
+export type ProbeDomainPqcData = {
+  body?: never;
+  path: {
+    /**
+     * Registered domain ID
+     */
+    domain_id: number;
+  };
+  query?: never;
+  url: "/domains/{domain_id}/pqc-probe";
+};
+
+export type ProbeDomainPqcErrors = {
+  /**
+   * Unauthorized
+   */
+  401: ProblemDetails;
+  /**
+   * Insufficient permissions
+   */
+  403: ProblemDetails;
+  /**
+   * Domain not found
+   */
+  404: ProblemDetails;
+  /**
+   * Internal server error
+   */
+  500: ProblemDetails;
+};
+
+export type ProbeDomainPqcError =
+  ProbeDomainPqcErrors[keyof ProbeDomainPqcErrors];
+
+export type ProbeDomainPqcResponses = {
+  /**
+   * Loopback TLS 1.3 PQC probe outcome
+   */
+  200: LocalTlsProbeOutcome;
+};
+
+export type ProbeDomainPqcResponse =
+  ProbeDomainPqcResponses[keyof ProbeDomainPqcResponses];
 
 export type SetupDnsChallengeData = {
   body: SetupDnsChallengeRequest;
@@ -30224,6 +31585,347 @@ export type UpdateServiceResponses = {
 export type UpdateServiceResponse =
   UpdateServiceResponses[keyof UpdateServiceResponses];
 
+export type GetServiceApiGatewayData = {
+  body?: never;
+  path: {
+    /**
+     * External service ID
+     */
+    id: number;
+  };
+  query?: never;
+  url: "/external-services/{id}/api-gateway";
+};
+
+export type GetServiceApiGatewayErrors = {
+  /**
+   * Unauthorized
+   */
+  401: unknown;
+  /**
+   * Forbidden
+   */
+  403: unknown;
+  /**
+   * Service not found
+   */
+  404: unknown;
+};
+
+export type GetServiceApiGatewayResponses = {
+  /**
+   * API gateway status (PostgREST & Edge HTTP SQL)
+   */
+  200: ApiGatewayStatus;
+};
+
+export type GetServiceApiGatewayResponse =
+  GetServiceApiGatewayResponses[keyof GetServiceApiGatewayResponses];
+
+export type UpdateServiceApiGatewayData = {
+  body: UpdateApiGatewayInput;
+  path: {
+    /**
+     * External service ID
+     */
+    id: number;
+  };
+  query?: never;
+  url: "/external-services/{id}/api-gateway";
+};
+
+export type UpdateServiceApiGatewayErrors = {
+  /**
+   * Invalid configuration or unsupported service
+   */
+  400: unknown;
+  /**
+   * Unauthorized
+   */
+  401: unknown;
+  /**
+   * Forbidden
+   */
+  403: unknown;
+  /**
+   * Service not found
+   */
+  404: unknown;
+};
+
+export type UpdateServiceApiGatewayResponses = {
+  /**
+   * Updated API gateway configuration
+   */
+  200: ApiGatewayStatus;
+};
+
+export type UpdateServiceApiGatewayResponse =
+  UpdateServiceApiGatewayResponses[keyof UpdateServiceApiGatewayResponses];
+
+export type MintHttpSqlTokenData = {
+  body?: never;
+  path: {
+    /**
+     * External service ID
+     */
+    id: number;
+  };
+  query?: never;
+  url: "/external-services/{id}/api-gateway/http-sql/token";
+};
+
+export type MintHttpSqlTokenErrors = {
+  /**
+   * Unauthorized
+   */
+  401: unknown;
+  /**
+   * Forbidden
+   */
+  403: unknown;
+  /**
+   * Edge HTTP SQL disabled
+   */
+  503: unknown;
+};
+
+export type MintHttpSqlTokenResponses = {
+  /**
+   * One-time minted Edge HTTP SQL bearer token (Cache-Control: no-store)
+   */
+  200: MintedHttpSqlToken;
+};
+
+export type MintHttpSqlTokenResponse =
+  MintHttpSqlTokenResponses[keyof MintHttpSqlTokenResponses];
+
+export type MintPostgrestTokensData = {
+  body: MintPostgrestTokensRequest;
+  path: {
+    /**
+     * External service ID
+     */
+    id: number;
+  };
+  query?: never;
+  url: "/external-services/{id}/api-gateway/postgrest/tokens";
+};
+
+export type MintPostgrestTokensErrors = {
+  /**
+   * Unauthorized
+   */
+  401: unknown;
+  /**
+   * Forbidden
+   */
+  403: unknown;
+  /**
+   * PostgREST disabled
+   */
+  503: unknown;
+};
+
+export type MintPostgrestTokensResponses = {
+  /**
+   * One-time minted PostgREST JWTs (Cache-Control: no-store)
+   */
+  200: MintedPostgrestTokens;
+};
+
+export type MintPostgrestTokensResponse =
+  MintPostgrestTokensResponses[keyof MintPostgrestTokensResponses];
+
+export type ExtendServiceBranchTtlData = {
+  body: ExtendBranchTtlRequest;
+  path: {
+    /**
+     * Branch external service ID
+     */
+    id: number;
+  };
+  query?: never;
+  url: "/external-services/{id}/branch/extend";
+};
+
+export type ExtendServiceBranchTtlErrors = {
+  /**
+   * Invalid TTL
+   */
+  400: unknown;
+  /**
+   * Branch not found
+   */
+  404: unknown;
+};
+
+export type ExtendServiceBranchTtlResponses = {
+  /**
+   * Branch TTL extended
+   */
+  200: BranchSummaryResponse;
+};
+
+export type ExtendServiceBranchTtlResponse =
+  ExtendServiceBranchTtlResponses[keyof ExtendServiceBranchTtlResponses];
+
+export type PromoteServiceBranchData = {
+  body?: never;
+  path: {
+    /**
+     * Branch external service ID
+     */
+    id: number;
+  };
+  query?: never;
+  url: "/external-services/{id}/branch/promote";
+};
+
+export type PromoteServiceBranchErrors = {
+  /**
+   * Branch not found
+   */
+  404: unknown;
+};
+
+export type PromoteServiceBranchResponses = {
+  /**
+   * Temporary branch promoted to permanent database
+   */
+  200: BranchSummaryResponse;
+};
+
+export type PromoteServiceBranchResponse =
+  PromoteServiceBranchResponses[keyof PromoteServiceBranchResponses];
+
+export type GetServiceBranchesData = {
+  body?: never;
+  path: {
+    /**
+     * External service ID
+     */
+    id: number;
+  };
+  query?: never;
+  url: "/external-services/{id}/branches";
+};
+
+export type GetServiceBranchesErrors = {
+  /**
+   * Unauthorized
+   */
+  401: unknown;
+  /**
+   * Insufficient permissions
+   */
+  403: unknown;
+  /**
+   * Service not found
+   */
+  404: unknown;
+};
+
+export type GetServiceBranchesResponses = {
+  /**
+   * Branch lineage and child branches
+   */
+  200: BranchOverviewResponse;
+};
+
+export type GetServiceBranchesResponse =
+  GetServiceBranchesResponses[keyof GetServiceBranchesResponses];
+
+export type CreateServiceBranchData = {
+  body: CreateBranchRequest;
+  path: {
+    /**
+     * Parent external service ID
+     */
+    id: number;
+  };
+  query?: never;
+  url: "/external-services/{id}/branches";
+};
+
+export type CreateServiceBranchErrors = {
+  /**
+   * Validation or eligibility error
+   */
+  400: unknown;
+  /**
+   * Insufficient permissions
+   */
+  403: unknown;
+  /**
+   * Parent service not found
+   */
+  404: unknown;
+  /**
+   * Too many concurrent branch clones
+   */
+  429: unknown;
+};
+
+export type CreateServiceBranchResponses = {
+  /**
+   * Isolated database branch created and cloned
+   */
+  201: BranchSummaryResponse;
+};
+
+export type CreateServiceBranchResponse =
+  CreateServiceBranchResponses[keyof CreateServiceBranchResponses];
+
+export type RegisterRestoredServiceBranchData = {
+  body: RegisterRestoredBranchRequest;
+  path: {
+    /**
+     * Parent external service ID
+     */
+    id: number;
+  };
+  query?: never;
+  url: "/external-services/{id}/branches/register-restored";
+};
+
+export type RegisterRestoredServiceBranchErrors = {
+  /**
+   * Invalid branch name/TTL, cycle, or engine mismatch
+   */
+  400: unknown;
+  /**
+   * Unauthorized
+   */
+  401: unknown;
+  /**
+   * Forbidden
+   */
+  403: unknown;
+  /**
+   * Parent or child service not found
+   */
+  404: unknown;
+  /**
+   * Child already registered or branch name already exists
+   */
+  409: unknown;
+  /**
+   * Internal server error
+   */
+  500: unknown;
+};
+
+export type RegisterRestoredServiceBranchResponses = {
+  /**
+   * Registered S3-restored service as tracked branch
+   */
+  201: BranchSummaryResponse;
+};
+
+export type RegisterRestoredServiceBranchResponse =
+  RegisterRestoredServiceBranchResponses[keyof RegisterRestoredServiceBranchResponses];
+
 export type GetClusterHealthData = {
   body?: never;
   path: {
@@ -30604,6 +32306,43 @@ export type RevealServiceEnvironmentVariablesResponses = {
 
 export type RevealServiceEnvironmentVariablesResponse =
   RevealServiceEnvironmentVariablesResponses[keyof RevealServiceEnvironmentVariablesResponses];
+
+export type EnablePgvectorExtensionData = {
+  body?: never;
+  path: {
+    /**
+     * External service ID
+     */
+    id: number;
+  };
+  query?: never;
+  url: "/external-services/{id}/extensions/pgvector";
+};
+
+export type EnablePgvectorExtensionErrors = {
+  /**
+   * Service is not a running PostgreSQL instance or image lacks pgvector
+   */
+  400: unknown;
+  /**
+   * Insufficient permissions
+   */
+  403: unknown;
+  /**
+   * Service not found
+   */
+  404: unknown;
+};
+
+export type EnablePgvectorExtensionResponses = {
+  /**
+   * pgvector extension enabled
+   */
+  200: EnablePgvectorResponse;
+};
+
+export type EnablePgvectorExtensionResponse =
+  EnablePgvectorExtensionResponses[keyof EnablePgvectorExtensionResponses];
 
 export type TriggerServiceHealthCheckData = {
   body?: never;
@@ -31559,6 +33298,59 @@ export type RevealServiceParameterResponses = {
 export type RevealServiceParameterResponse =
   RevealServiceParameterResponses[keyof RevealServiceParameterResponses];
 
+export type GetServicePerformanceAdvisorData = {
+  body?: never;
+  path: {
+    /**
+     * External service ID
+     */
+    id: number;
+  };
+  query?: never;
+  url: "/external-services/{id}/performance-advisor";
+};
+
+export type GetServicePerformanceAdvisorErrors = {
+  /**
+   * Unsupported service or service not running
+   */
+  400: unknown;
+  /**
+   * Unauthorized
+   */
+  401: unknown;
+  /**
+   * Forbidden
+   */
+  403: unknown;
+  /**
+   * Service not found
+   */
+  404: unknown;
+  /**
+   * Internal server error
+   */
+  500: unknown;
+  /**
+   * PostgreSQL engine error
+   */
+  502: unknown;
+  /**
+   * Advisor query timed out
+   */
+  504: unknown;
+};
+
+export type GetServicePerformanceAdvisorResponses = {
+  /**
+   * PostgreSQL performance & index advisor report (no raw SQL text)
+   */
+  200: PgPerformanceAdvisorReport;
+};
+
+export type GetServicePerformanceAdvisorResponse =
+  GetServicePerformanceAdvisorResponses[keyof GetServicePerformanceAdvisorResponses];
+
 export type GetServicePreviewEnvironmentVariablesMaskedData = {
   body?: never;
   path: {
@@ -31975,6 +33767,254 @@ export type IssueRuntimeCredentialsResponses = {
 export type IssueRuntimeCredentialsResponse =
   IssueRuntimeCredentialsResponses[keyof IssueRuntimeCredentialsResponses];
 
+export type GetPublicEndpointData = {
+  body?: never;
+  path: {
+    /**
+     * External service ID
+     */
+    id: number;
+  };
+  query?: never;
+  url: "/external-services/{id}/public-endpoint";
+};
+
+export type GetPublicEndpointErrors = {
+  /**
+   * Unauthorized
+   */
+  401: unknown;
+  /**
+   * Insufficient permissions
+   */
+  403: unknown;
+  /**
+   * Service not found
+   */
+  404: unknown;
+};
+
+export type GetPublicEndpointResponses = {
+  /**
+   * Public TLS endpoint status and masked connection templates
+   */
+  200: PublicEndpointStatusResponse;
+};
+
+export type GetPublicEndpointResponse =
+  GetPublicEndpointResponses[keyof GetPublicEndpointResponses];
+
+export type UpdatePublicEndpointData = {
+  body: UpdatePublicEndpointRequest;
+  path: {
+    /**
+     * External service ID
+     */
+    id: number;
+  };
+  query?: never;
+  url: "/external-services/{id}/public-endpoint";
+};
+
+export type UpdatePublicEndpointErrors = {
+  /**
+   * Validation or eligibility error
+   */
+  400: unknown;
+  /**
+   * Instance administrator required
+   */
+  403: unknown;
+  /**
+   * Service not found
+   */
+  404: unknown;
+  /**
+   * Port conflict
+   */
+  409: unknown;
+};
+
+export type UpdatePublicEndpointResponses = {
+  /**
+   * Public endpoint updated and reconciled
+   */
+  200: PublicEndpointStatusResponse;
+};
+
+export type UpdatePublicEndpointResponse =
+  UpdatePublicEndpointResponses[keyof UpdatePublicEndpointResponses];
+
+export type DownloadPublicEndpointCaData = {
+  body?: never;
+  path: {
+    /**
+     * External service ID
+     */
+    id: number;
+  };
+  query?: never;
+  url: "/external-services/{id}/public-endpoint/ca.pem";
+};
+
+export type DownloadPublicEndpointCaErrors = {
+  /**
+   * Unauthorized
+   */
+  401: unknown;
+  /**
+   * Insufficient permissions
+   */
+  403: unknown;
+  /**
+   * Service or CA not found
+   */
+  404: unknown;
+};
+
+export type DownloadPublicEndpointCaResponses = {
+  /**
+   * Managed-services public CA certificate PEM
+   */
+  200: unknown;
+};
+
+export type MintPublicPostgresCredentialData = {
+  body?: never;
+  path: {
+    /**
+     * External service ID
+     */
+    id: number;
+  };
+  query?: never;
+  url: "/external-services/{id}/public-endpoint/credentials";
+};
+
+export type MintPublicPostgresCredentialErrors = {
+  /**
+   * Only supported for running local standalone PostgreSQL
+   */
+  400: unknown;
+  /**
+   * Instance administrator required
+   */
+  403: unknown;
+  /**
+   * Service not found
+   */
+  404: unknown;
+};
+
+export type MintPublicPostgresCredentialResponses = {
+  /**
+   * Dedicated public PostgreSQL role minted/rotated; password returned ONCE
+   */
+  200: PublicCredentialMintResponse;
+};
+
+export type MintPublicPostgresCredentialResponse =
+  MintPublicPostgresCredentialResponses[keyof MintPublicPostgresCredentialResponses];
+
+export type UnbindPublicEndpointDnsData = {
+  body?: never;
+  path: {
+    /**
+     * External service ID
+     */
+    id: number;
+  };
+  query?: never;
+  url: "/external-services/{id}/public-endpoint/dns";
+};
+
+export type UnbindPublicEndpointDnsErrors = {
+  /**
+   * Instance administrator required
+   */
+  403: unknown;
+};
+
+export type UnbindPublicEndpointDnsResponses = {
+  /**
+   * Managed DNS-Only record removed
+   */
+  200: PublicEndpointStatusResponse;
+};
+
+export type UnbindPublicEndpointDnsResponse =
+  UnbindPublicEndpointDnsResponses[keyof UnbindPublicEndpointDnsResponses];
+
+export type BindPublicEndpointDnsData = {
+  body: BindCustomDnsRequest;
+  path: {
+    /**
+     * External service ID
+     */
+    id: number;
+  };
+  query?: never;
+  url: "/external-services/{id}/public-endpoint/dns";
+};
+
+export type BindPublicEndpointDnsErrors = {
+  /**
+   * Invalid hostname/IP or unmanaged DNS zone
+   */
+  400: unknown;
+  /**
+   * Instance administrator required
+   */
+  403: unknown;
+};
+
+export type BindPublicEndpointDnsResponses = {
+  /**
+   * DNS-Only A/AAAA record provisioned and SAN updated
+   */
+  200: PublicEndpointStatusResponse;
+};
+
+export type BindPublicEndpointDnsResponse =
+  BindPublicEndpointDnsResponses[keyof BindPublicEndpointDnsResponses];
+
+export type ExecuteReadonlyQueryData = {
+  body: ReadonlyQueryRequest;
+  path: {
+    /**
+     * External service ID
+     */
+    id: number;
+  };
+  query?: never;
+  url: "/external-services/{id}/readonly-query";
+};
+
+export type ExecuteReadonlyQueryErrors = {
+  /**
+   * Query rejected by validation or engine READ ONLY transaction
+   */
+  400: unknown;
+  /**
+   * Insufficient permissions
+   */
+  403: unknown;
+  /**
+   * Service not found
+   */
+  404: unknown;
+};
+
+export type ExecuteReadonlyQueryResponses = {
+  /**
+   * Engine-enforced read-only query results (max 200 rows, 5s timeout)
+   */
+  200: ReadonlyQueryResult;
+};
+
+export type ExecuteReadonlyQueryResponse =
+  ExecuteReadonlyQueryResponses[keyof ExecuteReadonlyQueryResponses];
+
 export type UpdateServiceResourcesData = {
   body: ServiceResourceLimits;
   path: {
@@ -32297,6 +34337,39 @@ export type GetServiceRuntimeResponses = {
 export type GetServiceRuntimeResponse =
   GetServiceRuntimeResponses[keyof GetServiceRuntimeResponses];
 
+export type GetServiceSchemaOverviewData = {
+  body?: never;
+  path: {
+    /**
+     * External service ID
+     */
+    id: number;
+  };
+  query?: never;
+  url: "/external-services/{id}/schema-overview";
+};
+
+export type GetServiceSchemaOverviewErrors = {
+  /**
+   * Insufficient permissions
+   */
+  403: unknown;
+  /**
+   * Service not found
+   */
+  404: unknown;
+};
+
+export type GetServiceSchemaOverviewResponses = {
+  /**
+   * Read-only schema overview (tables and columns) for AI/MCP
+   */
+  200: SchemaOverview;
+};
+
+export type GetServiceSchemaOverviewResponse =
+  GetServiceSchemaOverviewResponses[keyof GetServiceSchemaOverviewResponses];
+
 export type StartServiceData = {
   body?: never;
   path: {
@@ -32411,6 +34484,213 @@ export type StopServiceResponses = {
 
 export type StopServiceResponse =
   StopServiceResponses[keyof StopServiceResponses];
+
+export type DeleteServiceTableRowData = {
+  body: DeleteRowRequest;
+  path: {
+    /**
+     * External service ID
+     */
+    id: number;
+    /**
+     * PostgreSQL schema name
+     */
+    schema: string;
+    /**
+     * PostgreSQL table name
+     */
+    table: string;
+  };
+  query?: never;
+  url: "/external-services/{id}/tables/{schema}/{table}/rows";
+};
+
+export type DeleteServiceTableRowErrors = {
+  /**
+   * Invalid PK
+   */
+  400: unknown;
+  /**
+   * Unauthorized
+   */
+  401: unknown;
+  /**
+   * Forbidden
+   */
+  403: unknown;
+  /**
+   * Row or service not found
+   */
+  404: unknown;
+  /**
+   * Constraint violation or deletion affected more than 1 row
+   */
+  409: unknown;
+  /**
+   * Payload exceeds 256 KiB limit
+   */
+  413: unknown;
+  /**
+   * Internal server error
+   */
+  500: unknown;
+  /**
+   * PostgreSQL engine error
+   */
+  502: unknown;
+  /**
+   * Row mutation timed out
+   */
+  504: unknown;
+};
+
+export type DeleteServiceTableRowResponses = {
+  /**
+   * Row deleted
+   */
+  200: RowMutationResult;
+};
+
+export type DeleteServiceTableRowResponse =
+  DeleteServiceTableRowResponses[keyof DeleteServiceTableRowResponses];
+
+export type UpdateServiceTableRowData = {
+  body: UpdateRowRequest;
+  path: {
+    /**
+     * External service ID
+     */
+    id: number;
+    /**
+     * PostgreSQL schema name
+     */
+    schema: string;
+    /**
+     * PostgreSQL table name
+     */
+    table: string;
+  };
+  query?: never;
+  url: "/external-services/{id}/tables/{schema}/{table}/rows";
+};
+
+export type UpdateServiceTableRowErrors = {
+  /**
+   * Invalid PK or column values
+   */
+  400: unknown;
+  /**
+   * Unauthorized
+   */
+  401: unknown;
+  /**
+   * Forbidden
+   */
+  403: unknown;
+  /**
+   * Row or service not found
+   */
+  404: unknown;
+  /**
+   * Constraint violation or mutation affected more than 1 row
+   */
+  409: unknown;
+  /**
+   * Payload exceeds 256 KiB limit
+   */
+  413: unknown;
+  /**
+   * Internal server error
+   */
+  500: unknown;
+  /**
+   * PostgreSQL engine error
+   */
+  502: unknown;
+  /**
+   * Row mutation timed out
+   */
+  504: unknown;
+};
+
+export type UpdateServiceTableRowResponses = {
+  /**
+   * Row updated
+   */
+  200: RowMutationResult;
+};
+
+export type UpdateServiceTableRowResponse =
+  UpdateServiceTableRowResponses[keyof UpdateServiceTableRowResponses];
+
+export type InsertServiceTableRowData = {
+  body: InsertRowRequest;
+  path: {
+    /**
+     * External service ID
+     */
+    id: number;
+    /**
+     * PostgreSQL schema name
+     */
+    schema: string;
+    /**
+     * PostgreSQL table name
+     */
+    table: string;
+  };
+  query?: never;
+  url: "/external-services/{id}/tables/{schema}/{table}/rows";
+};
+
+export type InsertServiceTableRowErrors = {
+  /**
+   * Invalid row payload or non-editable table
+   */
+  400: unknown;
+  /**
+   * Unauthorized
+   */
+  401: unknown;
+  /**
+   * Forbidden
+   */
+  403: unknown;
+  /**
+   * Service not found
+   */
+  404: unknown;
+  /**
+   * Constraint violation
+   */
+  409: unknown;
+  /**
+   * Payload exceeds 256 KiB limit
+   */
+  413: unknown;
+  /**
+   * Internal server error
+   */
+  500: unknown;
+  /**
+   * PostgreSQL engine error
+   */
+  502: unknown;
+  /**
+   * Row mutation timed out
+   */
+  504: unknown;
+};
+
+export type InsertServiceTableRowResponses = {
+  /**
+   * Row inserted
+   */
+  201: RowMutationResult;
+};
+
+export type InsertServiceTableRowResponse =
+  InsertServiceTableRowResponses[keyof InsertServiceTableRowResponses];
 
 export type GetServiceTlsData = {
   body?: never;
@@ -44866,6 +47146,60 @@ export type TeardownDeploymentResponses = {
 export type TeardownDeploymentResponse =
   TeardownDeploymentResponses[keyof TeardownDeploymentResponses];
 
+export type GetProjectDiagnosticBundleData = {
+  body?: never;
+  path: {
+    /**
+     * Project ID
+     */
+    project_id: number;
+  };
+  query?: {
+    /**
+     * Optional environment ID
+     */
+    environment_id?: number;
+    /**
+     * Optional deployment ID
+     */
+    deployment_id?: number;
+    /**
+     * Log tail lines per job (default 80, max 200)
+     */
+    log_tail_lines?: number;
+  };
+  url: "/projects/{project_id}/diagnostic-bundle";
+};
+
+export type GetProjectDiagnosticBundleErrors = {
+  /**
+   * Unauthorized
+   */
+  401: unknown;
+  /**
+   * Forbidden
+   */
+  403: unknown;
+  /**
+   * Project not found
+   */
+  404: unknown;
+  /**
+   * Internal server error
+   */
+  500: unknown;
+};
+
+export type GetProjectDiagnosticBundleResponses = {
+  /**
+   * Best-effort redacted diagnostic bundle ready to review and share with an AI assistant
+   */
+  200: ProjectDiagnosticBundleResponse;
+};
+
+export type GetProjectDiagnosticBundleResponse =
+  GetProjectDiagnosticBundleResponses[keyof GetProjectDiagnosticBundleResponses];
+
 export type ListDomainDeliveryBindingsData = {
   body?: never;
   path: {
@@ -52258,6 +54592,185 @@ export type CancelRestoreRunResponses = {
 
 export type CancelRestoreRunResponse =
   CancelRestoreRunResponses[keyof CancelRestoreRunResponses];
+
+export type GetSecurityBaselineData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: "/security/baseline";
+};
+
+export type GetSecurityBaselineErrors = {
+  /**
+   * Unauthorized
+   */
+  401: unknown;
+  /**
+   * Forbidden
+   */
+  403: unknown;
+  /**
+   * Internal server error
+   */
+  500: unknown;
+};
+
+export type GetSecurityBaselineResponses = {
+  /**
+   * Current security baseline posture
+   */
+  200: SecurityBaselineResponse;
+};
+
+export type GetSecurityBaselineResponse =
+  GetSecurityBaselineResponses[keyof GetSecurityBaselineResponses];
+
+export type FixSecurityBaselineCheckData = {
+  body?: never;
+  path: {
+    /**
+     * Auto-fixable baseline check identifier
+     */
+    check_id: string;
+  };
+  query?: never;
+  url: "/security/baseline/{check_id}/fix";
+};
+
+export type FixSecurityBaselineCheckErrors = {
+  /**
+   * Check is unknown or not auto-fixable
+   */
+  400: unknown;
+  /**
+   * Unauthorized
+   */
+  401: unknown;
+  /**
+   * Forbidden
+   */
+  403: unknown;
+  /**
+   * Internal server error
+   */
+  500: unknown;
+};
+
+export type FixSecurityBaselineCheckResponses = {
+  /**
+   * Zero-downtime baseline check hardened
+   */
+  200: SecurityBaselineFixResponse;
+};
+
+export type FixSecurityBaselineCheckResponse =
+  FixSecurityBaselineCheckResponses[keyof FixSecurityBaselineCheckResponses];
+
+export type ListDeletionLocksData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: "/security/deletion-locks";
+};
+
+export type ListDeletionLocksErrors = {
+  /**
+   * Unauthorized
+   */
+  401: unknown;
+  /**
+   * Forbidden
+   */
+  403: unknown;
+  /**
+   * Internal server error
+   */
+  500: unknown;
+};
+
+export type ListDeletionLocksResponses = {
+  /**
+   * Active resource deletion protection locks
+   */
+  200: DeletionLockListResponse;
+};
+
+export type ListDeletionLocksResponse =
+  ListDeletionLocksResponses[keyof ListDeletionLocksResponses];
+
+export type SetDeletionLockData = {
+  body: SetDeletionLockRequest;
+  path: {
+    /**
+     * Resource type: project or external_service
+     */
+    resource_type: string;
+    /**
+     * Resource ID
+     */
+    resource_id: number;
+  };
+  query?: never;
+  url: "/security/deletion-locks/{resource_type}/{resource_id}";
+};
+
+export type SetDeletionLockErrors = {
+  /**
+   * Invalid resource type or ID
+   */
+  400: unknown;
+  /**
+   * Unauthorized
+   */
+  401: unknown;
+  /**
+   * Forbidden
+   */
+  403: unknown;
+  /**
+   * Internal server error
+   */
+  500: unknown;
+};
+
+export type SetDeletionLockResponses = {
+  /**
+   * Deletion lock state updated
+   */
+  200: unknown;
+};
+
+export type GetPqcRuntimeData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: "/security/pqc-runtime";
+};
+
+export type GetPqcRuntimeErrors = {
+  /**
+   * Unauthorized
+   */
+  401: unknown;
+  /**
+   * Insufficient permissions
+   */
+  403: unknown;
+  /**
+   * Internal server error
+   */
+  500: unknown;
+};
+
+export type GetPqcRuntimeResponses = {
+  /**
+   * TLS PQC runtime and ACME configuration summary
+   */
+  200: PqcRuntimeResponse;
+};
+
+export type GetPqcRuntimeResponse =
+  GetPqcRuntimeResponses[keyof GetPqcRuntimeResponses];
 
 export type GetSettingsData = {
   body?: never;

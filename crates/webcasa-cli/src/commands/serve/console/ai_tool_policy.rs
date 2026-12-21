@@ -160,6 +160,7 @@ pub(super) const EXCLUDED: &[(&str, &[&str])] = &[
             "cli_logout",
             "createProjectSecret",
             "create_api_key",
+            "create_ai_preset_api_key",
             // Log ingest keys (ADR 108 D1): creation returns the key in
             // plaintext once; revoking one cuts off a collector.
             "create_oidc_provider",
@@ -175,6 +176,7 @@ pub(super) const EXCLUDED: &[(&str, &[&str])] = &[
             "delete_user",
             "disable_mfa",
             "get_admin_gate",
+            "get_auth_captcha_challenge",
             "list_users",
             "get_user",
             "login",
@@ -327,6 +329,9 @@ pub(super) const EXCLUDED: &[(&str, &[&str])] = &[
             "issue_runtime_credentials",
             "listSecretHistory",
             "listVariableHistory",
+            "mint_http_sql_token",
+            "mint_postgrest_tokens",
+            "mint_public_postgres_credential",
             "reveal_group_env_var",
             "reveal_notification_provider_config",
             "reveal_service_environment_variables",
@@ -432,6 +437,35 @@ pub(super) const EXCLUDED: &[(&str, &[&str])] = &[
         &["approve_action", "reject_action"],
     ),
     (
+        "AI action approval queue requires explicit human operator review; assistants must never list, approve or reject their own escalated requests",
+        &["approve_ai_action", "list_ai_approvals", "reject_ai_action"],
+    ),
+    (
+        "direct database row mutations (Studio Lite) and TTL branch registration require explicit operator confirmation and SecretsRead; not exposed to the assistant",
+        &[
+            "delete_service_table_row",
+            "insert_service_table_row",
+            "register_restored_service_branch",
+            "update_service_table_row",
+        ],
+    ),
+    (
+        "security posture, deletion-lock, certificate-audit, MCP diagnostic and deploy-intent endpoints newly exported to openapi.json; withheld until reviewed for the assistant",
+        &[
+            "fix_security_baseline_check",
+            "get_mcp_diagnostics",
+            "get_pqc_runtime",
+            "get_project_diagnostic_bundle",
+            "get_security_baseline",
+            "list_certificate_audits",
+            "list_deletion_locks",
+            "plan_deployment_intent",
+            "probe_domain_pqc",
+            "run_mcp_selftest",
+            "set_deletion_lock",
+        ],
+    ),
+    (
         "SSH target credentials, host-key probing and remote server actions are managed via the console or the dedicated Web.Casa MCP surface",
         &[
             "create_ssh_server",
@@ -464,25 +498,7 @@ pub(super) const EXCLUDED: &[(&str, &[&str])] = &[
 
 /// Allowlisted ids that are served by a plugin and so are not in the published
 /// document. They are kept because the live router does serve them.
-const SERVED_OUTSIDE_THE_PUBLISHED_SPEC: &[&str] = &[
-    // Mounted by webcasa-providers (PublicEndpointApiDoc, DbaasPhase2ApiDoc,
-    // DbaasPhase3ApiDoc, DbaasPhase3bApiDoc) on the live router.
-    "bind_public_endpoint_dns",
-    "create_service_branch",
-    "download_public_endpoint_ca",
-    "enable_pgvector_extension",
-    "execute_readonly_query",
-    "extend_service_branch_ttl",
-    "get_public_endpoint",
-    "get_service_api_gateway",
-    "get_service_branches",
-    "get_service_performance_advisor",
-    "get_service_schema_overview",
-    "promote_service_branch",
-    "unbind_public_endpoint_dns",
-    "update_public_endpoint",
-    "update_service_api_gateway",
-];
+const SERVED_OUTSIDE_THE_PUBLISHED_SPEC: &[&str] = &[];
 
 pub(super) const PUBLISHED_SPEC: &str =
     include_str!("../../../../../../apps/webcasa-cli/openapi.json");

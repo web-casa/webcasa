@@ -145,6 +145,9 @@ import type {
   ApproveActionData,
   ApproveActionErrors,
   ApproveActionResponses,
+  ApproveAiActionData,
+  ApproveAiActionErrors,
+  ApproveAiActionResponses,
   ApproveShieldProposalData,
   ApproveShieldProposalErrors,
   ApproveShieldProposalResponses,
@@ -154,6 +157,9 @@ import type {
   AttachScheduleServicesData,
   AttachScheduleServicesErrors,
   AttachScheduleServicesResponses,
+  BindPublicEndpointDnsData,
+  BindPublicEndpointDnsErrors,
+  BindPublicEndpointDnsResponses,
   BulkUpdateProjectAlarmsData,
   BulkUpdateProjectAlarmsErrors,
   BulkUpdateProjectAlarmsResponses,
@@ -253,6 +259,9 @@ import type {
   ContainerMetricsGetHistoryData,
   ContainerMetricsGetHistoryErrors,
   ContainerMetricsGetHistoryResponses,
+  CreateAiPresetApiKeyData,
+  CreateAiPresetApiKeyErrors,
+  CreateAiPresetApiKeyResponses,
   CreateApiKeyData,
   CreateApiKeyErrors,
   CreateApiKeyResponses,
@@ -369,6 +378,9 @@ import type {
   CreateSandboxPreviewSessionData,
   CreateSandboxPreviewSessionErrors,
   CreateSandboxPreviewSessionResponses,
+  CreateServiceBranchData,
+  CreateServiceBranchErrors,
+  CreateServiceBranchResponses,
   CreateServiceData,
   CreateServiceErrors,
   CreateServiceResponses,
@@ -517,6 +529,9 @@ import type {
   DeleteServiceData,
   DeleteServiceErrors,
   DeleteServiceResponses,
+  DeleteServiceTableRowData,
+  DeleteServiceTableRowErrors,
+  DeleteServiceTableRowResponses,
   DeleteSshServerData,
   DeleteSshServerErrors,
   DeleteSshServerResponses,
@@ -586,18 +601,30 @@ import type {
   DownloadObjectData,
   DownloadObjectErrors,
   DownloadObjectResponses,
+  DownloadPublicEndpointCaData,
+  DownloadPublicEndpointCaErrors,
+  DownloadPublicEndpointCaResponses,
   EmailStatusData,
   EmailStatusErrors,
   EmailStatusResponses,
   EnableBackupScheduleData,
   EnableBackupScheduleErrors,
   EnableBackupScheduleResponses,
+  EnablePgvectorExtensionData,
+  EnablePgvectorExtensionErrors,
+  EnablePgvectorExtensionResponses,
   ExecuteDeploymentOperationData,
   ExecuteDeploymentOperationErrors,
   ExecuteDeploymentOperationResponses,
   ExecuteImportData,
   ExecuteImportErrors,
   ExecuteImportResponses,
+  ExecuteReadonlyQueryData,
+  ExecuteReadonlyQueryErrors,
+  ExecuteReadonlyQueryResponses,
+  ExtendServiceBranchTtlData,
+  ExtendServiceBranchTtlErrors,
+  ExtendServiceBranchTtlResponses,
   ExternalServiceBackupPreflightData,
   ExternalServiceBackupPreflightErrors,
   ExternalServiceBackupPreflightResponses,
@@ -637,6 +664,9 @@ import type {
   FinalizeOrderData,
   FinalizeOrderErrors,
   FinalizeOrderResponses,
+  FixSecurityBaselineCheckData,
+  FixSecurityBaselineCheckErrors,
+  FixSecurityBaselineCheckResponses,
   GenerateJoinTokenData,
   GenerateJoinTokenErrors,
   GenerateJoinTokenResponses,
@@ -685,6 +715,9 @@ import type {
   GetAuditLogData,
   GetAuditLogErrors,
   GetAuditLogResponses,
+  GetAuthCaptchaChallengeData,
+  GetAuthCaptchaChallengeErrors,
+  GetAuthCaptchaChallengeResponses,
   GetBackupData,
   GetBackupErrors,
   GetBackupResponses,
@@ -910,6 +943,9 @@ import type {
   GetManagedCaCertificateData,
   GetManagedCaCertificateErrors,
   GetManagedCaCertificateResponses,
+  GetMcpDiagnosticsData,
+  GetMcpDiagnosticsErrors,
+  GetMcpDiagnosticsResponses,
   GetNotificationDeliveryCoverageData,
   GetNotificationDeliveryCoverageErrors,
   GetNotificationDeliveryCoverageResponses,
@@ -949,6 +985,9 @@ import type {
   GetPostgresWalHealthData,
   GetPostgresWalHealthErrors,
   GetPostgresWalHealthResponses,
+  GetPqcRuntimeData,
+  GetPqcRuntimeErrors,
+  GetPqcRuntimeResponses,
   GetPreferencesData,
   GetPreferencesErrors,
   GetPreferencesResponses,
@@ -980,6 +1019,9 @@ import type {
   GetProjectDeploymentsData,
   GetProjectDeploymentsErrors,
   GetProjectDeploymentsResponses,
+  GetProjectDiagnosticBundleData,
+  GetProjectDiagnosticBundleErrors,
+  GetProjectDiagnosticBundleResponses,
   GetProjectErrors,
   GetProjectGroupBySlugData,
   GetProjectGroupBySlugErrors,
@@ -1054,6 +1096,9 @@ import type {
   GetPublicComposeServicesData,
   GetPublicComposeServicesErrors,
   GetPublicComposeServicesResponses,
+  GetPublicEndpointData,
+  GetPublicEndpointErrors,
+  GetPublicEndpointResponses,
   GetPublicIngressStatusData,
   GetPublicIngressStatusErrors,
   GetPublicIngressStatusResponses,
@@ -1126,6 +1171,15 @@ import type {
   GetS3SourceData,
   GetS3SourceErrors,
   GetS3SourceResponses,
+  GetSecurityBaselineData,
+  GetSecurityBaselineErrors,
+  GetSecurityBaselineResponses,
+  GetServiceApiGatewayData,
+  GetServiceApiGatewayErrors,
+  GetServiceApiGatewayResponses,
+  GetServiceBranchesData,
+  GetServiceBranchesErrors,
+  GetServiceBranchesResponses,
   GetServiceBySlugData,
   GetServiceBySlugErrors,
   GetServiceBySlugResponses,
@@ -1146,6 +1200,9 @@ import type {
   GetServiceLogIngestionData,
   GetServiceLogIngestionErrors,
   GetServiceLogIngestionResponses,
+  GetServicePerformanceAdvisorData,
+  GetServicePerformanceAdvisorErrors,
+  GetServicePerformanceAdvisorResponses,
   GetServicePreviewEnvironmentVariableNamesData,
   GetServicePreviewEnvironmentVariableNamesErrors,
   GetServicePreviewEnvironmentVariableNamesResponses,
@@ -1156,6 +1213,9 @@ import type {
   GetServiceRuntimeData,
   GetServiceRuntimeErrors,
   GetServiceRuntimeResponses,
+  GetServiceSchemaOverviewData,
+  GetServiceSchemaOverviewErrors,
+  GetServiceSchemaOverviewResponses,
   GetServiceStatsData,
   GetServiceStatsErrors,
   GetServiceStatsResponses,
@@ -1248,6 +1308,9 @@ import type {
   ImportTraefikAcmeJsonData,
   ImportTraefikAcmeJsonErrors,
   ImportTraefikAcmeJsonResponses,
+  InsertServiceTableRowData,
+  InsertServiceTableRowErrors,
+  InsertServiceTableRowResponses,
   InspectDropArchiveData,
   InspectDropArchiveErrors,
   InspectDropArchiveResponses,
@@ -1269,6 +1332,9 @@ import type {
   ListActionItemsData,
   ListActionItemsErrors,
   ListActionItemsResponses,
+  ListAiApprovalsData,
+  ListAiApprovalsErrors,
+  ListAiApprovalsResponses,
   ListApiKeysData,
   ListApiKeysErrors,
   ListApiKeysResponses,
@@ -1293,6 +1359,9 @@ import type {
   ListBackupsForScheduleData,
   ListBackupsForScheduleErrors,
   ListBackupsForScheduleResponses,
+  ListCertificateAuditsData,
+  ListCertificateAuditsErrors,
+  ListCertificateAuditsResponses,
   ListCommitsByRepositoryIdData,
   ListCommitsByRepositoryIdErrors,
   ListCommitsByRepositoryIdResponses,
@@ -1320,6 +1389,9 @@ import type {
   ListDataImportsData,
   ListDataImportsErrors,
   ListDataImportsResponses,
+  ListDeletionLocksData,
+  ListDeletionLocksErrors,
+  ListDeletionLocksResponses,
   ListDeliveriesData,
   ListDeliveriesErrors,
   ListDeliveriesResponses,
@@ -1574,6 +1646,15 @@ import type {
   MintEnrollmentTokenData,
   MintEnrollmentTokenErrors,
   MintEnrollmentTokenResponses,
+  MintHttpSqlTokenData,
+  MintHttpSqlTokenErrors,
+  MintHttpSqlTokenResponses,
+  MintPostgrestTokensData,
+  MintPostgrestTokensErrors,
+  MintPostgrestTokensResponses,
+  MintPublicPostgresCredentialData,
+  MintPublicPostgresCredentialErrors,
+  MintPublicPostgresCredentialResponses,
   MoveComposeStackData,
   MoveComposeStackErrors,
   MoveComposeStackResponses,
@@ -1659,6 +1740,9 @@ import type {
   PinDeploymentData,
   PinDeploymentErrors,
   PinDeploymentResponses,
+  PlanDeploymentIntentData,
+  PlanDeploymentIntentErrors,
+  PlanDeploymentIntentResponses,
   PlaneIdentityData,
   PlaneIdentityErrors,
   PlaneIdentityResponses,
@@ -1674,6 +1758,9 @@ import type {
   PreviewHostnameModeData,
   PreviewHostnameModeErrors,
   PreviewHostnameModeResponses,
+  ProbeDomainPqcData,
+  ProbeDomainPqcErrors,
+  ProbeDomainPqcResponses,
   ProbeHostKeyData,
   ProbeHostKeyErrors,
   ProbeHostKeyResponses,
@@ -1683,6 +1770,9 @@ import type {
   PromoteDeploymentData,
   PromoteDeploymentErrors,
   PromoteDeploymentResponses,
+  PromoteServiceBranchData,
+  PromoteServiceBranchErrors,
+  PromoteServiceBranchResponses,
   ProvisionDomainData,
   ProvisionDomainErrors,
   ProvisionDomainResponses,
@@ -1734,6 +1824,9 @@ import type {
   RegisterNodeData,
   RegisterNodeErrors,
   RegisterNodeResponses,
+  RegisterRestoredServiceBranchData,
+  RegisterRestoredServiceBranchErrors,
+  RegisterRestoredServiceBranchResponses,
   ReindexOpsMemoriesData,
   ReindexOpsMemoriesErrors,
   ReindexOpsMemoriesResponses,
@@ -1746,6 +1839,9 @@ import type {
   RejectActionData,
   RejectActionErrors,
   RejectActionResponses,
+  RejectAiActionData,
+  RejectAiActionErrors,
+  RejectAiActionResponses,
   RejectShieldProposalData,
   RejectShieldProposalErrors,
   RejectShieldProposalResponses,
@@ -1872,6 +1968,9 @@ import type {
   RunHttpCheckData,
   RunHttpCheckErrors,
   RunHttpCheckResponses,
+  RunMcpSelftestData,
+  RunMcpSelftestErrors,
+  RunMcpSelftestResponses,
   RunScheduleNowData,
   RunScheduleNowErrors,
   RunScheduleNowResponses,
@@ -1887,6 +1986,9 @@ import type {
   SetDefaultS3SourceData,
   SetDefaultS3SourceErrors,
   SetDefaultS3SourceResponses,
+  SetDeletionLockData,
+  SetDeletionLockErrors,
+  SetDeletionLockResponses,
   SetGroupRepositoryData,
   SetGroupRepositoryErrors,
   SetGroupRepositoryResponses,
@@ -2005,6 +2107,9 @@ import type {
   TriggerWeeklyDigestData,
   TriggerWeeklyDigestErrors,
   TriggerWeeklyDigestResponses,
+  UnbindPublicEndpointDnsData,
+  UnbindPublicEndpointDnsErrors,
+  UnbindPublicEndpointDnsResponses,
   UnlinkServiceFromProjectData,
   UnlinkServiceFromProjectErrors,
   UnlinkServiceFromProjectResponses,
@@ -2133,6 +2238,9 @@ import type {
   UpdateProviderData,
   UpdateProviderErrors,
   UpdateProviderResponses,
+  UpdatePublicEndpointData,
+  UpdatePublicEndpointErrors,
+  UpdatePublicEndpointResponses,
   UpdateRouteData,
   UpdateRouteErrors,
   UpdateRouteResponses,
@@ -2145,6 +2253,9 @@ import type {
   UpdateSelfData,
   UpdateSelfErrors,
   UpdateSelfResponses,
+  UpdateServiceApiGatewayData,
+  UpdateServiceApiGatewayErrors,
+  UpdateServiceApiGatewayResponses,
   UpdateServiceData,
   UpdateServiceErrors,
   UpdateServiceHealthcheckData,
@@ -2157,6 +2268,9 @@ import type {
   UpdateServiceResourcesErrors,
   UpdateServiceResourcesResponses,
   UpdateServiceResponses,
+  UpdateServiceTableRowData,
+  UpdateServiceTableRowErrors,
+  UpdateServiceTableRowResponses,
   UpdateServiceTemplateRuntimeData,
   UpdateServiceTemplateRuntimeErrors,
   UpdateServiceTemplateRuntimeResponses,
@@ -2476,6 +2590,96 @@ export const deleteOidcRoleMapping = <ThrowOnError extends boolean = false>(
     ...options,
   });
 
+export const listAiApprovals = <ThrowOnError extends boolean = false>(
+  options?: Options<ListAiApprovalsData, ThrowOnError>,
+): RequestResult<
+  ListAiApprovalsResponses,
+  ListAiApprovalsErrors,
+  ThrowOnError
+> =>
+  (options?.client ?? client).get<
+    ListAiApprovalsResponses,
+    ListAiApprovalsErrors,
+    ThrowOnError
+  >({
+    security: [{ scheme: "bearer", type: "http" }],
+    url: "/ai/approvals",
+    ...options,
+  });
+
+export const approveAiAction = <ThrowOnError extends boolean = false>(
+  options: Options<ApproveAiActionData, ThrowOnError>,
+): RequestResult<
+  ApproveAiActionResponses,
+  ApproveAiActionErrors,
+  ThrowOnError
+> =>
+  (options.client ?? client).post<
+    ApproveAiActionResponses,
+    ApproveAiActionErrors,
+    ThrowOnError
+  >({
+    security: [{ scheme: "bearer", type: "http" }],
+    url: "/ai/approvals/{id}/approve",
+    ...options,
+  });
+
+export const rejectAiAction = <ThrowOnError extends boolean = false>(
+  options: Options<RejectAiActionData, ThrowOnError>,
+): RequestResult<RejectAiActionResponses, RejectAiActionErrors, ThrowOnError> =>
+  (options.client ?? client).post<
+    RejectAiActionResponses,
+    RejectAiActionErrors,
+    ThrowOnError
+  >({
+    security: [{ scheme: "bearer", type: "http" }],
+    url: "/ai/approvals/{id}/reject",
+    ...options,
+    headers: {
+      "Content-Type": "application/json",
+      ...options.headers,
+    },
+  });
+
+/**
+ * `GET /api/ai/mcp/diagnostics` — live MCP server readiness and per-user
+ * handshake / tool-call / declared-skill telemetry.
+ */
+export const getMcpDiagnostics = <ThrowOnError extends boolean = false>(
+  options?: Options<GetMcpDiagnosticsData, ThrowOnError>,
+): RequestResult<
+  GetMcpDiagnosticsResponses,
+  GetMcpDiagnosticsErrors,
+  ThrowOnError
+> =>
+  (options?.client ?? client).get<
+    GetMcpDiagnosticsResponses,
+    GetMcpDiagnosticsErrors,
+    ThrowOnError
+  >({
+    security: [{ scheme: "bearer", type: "http" }],
+    url: "/ai/mcp/diagnostics",
+    ...options,
+  });
+
+/**
+ * `POST /api/ai/mcp/selftest` — run an in-process MCP component check
+ * (`feature_flag` -> `initialize` -> `tools/list` -> read-only `webcasa --help`
+ * -> `approval_queue`). Short-circuits dependent steps when MCP is disabled.
+ */
+export const runMcpSelftest = <ThrowOnError extends boolean = false>(
+  options?: Options<RunMcpSelftestData, ThrowOnError>,
+): RequestResult<RunMcpSelftestResponses, RunMcpSelftestErrors, ThrowOnError> =>
+  (options?.client ?? client).post<
+    RunMcpSelftestResponses,
+    RunMcpSelftestErrors,
+    ThrowOnError
+  >({
+    security: [{ scheme: "bearer", type: "http" }],
+    url: "/ai/mcp/selftest",
+    ...options,
+  });
+
 export const listApiKeys = <ThrowOnError extends boolean = false>(
   options?: Options<ListApiKeysData, ThrowOnError>,
 ): RequestResult<ListApiKeysResponses, ListApiKeysErrors, ThrowOnError> =>
@@ -2548,6 +2752,27 @@ export const getApiKeyPermissions = <ThrowOnError extends boolean = false>(
     security: [{ scheme: "bearer", type: "http" }],
     url: "/api-keys/permissions",
     ...options,
+  });
+
+export const createAiPresetApiKey = <ThrowOnError extends boolean = false>(
+  options: Options<CreateAiPresetApiKeyData, ThrowOnError>,
+): RequestResult<
+  CreateAiPresetApiKeyResponses,
+  CreateAiPresetApiKeyErrors,
+  ThrowOnError
+> =>
+  (options.client ?? client).post<
+    CreateAiPresetApiKeyResponses,
+    CreateAiPresetApiKeyErrors,
+    ThrowOnError
+  >({
+    security: [{ scheme: "bearer", type: "http" }],
+    url: "/api-keys/presets",
+    ...options,
+    headers: {
+      "Content-Type": "application/json",
+      ...options.headers,
+    },
   });
 
 export const deleteApiKey = <ThrowOnError extends boolean = false>(
@@ -2659,6 +2884,19 @@ export const getAuditLog = <ThrowOnError extends boolean = false>(
     GetAuditLogErrors,
     ThrowOnError
   >({ url: "/audit/logs/{id}", ...options });
+
+export const getAuthCaptchaChallenge = <ThrowOnError extends boolean = false>(
+  options?: Options<GetAuthCaptchaChallengeData, ThrowOnError>,
+): RequestResult<
+  GetAuthCaptchaChallengeResponses,
+  GetAuthCaptchaChallengeErrors,
+  ThrowOnError
+> =>
+  (options?.client ?? client).get<
+    GetAuthCaptchaChallengeResponses,
+    GetAuthCaptchaChallengeErrors,
+    ThrowOnError
+  >({ url: "/auth/captcha/challenge", ...options });
 
 export const cliDeviceApprove = <ThrowOnError extends boolean = false>(
   options: Options<CliDeviceApproveData, ThrowOnError>,
@@ -4031,6 +4269,27 @@ export const listManagedEnvironmentVariables = <
     ...options,
   });
 
+export const planDeploymentIntent = <ThrowOnError extends boolean = false>(
+  options: Options<PlanDeploymentIntentData, ThrowOnError>,
+): RequestResult<
+  PlanDeploymentIntentResponses,
+  PlanDeploymentIntentErrors,
+  ThrowOnError
+> =>
+  (options.client ?? client).post<
+    PlanDeploymentIntentResponses,
+    PlanDeploymentIntentErrors,
+    ThrowOnError
+  >({
+    security: [{ scheme: "bearer", type: "http" }],
+    url: "/deployments/plan",
+    ...options,
+    headers: {
+      "Content-Type": "application/json",
+      ...options.headers,
+    },
+  });
+
 /**
  * Fetch a time-series range for a single metric on a deployment.
  */
@@ -4599,6 +4858,31 @@ export const getOnDemandCertStatus = <ThrowOnError extends boolean = false>(
   });
 
 /**
+ * Audit stored domain certificates offline for 2027-03 readiness
+ *
+ * Inspects only public X.509 PEM chains stored in the database (never reads
+ * private keys or performs outbound network calls). Reports key/signature
+ * algorithms, CA/B Forum phased validity limits, and Chrome 2027-03-15
+ * `serverAuth`-only EKU readiness.
+ */
+export const listCertificateAudits = <ThrowOnError extends boolean = false>(
+  options?: Options<ListCertificateAuditsData, ThrowOnError>,
+): RequestResult<
+  ListCertificateAuditsResponses,
+  ListCertificateAuditsErrors,
+  ThrowOnError
+> =>
+  (options?.client ?? client).get<
+    ListCertificateAuditsResponses,
+    ListCertificateAuditsErrors,
+    ThrowOnError
+  >({
+    security: [{ scheme: "bearer", type: "http" }],
+    url: "/domains/certificate-audit",
+    ...options,
+  });
+
+/**
  * List on-demand TLS certificate attempts
  *
  * Returns rows from the append-only `on_demand_cert_attempts` audit log
@@ -4744,6 +5028,27 @@ export const finalizeOrder = <ThrowOnError extends boolean = false>(
   >({
     security: [{ scheme: "bearer", type: "http" }],
     url: "/domains/{domain_id}/order/finalize",
+    ...options,
+  });
+
+/**
+ * Probe the local Pingora HTTPS listener for TLS 1.3 hybrid PQC negotiation
+ *
+ * Connects ONLY to the instance's own trusted local TLS listener with SNI set
+ * to the registered domain (never accepts user-supplied hosts or URLs). Skips
+ * handshake whenever the domain has no active, unexpired certificate stored so
+ * the probe can never trigger on-demand ACME issuance.
+ */
+export const probeDomainPqc = <ThrowOnError extends boolean = false>(
+  options: Options<ProbeDomainPqcData, ThrowOnError>,
+): RequestResult<ProbeDomainPqcResponses, ProbeDomainPqcErrors, ThrowOnError> =>
+  (options.client ?? client).post<
+    ProbeDomainPqcResponses,
+    ProbeDomainPqcErrors,
+    ThrowOnError
+  >({
+    security: [{ scheme: "bearer", type: "http" }],
+    url: "/domains/{domain_id}/pqc-probe",
     ...options,
   });
 
@@ -5280,6 +5585,181 @@ export const updateService = <ThrowOnError extends boolean = false>(
     },
   });
 
+export const getServiceApiGateway = <ThrowOnError extends boolean = false>(
+  options: Options<GetServiceApiGatewayData, ThrowOnError>,
+): RequestResult<
+  GetServiceApiGatewayResponses,
+  GetServiceApiGatewayErrors,
+  ThrowOnError
+> =>
+  (options.client ?? client).get<
+    GetServiceApiGatewayResponses,
+    GetServiceApiGatewayErrors,
+    ThrowOnError
+  >({
+    security: [{ scheme: "bearer", type: "http" }],
+    url: "/external-services/{id}/api-gateway",
+    ...options,
+  });
+
+export const updateServiceApiGateway = <ThrowOnError extends boolean = false>(
+  options: Options<UpdateServiceApiGatewayData, ThrowOnError>,
+): RequestResult<
+  UpdateServiceApiGatewayResponses,
+  UpdateServiceApiGatewayErrors,
+  ThrowOnError
+> =>
+  (options.client ?? client).put<
+    UpdateServiceApiGatewayResponses,
+    UpdateServiceApiGatewayErrors,
+    ThrowOnError
+  >({
+    security: [{ scheme: "bearer", type: "http" }],
+    url: "/external-services/{id}/api-gateway",
+    ...options,
+    headers: {
+      "Content-Type": "application/json",
+      ...options.headers,
+    },
+  });
+
+export const mintHttpSqlToken = <ThrowOnError extends boolean = false>(
+  options: Options<MintHttpSqlTokenData, ThrowOnError>,
+): RequestResult<
+  MintHttpSqlTokenResponses,
+  MintHttpSqlTokenErrors,
+  ThrowOnError
+> =>
+  (options.client ?? client).post<
+    MintHttpSqlTokenResponses,
+    MintHttpSqlTokenErrors,
+    ThrowOnError
+  >({
+    security: [{ scheme: "bearer", type: "http" }],
+    url: "/external-services/{id}/api-gateway/http-sql/token",
+    ...options,
+  });
+
+export const mintPostgrestTokens = <ThrowOnError extends boolean = false>(
+  options: Options<MintPostgrestTokensData, ThrowOnError>,
+): RequestResult<
+  MintPostgrestTokensResponses,
+  MintPostgrestTokensErrors,
+  ThrowOnError
+> =>
+  (options.client ?? client).post<
+    MintPostgrestTokensResponses,
+    MintPostgrestTokensErrors,
+    ThrowOnError
+  >({
+    security: [{ scheme: "bearer", type: "http" }],
+    url: "/external-services/{id}/api-gateway/postgrest/tokens",
+    ...options,
+    headers: {
+      "Content-Type": "application/json",
+      ...options.headers,
+    },
+  });
+
+export const extendServiceBranchTtl = <ThrowOnError extends boolean = false>(
+  options: Options<ExtendServiceBranchTtlData, ThrowOnError>,
+): RequestResult<
+  ExtendServiceBranchTtlResponses,
+  ExtendServiceBranchTtlErrors,
+  ThrowOnError
+> =>
+  (options.client ?? client).post<
+    ExtendServiceBranchTtlResponses,
+    ExtendServiceBranchTtlErrors,
+    ThrowOnError
+  >({
+    security: [{ scheme: "bearer", type: "http" }],
+    url: "/external-services/{id}/branch/extend",
+    ...options,
+    headers: {
+      "Content-Type": "application/json",
+      ...options.headers,
+    },
+  });
+
+export const promoteServiceBranch = <ThrowOnError extends boolean = false>(
+  options: Options<PromoteServiceBranchData, ThrowOnError>,
+): RequestResult<
+  PromoteServiceBranchResponses,
+  PromoteServiceBranchErrors,
+  ThrowOnError
+> =>
+  (options.client ?? client).post<
+    PromoteServiceBranchResponses,
+    PromoteServiceBranchErrors,
+    ThrowOnError
+  >({
+    security: [{ scheme: "bearer", type: "http" }],
+    url: "/external-services/{id}/branch/promote",
+    ...options,
+  });
+
+export const getServiceBranches = <ThrowOnError extends boolean = false>(
+  options: Options<GetServiceBranchesData, ThrowOnError>,
+): RequestResult<
+  GetServiceBranchesResponses,
+  GetServiceBranchesErrors,
+  ThrowOnError
+> =>
+  (options.client ?? client).get<
+    GetServiceBranchesResponses,
+    GetServiceBranchesErrors,
+    ThrowOnError
+  >({
+    security: [{ scheme: "bearer", type: "http" }],
+    url: "/external-services/{id}/branches",
+    ...options,
+  });
+
+export const createServiceBranch = <ThrowOnError extends boolean = false>(
+  options: Options<CreateServiceBranchData, ThrowOnError>,
+): RequestResult<
+  CreateServiceBranchResponses,
+  CreateServiceBranchErrors,
+  ThrowOnError
+> =>
+  (options.client ?? client).post<
+    CreateServiceBranchResponses,
+    CreateServiceBranchErrors,
+    ThrowOnError
+  >({
+    security: [{ scheme: "bearer", type: "http" }],
+    url: "/external-services/{id}/branches",
+    ...options,
+    headers: {
+      "Content-Type": "application/json",
+      ...options.headers,
+    },
+  });
+
+export const registerRestoredServiceBranch = <
+  ThrowOnError extends boolean = false,
+>(
+  options: Options<RegisterRestoredServiceBranchData, ThrowOnError>,
+): RequestResult<
+  RegisterRestoredServiceBranchResponses,
+  RegisterRestoredServiceBranchErrors,
+  ThrowOnError
+> =>
+  (options.client ?? client).post<
+    RegisterRestoredServiceBranchResponses,
+    RegisterRestoredServiceBranchErrors,
+    ThrowOnError
+  >({
+    security: [{ scheme: "bearer", type: "http" }],
+    url: "/external-services/{id}/branches/register-restored",
+    ...options,
+    headers: {
+      "Content-Type": "application/json",
+      ...options.headers,
+    },
+  });
+
 /**
  * Per-member health for a Postgres HA cluster.
  *
@@ -5454,6 +5934,23 @@ export const revealServiceEnvironmentVariables = <
     RevealServiceEnvironmentVariablesErrors,
     ThrowOnError
   >({ url: "/external-services/{id}/environment", ...options });
+
+export const enablePgvectorExtension = <ThrowOnError extends boolean = false>(
+  options: Options<EnablePgvectorExtensionData, ThrowOnError>,
+): RequestResult<
+  EnablePgvectorExtensionResponses,
+  EnablePgvectorExtensionErrors,
+  ThrowOnError
+> =>
+  (options.client ?? client).post<
+    EnablePgvectorExtensionResponses,
+    EnablePgvectorExtensionErrors,
+    ThrowOnError
+  >({
+    security: [{ scheme: "bearer", type: "http" }],
+    url: "/external-services/{id}/extensions/pgvector",
+    ...options,
+  });
 
 /**
  * Run a health check for one service right now
@@ -6000,6 +6497,25 @@ export const revealServiceParameter = <ThrowOnError extends boolean = false>(
     ThrowOnError
   >({ url: "/external-services/{id}/parameters/{param_name}", ...options });
 
+export const getServicePerformanceAdvisor = <
+  ThrowOnError extends boolean = false,
+>(
+  options: Options<GetServicePerformanceAdvisorData, ThrowOnError>,
+): RequestResult<
+  GetServicePerformanceAdvisorResponses,
+  GetServicePerformanceAdvisorErrors,
+  ThrowOnError
+> =>
+  (options.client ?? client).get<
+    GetServicePerformanceAdvisorResponses,
+    GetServicePerformanceAdvisorErrors,
+    ThrowOnError
+  >({
+    security: [{ scheme: "bearer", type: "http" }],
+    url: "/external-services/{id}/performance-advisor",
+    ...options,
+  });
+
 /**
  * Get environment variables preview with masked sensitive values
  */
@@ -6200,6 +6716,139 @@ export const issueRuntimeCredentials = <ThrowOnError extends boolean = false>(
     ...options,
   });
 
+export const getPublicEndpoint = <ThrowOnError extends boolean = false>(
+  options: Options<GetPublicEndpointData, ThrowOnError>,
+): RequestResult<
+  GetPublicEndpointResponses,
+  GetPublicEndpointErrors,
+  ThrowOnError
+> =>
+  (options.client ?? client).get<
+    GetPublicEndpointResponses,
+    GetPublicEndpointErrors,
+    ThrowOnError
+  >({
+    security: [{ scheme: "bearer", type: "http" }],
+    url: "/external-services/{id}/public-endpoint",
+    ...options,
+  });
+
+export const updatePublicEndpoint = <ThrowOnError extends boolean = false>(
+  options: Options<UpdatePublicEndpointData, ThrowOnError>,
+): RequestResult<
+  UpdatePublicEndpointResponses,
+  UpdatePublicEndpointErrors,
+  ThrowOnError
+> =>
+  (options.client ?? client).put<
+    UpdatePublicEndpointResponses,
+    UpdatePublicEndpointErrors,
+    ThrowOnError
+  >({
+    security: [{ scheme: "bearer", type: "http" }],
+    url: "/external-services/{id}/public-endpoint",
+    ...options,
+    headers: {
+      "Content-Type": "application/json",
+      ...options.headers,
+    },
+  });
+
+export const downloadPublicEndpointCa = <ThrowOnError extends boolean = false>(
+  options: Options<DownloadPublicEndpointCaData, ThrowOnError>,
+): RequestResult<
+  DownloadPublicEndpointCaResponses,
+  DownloadPublicEndpointCaErrors,
+  ThrowOnError
+> =>
+  (options.client ?? client).get<
+    DownloadPublicEndpointCaResponses,
+    DownloadPublicEndpointCaErrors,
+    ThrowOnError
+  >({
+    security: [{ scheme: "bearer", type: "http" }],
+    url: "/external-services/{id}/public-endpoint/ca.pem",
+    ...options,
+  });
+
+export const mintPublicPostgresCredential = <
+  ThrowOnError extends boolean = false,
+>(
+  options: Options<MintPublicPostgresCredentialData, ThrowOnError>,
+): RequestResult<
+  MintPublicPostgresCredentialResponses,
+  MintPublicPostgresCredentialErrors,
+  ThrowOnError
+> =>
+  (options.client ?? client).post<
+    MintPublicPostgresCredentialResponses,
+    MintPublicPostgresCredentialErrors,
+    ThrowOnError
+  >({
+    security: [{ scheme: "bearer", type: "http" }],
+    url: "/external-services/{id}/public-endpoint/credentials",
+    ...options,
+  });
+
+export const unbindPublicEndpointDns = <ThrowOnError extends boolean = false>(
+  options: Options<UnbindPublicEndpointDnsData, ThrowOnError>,
+): RequestResult<
+  UnbindPublicEndpointDnsResponses,
+  UnbindPublicEndpointDnsErrors,
+  ThrowOnError
+> =>
+  (options.client ?? client).delete<
+    UnbindPublicEndpointDnsResponses,
+    UnbindPublicEndpointDnsErrors,
+    ThrowOnError
+  >({
+    security: [{ scheme: "bearer", type: "http" }],
+    url: "/external-services/{id}/public-endpoint/dns",
+    ...options,
+  });
+
+export const bindPublicEndpointDns = <ThrowOnError extends boolean = false>(
+  options: Options<BindPublicEndpointDnsData, ThrowOnError>,
+): RequestResult<
+  BindPublicEndpointDnsResponses,
+  BindPublicEndpointDnsErrors,
+  ThrowOnError
+> =>
+  (options.client ?? client).post<
+    BindPublicEndpointDnsResponses,
+    BindPublicEndpointDnsErrors,
+    ThrowOnError
+  >({
+    security: [{ scheme: "bearer", type: "http" }],
+    url: "/external-services/{id}/public-endpoint/dns",
+    ...options,
+    headers: {
+      "Content-Type": "application/json",
+      ...options.headers,
+    },
+  });
+
+export const executeReadonlyQuery = <ThrowOnError extends boolean = false>(
+  options: Options<ExecuteReadonlyQueryData, ThrowOnError>,
+): RequestResult<
+  ExecuteReadonlyQueryResponses,
+  ExecuteReadonlyQueryErrors,
+  ThrowOnError
+> =>
+  (options.client ?? client).post<
+    ExecuteReadonlyQueryResponses,
+    ExecuteReadonlyQueryErrors,
+    ThrowOnError
+  >({
+    security: [{ scheme: "bearer", type: "http" }],
+    url: "/external-services/{id}/readonly-query",
+    ...options,
+    headers: {
+      "Content-Type": "application/json",
+      ...options.headers,
+    },
+  });
+
 /**
  * Update a service's resource limits (memory, CPU caps).
  *
@@ -6369,6 +7018,23 @@ export const getServiceRuntime = <ThrowOnError extends boolean = false>(
     ThrowOnError
   >({ url: "/external-services/{id}/runtime", ...options });
 
+export const getServiceSchemaOverview = <ThrowOnError extends boolean = false>(
+  options: Options<GetServiceSchemaOverviewData, ThrowOnError>,
+): RequestResult<
+  GetServiceSchemaOverviewResponses,
+  GetServiceSchemaOverviewErrors,
+  ThrowOnError
+> =>
+  (options.client ?? client).get<
+    GetServiceSchemaOverviewResponses,
+    GetServiceSchemaOverviewErrors,
+    ThrowOnError
+  >({
+    security: [{ scheme: "bearer", type: "http" }],
+    url: "/external-services/{id}/schema-overview",
+    ...options,
+  });
+
 /**
  * Start an external service
  */
@@ -6410,6 +7076,69 @@ export const stopService = <ThrowOnError extends boolean = false>(
     StopServiceErrors,
     ThrowOnError
   >({ url: "/external-services/{id}/stop", ...options });
+
+export const deleteServiceTableRow = <ThrowOnError extends boolean = false>(
+  options: Options<DeleteServiceTableRowData, ThrowOnError>,
+): RequestResult<
+  DeleteServiceTableRowResponses,
+  DeleteServiceTableRowErrors,
+  ThrowOnError
+> =>
+  (options.client ?? client).delete<
+    DeleteServiceTableRowResponses,
+    DeleteServiceTableRowErrors,
+    ThrowOnError
+  >({
+    security: [{ scheme: "bearer", type: "http" }],
+    url: "/external-services/{id}/tables/{schema}/{table}/rows",
+    ...options,
+    headers: {
+      "Content-Type": "application/json",
+      ...options.headers,
+    },
+  });
+
+export const updateServiceTableRow = <ThrowOnError extends boolean = false>(
+  options: Options<UpdateServiceTableRowData, ThrowOnError>,
+): RequestResult<
+  UpdateServiceTableRowResponses,
+  UpdateServiceTableRowErrors,
+  ThrowOnError
+> =>
+  (options.client ?? client).patch<
+    UpdateServiceTableRowResponses,
+    UpdateServiceTableRowErrors,
+    ThrowOnError
+  >({
+    security: [{ scheme: "bearer", type: "http" }],
+    url: "/external-services/{id}/tables/{schema}/{table}/rows",
+    ...options,
+    headers: {
+      "Content-Type": "application/json",
+      ...options.headers,
+    },
+  });
+
+export const insertServiceTableRow = <ThrowOnError extends boolean = false>(
+  options: Options<InsertServiceTableRowData, ThrowOnError>,
+): RequestResult<
+  InsertServiceTableRowResponses,
+  InsertServiceTableRowErrors,
+  ThrowOnError
+> =>
+  (options.client ?? client).post<
+    InsertServiceTableRowResponses,
+    InsertServiceTableRowErrors,
+    ThrowOnError
+  >({
+    security: [{ scheme: "bearer", type: "http" }],
+    url: "/external-services/{id}/tables/{schema}/{table}/rows",
+    ...options,
+    headers: {
+      "Content-Type": "application/json",
+      ...options.headers,
+    },
+  });
 
 export const getServiceTls = <ThrowOnError extends boolean = false>(
   options: Options<GetServiceTlsData, ThrowOnError>,
@@ -12756,6 +13485,25 @@ export const teardownDeployment = <ThrowOnError extends boolean = false>(
     ...options,
   });
 
+export const getProjectDiagnosticBundle = <
+  ThrowOnError extends boolean = false,
+>(
+  options: Options<GetProjectDiagnosticBundleData, ThrowOnError>,
+): RequestResult<
+  GetProjectDiagnosticBundleResponses,
+  GetProjectDiagnosticBundleErrors,
+  ThrowOnError
+> =>
+  (options.client ?? client).get<
+    GetProjectDiagnosticBundleResponses,
+    GetProjectDiagnosticBundleErrors,
+    ThrowOnError
+  >({
+    security: [{ scheme: "bearer", type: "http" }],
+    url: "/projects/{project_id}/diagnostic-bundle",
+    ...options,
+  });
+
 /**
  * List a project's domain delivery bindings, one page at a time.
  *
@@ -15941,6 +16689,95 @@ export const cancelRestoreRun = <ThrowOnError extends boolean = false>(
   >({
     security: [{ scheme: "bearer", type: "http" }],
     url: "/restore-runs/{id}/cancel",
+    ...options,
+  });
+
+export const getSecurityBaseline = <ThrowOnError extends boolean = false>(
+  options?: Options<GetSecurityBaselineData, ThrowOnError>,
+): RequestResult<
+  GetSecurityBaselineResponses,
+  GetSecurityBaselineErrors,
+  ThrowOnError
+> =>
+  (options?.client ?? client).get<
+    GetSecurityBaselineResponses,
+    GetSecurityBaselineErrors,
+    ThrowOnError
+  >({
+    security: [{ scheme: "bearer", type: "http" }],
+    url: "/security/baseline",
+    ...options,
+  });
+
+export const fixSecurityBaselineCheck = <ThrowOnError extends boolean = false>(
+  options: Options<FixSecurityBaselineCheckData, ThrowOnError>,
+): RequestResult<
+  FixSecurityBaselineCheckResponses,
+  FixSecurityBaselineCheckErrors,
+  ThrowOnError
+> =>
+  (options.client ?? client).post<
+    FixSecurityBaselineCheckResponses,
+    FixSecurityBaselineCheckErrors,
+    ThrowOnError
+  >({
+    security: [{ scheme: "bearer", type: "http" }],
+    url: "/security/baseline/{check_id}/fix",
+    ...options,
+  });
+
+export const listDeletionLocks = <ThrowOnError extends boolean = false>(
+  options?: Options<ListDeletionLocksData, ThrowOnError>,
+): RequestResult<
+  ListDeletionLocksResponses,
+  ListDeletionLocksErrors,
+  ThrowOnError
+> =>
+  (options?.client ?? client).get<
+    ListDeletionLocksResponses,
+    ListDeletionLocksErrors,
+    ThrowOnError
+  >({
+    security: [{ scheme: "bearer", type: "http" }],
+    url: "/security/deletion-locks",
+    ...options,
+  });
+
+export const setDeletionLock = <ThrowOnError extends boolean = false>(
+  options: Options<SetDeletionLockData, ThrowOnError>,
+): RequestResult<
+  SetDeletionLockResponses,
+  SetDeletionLockErrors,
+  ThrowOnError
+> =>
+  (options.client ?? client).put<
+    SetDeletionLockResponses,
+    SetDeletionLockErrors,
+    ThrowOnError
+  >({
+    security: [{ scheme: "bearer", type: "http" }],
+    url: "/security/deletion-locks/{resource_type}/{resource_id}",
+    ...options,
+    headers: {
+      "Content-Type": "application/json",
+      ...options.headers,
+    },
+  });
+
+/**
+ * Return the instance's TLS PQC policy, ACME issuance settings, observed proxy
+ * OpenSSL runtime posture, and outbound Rustls PQC capability.
+ */
+export const getPqcRuntime = <ThrowOnError extends boolean = false>(
+  options?: Options<GetPqcRuntimeData, ThrowOnError>,
+): RequestResult<GetPqcRuntimeResponses, GetPqcRuntimeErrors, ThrowOnError> =>
+  (options?.client ?? client).get<
+    GetPqcRuntimeResponses,
+    GetPqcRuntimeErrors,
+    ThrowOnError
+  >({
+    security: [{ scheme: "bearer", type: "http" }],
+    url: "/security/pqc-runtime",
     ...options,
   });
 
