@@ -68,6 +68,7 @@ rustls = { workspace = true }
 rustls-pemfile = { workspace = true }
 ipnet = { workspace = true }
 arc-swap = { workspace = true }
+flate2 = { workspace = true }
 
 [features]
 docker-tests = ["webcasa-providers-core/docker-tests", "webcasa-providers-postgres/docker-tests", "webcasa-providers-mariadb/docker-tests", "webcasa-providers-mongodb/docker-tests", "webcasa-providers-redis/docker-tests"]
@@ -81,7 +82,6 @@ tracing-subscriber = { workspace = true }
 tokio = { workspace = true, features = ["test-util"] }
 # ADR-055 golden captures of the container-create request.
 testcontainers = { workspace = true }
-flate2 = { workspace = true }
 hyper = { version = "1", features = ["client", "http1", "http2"] }
 webcasa-migrations = { path = "../webcasa-migrations" }
 # Router-level 401 tests (`ServiceExt::oneshot`).

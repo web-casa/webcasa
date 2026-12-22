@@ -38,7 +38,91 @@ use tokio_postgres::types::Type as PgType;
 use utoipa::ToSchema;
 use webcasa_core::{DockerHandle, EncryptionService};
 use webcasa_entities::external_services;
-use webcasa_providers_core::externalsvc::naming::mariadb_container_name;
+use webcasa_providers_core::externalsvc::naming::{mariadb_container_name, mysql_container_name};
+use webcasa_providers_core::externalsvc::server_tls::ServerTlsMode;
+use webcasa_providers_mariadb::query::MySqlFamilyDialect;
+
+/// Maximum concurrent read-only SQL queries allowed across the control plane.
+const MAX_CONCURRENT_READONLY_QUERIES: usize = 4;
+/// Maximum raw wire byte length decoded for a single MySQL-family cell before
+/// emitting a bounded placeholder without allocating the full value.
+const MAX_RAW_CELL_BYTES: usize = MAX_READONLY_PAYLOAD_BYTES;
+
+/// Effective `MySqlSslMode` under the 2A policy: require TLS whenever the
+/// service configures `available`/`required` and the live container serves it;
+/// otherwise fall back to `Preferred`.
+pub fn effective_mysql_ssl_mode(
+    tls_mode: ServerTlsMode,
+    live_tls_enabled: bool,
+) -> sqlx::mysql::MySqlSslMode {
+    if matches!(tls_mode, ServerTlsMode::Available | ServerTlsMode::Required) && live_tls_enabled {
+        sqlx::mysql::MySqlSslMode::Required
+    } else {
+        sqlx::mysql::MySqlSslMode::Preferred
+    }
+}
+
+/// Produce an actionable operator message when MySQL refuses an unencrypted
+/// `caching_sha2_password` handshake.
+pub(crate) fn format_mysql_family_connect_error(
+    dialect: MySqlFamilyDialect,
+    raw_error: &str,
+    ssl_mode: sqlx::mysql::MySqlSslMode,
+) -> String {
+    let lower = raw_error.to_ascii_lowercase();
+    if dialect == MySqlFamilyDialect::MySql
+        && !matches!(ssl_mode, sqlx::mysql::MySqlSslMode::Required)
+        && (lower.contains("caching_sha2_password")
+            || lower.contains("public key retrieval")
+            || lower.contains("rsa public key"))
+    {
+        return format!(
+            "Could not connect to MySQL as read-only user 'wc_ro': {raw_error}. Enable managed Server TLS ('available' or 'required') on this MySQL service so caching_sha2_password authenticates over TLS."
+        );
+    }
+    format!(
+        "Could not connect to {} as read-only user 'wc_ro': {raw_error}",
+        dialect.display_name()
+    )
+}
+
+fn mysql_family_container_name(
+    dialect: MySqlFamilyDialect,
+    service_name: &str,
+    params: &serde_json::Map<String, serde_json::Value>,
+) -> String {
+    if let Some(imported) = params
+        .get("container_name")
+        .and_then(|v| v.as_str())
+        .filter(|v| !v.is_empty())
+    {
+        return imported.to_string();
+    }
+    match dialect {
+        MySqlFamilyDialect::MariaDb => mariadb_container_name(service_name),
+        MySqlFamilyDialect::MySql => mysql_container_name(service_name),
+    }
+}
+
+fn mysql_family_setup_shell(dialect: MySqlFamilyDialect) -> &'static str {
+    match dialect {
+        MySqlFamilyDialect::MariaDb => {
+            "if command -v mariadb >/dev/null 2>&1; then c=mariadb; else c=mysql; fi; exec \"$c\" -uroot"
+        }
+        MySqlFamilyDialect::MySql => "exec mysql -uroot",
+    }
+}
+
+fn mysql_family_enforcement_label(dialect: MySqlFamilyDialect) -> &'static str {
+    match dialect {
+        MySqlFamilyDialect::MariaDb => {
+            "mariadb_select_only_user+session_read_only+transaction_read_only+5s_timeout"
+        }
+        MySqlFamilyDialect::MySql => {
+            "mysql_select_only_user+session_read_only+transaction_read_only+5s_timeout"
+        }
+    }
+}
 
 /// Hard upper bound on rows returned by a single read-only query.
 pub const MAX_READONLY_ROWS: usize = 200;
@@ -121,6 +205,7 @@ pub struct ReadonlyQueryService {
     encryption_service: Arc<EncryptionService>,
     docker_handle: Arc<DockerHandle>,
     local_workloads_enabled: bool,
+    query_semaphore: Arc<tokio::sync::Semaphore>,
 }
 
 impl ReadonlyQueryService {
@@ -135,6 +220,7 @@ impl ReadonlyQueryService {
             encryption_service,
             docker_handle,
             local_workloads_enabled,
+            query_semaphore: Arc::new(tokio::sync::Semaphore::new(MAX_CONCURRENT_READONLY_QUERIES)),
         }
     }
 
@@ -146,6 +232,16 @@ impl ReadonlyQueryService {
         sql: &str,
         limit_rows: Option<usize>,
     ) -> Result<ReadonlyQueryResult, ReadonlyQueryError> {
+        let _permit = self
+            .query_semaphore
+            .clone()
+            .try_acquire_owned()
+            .map_err(|_| ReadonlyQueryError::EngineError {
+                service_id,
+                reason: format!(
+                    "Read-only query concurrency limit ({MAX_CONCURRENT_READONLY_QUERIES}) reached; retry shortly."
+                ),
+            })?;
         let cleaned_sql = validate_single_readonly_sql(sql)?;
         let max_rows = limit_rows
             .unwrap_or(MAX_READONLY_ROWS)
@@ -160,15 +256,34 @@ impl ReadonlyQueryService {
                     .await
             }
             "mariadb" => {
-                validate_mariadb_readonly_prefix(&cleaned_sql)?;
-                self.run_mariadb_readonly(&service, &params, &cleaned_sql, max_rows, started)
-                    .await
+                validate_mysql_family_readonly_prefix(MySqlFamilyDialect::MariaDb, &cleaned_sql)?;
+                self.run_mysql_family_readonly(
+                    MySqlFamilyDialect::MariaDb,
+                    &service,
+                    &params,
+                    &cleaned_sql,
+                    max_rows,
+                    started,
+                )
+                .await
+            }
+            "mysql" => {
+                validate_mysql_family_readonly_prefix(MySqlFamilyDialect::MySql, &cleaned_sql)?;
+                self.run_mysql_family_readonly(
+                    MySqlFamilyDialect::MySql,
+                    &service,
+                    &params,
+                    &cleaned_sql,
+                    max_rows,
+                    started,
+                )
+                .await
             }
             other => Err(ReadonlyQueryError::Unsupported {
                 service_id,
                 name: service.name,
                 reason: format!(
-                    "Engine-enforced read-only SQL supports PostgreSQL and MariaDB (got '{other}')."
+                    "Engine-enforced read-only SQL supports PostgreSQL, MariaDB, and MySQL (got '{other}')."
                 ),
             }),
         }
@@ -198,7 +313,7 @@ impl ReadonlyQueryService {
                  ORDER BY table_schema, table_name, ordinal_position \
                  LIMIT 201"
             }
-            "mariadb" => {
+            "mariadb" | "mysql" => {
                 "SELECT table_schema, table_name, column_name, data_type, is_nullable \
                  FROM information_schema.columns \
                  WHERE table_schema = DATABASE() \
@@ -210,7 +325,7 @@ impl ReadonlyQueryService {
                     service_id,
                     name: service.name,
                     reason: format!(
-                        "Schema overview supports PostgreSQL and MariaDB (got '{other}')."
+                        "Schema overview supports PostgreSQL, MariaDB, and MySQL (got '{other}')."
                     ),
                 });
             }
@@ -280,12 +395,12 @@ impl ReadonlyQueryService {
                 reason: "Read-only query endpoint currently supports control-plane local services only.".to_string(),
             });
         }
-        if !matches!(service.service_type.as_str(), "postgres" | "mariadb") {
+        if !matches!(service.service_type.as_str(), "postgres" | "mariadb" | "mysql") {
             return Err(ReadonlyQueryError::Unsupported {
                 service_id,
                 name: service.name,
                 reason: format!(
-                    "Engine-enforced read-only queries support PostgreSQL and MariaDB (got '{}').",
+                    "Engine-enforced read-only queries support PostgreSQL, MariaDB, and MySQL (got '{}').",
                     service.service_type
                 ),
             });
@@ -538,14 +653,25 @@ impl ReadonlyQueryService {
         })
     }
 
-    async fn ensure_mariadb_readonly_user(
+    async fn ensure_mysql_family_readonly_user(
         &self,
         docker: &bollard::Docker,
+        dialect: MySqlFamilyDialect,
         service_id: i32,
         container_name: &str,
         database: &str,
+        root_pass: &str,
         ro_pass: &str,
     ) -> Result<(), ReadonlyQueryError> {
+        let engine = dialect.display_name();
+        if root_pass.is_empty() {
+            return Err(ReadonlyQueryError::EngineError {
+                service_id,
+                reason: format!(
+                    "Missing stored root_password required to provision {engine} read-only user 'wc_ro'."
+                ),
+            });
+        }
         let escaped_pw = ro_pass.replace('\'', "''");
         let escaped_db = database.replace('`', "``");
         let init_sql = format!(
@@ -555,6 +681,7 @@ impl ReadonlyQueryService {
              GRANT SELECT ON `{escaped_db}`.* TO 'wc_ro'@'%';\n\
              FLUSH PRIVILEGES;\n"
         );
+        let mysql_pwd = format!("MYSQL_PWD={root_pass}");
 
         let exec = docker
             .create_exec(
@@ -563,18 +690,15 @@ impl ReadonlyQueryService {
                     attach_stdin: Some(true),
                     attach_stdout: Some(true),
                     attach_stderr: Some(true),
-                    cmd: Some(vec![
-                        "sh",
-                        "-c",
-                        "if command -v mariadb >/dev/null 2>&1; then c=mariadb; else c=mysql; fi; $c -uroot -p\"$MARIADB_ROOT_PASSWORD\"",
-                    ]),
+                    env: Some(vec![mysql_pwd.as_str()]),
+                    cmd: Some(vec!["sh", "-c", mysql_family_setup_shell(dialect)]),
                     ..Default::default()
                 },
             )
             .await
             .map_err(|e| ReadonlyQueryError::EngineError {
                 service_id,
-                reason: format!("Failed creating MariaDB read-only user setup exec: {e}"),
+                reason: format!("Failed creating {engine} read-only user setup exec: {e}"),
             })?;
 
         let StartExecResults::Attached {
@@ -585,12 +709,12 @@ impl ReadonlyQueryService {
             .await
             .map_err(|e| ReadonlyQueryError::EngineError {
                 service_id,
-                reason: format!("Failed starting MariaDB read-only user setup exec: {e}"),
+                reason: format!("Failed starting {engine} read-only user setup exec: {e}"),
             })?
         else {
             return Err(ReadonlyQueryError::EngineError {
                 service_id,
-                reason: "MariaDB setup exec did not attach streams.".to_string(),
+                reason: format!("{engine} setup exec did not attach streams."),
             });
         };
 
@@ -599,7 +723,7 @@ impl ReadonlyQueryService {
             .await
             .map_err(|e| ReadonlyQueryError::EngineError {
                 service_id,
-                reason: format!("Failed writing MariaDB setup SQL: {e}"),
+                reason: format!("Failed writing {engine} setup SQL: {e}"),
             })?;
         let _ = input.shutdown().await;
         drop(input);
@@ -610,13 +734,13 @@ impl ReadonlyQueryService {
             .await
             .map_err(|e| ReadonlyQueryError::EngineError {
                 service_id,
-                reason: format!("Failed inspecting MariaDB setup exec: {e}"),
+                reason: format!("Failed inspecting {engine} setup exec: {e}"),
             })?;
         if st.exit_code.unwrap_or(-1) != 0 {
             return Err(ReadonlyQueryError::EngineError {
                 service_id,
                 reason: format!(
-                    "Failed provisioning MariaDB SELECT-only user 'wc_ro' (exit {:?}).",
+                    "Failed provisioning {engine} SELECT-only user 'wc_ro' (exit {:?}).",
                     st.exit_code
                 ),
             });
@@ -624,14 +748,16 @@ impl ReadonlyQueryService {
         Ok(())
     }
 
-    async fn run_mariadb_readonly(
+    async fn run_mysql_family_readonly(
         &self,
+        dialect: MySqlFamilyDialect,
         service: &external_services::Model,
         params: &serde_json::Map<String, serde_json::Value>,
         sql: &str,
         max_rows: usize,
         started: Instant,
     ) -> Result<ReadonlyQueryResult, ReadonlyQueryError> {
+        let engine = dialect.display_name();
         let docker = self
             .docker_handle
             .cloned()
@@ -648,16 +774,58 @@ impl ReadonlyQueryService {
             .get("root_password")
             .and_then(|v| v.as_str())
             .unwrap_or_default();
-        let ro_pass = derive_readonly_password(service.id, "mariadb", root_pass);
-        let container_name = mariadb_container_name(&service.name);
+        let ro_pass = derive_readonly_password(service.id, dialect.as_str(), root_pass);
+        let container_name = mysql_family_container_name(dialect, &service.name, params);
 
         let port = extract_port(service.id, params)?;
-        self.ensure_mariadb_readonly_user(&docker, service.id, &container_name, database, &ro_pass)
-            .await?;
+        self.ensure_mysql_family_readonly_user(
+            &docker,
+            dialect,
+            service.id,
+            &container_name,
+            database,
+            root_pass,
+            &ro_pass,
+        )
+        .await?;
 
-        // Execute strictly over the MySQL/MariaDB binary wire protocol via `sqlx`
-        // (never invoking the `mariadb`/`mysql` CLI client, eliminating any
-        // client-side command interpreter such as `\!` or `system`).
+        let tls_row = {
+            use sea_orm::ColumnTrait;
+            use sea_orm::QueryFilter;
+            webcasa_entities::external_service_tls::Entity::find()
+                .filter(webcasa_entities::external_service_tls::Column::ServiceId.eq(service.id))
+                .one(self.db.as_ref())
+                .await
+                .ok()
+                .flatten()
+        };
+        let tls_mode = match tls_row.as_ref().map(|r| r.mode.as_str()) {
+            Some("required") => ServerTlsMode::Required,
+            Some("available") => ServerTlsMode::Available,
+            _ => ServerTlsMode::Off,
+        };
+        let live_tls_enabled = docker
+            .inspect_container(
+                &container_name,
+                None::<bollard::query_parameters::InspectContainerOptions>,
+            )
+            .await
+            .ok()
+            .and_then(|info| info.config)
+            .is_some_and(|cfg| {
+                matches!(
+                    crate::services::manager::server_tls::container_tls_state(
+                        cfg.cmd.as_deref().unwrap_or_default(),
+                        cfg.labels.as_ref(),
+                    ),
+                    crate::managed_tls::ContainerTlsState::On { .. }
+                )
+            });
+        let ssl_mode = effective_mysql_ssl_mode(tls_mode, live_tls_enabled);
+
+        // Execute strictly over the MySQL/MariaDB wire protocol via `sqlx`
+        // (never invoking the CLI client), issuing each guard statement
+        // individually with no semicolon chaining.
         let exec_fut = async {
             use sqlx::{Column, Connection, Executor, Row, ValueRef};
 
@@ -666,32 +834,56 @@ impl ReadonlyQueryService {
                 .port(port)
                 .username("wc_ro")
                 .password(&ro_pass)
-                .database(database);
+                .database(database)
+                .ssl_mode(ssl_mode);
 
             let mut conn = sqlx::mysql::MySqlConnection::connect_with(&opts)
                 .await
                 .map_err(|e| ReadonlyQueryError::EngineError {
                     service_id: service.id,
-                    reason: format!("Could not connect to MariaDB as read-only user 'wc_ro': {e}"),
+                    reason: format_mysql_family_connect_error(dialect, &e.to_string(), ssl_mode),
                 })?;
 
-            conn.execute("SET SESSION max_statement_time = 5")
-                .await
-                .map_err(|e| ReadonlyQueryError::EngineError {
-                    service_id: service.id,
-                    reason: format!("Failed setting MariaDB max_statement_time: {e}"),
-                })?;
             conn.execute("SET SESSION TRANSACTION READ ONLY")
                 .await
                 .map_err(|e| ReadonlyQueryError::EngineError {
                     service_id: service.id,
-                    reason: format!("Failed setting MariaDB READ ONLY session: {e}"),
+                    reason: format!("Failed setting {engine} READ ONLY session: {e}"),
                 })?;
             conn.execute("START TRANSACTION READ ONLY")
                 .await
                 .map_err(|e| ReadonlyQueryError::EngineError {
                     service_id: service.id,
-                    reason: format!("Failed starting MariaDB READ ONLY transaction: {e}"),
+                    reason: format!("Failed starting {engine} READ ONLY transaction: {e}"),
+                })?;
+            let timeout_sql = dialect.statement_timeout_sql(5000);
+            conn.execute(timeout_sql.as_str())
+                .await
+                .map_err(|e| ReadonlyQueryError::EngineError {
+                    service_id: service.id,
+                    reason: format!("Failed setting {engine} statement timeout: {e}"),
+                })?;
+            conn.execute("SET SESSION group_concat_max_len = 65536")
+                .await
+                .map_err(|e| ReadonlyQueryError::EngineError {
+                    service_id: service.id,
+                    reason: format!("Failed setting {engine} group_concat_max_len: {e}"),
+                })?;
+            // Cap un-LIMITed SELECT/WITH statements inside the engine without
+            // wrapping in a subquery (which would break duplicate column names
+            // in JOINs as well as SHOW/DESCRIBE/EXPLAIN).
+            // Boundary: MySQL/MariaDB ignore `sql_select_limit` when a query
+            // specifies an explicit LIMIT clause, and `max_allowed_packet` is
+            // read-only per session in MySQL 8.4+; oversized responses remain
+            // bounded by the streaming `MAX_RAW_CELL_BYTES` /
+            // `MAX_READONLY_PAYLOAD_BYTES` / `max_rows` cutoffs below plus the
+            // global `Semaphore(4)` concurrency cap.
+            let select_limit_sql = format!("SET SESSION sql_select_limit = {}", max_rows + 1);
+            conn.execute(select_limit_sql.as_str())
+                .await
+                .map_err(|e| ReadonlyQueryError::EngineError {
+                    service_id: service.id,
+                    reason: format!("Failed setting {engine} sql_select_limit: {e}"),
                 })?;
 
             let mut stream = sqlx::raw_sql(sql).fetch(&mut conn);
@@ -703,12 +895,12 @@ impl ReadonlyQueryService {
             while let Some(item) = stream.next().await {
                 let row = item.map_err(|e| ReadonlyQueryError::EngineError {
                     service_id: service.id,
-                    reason: format!("MariaDB query failed: {e}"),
+                    reason: format!("{engine} query failed: {e}"),
                 })?;
                 if columns.is_empty() {
                     columns = row.columns().iter().map(|c| c.name().to_string()).collect();
                 }
-                if rows.len() >= max_rows {
+                if rows.len() >= max_rows || approx_bytes >= MAX_READONLY_PAYLOAD_BYTES {
                     truncated = true;
                     break;
                 }
@@ -716,35 +908,58 @@ impl ReadonlyQueryService {
                 for idx in 0..columns.len() {
                     let val: Option<String> = match row.try_get_raw(idx) {
                         Ok(raw) if raw.is_null() => None,
-                        _ => {
-                            if let Ok(s) = row.try_get::<String, _>(idx) {
-                                Some(s)
+                        Ok(_) => {
+                            // Borrow `&str` / `&[u8]` directly from the wire buffer
+                            // before allocating so oversized cells never allocate unbounded Strings.
+                            if let Ok(s) = row.try_get::<&str, _>(idx) {
+                                if s.len() > MAX_RAW_CELL_BYTES {
+                                    truncated = true;
+                                    Some(format!(
+                                        "<truncated: {} bytes exceeds cell budget>",
+                                        s.len()
+                                    ))
+                                } else {
+                                    Some(truncate_cell(s))
+                                }
                             } else if let Ok(i) = row.try_get::<i64, _>(idx) {
                                 Some(i.to_string())
                             } else if let Ok(u) = row.try_get::<u64, _>(idx) {
                                 Some(u.to_string())
                             } else if let Ok(f) = row.try_get::<f64, _>(idx) {
                                 Some(f.to_string())
-                            } else if let Ok(b) = row.try_get::<Vec<u8>, _>(idx) {
-                                Some(String::from_utf8_lossy(&b).into_owned())
+                            } else if let Ok(b) = row.try_get::<&[u8], _>(idx) {
+                                if b.len() > MAX_RAW_CELL_BYTES {
+                                    truncated = true;
+                                    Some(format!(
+                                        "<truncated: {} bytes exceeds cell budget>",
+                                        b.len()
+                                    ))
+                                } else {
+                                    Some(truncate_cell(&String::from_utf8_lossy(b)))
+                                }
                             } else {
                                 None
                             }
                         }
+                        Err(_) => None,
                     };
                     if let Some(ref s) = val {
-                        approx_bytes += s.len();
+                        approx_bytes = approx_bytes.saturating_add(s.len());
                     }
                     out_row.push(val);
-                }
-                if approx_bytes > MAX_READONLY_PAYLOAD_BYTES {
-                    truncated = true;
-                    break;
+                    if approx_bytes >= MAX_READONLY_PAYLOAD_BYTES {
+                        truncated = true;
+                        break;
+                    }
                 }
                 rows.push(out_row);
+                if truncated {
+                    break;
+                }
             }
             drop(stream);
             let _ = conn.execute("ROLLBACK").await;
+            let _ = conn.close().await;
             Ok::<_, ReadonlyQueryError>((columns, rows, truncated))
         };
 
@@ -757,14 +972,14 @@ impl ReadonlyQueryService {
         let row_count = rows.len();
         Ok(ReadonlyQueryResult {
             service_id: service.id,
-            service_type: "mariadb".to_string(),
+            service_type: dialect.as_str().to_string(),
             database: database.to_string(),
             columns,
             rows,
             row_count,
             truncated,
             duration_ms: started.elapsed().as_millis() as u64,
-            enforcement: "mariadb_select_only_user+transaction_read_only+5s_timeout".to_string(),
+            enforcement: mysql_family_enforcement_label(dialect).to_string(),
         })
     }
 }
@@ -861,12 +1076,28 @@ pub fn validate_single_readonly_sql(raw: &str) -> Result<String, ReadonlyQueryEr
     Ok(stripped.to_string())
 }
 
-/// Additional MariaDB-specific guard: only allow read-only query prefixes and
-/// forbid executable comments (`/*! ... */`) and `INTO OUTFILE` / `INTO DUMPFILE`.
-pub fn validate_mariadb_readonly_prefix(sql: &str) -> Result<(), ReadonlyQueryError> {
-    if sql.contains("/*!") || sql.contains(';') {
+/// Additional MariaDB/MySQL-specific guard: only allow read-only query
+/// prefixes and forbid executable comments (`/*! ... */`, `/*M! ... */`),
+/// semicolons, and MySQL non-whitespace `--` pseudo-comments (e.g.
+/// `SELECT 1--1;DROP TABLE t`).
+pub fn validate_mysql_family_readonly_prefix(
+    dialect: MySqlFamilyDialect,
+    sql: &str,
+) -> Result<(), ReadonlyQueryError> {
+    let engine = dialect.display_name();
+    let lower = sql.to_ascii_lowercase();
+    if lower.contains("/*!") || lower.contains("/*m!") || sql.contains(';') {
         return Err(ReadonlyQueryError::Validation {
-            reason: "Executable comments and semicolons are not permitted in MariaDB read-only query mode.".to_string(),
+            reason: format!(
+                "Executable comments and semicolons are not permitted in {engine} read-only query mode."
+            ),
+        });
+    }
+    if has_mysql_non_whitespace_double_dash(sql) {
+        return Err(ReadonlyQueryError::Validation {
+            reason: format!(
+                "Non-whitespace '--' sequences outside string literals are not permitted in {engine} read-only query mode."
+            ),
         });
     }
     let first_word = sql
@@ -880,11 +1111,117 @@ pub fn validate_mariadb_readonly_prefix(sql: &str) -> Result<(), ReadonlyQueryEr
     ) {
         return Err(ReadonlyQueryError::Validation {
             reason: format!(
-                "MariaDB read-only mode only permits SELECT, WITH, SHOW, DESCRIBE, or EXPLAIN (got '{first_word}')."
+                "{engine} read-only mode only permits SELECT, WITH, SHOW, DESCRIBE, or EXPLAIN (got '{first_word}')."
             ),
         });
     }
     Ok(())
+}
+
+/// MariaDB wrapper preserved for backwards compatibility.
+pub fn validate_mariadb_readonly_prefix(sql: &str) -> Result<(), ReadonlyQueryError> {
+    validate_mysql_family_readonly_prefix(MySqlFamilyDialect::MariaDb, sql)
+}
+
+/// Detect MySQL pseudo-comments (`--` not followed by ASCII whitespace or EOF)
+/// outside quoted string literals (`'...'`, `"..."` with both doubled-quote
+/// and `\` escapes), backtick identifiers (`` `...` `` with `` `` `` escapes),
+/// and standard block comments (`/* ... */`).
+fn has_mysql_non_whitespace_double_dash(sql: &str) -> bool {
+    let bytes = sql.as_bytes();
+    let mut i = 0usize;
+    let mut in_single = false;
+    let mut in_double = false;
+    let mut in_backtick = false;
+    let mut in_block_comment = false;
+    while i < bytes.len() {
+        let b = bytes[i];
+        let next = bytes.get(i + 1).copied();
+        if in_block_comment {
+            if b == b'*' && next == Some(b'/') {
+                in_block_comment = false;
+                i += 2;
+                continue;
+            }
+            i += 1;
+            continue;
+        }
+        if in_single {
+            if b == b'\\' {
+                i += 2;
+                continue;
+            }
+            if b == b'\'' {
+                if next == Some(b'\'') {
+                    i += 2;
+                    continue;
+                }
+                in_single = false;
+            }
+            i += 1;
+            continue;
+        }
+        if in_double {
+            if b == b'\\' {
+                i += 2;
+                continue;
+            }
+            if b == b'"' {
+                if next == Some(b'"') {
+                    i += 2;
+                    continue;
+                }
+                in_double = false;
+            }
+            i += 1;
+            continue;
+        }
+        if in_backtick {
+            if b == b'`' {
+                if next == Some(b'`') {
+                    i += 2;
+                    continue;
+                }
+                in_backtick = false;
+            }
+            i += 1;
+            continue;
+        }
+        if b == b'/' && next == Some(b'*') {
+            in_block_comment = true;
+            i += 2;
+            continue;
+        }
+        if b == b'\'' {
+            in_single = true;
+            i += 1;
+            continue;
+        }
+        if b == b'"' {
+            in_double = true;
+            i += 1;
+            continue;
+        }
+        if b == b'`' {
+            in_backtick = true;
+            i += 1;
+            continue;
+        }
+        if b == b'-' && next == Some(b'-') {
+            match bytes.get(i + 2).copied() {
+                None => {}
+                Some(after) if after.is_ascii_whitespace() => {
+                    while i < bytes.len() && bytes[i] != b'\n' {
+                        i += 1;
+                    }
+                    continue;
+                }
+                Some(_) => return true,
+            }
+        }
+        i += 1;
+    }
+    false
 }
 
 /// Standard-SQL lexical scanner (treats `''` as escaped quote, NEVER `\'`, so
@@ -948,9 +1285,18 @@ fn contains_chained_statements(sql: &str) -> bool {
         }
 
         if b == b'-' && next == Some(b'-') {
-            in_line_comment = true;
-            i += 2;
-            continue;
+            // In MySQL, `--` starts a line comment only when followed by
+            // whitespace or EOF. Treating `--1` as a comment would hide a
+            // trailing `; DROP TABLE ...` payload.
+            let is_line_comment = matches!(
+                bytes.get(i + 2).copied(),
+                None | Some(b' ' | b'\t' | b'\r' | b'\n')
+            );
+            if is_line_comment {
+                in_line_comment = true;
+                i += 2;
+                continue;
+            }
         }
         if b == b'/' && next == Some(b'*') {
             block_comment_depth = 1;
@@ -1082,6 +1428,55 @@ mod tests {
         assert!(validate_mariadb_readonly_prefix("SHOW TABLES").is_ok());
         assert!(validate_mariadb_readonly_prefix("DROP TABLE users").is_err());
         assert!(validate_mariadb_readonly_prefix("SELECT /*!50000 1 */").is_err());
+        assert!(validate_mariadb_readonly_prefix("SELECT /*M!100500 1 */").is_err());
+        assert!(validate_mariadb_readonly_prefix("SELECT /*m!100500 1 */").is_err());
+        assert!(validate_mysql_family_readonly_prefix(
+            MySqlFamilyDialect::MySql,
+            "SELECT 1--1;DROP TABLE t"
+        )
+        .is_err());
+        assert!(validate_single_readonly_sql("SELECT 1--1;DROP TABLE t").is_err());
+        assert!(validate_mysql_family_readonly_prefix(
+            MySqlFamilyDialect::MySql,
+            "SELECT 'a--1' AS s"
+        )
+        .is_ok());
+        assert!(validate_mysql_family_readonly_prefix(
+            MySqlFamilyDialect::MySql,
+            "SELECT 1 -- valid comment"
+        )
+        .is_ok());
+        assert!(validate_mysql_family_readonly_prefix(
+            MySqlFamilyDialect::MySql,
+            "SELECT `a--b`, 'x\\'--y', \"m\\\"--n\" FROM `t`"
+        )
+        .is_ok());
+    }
+
+    #[test]
+    fn mysql_readonly_ssl_policy_and_caching_sha2_hint() {
+        assert!(matches!(
+            effective_mysql_ssl_mode(ServerTlsMode::Available, true),
+            sqlx::mysql::MySqlSslMode::Required
+        ));
+        assert!(matches!(
+            effective_mysql_ssl_mode(ServerTlsMode::Required, true),
+            sqlx::mysql::MySqlSslMode::Required
+        ));
+        assert!(matches!(
+            effective_mysql_ssl_mode(ServerTlsMode::Available, false),
+            sqlx::mysql::MySqlSslMode::Preferred
+        ));
+        assert!(matches!(
+            effective_mysql_ssl_mode(ServerTlsMode::Off, false),
+            sqlx::mysql::MySqlSslMode::Preferred
+        ));
+        let hint = format_mysql_family_connect_error(
+            MySqlFamilyDialect::MySql,
+            "Public Key Retrieval is not allowed (caching_sha2_password)",
+            sqlx::mysql::MySqlSslMode::Preferred,
+        );
+        assert!(hint.contains("Server TLS"), "{hint}");
     }
 
     #[test]

@@ -103,12 +103,6 @@ const SERVICE_DESC_KEYS = new Map<string, TranslationKey>([
   ['valkey:password', 'serviceSchema.desc.valkey.password'],
   ['valkey:docker_image', 'serviceSchema.desc.valkey.docker_image'],
   ['valkey:env', 'serviceSchema.desc.valkey.env'],
-  // TursoDB
-  ['tursodb:host', 'serviceSchema.desc.tursodb.host'],
-  ['tursodb:port', 'serviceSchema.desc.tursodb.port'],
-  ['tursodb:auth_token', 'serviceSchema.desc.tursodb.auth_token'],
-  ['tursodb:docker_image', 'serviceSchema.desc.tursodb.docker_image'],
-  ['tursodb:env', 'serviceSchema.desc.tursodb.env'],
 ])
 
 const ENUM_VALUE_KEYS = new Map<string, TranslationKey>([
@@ -146,7 +140,6 @@ const PROVIDER_DESC_KEYS = new Map<string, TranslationKey>([
   ['mongodb', 'serviceProvider.description.mongodb'],
   ['redis', 'serviceProvider.description.redis'],
   ['valkey', 'serviceProvider.description.valkey'],
-  ['tursodb', 'serviceProvider.description.tursodb'],
   ['s3', 'serviceProvider.description.s3'],
   ['minio', 'serviceProvider.description.minio'],
   ['rustfs', 'serviceProvider.description.rustfs'],

@@ -30,11 +30,11 @@ fn make_run_entry_row(
     row.insert("schedule_id".to_string(), SVal::Int(Some(1)));
     row.insert(
         "triggered_by".to_string(),
-        SVal::String(Some(Box::new("cron".to_string()))),
+        SVal::String(Some("cron".to_string())),
     );
     row.insert(
         "started_at".to_string(),
-        SVal::ChronoDateTimeUtc(Some(Box::new(started_at))),
+        SVal::ChronoDateTimeUtc(Some(started_at)),
     );
     row.insert("finished_at".to_string(), SVal::ChronoDateTimeUtc(None));
     row.insert("total_jobs".to_string(), SVal::BigInt(Some(1)));

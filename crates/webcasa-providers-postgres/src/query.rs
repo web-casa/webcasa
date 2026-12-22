@@ -1608,6 +1608,14 @@ impl DataSource for PostgresSource {
         "postgres"
     }
 
+    fn as_queryable(&self) -> Option<&dyn Queryable> {
+        Some(self)
+    }
+
+    fn as_query_schema_provider(&self) -> Option<&dyn webcasa_providers_core::query::QuerySchemaProvider> {
+        Some(self)
+    }
+
     fn capabilities(&self) -> Vec<Capability> {
         vec![Capability::Sql, Capability::TextSearch]
     }

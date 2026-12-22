@@ -4,8 +4,12 @@
 import { describe, expect, test } from 'bun:test'
 import {
   createUpgradeFormSchema,
+  formatMysqlUpgradeError,
   getSupportedImages,
+  isSkippedMysqlMajorUpgrade,
   isWalgImage,
+  parseMysqlImageVersion,
+  validateMysqlUpgradeImage,
 } from './UpgradeServiceDialog-shared'
 
 describe('getSupportedImages', () => {
@@ -20,7 +24,7 @@ describe('getSupportedImages', () => {
     ])
   })
 
-  test('provides safe upgrade image lists for MariaDB, MongoDB, Redis, Valkey, MySQL, and TursoDB', () => {
+  test('provides safe upgrade image lists for MariaDB, MongoDB, Redis, Valkey, and MySQL', () => {
     expect(getSupportedImages('mariadb').map((i) => i.image)).toEqual([
       'mariadb:12.3',
       'mariadb:11.8',
@@ -47,9 +51,104 @@ describe('getSupportedImages', () => {
       'mysql:9.7',
       'mysql:8.4',
     ])
-    expect(getSupportedImages('tursodb').map((i) => i.image)).toEqual([
-      'ghcr.io/tursodatabase/libsql-server:latest',
+    expect(getSupportedImages('unknown-engine')).toEqual([])
+  })
+
+  test('blocks MySQL 8.4 from skipping 9.7 LTS directly to 26.10', () => {
+    expect(parseMysqlImageVersion('mysql:8.4')).toEqual([8, 4])
+    expect(parseMysqlImageVersion('docker.io/library/mysql:9.7.1')).toEqual([
+      9, 7,
     ])
+    expect(parseMysqlImageVersion('mysql:26.10@sha256:abcdef')).toEqual([
+      26, 10,
+    ])
+    expect(parseMysqlImageVersion('mysql:lts')).toBeNull()
+
+    expect(isSkippedMysqlMajorUpgrade('mysql:8.4', 'mysql:26.10')).toBe(true)
+    expect(isSkippedMysqlMajorUpgrade('mysql:8.4', 'mysql:9.7')).toBe(false)
+    expect(isSkippedMysqlMajorUpgrade('mysql:9.7', 'mysql:26.10')).toBe(false)
+
+    expect(getSupportedImages('mysql', 'mysql:8.4').map((i) => i.image)).toEqual(
+      ['mysql:9.7', 'mysql:8.4']
+    )
+    expect(
+      getSupportedImages('mysql', 'docker.io/library/mysql:8.4.5').map(
+        (i) => i.image
+      )
+    ).toEqual(['mysql:9.7', 'mysql:8.4'])
+    expect(getSupportedImages('mysql', 'mysql:9.7').map((i) => i.image)).toEqual(
+      ['mysql:26.10', 'mysql:9.7', 'mysql:8.4']
+    )
+  })
+})
+
+describe('validateMysqlUpgradeImage', () => {
+  test('allows identical images, empty target, and valid forward upgrades', () => {
+    expect(validateMysqlUpgradeImage('mysql:8.4', 'mysql:8.4')).toEqual({
+      ok: true,
+    })
+    expect(validateMysqlUpgradeImage('mysql:8.4', '  mysql:8.4  ')).toEqual({
+      ok: true,
+    })
+    expect(validateMysqlUpgradeImage('mysql:8.4', '')).toEqual({ ok: true })
+    expect(validateMysqlUpgradeImage('mysql:8.4', 'mysql:9.7')).toEqual({
+      ok: true,
+    })
+    expect(validateMysqlUpgradeImage('mysql:9.7', 'mysql:26.10')).toEqual({
+      ok: true,
+    })
+    expect(
+      validateMysqlUpgradeImage('mysql:8.4', 'docker.io/library/mysql:8.4.5')
+    ).toEqual({ ok: true })
+    expect(validateMysqlUpgradeImage('mysql:latest', 'mysql:8.4')).toEqual({
+      ok: true,
+    })
+  })
+
+  test('rejects unversioned tags (latest, lts, digest-only)', () => {
+    for (const target of [
+      'mysql:latest',
+      'mysql:lts',
+      'mysql@sha256:abcdef0123456789',
+      'localhost:5000/mysql@sha256:abcdef0123456789',
+      'mysql',
+    ]) {
+      const result = validateMysqlUpgradeImage('mysql:8.4', target)
+      expect(result.ok).toBe(false)
+      if (!result.ok) {
+        expect(result.code).toBe('unversioned')
+        expect(result.reason.length).toBeGreaterThan(0)
+        expect(formatMysqlUpgradeError(result, 'zh-CN')).toContain('数字版本标签')
+      }
+    }
+  })
+
+  test('rejects major downgrades', () => {
+    const downFrom97 = validateMysqlUpgradeImage('mysql:9.7', 'mysql:8.4')
+    expect(downFrom97.ok).toBe(false)
+    if (!downFrom97.ok) {
+      expect(downFrom97.code).toBe('downgrade')
+      expect(formatMysqlUpgradeError(downFrom97, 'zh-CN')).toContain('降级')
+    }
+
+    const downFrom26 = validateMysqlUpgradeImage('mysql:26.10', 'mysql:9.7')
+    expect(downFrom26.ok).toBe(false)
+    if (!downFrom26.ok) {
+      expect(downFrom26.code).toBe('downgrade')
+    }
+  })
+
+  test('rejects skipping 9.7 LTS from 8.4 directly to 26.10', () => {
+    const skip = validateMysqlUpgradeImage('mysql:8.4', 'mysql:26.10')
+    expect(skip.ok).toBe(false)
+    if (!skip.ok) {
+      expect(skip.code).toBe('skip_lts')
+      expect(formatMysqlUpgradeError(skip, 'zh-CN')).toContain('9.7 LTS')
+    }
+    expect(
+      validateMysqlUpgradeImage('docker.io/library/mysql:8.4.5', 'mysql:26.10')
+        .ok
+    ).toBe(false)
   })
 })
 

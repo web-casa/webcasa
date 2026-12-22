@@ -4736,7 +4736,7 @@ export type CostAnalysis = {
 };
 
 export type CreatableServiceTypeRoute =
-  "mariadb" | "mysql" | "mongodb" | "postgres" | "redis" | "valkey" | "tursodb";
+  "mariadb" | "mysql" | "mongodb" | "postgres" | "redis" | "valkey";
 
 export type CreateAiPresetApiKeyRequest = {
   /**
@@ -9741,6 +9741,7 @@ export type ExternalServiceDetails = {
 };
 
 export type ExternalServiceInfo = {
+  capabilities?: ServiceCapabilities | null;
   connection_info?: string | null;
   /**
    * When `continuous_archive_s3_source_id` was last set. Null alongside
@@ -19606,6 +19607,25 @@ export type ServiceBackupListResponse = {
 };
 
 /**
+ * Live per-instance capability matrix surfaced on `ExternalServiceInfo` so
+ * console and CLI clients render accurate onboarding/disabled states without
+ * hardcoding engine names.
+ */
+export type ServiceCapabilities = {
+  backup_restore_reason?: string | null;
+  branches_reason?: string | null;
+  public_endpoint_reason?: string | null;
+  readonly_sql_reason?: string | null;
+  readonly_sql_setup_path?: string | null;
+  server_tls_reason?: string | null;
+  supports_backup_restore: boolean;
+  supports_branches: boolean;
+  supports_public_endpoint: boolean;
+  supports_readonly_sql: boolean;
+  supports_server_tls: boolean;
+};
+
+/**
  * Request body for creating an alert rule on an external service.
  *
  * Domain-prefixed schema name — see [`AlertRuleResponse`] for why.
@@ -20179,7 +20199,6 @@ export type ServiceTypeRoute =
   | "postgres"
   | "redis"
   | "valkey"
-  | "tursodb"
   | "s3"
   | "kv"
   | "blob"

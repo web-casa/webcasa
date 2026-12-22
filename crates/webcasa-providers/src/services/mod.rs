@@ -4,7 +4,7 @@
 use crate::externalsvc::error::{EngineError, Result};
 use crate::externalsvc::{
     mariadb::MariaDbService, mongodb::MongodbService, mysql::MysqlService,
-    postgres::PostgresService, redis::RedisService, tursodb::TursodbService, valkey::ValkeyService,
+    postgres::PostgresService, redis::RedisService, valkey::ValkeyService,
     ExternalService, ManagedS3BackendKind, ServiceType,
 };
 use bollard::Docker;
@@ -20,7 +20,7 @@ mod cluster_state;
 mod cluster_topology;
 mod engine_selection;
 mod healthcheck_defaults;
-mod manager;
+pub(crate) mod manager;
 pub use manager::{
     cpu_utilization_percent, ContainerStatsBaseline, CpuLimit, PolledContainerStats,
     CPU_LIMIT_REFRESH,
@@ -432,7 +432,6 @@ impl ExternalServiceManager {
             EngineKind::Postgres => Ok(Box::new(PostgresService::new(name, docker))),
             EngineKind::Redis => Ok(Box::new(RedisService::new(name, docker))),
             EngineKind::Valkey => Ok(Box::new(ValkeyService::new(name, docker))),
-            EngineKind::Tursodb => Ok(Box::new(TursodbService::new(name, docker))),
             EngineKind::Rustfs | EngineKind::Minio | EngineKind::Garage => {
                 Err(ExternalServiceError::ParameterValidationFailed {
                     service_id: 0,

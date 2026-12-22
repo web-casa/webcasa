@@ -302,6 +302,9 @@ pub enum ExternalServiceError {
     #[error("Parameter '{param_name}' for service {service_id} is not sensitive")]
     ParameterNotSensitive { service_id: i32, param_name: String },
 
+    #[error("Parameter '{param_name}' for service {service_id} is an internal platform secret and cannot be revealed")]
+    InternalParameterNotRevealable { service_id: i32, param_name: String },
+
     #[error("Access denied for encrypted variable '{var_name}' in service {service_id}")]
     EncryptedVariableAccessDenied { service_id: i32, var_name: String },
 
@@ -594,6 +597,7 @@ pub fn worker_node_required(error: &ExternalServiceError) -> Option<Problem> {
         | E::EnvironmentVariableNotFound { .. }
         | E::ParameterNotFound { .. }
         | E::ParameterNotSensitive { .. }
+        | E::InternalParameterNotRevealable { .. }
         | E::EncryptedVariableAccessDenied { .. }
         | E::DockerError { .. }
         | E::DuplicateServiceType { .. }

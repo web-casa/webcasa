@@ -1948,6 +1948,116 @@ async fn test_sensitive_parameter_reveal_reports_missing_service() {
     ));
 }
 
+#[tokio::test]
+async fn test_sentinel_internal_secret_never_leaks_across_details_reveal_or_env() {
+    let sentinel = "SENTINEL_REST_ENCRYPT_KEY_LEAK_GUARD_99182";
+    let mut service = crate::externalsvc::test_utils::create_mock_external_service(
+        "pg-sentinel".to_string(),
+        "postgres",
+        "18",
+    );
+    service.id = 91;
+    service.node_id = None;
+    service.status = "running".to_string();
+    let config = serde_json::json!({
+        "host": "localhost",
+        "port": "5432",
+        "database": "app",
+        "username": "postgres",
+        "password": "app-password",
+        "rest_encrypt_key": sentinel,
+        "jwt_private_key": "SENTINEL_JWT_KEY",
+        "ro_auth_token": "SENTINEL_RO_TOKEN"
+    });
+    let encryption = Arc::new(EncryptionService::new_from_password("crud-sentinel-test"));
+    service.config = Some(encryption.encrypt_string(&config.to_string()).unwrap());
+
+    let db = Arc::new(
+        sea_orm::MockDatabase::new(sea_orm::DatabaseBackend::Postgres)
+            .append_query_results([vec![service.clone()]]) // get_service_details -> get_service_info
+            .append_query_results([vec![service.clone()]]) // get_service_details -> get_service_parameters
+            .append_query_results([vec![service.clone()]]) // get_service_environment_variables -> get_service
+            .append_query_results([vec![service.clone()]]) // get_service_environment_variables -> get_service_parameters
+            .append_query_results([vec![service.clone()]]) // get_environment_variables -> get_service
+            .append_query_results([vec![service]]) // get_environment_variables -> get_service_parameters
+            .into_connection(),
+    );
+    let manager = ExternalServiceManager::new_with_handle(
+        db.clone(),
+        encryption,
+        Arc::new(webcasa_core::DockerHandle::disabled("control-plane", "sentinel test")),
+        true,
+        Arc::new(webcasa_dns::DnsRegistry::new(db)),
+    );
+
+    // 1. Details mask internal secret and never expose sentinel
+    let details = manager.get_service_details(91).await.unwrap();
+    let details_json = serde_json::to_string(&details).unwrap();
+    assert!(!details_json.contains(sentinel), "details leaked sentinel");
+    assert_eq!(
+        details
+            .current_parameters
+            .as_ref()
+            .and_then(|p| p.get("rest_encrypt_key"))
+            .and_then(serde_json::Value::as_str),
+        Some("***")
+    );
+
+    // 2. Service reveal refuses internal secret explicitly
+    for key in ["rest_encrypt_key", "WB_REST_ENCRYPT_KEY", "jwt_private_key", "ro_auth_token"] {
+        let err = manager
+            .get_sensitive_parameter_value(91, key)
+            .await
+            .unwrap_err();
+        assert!(
+            matches!(err, ExternalServiceError::InternalParameterNotRevealable { service_id: 91, .. }),
+            "expected InternalParameterNotRevealable for {key}, got {err:?}"
+        );
+        assert!(!err.to_string().contains(sentinel));
+    }
+
+    // 3. Env var paths never contain sentinel or internal secret names
+    let env_vars = manager.get_service_environment_variables(91, 1).await.unwrap();
+    for (k, v) in &env_vars {
+        assert!(!crate::externalsvc::is_internal_non_revealable_parameter(k));
+        assert!(!v.contains(sentinel));
+    }
+    let consolidated = manager
+        .get_environment_variables(
+            91,
+            None,
+            None,
+            EnvironmentVariableOptions {
+                include_docker: false,
+                include_runtime: false,
+                mask_sensitive: false,
+                names_only: false,
+            },
+        )
+        .await
+        .unwrap();
+    for (k, v) in &consolidated.variables {
+        assert!(!crate::externalsvc::is_internal_non_revealable_parameter(k));
+        assert!(!v.contains(sentinel));
+    }
+
+    // 4. Create/update validation rejects external submission of internal secrets
+    let submitted = HashMap::from([("rest_encrypt_key".to_string(), serde_json::json!(sentinel))]);
+    let err = ExternalServiceManager::reject_internal_non_revealable_parameters(91, &submitted)
+        .unwrap_err();
+    assert!(matches!(err, ExternalServiceError::ParameterValidationFailed { .. }));
+    assert!(!err.to_string().contains(sentinel));
+
+    let submitted_env = HashMap::from([(
+        "env".to_string(),
+        serde_json::json!({ "WB_REST_ENCRYPT_KEY": sentinel }),
+    )]);
+    let err = ExternalServiceManager::reject_internal_non_revealable_parameters(91, &submitted_env)
+        .unwrap_err();
+    assert!(matches!(err, ExternalServiceError::ParameterValidationFailed { .. }));
+    assert!(!err.to_string().contains(sentinel));
+}
+
 #[cfg(feature = "docker-tests")]
 #[tokio::test]
 async fn test_upgrade_postgres_image_parameter_update() {
@@ -2974,5 +3084,118 @@ async fn validate_create_request_refuses_what_creation_would_without_writing() {
             ExternalServiceError::LocalWorkloadsDisabled { name } if name == "app-cache"
         ),
         "{disabled}"
+    );
+}
+
+#[test]
+fn update_strips_masked_internal_secret_sentinels_before_rejecting() {
+    let mut params = HashMap::from([
+        ("rest_encrypt_key".to_string(), serde_json::json!("***")),
+        ("password".to_string(), serde_json::json!("***")),
+        ("port".to_string(), serde_json::json!("3307")),
+    ]);
+    ExternalServiceManager::strip_masked_update_parameters(&mut params);
+    assert!(!params.contains_key("rest_encrypt_key"));
+    assert!(!params.contains_key("password"));
+    assert_eq!(params.get("port"), Some(&serde_json::json!("3307")));
+    assert!(ExternalServiceManager::reject_internal_non_revealable_parameters(7, &params).is_ok());
+
+    let mut non_sentinel =
+        HashMap::from([("rest_encrypt_key".to_string(), serde_json::json!("real-secret"))]);
+    ExternalServiceManager::strip_masked_update_parameters(&mut non_sentinel);
+    assert!(
+        ExternalServiceManager::reject_internal_non_revealable_parameters(7, &non_sentinel)
+            .is_err()
+    );
+}
+
+#[tokio::test]
+async fn list_services_skips_legacy_tursodb_rows_without_failing_page() {
+    let now = chrono::Utc::now();
+    let legacy_turso = external_services::Model {
+        id: 1,
+        name: "old-turso".to_string(),
+        service_type: "tursodb".to_string(),
+        version: None,
+        status: "running".to_string(),
+        created_at: now,
+        updated_at: now,
+        slug: Some("old-turso".to_string()),
+        config: None,
+        node_id: None,
+        topology: "standalone".to_string(),
+        error_message: None,
+        health_status: None,
+        last_health_check_at: None,
+        last_health_error: None,
+        consecutive_health_failures: 0,
+        health_metadata: None,
+        metrics_enabled: false,
+        default_backup_provisioned: false,
+        container_name: None,
+        created_by_user_id: None,
+        continuous_archive_s3_source_id: None,
+        continuous_archive_pinned_at: None,
+        workload_mode: Default::default(),
+        log_ingest_lines_per_sec: None,
+        log_ingest_kib_per_sec: None,
+        healthcheck_interval_secs: None,
+        healthcheck_start_interval_secs: None,
+        healthcheck_start_period_secs: None,
+        healthcheck_timeout_secs: None,
+        healthcheck_retries: None,
+    };
+    let active_mysql = external_services::Model {
+        id: 2,
+        name: "orders".to_string(),
+        service_type: "mysql".to_string(),
+        ..legacy_turso.clone()
+    };
+
+    let db = Arc::new(
+        sea_orm::MockDatabase::new(sea_orm::DatabaseBackend::Postgres)
+            .append_query_results([vec![legacy_turso.clone(), active_mysql.clone()]])
+            .append_query_results([vec![active_mysql.clone()]])
+            .append_query_results([vec![legacy_turso.clone(), active_mysql.clone()]])
+            .append_query_results([vec![active_mysql.clone()]])
+            .append_query_results([vec![legacy_turso]])
+            .into_connection(),
+    );
+    let enc = Arc::new(webcasa_core::EncryptionService::new_from_password(
+        "list-services-tursodb-test",
+    ));
+    let manager = ExternalServiceManager::new_with_handle(
+        db.clone(),
+        enc,
+        Arc::new(DockerHandle::disabled(
+            webcasa_core::PROFILE_CONTROL_PLANE,
+            webcasa_core::CONTROL_PLANE_DOCKER_REASON,
+        )),
+        true,
+        Arc::new(webcasa_dns::DnsRegistry::new(db)),
+    );
+
+    let listed = manager
+        .list_services()
+        .await
+        .expect("list_services must skip legacy tursodb rows");
+    assert_eq!(listed.len(), 1);
+    assert_eq!(listed[0].name, "orders");
+
+    let paged = manager
+        .list_services_paginated(1, 20)
+        .await
+        .expect("list_services_paginated must skip legacy tursodb rows");
+    assert_eq!(paged.len(), 1);
+    assert_eq!(paged[0].name, "orders");
+
+    // Single-record detail lookup still fails with InvalidServiceType.
+    let err = manager
+        .get_service_info(1)
+        .await
+        .expect_err("single-record lookup of tursodb must fail explicitly");
+    assert!(
+        matches!(err, ExternalServiceError::InvalidServiceType { id: 1, .. }),
+        "{err}"
     );
 }

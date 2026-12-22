@@ -100,7 +100,6 @@ const CREATABLE_SERVICE_TYPES: CreatableServiceTypeRoute[] = [
   'mongodb',
   'redis',
   'valkey',
-  'tursodb',
 ]
 
 /** Removed legacy managed types that show a guided migration card instead of a blank page. */
@@ -116,6 +115,7 @@ const REMOVED_MANAGED_SERVICE_TYPES = new Set([
 const RESTORABLE_SERVICE_TYPES: CreatableServiceTypeRoute[] = [
   'mariadb',
   'mongodb',
+  'mysql',
   'postgres',
   'redis',
 ]

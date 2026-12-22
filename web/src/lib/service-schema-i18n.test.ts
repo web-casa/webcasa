@@ -20,7 +20,6 @@ const MANAGED_DATABASES = [
   'mongodb',
   'redis',
   'valkey',
-  'tursodb',
 ] as const
 
 const DATABASE_FIELDS: Record<(typeof MANAGED_DATABASES)[number], string[]> = {
@@ -70,11 +69,10 @@ const DATABASE_FIELDS: Record<(typeof MANAGED_DATABASES)[number], string[]> = {
   ],
   redis: ['host', 'port', 'password', 'docker_image', 'env'],
   valkey: ['host', 'port', 'password', 'docker_image', 'resources', 'env'],
-  tursodb: ['host', 'port', 'auth_token', 'docker_image', 'resources', 'env'],
 }
 
 describe('service-schema-i18n', () => {
-  test('translates labels and descriptions for every field of all 7 managed databases in en and zh-CN', () => {
+  test('translates labels and descriptions for every field of all 6 managed databases in en and zh-CN', () => {
     for (const serviceType of MANAGED_DATABASES) {
       for (const field of DATABASE_FIELDS[serviceType]) {
         const rawFallbackLabel = `__raw_label_${field}__`
@@ -161,7 +159,7 @@ describe('service-schema-i18n', () => {
     }
   })
 
-  test('translates ProviderMetadata.description for all 7 managed databases and storage providers', () => {
+  test('translates ProviderMetadata.description for all 6 managed databases and storage providers', () => {
     const providers = [
       ...MANAGED_DATABASES,
       's3',

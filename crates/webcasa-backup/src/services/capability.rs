@@ -287,6 +287,52 @@ fn classify_capability(
                 "ghcr.io/gotempsh/mariadb-walg:11.4",
             ),
         },
+        "mysql" => {
+            if service.topology == "cluster" {
+                ExternalServiceBackupCapability {
+                    cloud_backup_compatible: false,
+                    verified: true,
+                    wal_g_installed: false,
+                    engine: "unsupported".to_string(),
+                    artifact: "unsupported".to_string(),
+                    reason: Some(format!(
+                        "MySQL cluster topology for service {} is not yet supported by any backup engine.",
+                        service.id
+                    )),
+                    remediation: Some(
+                        "Use a standalone control-plane MySQL service for logical mysqldump backups."
+                            .to_string(),
+                    ),
+                    recommended_image: None,
+                }
+            } else if service.node_id.is_some() {
+                ExternalServiceBackupCapability {
+                    cloud_backup_compatible: false,
+                    verified: true,
+                    wal_g_installed: false,
+                    engine: "unsupported".to_string(),
+                    artifact: "unsupported".to_string(),
+                    reason: Some(format!(
+                        "MySQL service {} runs on a worker node; worker-node MySQL backups are not yet supported.",
+                        service.id
+                    )),
+                    remediation: Some(
+                        "Run standalone MySQL on the control plane to use logical mysqldump backups."
+                            .to_string(),
+                    ),
+                    recommended_image: None,
+                }
+            } else {
+                local_only(
+                    service,
+                    "mysql_dump",
+                    "logical_mysql_dump",
+                    "MySQL logical mysqldump backups remain local-only (no physical PITR stream).",
+                    "Use in-place mysql_dump restore for this standalone MySQL service.",
+                    "mysql:8.4",
+                )
+            }
+        }
         "mongodb" | "mongo" => match probe {
             ToolProbe::Available => compatible("mongodb", "mongodb_walg_stream", true),
             ToolProbe::Unverified(cause) => {
@@ -707,6 +753,29 @@ mod tests {
         assert!(!logical.cloud_backup_compatible);
         assert_eq!(logical.engine, "mariadb_dump");
         assert!(logical.remediation.is_some());
+
+        let mysql = classify_capability(&self::service("mysql", "standalone"), ToolProbe::Missing);
+        assert_eq!(mysql.engine, "mysql_dump");
+        assert!(!mysql.cloud_backup_compatible);
+
+        let cluster_mysql =
+            classify_capability(&self::service("mysql", "cluster"), ToolProbe::Available);
+        assert_eq!(cluster_mysql.engine, "unsupported");
+        assert!(cluster_mysql.verified);
+        assert!(cluster_mysql
+            .reason
+            .as_deref()
+            .is_some_and(|r| r.contains("cluster")));
+
+        let mut worker_mysql = self::service("mysql", "standalone");
+        worker_mysql.node_id = Some(2);
+        let worker_cap = classify_capability(&worker_mysql, ToolProbe::Available);
+        assert_eq!(worker_cap.engine, "unsupported");
+        assert!(worker_cap.verified);
+        assert!(worker_cap
+            .reason
+            .as_deref()
+            .is_some_and(|r| r.contains("worker node")));
     }
 
     #[test]

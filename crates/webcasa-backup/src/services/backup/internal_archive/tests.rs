@@ -31,7 +31,7 @@ fn settings_in(command: &str, library: Option<&str>, sourcefile: &str) -> Archiv
 }
 
 fn settings_row(settings: &ArchiveSettings) -> BTreeMap<&'static str, Value> {
-    let optional = |value: &Option<String>| Value::String(value.clone().map(Box::new));
+    let optional = |value: &Option<String>| Value::String(value.clone());
     BTreeMap::from([
         ("archive_mode", Value::from(settings.archive_mode.as_str())),
         (
@@ -222,7 +222,7 @@ async fn bundled_database_retaining_wal_gets_a_discarding_archive_command() {
 #[tokio::test]
 async fn bundled_database_stops_retaining_wal_after_the_reconcile() {
     use sea_orm::{ConnectionTrait, Database};
-    use temps_test_containers::TestContainerExt;
+    use webcasa_test_utils::TestContainerExt;
     use testcontainers::core::{ContainerPort, WaitFor};
     use testcontainers::runners::AsyncRunner;
     use testcontainers::{GenericImage, ImageExt};

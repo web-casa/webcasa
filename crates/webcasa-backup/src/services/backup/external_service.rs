@@ -635,34 +635,34 @@ mod tests {
         row.insert("service_id".to_string(), SVal::Int(Some(service_id)));
         row.insert(
             "service_name".to_string(),
-            SVal::String(Some(Box::new(format!("service-{}", service_id)))),
+            SVal::String(Some(format!("service-{}", service_id))),
         );
         row.insert(
             "service_type".to_string(),
-            SVal::String(Some(Box::new("postgres".to_string()))),
+            SVal::String(Some("postgres".to_string())),
         );
         row.insert(
             "state".to_string(),
-            SVal::String(Some(Box::new(state.to_string()))),
+            SVal::String(Some(state.to_string())),
         );
         row.insert(
             "backup_type".to_string(),
-            SVal::String(Some(Box::new("full".to_string()))),
+            SVal::String(Some("full".to_string())),
         );
         row.insert(
             "started_at".to_string(),
-            SVal::ChronoDateTimeUtc(Some(Box::new(chrono::Utc::now()))),
+            SVal::ChronoDateTimeUtc(Some(chrono::Utc::now())),
         );
         row.insert("finished_at".to_string(), SVal::ChronoDateTimeUtc(None));
         row.insert("size_bytes".to_string(), SVal::BigInt(Some(2048)));
         row.insert(
             "s3_location".to_string(),
-            SVal::String(Some(Box::new("s3://bucket/child".to_string()))),
+            SVal::String(Some("s3://bucket/child".to_string())),
         );
         row.insert("error_message".to_string(), SVal::String(None));
         row.insert(
             "compression_type".to_string(),
-            SVal::String(Some(Box::new("lz4".to_string()))),
+            SVal::String(Some("lz4".to_string())),
         );
         row
     }

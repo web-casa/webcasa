@@ -919,13 +919,6 @@ pub async fn check_explorer_support(
             vec![],
             Some("Interactive data explorer is not yet enabled for Valkey".to_string()),
         ),
-        crate::externalsvc::ServiceType::Tursodb => (
-            false,
-            vec![],
-            None,
-            vec![],
-            Some("Interactive data explorer is not yet enabled for TursoDB".to_string()),
-        ),
         // Temps Blob: Same as S3 (object store)
         crate::externalsvc::ServiceType::Blob => {
             let hierarchy = vec![

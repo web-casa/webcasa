@@ -175,6 +175,7 @@ impl TempsPlugin for ProvidersPlugin {
                     local_workloads.local_workloads_enabled(),
                 ),
             );
+            public_gateway.set_docker_handle(docker_handle.clone());
             external_service_manager.set_public_gateway(public_gateway.clone());
             context.register_service(public_gateway.clone());
 

@@ -20,6 +20,7 @@ use crate::{
         mariadb_dump::{MariadbDumpDeps, MariadbDumpEngine},
         mariadb_physical::{MariadbPhysicalDeps, MariadbPhysicalEngine},
         mongodb::{MongodbDeps, MongodbEngine},
+        mysql_dump::{MysqlDumpDeps, MysqlDumpEngine},
         postgres_cluster::{PostgresClusterDeps, PostgresClusterEngine},
         postgres_pgdump::{PostgresPgDumpDeps, PostgresPgDumpEngine},
         postgres_walg::{PostgresWalgDeps, PostgresWalgEngine},
@@ -47,7 +48,8 @@ use webcasa_providers::postgres_upgrade_service::PostgresUpgradeService;
 /// Sourced from each engine's own `ENGINE_KEY` rather than re-spelled here, so
 /// a renamed engine cannot silently drop out of the unavailable set and start
 /// failing backups on a Dockerless control plane again.
-const DOCKER_BACKED_ENGINES: [&str; 2] = [
+const DOCKER_BACKED_ENGINES: [&str; 3] = [
+    crate::engines::mysql_dump::ENGINE_KEY,
     crate::engines::postgres_pgdump::ENGINE_KEY,
     crate::engines::s3_mirror::ENGINE_KEY,
 ];
@@ -453,6 +455,11 @@ impl TempsPlugin for BackupPlugin {
             // rather than claiming the engine key is unknown.
             if let Some(docker) = docker_handle.cloned() {
                 executor_builder = executor_builder
+                    .register_engine(Arc::new(MysqlDumpEngine::new(MysqlDumpDeps {
+                        db: db.clone(),
+                        encryption_service: encryption_service.clone(),
+                        docker: Some(docker.as_ref().clone()),
+                    })))
                     .register_engine(Arc::new(PostgresPgDumpEngine::new(PostgresPgDumpDeps {
                         db: db.clone(),
                         encryption_service: encryption_service.clone(),
@@ -465,10 +472,10 @@ impl TempsPlugin for BackupPlugin {
                     })));
 
                 info!(
-                    "BackupExecutor: registered 11 engines: control_plane, \
+                    "BackupExecutor: registered 12 engines: control_plane, \
                      postgres_workload_job, worker_agent, postgres_walg, mongodb, redis, \
-                     mariadb_physical, mariadb_dump, postgres_cluster, postgres_pgdump, \
-                     s3_mirror",
+                     mariadb_physical, mariadb_dump, mysql_dump, postgres_cluster, \
+                     postgres_pgdump, s3_mirror",
                 );
             } else {
                 let reason = docker_engine_unavailable_reason(&docker_handle);
@@ -1326,6 +1333,10 @@ mod tests {
         assert!(
             !DOCKER_BACKED_ENGINES.contains(&crate::engines::postgres_cluster::ENGINE_KEY),
             "the cluster engine backs up a primary on a worker without a local daemon",
+        );
+        assert!(
+            DOCKER_BACKED_ENGINES.contains(&crate::engines::mysql_dump::ENGINE_KEY),
+            "mysql_dump runs only on the control plane's local Docker daemon",
         );
         assert_eq!(
             DOCKER_BACKED_ENGINES.len(),

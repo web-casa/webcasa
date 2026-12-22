@@ -701,6 +701,7 @@ pub fn enable_failure_problem(kind: ManagedServiceKind, error: &ExternalServiceE
         | ExternalServiceError::EnvironmentVariableNotFound { .. }
         | ExternalServiceError::ParameterNotFound { .. }
         | ExternalServiceError::ParameterNotSensitive { .. }
+        | ExternalServiceError::InternalParameterNotRevealable { .. }
         | ExternalServiceError::EncryptedVariableAccessDenied { .. }
         | ExternalServiceError::DockerError { .. }
         | ExternalServiceError::DuplicateServiceType { .. }

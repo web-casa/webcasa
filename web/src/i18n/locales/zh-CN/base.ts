@@ -234,7 +234,7 @@ export const zhCNBase = {
   'setup.step.dns.cta': '接入服务商',
   'setup.step.database.label': '添加托管数据库',
   'setup.step.database.desc':
-    '一键创建托管 PostgreSQL、MariaDB、MySQL、MongoDB、Redis、Valkey 或 TursoDB 实例并关联到服务。',
+    '一键创建托管 PostgreSQL、MariaDB、MySQL、MongoDB、Redis 或 Valkey 实例并关联到服务。',
   'setup.step.database.cta': '创建数据库',
   'setup.step.backups.label': '配置自动备份',
   'setup.step.backups.desc': '设置定时加密 S3 备份计划以保护数据库数据安全。',

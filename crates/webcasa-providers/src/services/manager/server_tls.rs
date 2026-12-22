@@ -19,7 +19,7 @@ use std::collections::HashMap;
 use std::time::Duration;
 use webcasa_entities::external_services;
 use webcasa_providers_core::externalsvc::naming::{
-    mariadb_container_name, postgres_container_name,
+    mariadb_container_name, mysql_container_name, postgres_container_name,
 };
 use webcasa_providers_core::externalsvc::server_tls::{
     ServerTlsMaterial, ServerTlsMode, SERVER_TLS_FINGERPRINT_LABEL, SERVER_TLS_MATERIAL_PARAM,
@@ -183,23 +183,39 @@ fn follow_up_delay(attempt: u32) -> Duration {
 
 /// Why `service` cannot use managed server TLS yet, or `None` when it can.
 ///
-/// Phase 1 covers standalone PostgreSQL that Temps runs on the control
-/// plane, and PostgreSQL HA clusters on any nodes. Everything else is
-/// refused with the reason, never silently ignored.
+/// Covers standalone PostgreSQL, MariaDB, and MySQL managed on the control
+/// plane, and PostgreSQL HA clusters on any nodes. Every `ServiceType` variant
+/// is matched exhaustively so new engines never silently fall through.
+#[allow(deprecated, reason = "legacy MinIO rows remain in external_services")]
 pub(crate) fn server_tls_unsupported_reason(
     service: &external_services::Model,
     parameters: &HashMap<String, serde_json::Value>,
 ) -> Option<String> {
-    let is_postgres = service.service_type == "postgres";
-    let is_mariadb = service.service_type == "mariadb";
-    if !is_postgres && !is_mariadb {
+    let Ok(service_type) = ServiceType::from_str(&service.service_type) else {
         return Some(format!(
-            "managed server TLS is available for PostgreSQL and MariaDB; {} follows in a later release",
+            "managed server TLS is not supported for unrecognized service type '{}'",
+            service.service_type
+        ));
+    };
+    let supports_standalone = match service_type {
+        ServiceType::Postgres | ServiceType::Mariadb | ServiceType::Mysql => true,
+        ServiceType::Mongodb
+        | ServiceType::Redis
+        | ServiceType::Valkey
+        | ServiceType::Kv
+        | ServiceType::S3
+        | ServiceType::Rustfs
+        | ServiceType::Blob
+        | ServiceType::Minio => false,
+    };
+    if !supports_standalone {
+        return Some(format!(
+            "managed server TLS is available for PostgreSQL, MariaDB, and MySQL; {} follows in a later release",
             service.service_type
         ));
     }
     if service.topology == "cluster" {
-        if !is_postgres {
+        if service_type != ServiceType::Postgres {
             return Some(format!(
                 "managed server TLS for clustered {} is not supported yet",
                 service.service_type
@@ -226,8 +242,9 @@ pub(crate) fn server_tls_unsupported_reason(
 }
 
 /// Whether a new service gets `available` at creation: every new PostgreSQL
-/// cluster, and every new standalone PostgreSQL service on the control plane
-/// (ADR 093). Existing services, and anything else, stay `off` (no row).
+/// cluster, and every new standalone local PostgreSQL, MariaDB, or MySQL
+/// service (ADR 093). Existing services, and anything else, stay `off`.
+#[allow(deprecated, reason = "legacy MinIO rows remain in external_services")]
 pub(crate) fn default_tls_mode_for_new_service(
     service_type: ServiceType,
     topology: &str,
@@ -239,12 +256,19 @@ pub(crate) fn default_tls_mode_for_new_service(
             topology == "cluster"
                 || (node_id.is_none() && !parameters.contains_key("container_name"))
         }
-        ServiceType::Mariadb => {
+        ServiceType::Mariadb | ServiceType::Mysql => {
             topology != "cluster"
                 && node_id.is_none()
                 && !parameters.contains_key("container_name")
         }
-        _ => false,
+        ServiceType::Mongodb
+        | ServiceType::Redis
+        | ServiceType::Valkey
+        | ServiceType::Kv
+        | ServiceType::S3
+        | ServiceType::Rustfs
+        | ServiceType::Blob
+        | ServiceType::Minio => false,
     };
     eligible.then_some(ServerTlsMode::Available)
 }
@@ -270,18 +294,34 @@ pub(super) async fn record_initial_tls_mode<C: sea_orm::ConnectionTrait>(
 }
 
 /// Container name for a standalone service that supports managed server TLS.
-pub(crate) fn standalone_tls_container_name(service: &external_services::Model) -> String {
-    match service.service_type.as_str() {
-        "mariadb" => mariadb_container_name(&service.name),
-        _ => postgres_container_name(&service.name),
+/// Exhaustively matched on [`ServiceType`] so unsupported types never silently
+/// fall back to `postgres-<name>`.
+#[allow(deprecated, reason = "legacy MinIO rows remain in external_services")]
+pub(crate) fn standalone_tls_container_name(service: &external_services::Model) -> Option<String> {
+    let service_type = ServiceType::from_str(&service.service_type).ok()?;
+    match service_type {
+        ServiceType::Postgres => Some(postgres_container_name(&service.name)),
+        ServiceType::Mariadb => Some(mariadb_container_name(&service.name)),
+        ServiceType::Mysql => Some(mysql_container_name(&service.name)),
+        ServiceType::Mongodb
+        | ServiceType::Redis
+        | ServiceType::Valkey
+        | ServiceType::Kv
+        | ServiceType::S3
+        | ServiceType::Rustfs
+        | ServiceType::Blob
+        | ServiceType::Minio => None,
     }
 }
 
-/// The names a managed PostgreSQL/MariaDB service is reached at: its container
-/// name on the `temps` network, its overlay name, and loopback for host clients
-/// (the published port binds 127.0.0.1 only).
-pub(crate) fn postgres_subject_alt_names(service: &external_services::Model) -> Vec<String> {
-    let mut names = vec![standalone_tls_container_name(service)];
+/// The names a managed standalone PostgreSQL/MariaDB/MySQL service is reached
+/// at: its container name on the network, its overlay FQDN, and loopback for
+/// host clients.
+pub(crate) fn standalone_subject_alt_names(service: &external_services::Model) -> Vec<String> {
+    let mut names = Vec::new();
+    if let Some(container) = standalone_tls_container_name(service) {
+        names.push(container);
+    }
     if let Some(fqdn) =
         crate::service_dns::standalone_service_fqdn(&service.name, service.slug.as_deref())
     {
@@ -419,11 +459,19 @@ impl ExternalServiceManager {
             serde_json::Value::String(record.mode.as_str().to_string()),
         )];
         if record.mode.offers_tls() {
+            let Some(container_name) = standalone_tls_container_name(service) else {
+                return Err(ExternalServiceError::InternalError {
+                    reason: format!(
+                        "Service {} ('{}') of type '{}' has no managed standalone TLS container name",
+                        service.id, service.name, service.service_type
+                    ),
+                });
+            };
             let material = tls
                 .ensure_server_certificate(
                     service.id,
-                    &standalone_tls_container_name(service),
-                    &postgres_subject_alt_names(service),
+                    &container_name,
+                    &standalone_subject_alt_names(service),
                 )
                 .await
                 .map_err(tls_error)?;
@@ -503,8 +551,10 @@ impl ExternalServiceManager {
                 .await?;
             agreed_member_state(&members)
         } else {
-            self.inspect_container_tls(&standalone_tls_container_name(service))
-                .await
+            match standalone_tls_container_name(service) {
+                Some(container) => self.inspect_container_tls(&container).await,
+                None => ContainerTlsState::Unknown,
+            }
         };
         Ok(ServiceTlsStatus {
             service_id: service.id,
@@ -1554,23 +1604,43 @@ mod tests {
     }
 
     #[test]
-    fn local_standalone_and_clustered_postgres_support_tls() {
+    fn local_standalone_and_clustered_postgres_and_mysql_family_support_tls() {
         let none = HashMap::new();
         assert_eq!(
             server_tls_unsupported_reason(&service("postgres"), &none),
+            None
+        );
+        assert_eq!(
+            server_tls_unsupported_reason(&service("mariadb"), &none),
+            None
+        );
+        assert_eq!(
+            server_tls_unsupported_reason(&service("mysql"), &none),
             None
         );
 
         assert!(server_tls_unsupported_reason(&service("redis"), &none)
             .unwrap()
             .contains("redis"));
+        assert!(standalone_tls_container_name(&service("redis")).is_none());
+        assert_eq!(
+            standalone_tls_container_name(&service("mysql")).as_deref(),
+            Some("mysql-orders")
+        );
+        assert_eq!(
+            standalone_tls_container_name(&service("mariadb")).as_deref(),
+            Some("mariadb-orders")
+        );
 
-        // A cluster is supported wherever its members run.
+        // A cluster is supported wherever its members run (PostgreSQL only).
         let mut cluster = service("postgres");
         cluster.topology = "cluster".into();
         assert_eq!(server_tls_unsupported_reason(&cluster, &none), None);
         cluster.node_id = Some(3);
         assert_eq!(server_tls_unsupported_reason(&cluster, &none), None);
+        let mut mysql_cluster = service("mysql");
+        mysql_cluster.topology = "cluster".into();
+        assert!(server_tls_unsupported_reason(&mysql_cluster, &none).is_some());
         let mut redis_cluster = service("redis");
         redis_cluster.topology = "cluster".into();
         assert!(server_tls_unsupported_reason(&redis_cluster, &none).is_some());
@@ -1593,15 +1663,27 @@ mod tests {
     }
 
     #[test]
-    fn new_local_postgres_and_clusters_default_to_available_and_nothing_else_does() {
+    fn new_local_postgres_mariadb_mysql_and_clusters_default_to_available() {
         let none = HashMap::new();
         assert_eq!(
             default_tls_mode_for_new_service(ServiceType::Postgres, "standalone", None, &none),
             Some(ServerTlsMode::Available)
         );
         assert_eq!(
+            default_tls_mode_for_new_service(ServiceType::Mariadb, "standalone", None, &none),
+            Some(ServerTlsMode::Available)
+        );
+        assert_eq!(
+            default_tls_mode_for_new_service(ServiceType::Mysql, "standalone", None, &none),
+            Some(ServerTlsMode::Available)
+        );
+        assert_eq!(
             default_tls_mode_for_new_service(ServiceType::Postgres, "cluster", None, &none),
             Some(ServerTlsMode::Available)
+        );
+        assert_eq!(
+            default_tls_mode_for_new_service(ServiceType::Mysql, "cluster", None, &none),
+            None
         );
         assert_eq!(
             default_tls_mode_for_new_service(ServiceType::Redis, "cluster", None, &none),
@@ -1612,22 +1694,44 @@ mod tests {
             None
         );
         assert_eq!(
+            default_tls_mode_for_new_service(ServiceType::Mysql, "standalone", Some(2), &none),
+            None
+        );
+        assert_eq!(
             default_tls_mode_for_new_service(ServiceType::Redis, "standalone", None, &none),
             None
         );
         let imported = HashMap::from([("container_name".to_string(), serde_json::json!("x"))]);
         assert_eq!(
-            default_tls_mode_for_new_service(ServiceType::Postgres, "standalone", None, &imported),
+            default_tls_mode_for_new_service(ServiceType::Mysql, "standalone", None, &imported),
             None
         );
     }
 
     #[test]
-    fn postgres_certificates_name_the_container_overlay_and_loopback() {
+    fn standalone_certificates_name_the_container_overlay_and_loopback() {
         assert_eq!(
-            postgres_subject_alt_names(&service("postgres")),
+            standalone_subject_alt_names(&service("postgres")),
             vec![
                 "postgres-orders".to_string(),
+                "orders.temps.local".to_string(),
+                "localhost".to_string(),
+                "127.0.0.1".to_string(),
+            ]
+        );
+        assert_eq!(
+            standalone_subject_alt_names(&service("mariadb")),
+            vec![
+                "mariadb-orders".to_string(),
+                "orders.temps.local".to_string(),
+                "localhost".to_string(),
+                "127.0.0.1".to_string(),
+            ]
+        );
+        assert_eq!(
+            standalone_subject_alt_names(&service("mysql")),
+            vec![
+                "mysql-orders".to_string(),
                 "orders.temps.local".to_string(),
                 "localhost".to_string(),
                 "127.0.0.1".to_string(),

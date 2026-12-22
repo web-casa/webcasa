@@ -985,7 +985,7 @@ impl OpsAdvisorService {
                 return Err(OpsAdvisorError::Validation {
                     field: "required_services",
                     reason: format!(
-                        "Unsupported service type '{raw}'; supported managed services are postgres, mariadb, mysql, mongodb, redis, valkey, tursodb"
+                        "Unsupported service type '{raw}'; supported managed services are postgres, mariadb, mysql, mongodb, redis, valkey"
                     ),
                 });
             }
@@ -1588,7 +1588,6 @@ fn normalize_service_type(raw: &str) -> String {
         "mongo" | "mongodb" => "mongodb".to_string(),
         "redis" => "redis".to_string(),
         "valkey" => "valkey".to_string(),
-        "turso" | "tursodb" | "libsql" => "tursodb".to_string(),
         other => other.to_string(),
     }
 }
@@ -1596,7 +1595,7 @@ fn normalize_service_type(raw: &str) -> String {
 fn is_supported_managed_service(norm: &str) -> bool {
     matches!(
         norm,
-        "postgres" | "mariadb" | "mysql" | "mongodb" | "redis" | "valkey" | "tursodb"
+        "postgres" | "mariadb" | "mysql" | "mongodb" | "redis" | "valkey"
     )
 }
 
@@ -1614,7 +1613,6 @@ fn suggested_env_keys_for_service(norm: &str) -> Vec<String> {
         ],
         "mongodb" => vec!["MONGODB_URI".to_string(), "MONGO_URL".to_string()],
         "redis" | "valkey" => vec!["REDIS_URL".to_string(), "REDIS_HOST".to_string()],
-        "tursodb" => vec!["LIBSQL_URL".to_string(), "TURSO_DATABASE_URL".to_string()],
         _ => Vec::new(),
     }
 }

@@ -37,6 +37,7 @@ import { ServiceResourcesPanel } from '@/components/storage/ServiceResourcesPane
 import { ServiceTlsCard } from '@/components/storage/ServiceTlsCard'
 import { ServicePublicEndpointCard } from '@/components/storage/ServicePublicEndpointCard'
 import { ServiceBranchesCard } from '@/components/storage/ServiceBranchesCard'
+import { ServiceReadonlySqlCard } from '@/components/storage/ServiceReadonlySqlCard'
 import { ServiceApiGatewayCard } from '@/components/storage/ServiceApiGatewayCard'
 import { ServicePerformanceAdvisorCard } from '@/components/storage/ServicePerformanceAdvisorCard'
 import { RestoredDatabasesPanel } from '@/components/storage/RestoredDatabasesPanel'
@@ -308,7 +309,7 @@ function isPgUpgradePhase(phase: string): phase is PgUpgradePhase {
 }
 
 export function ServiceDetail() {
-  const { t, formatDate, formatRelativeTime } = useI18n()
+  const { t, locale, formatDate, formatRelativeTime } = useI18n()
   const { id } = useParams<{ id: string }>()
   const location = useLocation()
   const { setBreadcrumbs } = useBreadcrumbs()
@@ -438,6 +439,15 @@ export function ServiceDetail() {
   )
   const BACKUPS_PAGE_SIZE = 5
 
+  const supportsBackupRestore = Boolean(
+    service &&
+      (service.service.capabilities?.supports_backup_restore ??
+        service.service.service_type !== 'valkey')
+  )
+  const isSqlEngine =
+    service !== undefined &&
+    ['postgres', 'mariadb', 'mysql'].includes(service.service.service_type)
+
   const {
     data: serviceBackupsData,
     isLoading: isLoadingBackups,
@@ -450,7 +460,7 @@ export function ServiceDetail() {
       backupsPage,
       BACKUPS_PAGE_SIZE
     ),
-    enabled: !!serviceId,
+    enabled: !!serviceId && supportsBackupRestore,
     // Keep the previous page (and its `total`) on screen while the next page
     // loads; without it `data` is undefined mid-navigation and the page-range
     // clamp below would read total=0 and bounce the user back to page 1.
@@ -463,6 +473,7 @@ export function ServiceDetail() {
   // this database up or must onboard a destination first.
   const backupSourcesQuery = useQuery({
     ...backupDestinationsOptions(),
+    enabled: supportsBackupRestore,
     retry: false,
   })
   const backupSources = backupSourcesQuery.data ?? []
@@ -1076,20 +1087,26 @@ export function ServiceDetail() {
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
-                <DropdownMenuItem
-                  className="min-h-12 sm:min-h-8"
-                  onClick={() => setIsBackupDialogOpen(true)}
-                >
-                  <HardDrive className="h-4 w-4 mr-2" />
-                  {t('serviceDetail.actions.backup')}
-                </DropdownMenuItem>
-                <DropdownMenuItem
-                  className="min-h-12 sm:min-h-8"
-                  onClick={() => navigate(`/storage/${parseInt(id!)}/restore`)}
-                >
-                  <RotateCcw className="h-4 w-4 mr-2" />
-                  {t('serviceDetail.actions.restore')}
-                </DropdownMenuItem>
+                {supportsBackupRestore && (
+                  <>
+                    <DropdownMenuItem
+                      className="min-h-12 sm:min-h-8"
+                      onClick={() => setIsBackupDialogOpen(true)}
+                    >
+                      <HardDrive className="h-4 w-4 mr-2" />
+                      {t('serviceDetail.actions.backup')}
+                    </DropdownMenuItem>
+                    <DropdownMenuItem
+                      className="min-h-12 sm:min-h-8"
+                      onClick={() =>
+                        navigate(`/storage/${parseInt(id!)}/restore`)
+                      }
+                    >
+                      <RotateCcw className="h-4 w-4 mr-2" />
+                      {t('serviceDetail.actions.restore')}
+                    </DropdownMenuItem>
+                  </>
+                )}
                 <DropdownMenuItem
                   className="min-h-12 sm:min-h-8"
                   onClick={() =>
@@ -1519,12 +1536,20 @@ export function ServiceDetail() {
               serviceStatus={service.service.status}
             />
 
-            {/* Server TLS for managed PostgreSQL (ADR-093) */}
-            {service.service.service_type === 'postgres' && (
+            {/* Server TLS driven by backend ServiceCapabilities */}
+            {((service.service.capabilities?.supports_server_tls ??
+              isSqlEngine) ||
+              (isSqlEngine &&
+                Boolean(service.service.capabilities?.server_tls_reason))) && (
               <ServiceTlsCard
                 serviceId={service.service.id}
                 serviceName={service.service.name}
+                serviceType={service.service.service_type}
                 serviceStatus={service.service.status}
+                supported={service.service.capabilities?.supports_server_tls}
+                unsupportedReason={
+                  service.service.capabilities?.server_tls_reason
+                }
               />
             )}
 
@@ -1534,13 +1559,31 @@ export function ServiceDetail() {
               serviceName={service.service.name}
               serviceType={service.service.service_type}
               serviceStatus={service.service.status}
+              supported={service.service.capabilities?.supports_public_endpoint}
+              unsupportedReason={
+                service.service.capabilities?.public_endpoint_reason
+              }
             />
 
-            {/* Database Branching (TTL) & AI Read-Only SQL Sandbox (DBaaS Phase 2) */}
+            {/* Database Branching (TTL) — strictly PostgreSQL & MariaDB */}
             <ServiceBranchesCard
               serviceId={service.service.id}
               serviceType={service.service.service_type}
               serviceStatus={service.service.status}
+              supported={service.service.capabilities?.supports_branches}
+              unsupportedReason={service.service.capabilities?.branches_reason}
+            />
+
+            {/* Engine-enforced Read-Only SQL & Schema Browser */}
+            <ServiceReadonlySqlCard
+              serviceId={service.service.id}
+              serviceType={service.service.service_type}
+              serviceStatus={service.service.status}
+              supported={service.service.capabilities?.supports_readonly_sql}
+              unsupportedReason={
+                service.service.capabilities?.readonly_sql_reason
+              }
+              setupPath={service.service.capabilities?.readonly_sql_setup_path}
             />
 
             {/* PostgREST Auto REST API & Edge HTTP SQL Gateway (DBaaS Phase 3A) */}
@@ -1576,47 +1619,56 @@ export function ServiceDetail() {
                       {t('serviceDetail.backups.description')}
                     </CardDescription>
                   </div>
-                  <div className="flex shrink-0 flex-wrap items-center gap-2">
-                    <Button
-                      variant="outline"
-                      size="icon"
-                      className="h-9 w-9"
-                      aria-label={t('serviceDetail.backups.refreshAriaLabel')}
-                      title={t('serviceDetail.backups.refreshAriaLabel')}
-                      onClick={() => void refetchBackups()}
-                      disabled={isFetchingBackups}
-                    >
-                      <RefreshCcw
-                        className={cn(
-                          'h-4 w-4',
-                          isFetchingBackups && 'animate-spin'
-                        )}
+                  {supportsBackupRestore && (
+                    <div className="flex shrink-0 flex-wrap items-center gap-2">
+                      <Button
+                        variant="outline"
+                        size="icon"
+                        className="h-9 w-9"
+                        aria-label={t('serviceDetail.backups.refreshAriaLabel')}
+                        title={t('serviceDetail.backups.refreshAriaLabel')}
+                        onClick={() => void refetchBackups()}
+                        disabled={isFetchingBackups}
+                      >
+                        <RefreshCcw
+                          className={cn(
+                            'h-4 w-4',
+                            isFetchingBackups && 'animate-spin'
+                          )}
+                        />
+                      </Button>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="gap-2"
+                        onClick={() => setIsBackupDialogOpen(true)}
+                      >
+                        <HardDrive className="h-4 w-4" />
+                        <span className="hidden sm:inline">
+                          {t('serviceDetail.backups.triggerButton')}
+                        </span>
+                        <span className="sm:hidden">
+                          {t('serviceDetail.backups.triggerButtonShort')}
+                        </span>
+                      </Button>
+                      <ScheduleBackupsAction
+                        serviceId={service.service.id}
+                        state={backupSetupState}
+                        sources={backupSources}
                       />
-                    </Button>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      className="gap-2"
-                      onClick={() => setIsBackupDialogOpen(true)}
-                    >
-                      <HardDrive className="h-4 w-4" />
-                      <span className="hidden sm:inline">
-                        {t('serviceDetail.backups.triggerButton')}
-                      </span>
-                      <span className="sm:hidden">
-                        {t('serviceDetail.backups.triggerButtonShort')}
-                      </span>
-                    </Button>
-                    <ScheduleBackupsAction
-                      serviceId={service.service.id}
-                      state={backupSetupState}
-                      sources={backupSources}
-                    />
-                  </div>
+                    </div>
+                  )}
                 </div>
               </CardHeader>
               <CardContent>
-                {isLoadingBackups ? (
+                {!supportsBackupRestore ? (
+                  <Callout tone="info">
+                    {service.service.capabilities?.backup_restore_reason ??
+                      (locale === 'zh-CN'
+                        ? '当前服务类型暂未启用备份与恢复功能。'
+                        : 'Backup and restore is not yet enabled for this service type.')}
+                  </Callout>
+                ) : isLoadingBackups ? (
                   <div className="flex items-center justify-center py-8">
                     <Loader2 className="h-4 w-4 animate-spin mr-2" />
                     <span className="text-sm text-muted-foreground">

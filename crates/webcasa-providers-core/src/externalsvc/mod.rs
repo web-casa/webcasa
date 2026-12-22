@@ -11,6 +11,25 @@ pub use webcasa_service_protocol::{
 };
 use utoipa::ToSchema;
 
+/// Internal platform secret parameter names that must NEVER be revealed via
+/// API/CLI/env-var endpoints, overridden by external create/update requests,
+/// or written to backup companion metadata.
+pub const INTERNAL_NON_REVEALABLE_PARAMS: &[&str] = &[
+    "rest_encrypt_key",
+    "jwt_private_key",
+    "ro_auth_token",
+];
+
+/// Returns `true` when `name` refers to one of [`INTERNAL_NON_REVEALABLE_PARAMS`],
+/// including uppercase, hyphenated, or prefixed environment-variable forms such
+/// as `REST_ENCRYPT_KEY`, `wb-rest-encrypt-key`, or `WB_REST_ENCRYPT_KEY`.
+pub fn is_internal_non_revealable_parameter(name: &str) -> bool {
+    let normalized = name.trim().to_ascii_lowercase().replace('-', "_");
+    INTERNAL_NON_REVEALABLE_PARAMS.iter().any(|secret| {
+        normalized == *secret || normalized.ends_with(&format!("_{secret}"))
+    })
+}
+
 /// Docker interprets name filters as regular-expression substring matches.
 /// Anchor and escape a single resource identity before listing containers.
 pub fn exact_container_name_filter(name: &str) -> String {

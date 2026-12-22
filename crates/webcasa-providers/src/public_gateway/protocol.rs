@@ -576,7 +576,7 @@ async fn write_mysql_tls_required_err<S: AsyncWrite + Unpin>(stream: &mut S, seq
 ///    with `CLIENT_SSL` set; reject plaintext `HandshakeResponse41` immediately.
 /// 4. Upgrade both client (gateway cert) and upstream (managed CA) to TLS so
 ///    MySQL packet sequence numbers stay natively aligned (`seq=2` onwards).
-pub async fn accept_mariadb_starttls<C, U>(
+pub async fn accept_mysql_starttls<C, U>(
     mut client: C,
     mut upstream: U,
     acceptor: Arc<TlsAcceptor>,
@@ -847,7 +847,7 @@ mod tests {
         write_mysql_packet(&mut upstream, 0, &hs).await.unwrap();
 
         let task = tokio::spawn(async move {
-            accept_mariadb_starttls(
+            accept_mysql_starttls(
                 server_client,
                 server_upstream,
                 dummy_acceptor,

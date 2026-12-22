@@ -33,11 +33,16 @@ import {
 } from '@/lib/service-schema-i18n'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation, useQuery } from '@tanstack/react-query'
+import { AlertCircle } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useForm, useWatch } from 'react-hook-form'
 import { toast } from 'sonner'
 import * as z from 'zod'
-import { getSupportedImages } from './UpgradeServiceDialog'
+import {
+  formatMysqlUpgradeError,
+  getSupportedImages,
+  validateMysqlUpgradeImage,
+} from './UpgradeServiceDialog'
 import {
   ENV_OVERRIDES_PARAMETER,
   buildEnvPatch,
@@ -47,6 +52,14 @@ import {
   parseEnvText,
   readEnvOverrides,
 } from './env-overrides'
+import {
+  buildEditParamDefaults,
+  buildServiceParamZodSchema,
+  createParamValidationMessages,
+  extractServiceParamFields,
+  serializeEditServiceParameters,
+} from './service-form-params'
+import { ServiceBooleanParamControl } from './ServiceBooleanParamControl'
 
 const CUSTOM_IMAGE_VALUE = '__custom__'
 
@@ -76,67 +89,15 @@ export function EditServiceForm({
     }
   )
 
-  // Extract and filter parameters array from response
-  // Only includes parameters where x-editable is true (excludes immutable parameters)
-  const parameters = useMemo(() => {
-    if (!parametersResponse) return undefined
-
-    if (Array.isArray(parametersResponse)) return parametersResponse
-
-    if (
-      typeof parametersResponse === 'object' &&
-      parametersResponse !== null &&
-      'parameters' in parametersResponse
-    ) {
-      return (parametersResponse as { parameters: unknown }).parameters
-    }
-
-    if (
-      typeof parametersResponse === 'object' &&
-      parametersResponse !== null &&
-      'properties' in parametersResponse
-    ) {
-      const schema = parametersResponse as {
-        properties: Record<string, any>
-        required?: string[]
-      }
-
-      return Object.entries(schema.properties)
-        .filter(([, prop]) => {
-          // Only include parameters that are editable (x-editable is not explicitly false)
-          // If x-editable is not specified, default to true for backward compatibility
-          // Object-valued parameters (the `env` overrides map) get their own
-          // editor below instead of a single text input.
-          return prop['x-editable'] !== false && !isObjectSchemaProperty(prop)
-        })
-        .map(([key, prop]) => ({
-          name: key,
-          description: prop.description || '',
-          default_value:
-            prop.default !== undefined && prop.default !== null
-              ? String(prop.default)
-              : '',
-          required: schema.required?.includes(key) || false,
-          encrypted:
-            currentParameters?.[key] === '***' ||
-            key.toLowerCase().includes('password') ||
-            key.toLowerCase().includes('secret'),
-          validation_pattern: prop.pattern || undefined,
-          enum_values: Array.isArray(prop.enum)
-            ? (prop.enum as string[])
-            : undefined,
-          type:
-            prop.type === 'integer' ||
-            prop.format === 'uint32' ||
-            prop.format === 'int32'
-              ? 'number'
-              : 'string',
-          x_editable: prop['x-editable'] !== false,
-        }))
-    }
-
-    return undefined
-  }, [parametersResponse, currentParameters])
+  // Extract and filter editable parameters while preserving boolean types.
+  const parameters = useMemo(
+    () =>
+      extractServiceParamFields(parametersResponse, {
+        editableOnly: true,
+        currentParameters,
+      }),
+    [parametersResponse, currentParameters]
+  )
 
   // Container environment overrides: offered when this service type's
   // schema has an `env` parameter (every managed engine except legacy MinIO;
@@ -172,39 +133,10 @@ export function EditServiceForm({
 
   // Dynamically create the form schema based on parameters
   const formSchema = useMemo(() => {
-    const paramSchema: Record<
-      string,
-      z.ZodString | z.ZodOptional<z.ZodString>
-    > = {}
-
-    if (parameters && Array.isArray(parameters)) {
-      parameters.forEach((param) => {
-        if (param && typeof param === 'object' && 'name' in param) {
-          const paramName = param.name as string
-          const isRequired = (param as { required?: boolean }).required || false
-          const validationPattern = (param as { validation_pattern?: string })
-            .validation_pattern
-
-          let fieldSchema = z.string()
-
-          if (validationPattern) {
-            fieldSchema = fieldSchema.regex(
-              new RegExp(validationPattern),
-              t('serviceEdit.validation.invalidFormat', { name: paramName })
-            )
-          }
-
-          if (isRequired) {
-            paramSchema[paramName] = fieldSchema.min(
-              1,
-              t('serviceEdit.validation.required', { name: paramName })
-            )
-          } else {
-            paramSchema[paramName] = fieldSchema.optional()
-          }
-        }
-      })
-    }
+    const paramSchema = buildServiceParamZodSchema(
+      parameters,
+      createParamValidationMessages(t, 'edit')
+    )
 
     return z.object({
       parameters: z.object(paramSchema),
@@ -277,35 +209,37 @@ export function EditServiceForm({
     }
   }, [storedEnv, envSchema, form])
 
-  // Set default values for parameters when they are loaded
-  // Uses current parameter values as defaults, falling back to empty strings
+  // Load current parameter values without overwriting dirty edits on
+  // schema/service refetches. Using `form.reset(..., { keepDirtyValues: true })`
+  // ensures removed/unset defaults genuinely clear stale `true`/`false` values
+  // (unlike `resetField(..., { defaultValue: undefined })`).
   useEffect(() => {
-    if (Array.isArray(parameters)) {
-      const defaultParameters = parameters.reduce<Record<string, string>>(
-        (acc, param) => {
-          if (param && typeof param === 'object' && 'name' in param) {
-            const paramName = param.name as string
-            // Priority: current value > empty string
-            // For encrypted fields (passwords), keep empty to allow optional updates
-            const current = currentParameters?.[paramName]
-            if (current !== undefined && current !== null && current !== '') {
-              acc[paramName] =
-                typeof current === 'object'
-                  ? JSON.stringify(current)
-                  : String(current)
-            } else {
-              acc[paramName] = ''
-            }
-          }
-          return acc
-        },
-        {}
+    if (parameters) {
+      const defaultsByParam = buildEditParamDefaults(
+        parameters,
+        currentParameters
       )
-      form.setValue('parameters', defaultParameters)
+      const nextEnvText = form.getFieldState('envText').isDirty
+        ? (form.formState.defaultValues?.envText ?? '')
+        : formatEnvText(storedEnv)
+      form.reset(
+        {
+          parameters: defaultsByParam,
+          envText: nextEnvText,
+        } as FormValues,
+        { keepDirtyValues: true, keepErrors: true }
+      )
     }
-  }, [parameters, currentParameters, form])
+  }, [parameters, currentParameters, storedEnv, form])
 
-  const supportedImages = getSupportedImages(service.service_type)
+  const currentDockerImage =
+    typeof currentParameters?.docker_image === 'string'
+      ? currentParameters.docker_image
+      : undefined
+  const supportedImages = getSupportedImages(
+    service.service_type,
+    currentDockerImage
+  )
   const [useCustomImage, setUseCustomImage] = useState(false)
 
   // Determine if the docker_image field value matches a supported image
@@ -313,6 +247,10 @@ export function EditServiceForm({
     control: form.control,
     name: 'parameters.docker_image',
   }) as string | undefined
+  const mysqlImageValidation =
+    service.service_type === 'mysql'
+      ? validateMysqlUpgradeImage(currentDockerImage, dockerImageValue)
+      : ({ ok: true } as const)
   const isKnownImage = supportedImages.some((s) => s.image === dockerImageValue)
   const showCustomImage =
     useCustomImage || Boolean(dockerImageValue && !isKnownImage)
@@ -329,30 +267,23 @@ export function EditServiceForm({
   })
 
   const onSubmit = async (values: FormValues) => {
-    // Convert numeric parameters from strings to numbers
-    const processedParameters: Record<string, any> = {}
-
-    if (parameters && Array.isArray(parameters)) {
-      for (const param of parameters) {
-        const value = values.parameters[param.name]
-
-        // Skip empty encrypted fields (passwords)
-        if (param.encrypted) {
-          if (value && value !== '') {
-            processedParameters[param.name] = value
-          }
-          // Don't include empty password fields
-        } else if (value !== undefined && value !== '' && value !== null) {
-          if (param.type === 'number') {
-            processedParameters[param.name] = Number(value)
-          } else {
-            processedParameters[param.name] = value
-          }
-        }
+    if (service.service_type === 'mysql') {
+      const targetImage =
+        typeof values.parameters.docker_image === 'string'
+          ? values.parameters.docker_image
+          : undefined
+      const check = validateMysqlUpgradeImage(currentDockerImage, targetImage)
+      if (!check.ok) {
+        toast.error(formatMysqlUpgradeError(check, locale))
+        return
       }
-    } else {
-      Object.assign(processedParameters, values.parameters)
     }
+
+    const processedParameters = serializeEditServiceParameters(
+      parameters,
+      values.parameters,
+      (name) => form.getFieldState(`parameters.${name}` as `parameters.${string}`).isDirty
+    )
 
     if (envSchema && !envUnavailableReason) {
       const parsed = parseEnvText(values.envText, t)
@@ -397,21 +328,7 @@ export function EditServiceForm({
     <Form {...form}>
       <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
         {Array.isArray(parameters) &&
-          parameters.map((param) => {
-            if (!param || typeof param !== 'object' || !('name' in param)) {
-              return null
-            }
-            const paramObj = param as {
-              name: string
-              required?: boolean
-              encrypted?: boolean
-              validation_pattern?: string
-              default_value?: string
-              description?: string
-              enum_values?: string[]
-              type?: string
-              x_editable?: boolean
-            }
+          parameters.map((paramObj) => {
             const fieldLabel = localizeServiceFieldLabel(
               service.service_type,
               paramObj.name,
@@ -424,6 +341,29 @@ export function EditServiceForm({
               paramObj.description || undefined,
               t
             )
+
+            if (paramObj.type === 'boolean') {
+              const controlId = `edit-service-param-${paramObj.name}`
+              return (
+                <FormField
+                  key={paramObj.name}
+                  control={form.control}
+                  name={`parameters.${paramObj.name}`}
+                  render={({ field }) => (
+                    <ServiceBooleanParamControl
+                      id={controlId}
+                      label={fieldLabel}
+                      description={fieldDescription}
+                      required={paramObj.required}
+                      defaultBoolean={paramObj.default_boolean}
+                      mode="edit"
+                      value={field.value as boolean | undefined}
+                      onChange={(next) => field.onChange(next)}
+                    />
+                  )}
+                />
+              )
+            }
 
             // Render docker_image as a select with custom fallback
             if (
@@ -478,7 +418,7 @@ export function EditServiceForm({
                         {showCustomImage && (
                           <FormControl>
                             <Input
-                              value={field.value as string}
+                              value={(field.value as string | undefined) ?? ''}
                               onChange={field.onChange}
                               placeholder={t(
                                 'serviceEdit.image.customPlaceholder'
@@ -486,6 +426,20 @@ export function EditServiceForm({
                               autoFocus
                             />
                           </FormControl>
+                        )}
+                        {!mysqlImageValidation.ok && (
+                          <div
+                            role="alert"
+                            className="rounded-lg border border-destructive/30 bg-destructive/10 p-3 flex gap-2"
+                          >
+                            <AlertCircle className="h-4 w-4 text-destructive mt-0.5 flex-shrink-0" />
+                            <p className="text-xs text-destructive">
+                              {formatMysqlUpgradeError(
+                                mysqlImageValidation,
+                                locale
+                              )}
+                            </p>
+                          </div>
                         )}
                         {fieldDescription && (
                           <p className="text-sm text-muted-foreground">
@@ -554,7 +508,7 @@ export function EditServiceForm({
                       ) : (
                         <Input
                           {...field}
-                          value={field.value as string}
+                          value={(field.value as string | undefined) ?? ''}
                           type={
                             paramObj.encrypted
                               ? 'password'
@@ -638,7 +592,11 @@ export function EditServiceForm({
           </Button>
           <Button
             type="submit"
-            disabled={updateServiceMut.isPending || !form.formState.isValid}
+            disabled={
+              updateServiceMut.isPending ||
+              !form.formState.isValid ||
+              !mysqlImageValidation.ok
+            }
           >
             {updateServiceMut.isPending
               ? t('serviceEdit.saving')

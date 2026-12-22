@@ -19,12 +19,12 @@ use std::sync::Arc;
 pub mod mariadb_node;
 pub mod mongodb_backup;
 pub mod mysql;
+pub mod mysql_node;
 pub mod postgres_cluster_walg_backup;
 pub mod postgres_role_reconciler;
 pub mod postgres_walg_backup;
 pub mod postgres_walg_restore;
 pub mod redis_node;
-pub mod tursodb;
 pub mod valkey;
 pub mod worker_data;
 
@@ -484,7 +484,6 @@ pub async fn probe_service_health(
         ServiceType::Postgres => Box::new(PostgresService::new(name, docker.clone())),
         ServiceType::Redis | ServiceType::Kv => Box::new(RedisService::new(name, docker.clone())),
         ServiceType::Valkey => Box::new(valkey::ValkeyService::new(name, docker.clone())),
-        ServiceType::Tursodb => Box::new(tursodb::TursodbService::new(name, docker.clone())),
         ServiceType::S3 | ServiceType::Blob | ServiceType::Rustfs | ServiceType::Minio => {
             return Err(ServiceHealthProbeError::Configuration(
                 EngineError::invalid_value(
@@ -922,7 +921,6 @@ fn runtime_instance(
             Box::new(RedisService::new(instance_name, docker.clone()))
         }
         ServiceType::Valkey => Box::new(valkey::ValkeyService::new(instance_name, docker.clone())),
-        ServiceType::Tursodb => Box::new(tursodb::TursodbService::new(instance_name, docker.clone())),
         ServiceType::S3 | ServiceType::Blob | ServiceType::Rustfs | ServiceType::Minio => {
             return Err(RuntimeProvisioningError::Provider(
                 EngineError::invalid_value(

@@ -290,7 +290,9 @@ impl ExternalServiceManager {
         // Persist inferred parameters
         let mut current_params = self.get_service_parameters(service_id).await?;
         for (key, value) in inferred {
-            if Self::is_inferred_parameter(&key) || !current_params.contains_key(&key) {
+            if Self::is_persisted_inferred_parameter(*service_type, &key)
+                || !current_params.contains_key(&key)
+            {
                 current_params.insert(key, serde_json::Value::String(value));
             }
         }

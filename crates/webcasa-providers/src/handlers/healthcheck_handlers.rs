@@ -142,6 +142,7 @@ fn healthcheck_specific_problem(error: &ExternalServiceError) -> Option<Problem>
         | E::EnvironmentVariableNotFound { .. }
         | E::ParameterNotFound { .. }
         | E::ParameterNotSensitive { .. }
+        | E::InternalParameterNotRevealable { .. }
         | E::EncryptedVariableAccessDenied { .. }
         | E::DockerError { .. }
         | E::DuplicateServiceType { .. }

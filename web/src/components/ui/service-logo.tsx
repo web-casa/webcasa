@@ -4,7 +4,7 @@
 import { ServiceTypeRoute } from '@/api/client'
 import { cn } from '@/lib/utils'
 import { Database } from 'lucide-react'
-import { siMariadb, siMysql, siTurso } from 'simple-icons'
+import { siMariadb, siMysql } from 'simple-icons'
 
 type SvgIcon = (props: React.SVGProps<SVGSVGElement>) => React.ReactElement
 
@@ -125,23 +125,7 @@ const MysqlIcon: SvgIcon = (props) => (
   </svg>
 )
 
-const TursoDbIcon: SvgIcon = (props) => (
-  <svg
-    role="img"
-    viewBox="0 0 24 24"
-    xmlns="http://www.w3.org/2000/svg"
-    {...props}
-  >
-    <title>TursoDB</title>
-    <path fill="currentColor" d={siTurso.path} />
-  </svg>
-)
-
-export type ServiceLogoType =
-  | ServiceTypeRoute
-  | 'valkey'
-  | 'mysql'
-  | 'tursodb'
+export type ServiceLogoType = ServiceTypeRoute | 'valkey' | 'mysql'
 
 export interface ServiceLogoMeta {
   Icon: SvgIcon
@@ -186,12 +170,6 @@ export const SERVICE_LOGOS: Partial<Record<ServiceLogoType, ServiceLogoMeta>> = 
     name: 'Valkey',
     alt: 'Valkey logo',
     color: '#4F46E5',
-  },
-  tursodb: {
-    Icon: TursoDbIcon,
-    name: 'TursoDB',
-    alt: 'TursoDB logo',
-    color: '#4FF8D2',
   },
   kv: {
     Icon: RedisIcon,

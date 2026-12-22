@@ -1112,6 +1112,33 @@ fn abort_multipart_detached(client: S3Client, bucket: &str, key: &str, upload_id
 
 // ── Metadata.json companion ──────────────────────────────────────────────────
 
+/// Recursively refuse writing any internal platform secret key (such as
+/// `rest_encrypt_key`, `jwt_private_key`, `ro_auth_token`, or prefixed/cased
+/// variants) into a backup `metadata.json` companion object.
+pub fn assert_no_internal_secrets(value: &Value) -> Result<(), BackupError> {
+    match value {
+        Value::Object(map) => {
+            for (k, v) in map {
+                if webcasa_providers::externalsvc::is_internal_non_revealable_parameter(k) {
+                    return Err(BackupError::PermanentFailure {
+                        reason: format!(
+                            "Refusing to write internal secret key '{k}' into backup metadata.json"
+                        ),
+                    });
+                }
+                assert_no_internal_secrets(v)?;
+            }
+        }
+        Value::Array(items) => {
+            for item in items {
+                assert_no_internal_secrets(item)?;
+            }
+        }
+        _ => {}
+    }
+    Ok(())
+}
+
 /// Upload a `metadata.json` companion object next to the dump.
 ///
 /// The body has a uniform shape across engines so the restore path can
@@ -1146,6 +1173,7 @@ pub async fn write_metadata_companion(
             }
         }
     }
+    assert_no_internal_secrets(&metadata)?;
     let body = serde_json::to_vec(&metadata).map_err(|e| BackupError::Failed {
         reason: format!("failed to serialise metadata.json: {}", e),
     })?;
@@ -1285,6 +1313,27 @@ mod tests {
         let rendered = error.to_string();
         assert!(rendered.contains("session token"), "{rendered}");
         assert!(rendered.contains("operator-source"), "{rendered}");
+    }
+
+    #[test]
+    fn metadata_guard_blocks_internal_secrets_at_any_depth_without_leaking_values() {
+        let sentinel = "SENTINEL_REST_KEY_DO_NOT_LEAK_42";
+        for bad in [
+            serde_json::json!({ "rest_encrypt_key": sentinel }),
+            serde_json::json!({ "nested": { "WB_JWT_PRIVATE_KEY": sentinel } }),
+            serde_json::json!({ "items": [{ "ro-auth-token": sentinel }] }),
+        ] {
+            let err = super::assert_no_internal_secrets(&bad)
+                .expect_err("internal secret key must be rejected");
+            let msg = err.to_string();
+            assert!(!msg.contains(sentinel), "error leaked sentinel: {msg}");
+        }
+        let safe = serde_json::json!({
+            "backup_uuid": "abc",
+            "engine": "mysql_dump",
+            "service": { "id": 1, "name": "orders" }
+        });
+        assert!(super::assert_no_internal_secrets(&safe).is_ok());
     }
 
     #[test]

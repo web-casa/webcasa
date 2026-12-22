@@ -266,7 +266,7 @@ export interface PlatformSettings extends AppSettingsResponse {
   /** Omit platform branding from proxy responses. */
   expose_platform_identity: boolean
   /** Key-exchange group policy for the built-in HTTPS listener. */
-  tls_pqc_policy?: TlsPqcPolicy
+  tls_pqc_policy: TlsPqcPolicy
   /** Database-backed proxy forwarded-IP trust opt-in. */
   trust_loopback_forwarded_ip: boolean
   trusted_proxy_cidrs: string[]

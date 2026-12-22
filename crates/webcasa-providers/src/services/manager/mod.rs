@@ -30,7 +30,7 @@ mod readiness;
 mod remote;
 mod restored_databases;
 mod runtime_limits;
-mod server_tls;
+pub(crate) mod server_tls;
 mod stats_poll;
 mod wal_health;
 

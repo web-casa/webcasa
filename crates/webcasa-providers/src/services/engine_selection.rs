@@ -13,7 +13,7 @@
 use super::ExternalServiceError;
 use crate::externalsvc::naming::{
     mariadb_container_name, mongodb_container_name, mysql_container_name, postgres_container_name,
-    redis_container_name, tursodb_container_name, valkey_container_name,
+    redis_container_name, valkey_container_name,
 };
 use crate::externalsvc::{
     managed_instance_name, ManagedS3BackendKind, ManagedS3BackendSelection, ServiceType,
@@ -28,7 +28,6 @@ pub(super) enum EngineKind {
     Postgres,
     Redis,
     Valkey,
-    Tursodb,
     Rustfs,
     Minio,
     Garage,
@@ -58,7 +57,6 @@ impl EngineSelection {
             ServiceType::Postgres => (EngineKind::Postgres, name.to_string()),
             ServiceType::Redis => (EngineKind::Redis, name.to_string()),
             ServiceType::Valkey => (EngineKind::Valkey, name.to_string()),
-            ServiceType::Tursodb => (EngineKind::Tursodb, name.to_string()),
             // Temps KV and Blob take their instance name from
             // `managed_instance_name` so it agrees with the kv and blob
             // plugins: see the module docs on `externalsvc::naming` and
@@ -140,7 +138,6 @@ impl EngineSelection {
             EngineKind::Postgres => postgres_container_name(name),
             EngineKind::Redis => redis_container_name(name),
             EngineKind::Valkey => valkey_container_name(name),
-            EngineKind::Tursodb => tursodb_container_name(name),
             EngineKind::Rustfs => format!("rustfs-{name}"),
             EngineKind::Minio => format!("minio-{name}"),
             EngineKind::Garage => format!("garage-{name}"),
@@ -157,7 +154,6 @@ impl EngineSelection {
             EngineKind::Postgres => "5432".to_string(),
             EngineKind::Redis => "6379".to_string(),
             EngineKind::Valkey => "6379".to_string(),
-            EngineKind::Tursodb => "8080".to_string(),
             EngineKind::Rustfs => "9000".to_string(),
             EngineKind::Minio => "9000".to_string(),
             EngineKind::Garage => "3900".to_string(),
@@ -174,7 +170,7 @@ mod tests {
     /// Every `ServiceType`. The match makes adding a variant a compile error
     /// here until it is listed, so the parity test below covers it.
     #[allow(deprecated, reason = "MinIO services still exist")]
-    fn every_service_type() -> [ServiceType; 12] {
+    fn every_service_type() -> [ServiceType; 11] {
         let all = [
             ServiceType::Mariadb,
             ServiceType::Mysql,
@@ -182,7 +178,6 @@ mod tests {
             ServiceType::Postgres,
             ServiceType::Redis,
             ServiceType::Valkey,
-            ServiceType::Tursodb,
             ServiceType::S3,
             ServiceType::Rustfs,
             ServiceType::Kv,
@@ -197,7 +192,6 @@ mod tests {
                 | ServiceType::Postgres
                 | ServiceType::Redis
                 | ServiceType::Valkey
-                | ServiceType::Tursodb
                 | ServiceType::S3
                 | ServiceType::Rustfs
                 | ServiceType::Kv

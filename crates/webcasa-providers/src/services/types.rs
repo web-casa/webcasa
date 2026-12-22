@@ -261,6 +261,136 @@ pub struct ExternalServiceDetails {
     pub sensitive_parameters: Vec<String>,
 }
 
+/// Live per-instance capability matrix surfaced on `ExternalServiceInfo` so
+/// console and CLI clients render accurate onboarding/disabled states without
+/// hardcoding engine names.
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema, PartialEq, Eq)]
+pub struct ServiceCapabilities {
+    pub supports_server_tls: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub server_tls_reason: Option<String>,
+    pub supports_public_endpoint: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub public_endpoint_reason: Option<String>,
+    pub supports_branches: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub branches_reason: Option<String>,
+    pub supports_readonly_sql: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub readonly_sql_reason: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub readonly_sql_setup_path: Option<String>,
+    pub supports_backup_restore: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub backup_restore_reason: Option<String>,
+}
+
+/// Compute real-time [`ServiceCapabilities`] for a service row and its
+/// decrypted parameter map.
+pub fn compute_service_capabilities(
+    service: &external_services::Model,
+    parameters: &HashMap<String, serde_json::Value>,
+) -> ServiceCapabilities {
+    let is_imported = service
+        .container_name
+        .as_deref()
+        .is_some_and(|v| !v.is_empty())
+        || parameters
+            .get("container_name")
+            .and_then(|v| v.as_str())
+            .is_some_and(|v| !v.is_empty());
+    let is_remote = service.node_id.is_some();
+    let is_standalone = service.topology == "standalone";
+    let svc_type = service.service_type.as_str();
+
+    let server_tls_reason =
+        super::manager::server_tls::server_tls_unsupported_reason(service, parameters);
+    let supports_server_tls = server_tls_reason.is_none();
+
+    let public_endpoint_reason = if is_remote {
+        Some("Public database endpoints are currently limited to control-plane local services; remote worker nodes are not yet supported.".to_string())
+    } else if !is_standalone {
+        Some("Public database endpoints are currently limited to standalone services; HA clusters require failover-aware routing.".to_string())
+    } else if is_imported {
+        Some("Public database endpoints are not supported for externally imported containers.".to_string())
+    } else if crate::public_gateway::PublicProtocol::from_service_type(svc_type).is_some() {
+        None
+    } else {
+        Some(format!(
+            "Service type '{svc_type}' is not yet supported for public TLS endpoints (supported: PostgreSQL, MariaDB, MySQL, and Redis)."
+        ))
+    };
+    let supports_public_endpoint = public_endpoint_reason.is_none();
+
+    let branches_reason = if is_remote {
+        Some("Database branching currently supports control-plane local services only.".to_string())
+    } else if !is_standalone {
+        Some("Database branching currently supports standalone services only.".to_string())
+    } else if is_imported {
+        Some("Database branching is not supported for externally imported containers.".to_string())
+    } else if matches!(svc_type, "postgres" | "mariadb") {
+        None
+    } else if svc_type == "mysql" {
+        Some("Database branching is not yet supported for MySQL (supported: PostgreSQL and MariaDB).".to_string())
+    } else {
+        Some(format!(
+            "Database branching supports PostgreSQL and MariaDB (got '{svc_type}')."
+        ))
+    };
+    let supports_branches = branches_reason.is_none();
+
+    let readonly_sql_reason = if is_remote {
+        Some("Read-only query endpoint currently supports control-plane local services only.".to_string())
+    } else if matches!(svc_type, "postgres" | "mariadb" | "mysql") {
+        None
+    } else {
+        Some(format!(
+            "Engine-enforced read-only SQL supports PostgreSQL, MariaDB, and MySQL (got '{svc_type}')."
+        ))
+    };
+    let supports_readonly_sql = readonly_sql_reason.is_none();
+
+    let backup_restore_reason = match svc_type {
+        "postgres" => None,
+        "mariadb" => {
+            if is_standalone {
+                None
+            } else {
+                Some("Backup and restore for clustered MariaDB is not supported yet.".to_string())
+            }
+        }
+        "mysql" => {
+            if !is_standalone {
+                Some("Backup and restore for clustered MySQL is not supported yet.".to_string())
+            } else if is_remote {
+                Some("Worker-node MySQL backup and restore is not yet implemented; run MySQL on the control plane.".to_string())
+            } else {
+                None
+            }
+        }
+        "redis" | "mongodb" | "mongo" | "kv" | "s3" | "rustfs" | "blob" | "minio" => None,
+        "valkey" => Some("Valkey backup and restore is not yet enabled (planned for Wave 1B).".to_string()),
+        other => Some(format!(
+            "Backup and restore is not supported for service type '{other}'."
+        )),
+    };
+    let supports_backup_restore = backup_restore_reason.is_none();
+
+    ServiceCapabilities {
+        supports_server_tls,
+        server_tls_reason,
+        supports_public_endpoint,
+        public_endpoint_reason,
+        supports_branches,
+        branches_reason,
+        supports_readonly_sql,
+        readonly_sql_reason,
+        readonly_sql_setup_path: None,
+        supports_backup_restore,
+        backup_restore_reason,
+    }
+}
+
 #[derive(Debug, Clone, Serialize)]
 pub struct ExternalServiceInfo {
     pub id: i32,
@@ -299,6 +429,10 @@ pub struct ExternalServiceInfo {
     /// without a readiness gate.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub readiness: Option<ServiceReadiness>,
+    /// Live capability flags computed from this instance's type, topology,
+    /// placement, and import status.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub capabilities: Option<ServiceCapabilities>,
 }
 
 /// The readiness snapshot worth reporting for a service in `status`: the
@@ -1087,6 +1221,7 @@ mod tests {
             continuous_archive_s3_source_id: None,
             continuous_archive_pinned_at: None,
             readiness: None,
+            capabilities: None,
         };
 
         assert_eq!(service_info.id, 1);
@@ -1094,5 +1229,69 @@ mod tests {
         assert_eq!(service_info.service_type, ServiceType::Postgres);
         assert_eq!(service_info.status, "running");
         assert!(service_info.connection_info.is_some());
+    }
+
+    #[test]
+    fn compute_service_capabilities_matrix_across_engines_and_topologies() {
+        let make = |svc_type: &str, topology: &str, node_id: Option<i32>, container_name: Option<&str>| {
+            let mut m = crate::externalsvc::test_utils::create_mock_external_service(
+                "svc".to_string(),
+                svc_type,
+                "latest",
+            );
+            m.id = 1;
+            m.topology = topology.to_string();
+            m.node_id = node_id;
+            m.container_name = container_name.map(ToString::to_string);
+            m
+        };
+        let empty = HashMap::new();
+        let imported_params = HashMap::from([(
+            "container_name".to_string(),
+            serde_json::json!("ext-container"),
+        )]);
+
+        // Local standalone engines
+        let pg = compute_service_capabilities(&make("postgres", "standalone", None, None), &empty);
+        assert!(pg.supports_server_tls && pg.supports_public_endpoint && pg.supports_branches && pg.supports_readonly_sql && pg.supports_backup_restore);
+
+        let maria = compute_service_capabilities(&make("mariadb", "standalone", None, None), &empty);
+        assert!(maria.supports_server_tls && maria.supports_public_endpoint && maria.supports_branches && maria.supports_readonly_sql && maria.supports_backup_restore);
+
+        let mysql = compute_service_capabilities(&make("mysql", "standalone", None, None), &empty);
+        assert!(mysql.supports_server_tls && mysql.supports_public_endpoint && mysql.supports_readonly_sql && mysql.supports_backup_restore);
+        assert!(!mysql.supports_branches);
+        assert!(mysql.branches_reason.as_deref().unwrap_or_default().contains("MySQL"));
+
+        let redis = compute_service_capabilities(&make("redis", "standalone", None, None), &empty);
+        assert!(!redis.supports_server_tls && redis.supports_public_endpoint && !redis.supports_branches && !redis.supports_readonly_sql && redis.supports_backup_restore);
+
+        let valkey = compute_service_capabilities(&make("valkey", "standalone", None, None), &empty);
+        assert!(!valkey.supports_server_tls && !valkey.supports_public_endpoint && !valkey.supports_branches && !valkey.supports_readonly_sql && !valkey.supports_backup_restore);
+        assert!(valkey.backup_restore_reason.is_some());
+
+        let mongo = compute_service_capabilities(&make("mongodb", "standalone", None, None), &empty);
+        assert!(!mongo.supports_server_tls && !mongo.supports_public_endpoint && !mongo.supports_branches && !mongo.supports_readonly_sql && mongo.supports_backup_restore);
+
+        // Cluster topology
+        let pg_cluster = compute_service_capabilities(&make("postgres", "cluster", None, None), &empty);
+        assert!(pg_cluster.supports_server_tls && pg_cluster.supports_backup_restore && pg_cluster.supports_readonly_sql);
+        assert!(!pg_cluster.supports_public_endpoint && !pg_cluster.supports_branches);
+
+        let mysql_cluster = compute_service_capabilities(&make("mysql", "cluster", None, None), &empty);
+        assert!(!mysql_cluster.supports_server_tls && !mysql_cluster.supports_public_endpoint && !mysql_cluster.supports_branches && !mysql_cluster.supports_backup_restore);
+
+        // Worker placement
+        let mysql_worker = compute_service_capabilities(&make("mysql", "standalone", Some(2), None), &empty);
+        assert!(!mysql_worker.supports_server_tls && !mysql_worker.supports_public_endpoint && !mysql_worker.supports_branches && !mysql_worker.supports_readonly_sql && !mysql_worker.supports_backup_restore);
+
+        let maria_worker = compute_service_capabilities(&make("mariadb", "standalone", Some(2), None), &empty);
+        assert!(!maria_worker.supports_server_tls && !maria_worker.supports_public_endpoint && !maria_worker.supports_branches && !maria_worker.supports_readonly_sql);
+        assert!(maria_worker.supports_backup_restore);
+
+        // Imported container
+        let pg_imported = compute_service_capabilities(&make("postgres", "standalone", None, Some("ext-container")), &imported_params);
+        assert!(!pg_imported.supports_server_tls && !pg_imported.supports_public_endpoint && !pg_imported.supports_branches);
+        assert!(pg_imported.supports_readonly_sql && pg_imported.supports_backup_restore);
     }
 }

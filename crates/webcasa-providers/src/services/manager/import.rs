@@ -286,7 +286,7 @@ impl ExternalServiceManager {
                     )
                     .await?
             }
-            ServiceType::Mysql | ServiceType::Valkey | ServiceType::Tursodb => {
+            ServiceType::Mysql | ServiceType::Valkey => {
                 return Err(ExternalServiceError::ParameterValidationFailed {
                     service_id: 0,
                     reason: format!(
@@ -349,6 +349,7 @@ impl ExternalServiceManager {
 
         name_transaction.commit().await?;
 
+        let capabilities = Some(compute_service_capabilities(&external_service, &HashMap::new()));
         // Return the created service info
         Ok(ExternalServiceInfo {
             id: external_service.id,
@@ -369,6 +370,7 @@ impl ExternalServiceManager {
                 .continuous_archive_pinned_at
                 .map(|pinned_at| pinned_at.to_rfc3339()),
             readiness: None,
+            capabilities,
         })
     }
 

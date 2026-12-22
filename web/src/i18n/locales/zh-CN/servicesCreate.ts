@@ -514,16 +514,6 @@ export const zhCNServicesCreate = {
   'serviceSchema.desc.valkey.env':
     '传递给容器的附加环境变量。平台托管变量（VALKEY_*、REDIS_*）会被拒绝。',
 
-  'serviceSchema.desc.tursodb.host': 'TursoDB 主机地址',
-  'serviceSchema.desc.tursodb.port':
-    'TursoDB HTTP/libSQL 端口（留空则自动分配）',
-  'serviceSchema.desc.tursodb.auth_token':
-    '客户端 Bearer JWT 认证令牌（留空则自动生成 EdDSA JWT）',
-  'serviceSchema.desc.tursodb.docker_image':
-    '完整的 Docker 镜像地址（例如 ghcr.io/tursodatabase/libsql-server:latest）',
-  'serviceSchema.desc.tursodb.env':
-    '传递给容器的附加环境变量。平台托管变量（SQLD_*）会被拒绝。',
-
   // Managed service schema enum display labels (submitted values remain raw)
   'serviceSchema.enum.size_profile.small':
     '小型（512 MB 内存，0.75 vCPU，50 最大连接）',
@@ -553,8 +543,6 @@ export const zhCNServicesCreate = {
   'serviceProvider.description.redis': '高性能内存数据结构存储',
   'serviceProvider.description.valkey':
     '高性能开源 Redis 兼容键值存储',
-  'serviceProvider.description.tursodb':
-    '自托管 libSQL / SQLite HTTP 服务，内置 JWT 认证',
   'serviceProvider.description.s3': '兼容 S3 的对象存储（RustFS）',
   'serviceProvider.description.minio':
     '兼容 S3 的对象存储（已弃用，请改用 S3 / RustFS）',

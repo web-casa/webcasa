@@ -4565,6 +4565,7 @@ export type {
   ServiceAlertRuleResponse,
   ServiceBackupEntryResponse,
   ServiceBackupListResponse,
+  ServiceCapabilities,
   ServiceCreateAlertRuleRequest,
   ServiceDownAlertResponse,
   ServiceHealthcheck,

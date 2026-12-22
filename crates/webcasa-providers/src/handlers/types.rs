@@ -153,7 +153,6 @@ pub enum ServiceTypeRoute {
     Postgres,
     Redis,
     Valkey,
-    Tursodb,
     /// S3-compatible object storage (legacy, kept for reading/deleting existing services)
     S3,
     /// KV service (legacy, kept for reading/deleting existing services)
@@ -175,7 +174,6 @@ pub enum CreatableServiceTypeRoute {
     Postgres,
     Redis,
     Valkey,
-    Tursodb,
 }
 
 impl From<CreatableServiceTypeRoute> for crate::externalsvc::ServiceType {
@@ -187,7 +185,6 @@ impl From<CreatableServiceTypeRoute> for crate::externalsvc::ServiceType {
             CreatableServiceTypeRoute::Postgres => Self::Postgres,
             CreatableServiceTypeRoute::Redis => Self::Redis,
             CreatableServiceTypeRoute::Valkey => Self::Valkey,
-            CreatableServiceTypeRoute::Tursodb => Self::Tursodb,
         }
     }
 }
@@ -209,7 +206,6 @@ impl ServiceTypeRoute {
             "postgres" => Ok(ServiceTypeRoute::Postgres),
             "redis" => Ok(ServiceTypeRoute::Redis),
             "valkey" => Ok(ServiceTypeRoute::Valkey),
-            "tursodb" => Ok(ServiceTypeRoute::Tursodb),
             "s3" => Ok(ServiceTypeRoute::S3),
             "kv" => Ok(ServiceTypeRoute::Kv),
             "blob" => Ok(ServiceTypeRoute::Blob),
@@ -230,7 +226,6 @@ impl ServiceTypeRoute {
             ServiceTypeRoute::Mongodb,
             ServiceTypeRoute::Redis,
             ServiceTypeRoute::Valkey,
-            ServiceTypeRoute::Tursodb,
         ]
     }
 
@@ -251,7 +246,6 @@ impl std::fmt::Display for ServiceTypeRoute {
             ServiceTypeRoute::Postgres => write!(f, "postgres"),
             ServiceTypeRoute::Redis => write!(f, "redis"),
             ServiceTypeRoute::Valkey => write!(f, "valkey"),
-            ServiceTypeRoute::Tursodb => write!(f, "tursodb"),
             ServiceTypeRoute::S3 => write!(f, "s3"),
             ServiceTypeRoute::Kv => write!(f, "kv"),
             ServiceTypeRoute::Blob => write!(f, "blob"),
@@ -271,7 +265,6 @@ impl From<ServiceTypeRoute> for crate::externalsvc::ServiceType {
             ServiceTypeRoute::Postgres => crate::externalsvc::ServiceType::Postgres,
             ServiceTypeRoute::Redis => crate::externalsvc::ServiceType::Redis,
             ServiceTypeRoute::Valkey => crate::externalsvc::ServiceType::Valkey,
-            ServiceTypeRoute::Tursodb => crate::externalsvc::ServiceType::Tursodb,
             ServiceTypeRoute::S3 => crate::externalsvc::ServiceType::S3,
             ServiceTypeRoute::Kv => crate::externalsvc::ServiceType::Kv,
             ServiceTypeRoute::Blob => crate::externalsvc::ServiceType::Blob,
@@ -291,7 +284,6 @@ impl From<crate::externalsvc::ServiceType> for ServiceTypeRoute {
             crate::externalsvc::ServiceType::Postgres => ServiceTypeRoute::Postgres,
             crate::externalsvc::ServiceType::Redis => ServiceTypeRoute::Redis,
             crate::externalsvc::ServiceType::Valkey => ServiceTypeRoute::Valkey,
-            crate::externalsvc::ServiceType::Tursodb => ServiceTypeRoute::Tursodb,
             crate::externalsvc::ServiceType::S3 => ServiceTypeRoute::S3,
             crate::externalsvc::ServiceType::Kv => ServiceTypeRoute::Kv,
             crate::externalsvc::ServiceType::Blob => ServiceTypeRoute::Blob,
@@ -344,6 +336,10 @@ pub struct ExternalServiceInfo {
     /// initialization failed when `status` is `failed`. Absent otherwise.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub readiness: Option<crate::readiness::ServiceReadiness>,
+    /// Live capability flags derived from this service's type, topology,
+    /// placement, and import status so clients never guess or hardcode support.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub capabilities: Option<crate::services::ServiceCapabilities>,
 }
 
 /// Public info about a cluster member.
@@ -509,14 +505,6 @@ impl ProviderMetadata {
                 color: "#4F46E5".to_string(),
             },
             Self {
-                service_type: ServiceTypeRoute::Tursodb,
-                display_name: "TursoDB".to_string(),
-                description: "Self-hosted libSQL / SQLite server over HTTP with JWT auth"
-                    .to_string(),
-                icon_url: "/providers/tursodb.svg".to_string(),
-                color: "#10B981".to_string(),
-            },
-            Self {
                 service_type: ServiceTypeRoute::S3,
                 display_name: "S3 / RustFS".to_string(),
                 description: "S3-compatible object storage (RustFS)".to_string(),
@@ -670,7 +658,6 @@ mod tests {
             ("\"mongodb\"", CreatableServiceTypeRoute::Mongodb),
             ("\"redis\"", CreatableServiceTypeRoute::Redis),
             ("\"valkey\"", CreatableServiceTypeRoute::Valkey),
-            ("\"tursodb\"", CreatableServiceTypeRoute::Tursodb),
         ] {
             assert_eq!(
                 serde_json::from_str::<CreatableServiceTypeRoute>(accepted.0)

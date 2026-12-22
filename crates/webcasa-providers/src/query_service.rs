@@ -22,7 +22,7 @@ use crate::externalsvc::mongodb::MongodbInputConfig;
 use crate::externalsvc::postgres::PostgresInputConfig;
 use crate::externalsvc::redis::RedisInputConfig;
 use crate::ExternalServiceManager;
-use webcasa_providers_mariadb::query::MariaDbSource;
+use webcasa_providers_mariadb::query::{MariaDbSource, MySqlFamilyDialect};
 
 /// Domain separation for the explorer role's password. Changing it changes
 /// every derived password, which is safe only because
@@ -464,16 +464,50 @@ impl QueryService {
                 let dial_host =
                     vet_dial_target(service_id, &config.host, port, host_from_node).await?;
 
-                let source =
-                    MariaDbSource::connect(&dial_host, port, &config.username, &password, database)
+                let dialect = match service.service_type {
+                    crate::externalsvc::ServiceType::Mysql => MySqlFamilyDialect::MySql,
+                    _ => MySqlFamilyDialect::MariaDb,
+                };
+                let ssl_mode = if placement.topology == "standalone" && placement.node_id.is_none() {
+                    match self
+                        .external_service_manager
+                        .get_service_tls_status(service_id)
                         .await
-                        .map_err(|e| {
-                            error!(
-                                "Failed to connect to MariaDB service {} database {}: {}",
-                                service_id, database, e
-                            );
-                            e
-                        })?;
+                    {
+                        Ok(status)
+                            if status.mode.offers_tls()
+                                && matches!(
+                                    status.container,
+                                    crate::managed_tls::ContainerTlsState::On { .. }
+                                ) =>
+                        {
+                            sqlx::mysql::MySqlSslMode::Required
+                        }
+                        _ => sqlx::mysql::MySqlSslMode::Preferred,
+                    }
+                } else {
+                    sqlx::mysql::MySqlSslMode::Preferred
+                };
+                let source = MariaDbSource::connect_with_dialect(
+                    &dial_host,
+                    port,
+                    &config.username,
+                    &password,
+                    database,
+                    dialect,
+                    ssl_mode,
+                )
+                .await
+                .map_err(|e| {
+                    error!(
+                        "Failed to connect to {} service {} database {}: {}",
+                        dialect.display_name(),
+                        service_id,
+                        database,
+                        e
+                    );
+                    e
+                })?;
 
                 Arc::new(source)
             }
@@ -601,11 +635,6 @@ impl QueryService {
             crate::externalsvc::ServiceType::Valkey => {
                 return Err(DataError::OperationNotSupported(
                     "Interactive data explorer is not yet enabled for Valkey".to_string(),
-                ));
-            }
-            crate::externalsvc::ServiceType::Tursodb => {
-                return Err(DataError::OperationNotSupported(
-                    "Interactive data explorer is not yet enabled for TursoDB".to_string(),
                 ));
             }
             crate::externalsvc::ServiceType::Mongodb => {
@@ -873,7 +902,6 @@ impl QueryService {
                 // For Redis/Valkey, use a dummy identifier
                 "_redis_root".to_string()
             }
-            crate::externalsvc::ServiceType::Tursodb => "_tursodb_root".to_string(),
             // Temps KV uses Redis backend
             crate::externalsvc::ServiceType::Kv => "_kv_root".to_string(),
             // Temps Blob uses S3-compatible storage
@@ -1082,6 +1110,12 @@ impl QueryService {
                         .await;
                 }
 
+                if let Some(queryable) = conn.as_queryable() {
+                    return queryable
+                        .query(&path_clone, &entity_name, filters, options)
+                        .await;
+                }
+
                 if let Some(queryable) = conn.downcast_ref::<MongoDBSource>() {
                     return queryable
                         .query(&path_clone, &entity_name, filters, options)
@@ -1089,12 +1123,6 @@ impl QueryService {
                 }
 
                 if let Some(queryable) = conn.downcast_ref::<RedisSource>() {
-                    return queryable
-                        .query(&path_clone, &entity_name, filters, options)
-                        .await;
-                }
-
-                if let Some(queryable) = conn.downcast_ref::<MariaDbSource>() {
                     return queryable
                         .query(&path_clone, &entity_name, filters, options)
                         .await;
@@ -1152,12 +1180,8 @@ impl QueryService {
             .get_connection_for_database(service_id, &database)
             .await?;
 
-        // Check if source supports schema provider
-        if let Some(provider) = conn.downcast_ref::<PostgresSource>() {
-            use webcasa_providers_core::query::QuerySchemaProvider;
-            Ok(provider.get_filter_schema())
-        } else if let Some(provider) = conn.downcast_ref::<MariaDbSource>() {
-            use webcasa_providers_core::query::QuerySchemaProvider;
+        // Check if source supports schema provider via trait (no concrete downcast).
+        if let Some(provider) = conn.as_query_schema_provider() {
             Ok(provider.get_filter_schema())
         } else {
             Err(DataError::OperationNotSupported(
@@ -1184,12 +1208,8 @@ impl QueryService {
             .get_connection_for_database(service_id, database)
             .await?;
 
-        // Check if source supports schema provider
-        if let Some(provider) = conn.downcast_ref::<PostgresSource>() {
-            use webcasa_providers_core::query::QuerySchemaProvider;
-            provider.get_sort_schema(container_path, entity_name)
-        } else if let Some(provider) = conn.downcast_ref::<MariaDbSource>() {
-            use webcasa_providers_core::query::QuerySchemaProvider;
+        // Check if source supports schema provider via trait (no concrete downcast).
+        if let Some(provider) = conn.as_query_schema_provider() {
             provider.get_sort_schema(container_path, entity_name)
         } else {
             Err(DataError::OperationNotSupported(

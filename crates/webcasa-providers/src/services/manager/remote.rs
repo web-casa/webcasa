@@ -282,33 +282,10 @@ impl ExternalServiceManager {
                 ];
                 Ok((image, 6379u16, env, "/data".to_string(), Some(cmd)))
             }
-            _ => {
-                let image = parameters
-                    .get("docker_image")
-                    .cloned()
-                    .unwrap_or_else(|| {
-                        crate::externalsvc::tursodb::DEFAULT_TURSODB_IMAGE.to_string()
-                    });
-                let jwt_public_key = parameters
-                    .get("jwt_public_key")
-                    .filter(|v| !v.trim().is_empty())
-                    .cloned()
-                    .ok_or_else(|| ExternalServiceError::ParameterValidationFailed {
-                        service_id,
-                        reason:
-                            "TursoDB jwt_public_key must be set before remote provisioning so sqld does not start without JWT auth"
-                                .to_string(),
-                    })?;
-                let env = HashMap::from([
-                    ("SQLD_NODE".to_string(), "primary".to_string()),
-                    (
-                        "SQLD_HTTP_LISTEN_ADDR".to_string(),
-                        "0.0.0.0:8080".to_string(),
-                    ),
-                    ("SQLD_AUTH_JWT_KEY".to_string(), jwt_public_key),
-                ]);
-                Ok((image, 8080u16, env, "/var/lib/sqld".to_string(), None))
-            }
+            other => Err(ExternalServiceError::InvalidServiceType {
+                id: service_id,
+                service_type: other.to_string(),
+            }),
         }
     }
 
@@ -509,7 +486,7 @@ impl ExternalServiceManager {
                     crate::externalsvc::redis::redis_container_command(&image, &password, false);
                 (image, 6379u16, env, "/data".to_string(), Some(cmd))
             }
-            ServiceType::Mysql | ServiceType::Valkey | ServiceType::Tursodb => {
+            ServiceType::Mysql | ServiceType::Valkey => {
                 Self::remote_extra_engine_params(service_id, backend_service_type, parameters)?
             }
             #[allow(deprecated)]

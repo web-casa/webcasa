@@ -1095,6 +1095,15 @@ mod tests {
                 gtid: "0-1-7".into(),
             })
         );
+        // MariaDB 12.3 emits 5 tab-separated columns for SHOW BINLOG STATUS.
+        assert_eq!(
+            parse_binlog_status("mariadb-bin.000011\t9876\tapp\t\t0-1-42\n0-1-42\n"),
+            Some(MariadbBinlogCoordinate {
+                file: "mariadb-bin.000011".into(),
+                position: "9876".into(),
+                gtid: "0-1-42".into(),
+            })
+        );
         assert_eq!(parse_binlog_status(""), None);
         assert_eq!(parse_binlog_status("\t\t"), None);
     }

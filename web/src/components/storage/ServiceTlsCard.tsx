@@ -28,15 +28,16 @@ import {
   confirmCopy,
   containerTlsLine,
   memberTlsLabel,
+  tlsClientExample,
   tlsModeOptions,
   tlsRefetchInterval,
   tlsVerdict,
-  VERIFY_FULL_EXAMPLE,
 } from '@/lib/service-tls'
 import { cn } from '@/lib/utils'
 
 export interface ServiceTlsViewProps {
   serviceName: string
+  serviceType?: string
   status: ServiceTlsStatusResponse
   /** The mode being applied right now, if a change is in flight. */
   applyingMode?: ServerTlsMode | null
@@ -48,6 +49,7 @@ export interface ServiceTlsViewProps {
 /** What a managed database's TLS is set to and what it serves. Stateless. */
 export function ServiceTlsView({
   serviceName,
+  serviceType,
   status,
   applyingMode = null,
   downloading = false,
@@ -56,6 +58,7 @@ export function ServiceTlsView({
 }: ServiceTlsViewProps) {
   const { t, formatDate } = useI18n()
   const verdict = tlsVerdict(status, t)
+  const example = tlsClientExample(serviceType)
   const busy = applyingMode !== null
 
   return (
@@ -142,13 +145,13 @@ export function ServiceTlsView({
         <Callout tone="info" title={t('serviceTls.availableCallout.title')}>
           <p>
             {t('serviceTls.availableCallout.bodyPrefix')}{' '}
-            <code>sslmode=require</code>
+            <code>{example.requireParam}</code>
             {t('serviceTls.availableCallout.bodyMiddle')}{' '}
-            <code>sslmode=verify-full</code>{' '}
+            <code>{example.verifyParam}</code>{' '}
             {t('serviceTls.availableCallout.bodySuffix')}
           </p>
           <code className="mt-2 block rounded bg-muted px-2 py-1 font-mono text-xs [overflow-wrap:anywhere]">
-            {VERIFY_FULL_EXAMPLE}
+            {example.url}
           </code>
           <p className="mt-2">
             {t('serviceTls.availableCallout.linkedAppsNote')}
@@ -238,17 +241,54 @@ function downloadPem(fileName: string, pem: string) {
   URL.revokeObjectURL(url)
 }
 
-/** A managed database's TLS setting, its certificate and the CA download. */
-export function ServiceTlsCard({
-  serviceId,
-  serviceName,
-  serviceStatus,
-}: {
+export interface ServiceTlsCardProps {
   serviceId: number
   serviceName: string
+  serviceType?: string
   /** The service's lifecycle status; a change re-reads what TLS it serves. */
   serviceStatus?: string
-}) {
+  /** Backend-computed capability flag (`capabilities.supports_server_tls`). */
+  supported?: boolean
+  /** Backend-computed reason when TLS is unavailable for this service. */
+  unsupportedReason?: string | null
+}
+
+/** A managed database's TLS setting, its certificate and the CA download. */
+export function ServiceTlsCard(props: ServiceTlsCardProps) {
+  if (props.supported === false) {
+    if (!props.unsupportedReason) {
+      return null
+    }
+    return <ServiceTlsUnavailableCard reason={props.unsupportedReason} />
+  }
+  return <ServiceTlsCardInner {...props} />
+}
+
+function ServiceTlsUnavailableCard({ reason }: { reason: string }) {
+  const { t } = useI18n()
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2">
+          <Lock className="h-4 w-4" />
+          {t('serviceTls.cardTitle')}
+        </CardTitle>
+      </CardHeader>
+      <CardContent>
+        <Callout tone="info" title={t('serviceTls.unsupportedTitle')}>
+          {reason}
+        </Callout>
+      </CardContent>
+    </Card>
+  )
+}
+
+function ServiceTlsCardInner({
+  serviceId,
+  serviceName,
+  serviceType,
+  serviceStatus,
+}: ServiceTlsCardProps) {
   const { t } = useI18n()
   const queryClient = useQueryClient()
   const [confirmMode, setConfirmMode] = useState<ServerTlsMode | null>(null)
@@ -377,6 +417,7 @@ export function ServiceTlsCard({
         ) : (
           <ServiceTlsView
             serviceName={serviceName}
+            serviceType={serviceType}
             status={statusQuery.data}
             applyingMode={update.isPending ? update.variables.body.mode : null}
             downloading={download.isPending}

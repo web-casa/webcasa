@@ -19,12 +19,15 @@ const SENSITIVE_PATTERNS = [
   /postgres[_-]?url/i,
   /mysql[_-]?url/i,
   /redis[_-]?url/i,
+  /valkey[_-]?url/i,
+  /wodenbase[_-]?url/i,
   /mongodb?[_-]?url/i,
   /amqp[_-]?url/i,
   /clickhouse[_-]?url/i,
   /dsn/i,
   /webhook[_-]?url/i,
   /signing[_-]?key/i,
+  /rest[_-]?encrypt[_-]?key/i,
 ]
 
 /**

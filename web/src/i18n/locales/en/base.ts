@@ -244,7 +244,7 @@ export const enBase = {
   'setup.step.dns.cta': 'Connect',
   'setup.step.database.label': 'Add a database',
   'setup.step.database.desc':
-    'Provision a managed PostgreSQL, MariaDB, MySQL, MongoDB, Redis, Valkey, or TursoDB service to attach to an app.',
+    'Provision a managed PostgreSQL, MariaDB, MySQL, MongoDB, Redis, or Valkey service to attach to an app.',
   'setup.step.database.cta': 'Add database',
   'setup.step.backups.label': 'Set up backups',
   'setup.step.backups.desc':

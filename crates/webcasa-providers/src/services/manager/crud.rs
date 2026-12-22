@@ -450,6 +450,7 @@ impl ExternalServiceManager {
         )?;
 
         // Validate required parameters
+        Self::reject_internal_non_revealable_parameters(0, &request.parameters)?;
         strategy
             .validate_for_creation(&request.parameters)
             .map_err(|reason| ExternalServiceError::ParameterValidationFailed {
@@ -699,9 +700,11 @@ impl ExternalServiceManager {
             .all(self.db.as_ref())
             .await?;
 
-        let mut result = Vec::new();
+        let mut result = Vec::with_capacity(services.len());
         for service in services {
-            result.push(self.get_service_info(service.id).await?);
+            if let Some(info) = self.load_listed_service_info(&service).await? {
+                result.push(info);
+            }
         }
 
         Ok(result)
@@ -718,12 +721,47 @@ impl ExternalServiceManager {
             .fetch_page(webcasa_core::config::page_index(page))
             .await?;
 
-        let mut result = Vec::new();
+        let mut result = Vec::with_capacity(services.len());
         for service in services {
-            result.push(self.get_service_info(service.id).await?);
+            if let Some(info) = self.load_listed_service_info(&service).await? {
+                result.push(info);
+            }
         }
 
         Ok(result)
+    }
+
+    /// Skip deprecated historical `tursodb` rows when listing so legacy dev
+    /// databases do not break the entire services list page. Single-record
+    /// detail lookups continue returning `InvalidServiceType`.
+    async fn load_listed_service_info(
+        &self,
+        service: &external_services::Model,
+    ) -> Result<Option<ExternalServiceInfo>, ExternalServiceError> {
+        if service.service_type.eq_ignore_ascii_case("tursodb") {
+            warn!(
+                service_id = service.id,
+                service_name = %service.name,
+                service_type = %service.service_type,
+                "Skipping deprecated historical 'tursodb' external service row in list view; remove or migrate this legacy record manually"
+            );
+            return Ok(None);
+        }
+        match self.get_service_info(service.id).await {
+            Ok(info) => Ok(Some(info)),
+            Err(ExternalServiceError::InvalidServiceType { service_type, .. })
+                if service_type.eq_ignore_ascii_case("tursodb") =>
+            {
+                warn!(
+                    service_id = service.id,
+                    service_name = %service.name,
+                    service_type = %service_type,
+                    "Skipping deprecated historical 'tursodb' external service row in list view; remove or migrate this legacy record manually"
+                );
+                Ok(None)
+            }
+            Err(err) => Err(err),
+        }
     }
 
     /// List services linked to at least one project visible to the caller, plus
@@ -819,6 +857,12 @@ impl ExternalServiceManager {
         service_id: i32,
         param_name: &str,
     ) -> Result<String, ExternalServiceError> {
+        if crate::externalsvc::is_internal_non_revealable_parameter(param_name) {
+            return Err(ExternalServiceError::InternalParameterNotRevealable {
+                service_id,
+                param_name: param_name.to_string(),
+            });
+        }
         if !Self::is_sensitive_parameter(param_name) {
             return Err(ExternalServiceError::ParameterNotSensitive {
                 service_id,
@@ -882,29 +926,6 @@ impl ExternalServiceManager {
             })?,
         };
 
-        // Create new configuration with updated Docker image
-        let mut new_parameters = old_parameters.clone();
-        new_parameters.insert(
-            "docker_image".to_string(),
-            serde_json::Value::String(new_docker_image.clone()),
-        );
-
-        let new_config = ServiceConfig {
-            name: service.name.clone(),
-            service_type: ServiceType::from_str(&service.service_type).map_err(|_| {
-                ExternalServiceError::InvalidServiceType {
-                    id: service_id,
-                    service_type: service.service_type.clone(),
-                }
-            })?,
-            version: service.version.clone(),
-            parameters: serde_json::to_value(&new_parameters).map_err(|e| {
-                ExternalServiceError::InternalError {
-                    reason: format!("Failed to serialize new parameters: {}", e),
-                }
-            })?,
-        };
-
         // Create service instance
         let service_type_enum = ServiceType::from_str(&service.service_type).map_err(|_| {
             ExternalServiceError::InvalidServiceType {
@@ -912,6 +933,45 @@ impl ExternalServiceManager {
                 service_type: service.service_type.clone(),
             }
         })?;
+        // Create new configuration with updated Docker image
+        if service_type_enum == ServiceType::Mysql {
+            let old_image = old_parameters
+                .get("docker_image")
+                .and_then(serde_json::Value::as_str)
+                .unwrap_or(crate::externalsvc::mysql::DEFAULT_MYSQL_IMAGE);
+            parameter_strategies::validate_mysql_upgrade_image(old_image, &new_docker_image)
+                .map_err(|reason| ExternalServiceError::UpgradeRejected {
+                    id: service_id,
+                    reason,
+                })?;
+        }
+        let mut persisted_parameters = old_parameters.clone();
+        persisted_parameters.insert(
+            "docker_image".to_string(),
+            serde_json::Value::String(new_docker_image.clone()),
+        );
+        // Inject managed server TLS parameters into runtime config only so
+        // upgrades keep MySQL/MariaDB/Postgres TLS intact without persisting
+        // decrypted certificate material into `external_services.config`.
+        let mut runtime_parameters = persisted_parameters.clone();
+        for (key, value) in self
+            .server_tls_parameters(&service, &old_parameters)
+            .await?
+        {
+            runtime_parameters.insert(key, value);
+        }
+
+        let new_config = ServiceConfig {
+            name: service.name.clone(),
+            service_type: service_type_enum,
+            version: service.version.clone(),
+            parameters: serde_json::to_value(&runtime_parameters).map_err(|e| {
+                ExternalServiceError::InternalError {
+                    reason: format!("Failed to serialize new parameters: {}", e),
+                }
+            })?,
+        };
+
         let service_instance = self.create_service_instance_for_parameter_value(
             service.name.clone(),
             service_type_enum,
@@ -937,7 +997,8 @@ impl ExternalServiceManager {
             })?;
 
         // Update the service configuration in the database with the new Docker image
-        let encrypted_config = self.encrypt_parameters(&new_parameters)?;
+        // (never storing runtime-injected TLS material).
+        let encrypted_config = self.encrypt_parameters(&persisted_parameters)?;
 
         // Update service config in database: `running`, or `starting` until
         // the readiness gate confirms the new image can serve a real request.
@@ -980,15 +1041,14 @@ impl ExternalServiceManager {
             },
         )?;
 
-        // Prepare update parameters (merge docker_image if provided)
-        let mut update_params = request.parameters.clone();
+        // Prepare update parameters (merge docker_image if provided).
         // Detail responses use "***" for sensitive parameters. Treat that
-        // sentinel as "leave unchanged" so opening and saving an edit form
-        // cannot replace a real credential with the mask.
-        update_params.retain(|name, value| {
-            !(Self::is_sensitive_parameter(name)
-                && value.as_str().is_some_and(|value| value == "***"))
-        });
+        // sentinel as "leave unchanged" BEFORE rejecting internal secret keys
+        // so opening and saving an edit form cannot fail on masked secrets or
+        // replace a real credential with the mask.
+        let mut update_params = request.parameters.clone();
+        Self::strip_masked_update_parameters(&mut update_params);
+        Self::reject_internal_non_revealable_parameters(service_id, &update_params)?;
         // Environment overrides follow their own per-type policy and merge
         // semantics (see `env_overrides::merge_update`; `***` on a secret
         // keeps it), so they are taken out before the read-only and
@@ -1025,6 +1085,23 @@ impl ExternalServiceManager {
                 service_id,
                 reason,
             })?;
+        if service.service_type == "mysql" {
+            if let Some(new_image) = update_params
+                .get("docker_image")
+                .and_then(serde_json::Value::as_str)
+            {
+                let old_image = existing_params
+                    .get("docker_image")
+                    .and_then(serde_json::Value::as_str)
+                    .unwrap_or(crate::externalsvc::mysql::DEFAULT_MYSQL_IMAGE);
+                parameter_strategies::validate_mysql_upgrade_image(old_image, new_image).map_err(
+                    |reason| ExternalServiceError::ParameterValidationFailed {
+                        service_id,
+                        reason,
+                    },
+                )?;
+            }
+        }
 
         // Merge the updates into the parameters read above
         let previous_image = existing_params.get("docker_image").cloned();
@@ -1712,6 +1789,15 @@ impl ExternalServiceManager {
         };
 
         let readiness = reported_readiness(&service.status, service.health_metadata.as_ref());
+        let capabilities_params = service
+            .config
+            .as_deref()
+            .and_then(|enc| self.encryption_service.decrypt_string(enc).ok())
+            .and_then(|plain| {
+                serde_json::from_str::<HashMap<String, serde_json::Value>>(&plain).ok()
+            })
+            .unwrap_or_default();
+        let capabilities = Some(compute_service_capabilities(&service, &capabilities_params));
 
         Ok(ExternalServiceInfo {
             id: service.id,
@@ -1737,7 +1823,55 @@ impl ExternalServiceManager {
                 .continuous_archive_pinned_at
                 .map(|pinned_at| pinned_at.to_rfc3339()),
             readiness,
+            capabilities,
         })
+    }
+
+    /// Drop unchanged `"***"` sentinel values returned by detail responses so
+    /// saving an edit form neither overwrites real credentials with the mask
+    /// nor trips internal-secret rejection.
+    pub(super) fn strip_masked_update_parameters(
+        parameters: &mut HashMap<String, serde_json::Value>,
+    ) {
+        parameters.retain(|name, value| {
+            !((Self::is_sensitive_parameter(name)
+                || crate::externalsvc::is_internal_non_revealable_parameter(name))
+                && value.as_str().is_some_and(|value| value == "***"))
+        });
+    }
+
+    /// Reject external attempts to set or overwrite internal platform secrets
+    /// (top-level keys or nested inside `env`).
+    pub(super) fn reject_internal_non_revealable_parameters(
+        service_id: i32,
+        parameters: &HashMap<String, serde_json::Value>,
+    ) -> Result<(), ExternalServiceError> {
+        for key in parameters.keys() {
+            if crate::externalsvc::is_internal_non_revealable_parameter(key) {
+                return Err(ExternalServiceError::ParameterValidationFailed {
+                    service_id,
+                    reason: format!(
+                        "Parameter '{key}' is an internal platform secret and cannot be supplied or modified"
+                    ),
+                });
+            }
+        }
+        if let Some(env_map) = parameters
+            .get(crate::env_overrides::ENV_OVERRIDES_PARAMETER)
+            .and_then(serde_json::Value::as_object)
+        {
+            for key in env_map.keys() {
+                if crate::externalsvc::is_internal_non_revealable_parameter(key) {
+                    return Err(ExternalServiceError::ParameterValidationFailed {
+                        service_id,
+                        reason: format!(
+                            "Environment variable 'env.{key}' is an internal platform secret and cannot be supplied or modified"
+                        ),
+                    });
+                }
+            }
+        }
+        Ok(())
     }
 
     /// Guard against reconciling/(re)starting or recreating a container

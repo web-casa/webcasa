@@ -746,7 +746,6 @@ pub(crate) fn plan_from_compose_yaml(
         ("valkey", "valkey", "Referenced Valkey image/service in Compose YAML", "REDIS_URL"),
         ("redis", "redis", "Referenced Redis image/service in Compose YAML", "REDIS_URL"),
         ("mongo", "mongodb", "Referenced MongoDB image/service in Compose YAML", "MONGODB_URI"),
-        ("libsql", "tursodb", "Referenced Turso/libSQL image/service in Compose YAML", "LIBSQL_URL"),
     ] {
         if lower.contains(needle) {
             dbs.push(build_db_requirement(svc_type, reason, existing_services));

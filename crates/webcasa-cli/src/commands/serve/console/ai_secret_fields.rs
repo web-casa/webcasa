@@ -32,6 +32,7 @@ const SECRET_NAME_FRAGMENTS: &[&str] = &[
     "api_key",
     "apikey",
     "access_key",
+    "encrypt_key",
     "private_key",
     "credential",
     "passphrase",

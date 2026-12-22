@@ -76,6 +76,26 @@ export function tlsModeOptions(
 export const VERIFY_FULL_EXAMPLE =
   'postgresql://user:password@host:5432/db?sslmode=verify-full&sslrootcert=temps-managed-services-ca.pem'
 
+/** Engine-appropriate TLS verification flags and example connection string. */
+export function tlsClientExample(serviceType?: string): {
+  requireParam: string
+  verifyParam: string
+  url: string
+} {
+  if (serviceType === 'mariadb' || serviceType === 'mysql') {
+    return {
+      requireParam: 'ssl-mode=REQUIRED',
+      verifyParam: 'ssl-mode=VERIFY_IDENTITY',
+      url: 'mysql://user:password@host:3306/db?ssl-mode=VERIFY_IDENTITY&ssl-ca=temps-managed-services-ca.pem',
+    }
+  }
+  return {
+    requireParam: 'sslmode=require',
+    verifyParam: 'sslmode=verify-full',
+    url: VERIFY_FULL_EXAMPLE,
+  }
+}
+
 type TlsVerdictKind =
   | 'not_supported'
   | 'restart_pending'

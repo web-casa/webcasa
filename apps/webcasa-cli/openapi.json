@@ -8558,8 +8558,7 @@
           "mongodb",
           "postgres",
           "redis",
-          "valkey",
-          "tursodb"
+          "valkey"
         ],
         "type": "string"
       },
@@ -19150,6 +19149,17 @@
       },
       "ExternalServiceInfo": {
         "properties": {
+          "capabilities": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ServiceCapabilities",
+                "description": "Live capability flags derived from this service's type, topology,\nplacement, and import status so clients never guess or hardcode support."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "connection_info": {
             "type": [
               "string",
@@ -38684,6 +38694,70 @@
         ],
         "type": "object"
       },
+      "ServiceCapabilities": {
+        "description": "Live per-instance capability matrix surfaced on `ExternalServiceInfo` so\nconsole and CLI clients render accurate onboarding/disabled states without\nhardcoding engine names.",
+        "properties": {
+          "backup_restore_reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "branches_reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "public_endpoint_reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "readonly_sql_reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "readonly_sql_setup_path": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "server_tls_reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "supports_backup_restore": {
+            "type": "boolean"
+          },
+          "supports_branches": {
+            "type": "boolean"
+          },
+          "supports_public_endpoint": {
+            "type": "boolean"
+          },
+          "supports_readonly_sql": {
+            "type": "boolean"
+          },
+          "supports_server_tls": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "supports_server_tls",
+          "supports_public_endpoint",
+          "supports_branches",
+          "supports_readonly_sql",
+          "supports_backup_restore"
+        ],
+        "type": "object"
+      },
       "ServiceCreateAlertRuleRequest": {
         "description": "Request body for creating an alert rule on an external service.\n\nDomain-prefixed schema name — see [`AlertRuleResponse`] for why.",
         "properties": {
@@ -39730,7 +39804,6 @@
           "postgres",
           "redis",
           "valkey",
-          "tursodb",
           "s3",
           "kv",
           "blob",

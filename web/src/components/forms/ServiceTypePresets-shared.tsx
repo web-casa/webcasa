@@ -125,7 +125,6 @@ export function useServiceTypePreset(serviceType: string | null): PresetState {
   const redis = useRedisPreset()
   const valkey = useValkeyPreset()
   const mongodb = useMongodbPreset()
-  const tursodb = useTursodbPreset()
   const s3 = useS3Preset(serviceType)
 
   switch (serviceType) {
@@ -141,8 +140,6 @@ export function useServiceTypePreset(serviceType: string | null): PresetState {
       return valkey
     case 'mongodb':
       return mongodb
-    case 'tursodb':
-      return tursodb
     case 's3':
     case 'rustfs':
     case 'minio':
@@ -662,58 +659,6 @@ export function useValkeyPreset(): PresetState {
         onSelect={setSelected}
         onCustomChange={setCustom}
         customPlaceholder="valkey/valkey:8.1"
-      />
-    ),
-  }
-}
-
-// -----------------------------------------------------------------------------
-// TursoDB (libSQL Server) preset — latest + custom.
-// -----------------------------------------------------------------------------
-
-export const TURSODB_DEFAULT_IMAGE = 'ghcr.io/tursodatabase/libsql-server:latest'
-
-export function useTursodbPreset(): PresetState {
-  const { t, locale } = useI18n()
-  const isZh = locale === 'zh-CN'
-  const [selected, setSelected] = useState('latest')
-  const [custom, setCustom] = useState('')
-  const options = useMemo<PresetOption[]>(
-    () => [
-      {
-        id: 'latest',
-        title: 'libSQL Server (latest)',
-        subtitle: isZh ? '官方镜像 · 默认 JWT 认证' : 'Official · JWT auth enabled',
-        value: TURSODB_DEFAULT_IMAGE,
-      },
-      {
-        id: 'custom',
-        title: t('servicePresets.customImage'),
-        subtitle: isZh ? '自定义 sqld 镜像' : 'Custom sqld image',
-        custom: true,
-      },
-    ],
-    [t, isZh]
-  )
-  const option = options.find((o) => o.id === selected)
-  const resolved = option?.value ?? (option?.custom ? custom.trim() : '')
-  return {
-    overrides: { docker_image: resolved || undefined },
-    ownedFields: ['docker_image'],
-    ui: (
-      <PresetGroup
-        label={isZh ? 'TursoDB (libSQL) 镜像' : 'TursoDB (libSQL) image'}
-        description={
-          isZh
-            ? '自托管 libSQL / SQLite 服务（sqld），自动生成 Ed25519 密钥对与 JWT 认证令牌。'
-            : 'Self-hosted libSQL / SQLite server (sqld) with auto-generated Ed25519 JWT authentication.'
-        }
-        options={options}
-        selected={selected}
-        customValue={custom}
-        onSelect={setSelected}
-        onCustomChange={setCustom}
-        customPlaceholder={TURSODB_DEFAULT_IMAGE}
       />
     ),
   }

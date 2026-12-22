@@ -556,16 +556,6 @@ export const enServicesCreate = {
   'serviceSchema.desc.valkey.env':
     'Extra environment variables passed to the container. Platform-managed variables (VALKEY_*, REDIS_*) are refused.',
 
-  'serviceSchema.desc.tursodb.host': 'TursoDB host address',
-  'serviceSchema.desc.tursodb.port':
-    'TursoDB HTTP/libSQL port (auto-assigned if not provided)',
-  'serviceSchema.desc.tursodb.auth_token':
-    'Bearer JWT auth token for clients (auto-generated EdDSA JWT if not provided)',
-  'serviceSchema.desc.tursodb.docker_image':
-    'Full Docker image reference (e.g., ghcr.io/tursodatabase/libsql-server:latest)',
-  'serviceSchema.desc.tursodb.env':
-    'Extra environment variables passed to the container. Platform-managed variables (SQLD_*) are refused.',
-
   // Managed service schema enum display labels (submitted values remain raw)
   'serviceSchema.enum.size_profile.small':
     'Small (512 MB RAM, 0.75 vCPU, 50 max connections)',
@@ -598,8 +588,6 @@ export const enServicesCreate = {
   'serviceProvider.description.redis': 'In-memory data structure store',
   'serviceProvider.description.valkey':
     'High-performance open-source Redis-compatible key-value store',
-  'serviceProvider.description.tursodb':
-    'Self-hosted libSQL / SQLite server over HTTP with JWT auth',
   'serviceProvider.description.s3': 'S3-compatible object storage (RustFS)',
   'serviceProvider.description.minio':
     'S3-compatible object storage (deprecated, use S3/RustFS instead)',

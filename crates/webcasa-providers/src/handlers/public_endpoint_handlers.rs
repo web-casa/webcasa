@@ -378,7 +378,7 @@ fn build_masked_templates(
             let direct = format!("rediss://:***@{h}:{port}/0");
             (Some(direct.clone()), Some(direct))
         }
-        "mariadb" => {
+        "mariadb" | "mysql" => {
             let db = urlencoding::encode(database.unwrap_or("app"));
             let direct = format!("mysql://<USER>:***@{h}:{port}/{db}?ssl-mode=REQUIRED");
             let verified = format!(

@@ -182,7 +182,8 @@ impl ExternalServiceManager {
         let parameters = self.get_service_parameters(service_id_val).await?;
 
         // Cluster services: use multi-host env vars from service_members
-        if let Some(cluster_vars) = self.build_cluster_env_vars(&service, &parameters).await? {
+        if let Some(mut cluster_vars) = self.build_cluster_env_vars(&service, &parameters).await? {
+            Self::strip_internal_non_revealable_vars(&mut cluster_vars);
             return Ok(cluster_vars);
         }
 
@@ -196,6 +197,10 @@ impl ExternalServiceManager {
 
         metadata
             .environment_variables(&params_str)
+            .map(|mut vars| {
+                Self::strip_internal_non_revealable_vars(&mut vars);
+                vars
+            })
             .map_err(|error| {
                 ExternalServiceError::from_engine(service_id_val, error, |e| {
                     ExternalServiceError::InternalError {
@@ -219,6 +224,7 @@ impl ExternalServiceManager {
             .runtime_env_vars_for_link(service_id_val, project_id, environment_id, &mut aliases)
             .await?;
         super::link_env_aliases::apply_env_aliases(&mut vars, &aliases, service_id_val, project_id);
+        Self::strip_internal_non_revealable_vars(&mut vars);
         Ok(vars)
     }
 
@@ -301,16 +307,18 @@ impl ExternalServiceManager {
         // the live primary so apps get isolation parity with the
         // standalone path.
         if service.topology == "cluster" && service.service_type == "postgres" {
-            if let Some(cluster_vars) = self
+            if let Some(mut cluster_vars) = self
                 .build_cluster_env_vars_for_resource(&service, &parameters, Some(&resource_name))
                 .await?
             {
+                Self::strip_internal_non_revealable_vars(&mut cluster_vars);
                 return Ok(cluster_vars);
             }
         }
         // Other cluster types (none today, but keep the door open)
         // get the legacy non-tenant view.
-        if let Some(cluster_vars) = self.build_cluster_env_vars(&service, &parameters).await? {
+        if let Some(mut cluster_vars) = self.build_cluster_env_vars(&service, &parameters).await? {
+            Self::strip_internal_non_revealable_vars(&mut cluster_vars);
             return Ok(cluster_vars);
         }
 
@@ -498,7 +506,8 @@ impl ExternalServiceManager {
         let parameters = self.get_service_parameters(service_id_val).await?;
 
         // Cluster services: use multi-host env vars from service_members
-        if let Some(cluster_vars) = self.build_cluster_env_vars(&service, &parameters).await? {
+        if let Some(mut cluster_vars) = self.build_cluster_env_vars(&service, &parameters).await? {
+            Self::strip_internal_non_revealable_vars(&mut cluster_vars);
             return Ok(cluster_vars);
         }
 
@@ -510,6 +519,10 @@ impl ExternalServiceManager {
 
         metadata
             .docker_environment_variables(&params_str)
+            .map(|mut vars| {
+                Self::strip_internal_non_revealable_vars(&mut vars);
+                vars
+            })
             .map_err(|error| {
                 ExternalServiceError::from_engine(service_id_val, error, |e| {
                     ExternalServiceError::InternalError {
@@ -525,6 +538,12 @@ impl ExternalServiceManager {
         project_id_val: i32,
         var_name: &str,
     ) -> Result<EnvironmentVariableInfo, ExternalServiceError> {
+        if crate::externalsvc::is_internal_non_revealable_parameter(var_name) {
+            return Err(ExternalServiceError::InternalParameterNotRevealable {
+                service_id: service_id_val,
+                param_name: var_name.to_string(),
+            });
+        }
         let service = self.get_service(service_id_val).await?;
         let service_type = ServiceType::from_str(&service.service_type).map_err(|_| {
             ExternalServiceError::InvalidServiceType {
@@ -720,14 +739,16 @@ impl ExternalServiceManager {
         );
 
         if service.topology == "cluster" && service.service_type == "postgres" {
-            if let Some(cluster_vars) = self
+            if let Some(mut cluster_vars) = self
                 .build_cluster_env_vars_for_resource(&service, &parameters, Some(&resource_name))
                 .await?
             {
+                Self::strip_internal_non_revealable_vars(&mut cluster_vars);
                 return Ok(cluster_vars);
             }
         }
-        if let Some(cluster_vars) = self.build_cluster_env_vars(&service, &parameters).await? {
+        if let Some(mut cluster_vars) = self.build_cluster_env_vars(&service, &parameters).await? {
+            Self::strip_internal_non_revealable_vars(&mut cluster_vars);
             return Ok(cluster_vars);
         }
 
@@ -905,6 +926,9 @@ impl ExternalServiceManager {
             }
         }
 
+        // Strip internal platform master secrets before returning or listing.
+        Self::strip_internal_non_revealable_vars(&mut all_vars);
+
         // Handle names_only option
         if options.names_only {
             let names_only: HashMap<String, String> = all_vars
@@ -947,7 +971,8 @@ impl ExternalServiceManager {
         let parameters = self.get_service_parameters(service_id_val).await?;
 
         // Cluster services: use multi-host env vars from service_members
-        if let Some(cluster_vars) = self.build_cluster_env_vars(&service, &parameters).await? {
+        if let Some(mut cluster_vars) = self.build_cluster_env_vars(&service, &parameters).await? {
+            Self::strip_internal_non_revealable_vars(&mut cluster_vars);
             return Ok(cluster_vars.keys().cloned().collect());
         }
 
@@ -973,6 +998,7 @@ impl ExternalServiceManager {
         let mut names: Vec<String> = env_vars
             .into_keys()
             .chain(metadata.runtime_variable_names())
+            .filter(|name| !crate::externalsvc::is_internal_non_revealable_parameter(name))
             .collect();
         names.sort();
         names.dedup();
@@ -1016,9 +1042,14 @@ impl ExternalServiceManager {
         // Bulk previews never return plaintext. A value can contain embedded
         // credentials even when its variable name looks operational.
         let mut masked_vars = env_vars;
+        Self::strip_internal_non_revealable_vars(&mut masked_vars);
         Self::mask_environment_variable_values(&mut masked_vars);
 
         Ok(masked_vars)
+    }
+
+    pub(crate) fn strip_internal_non_revealable_vars(variables: &mut HashMap<String, String>) {
+        variables.retain(|k, _| !crate::externalsvc::is_internal_non_revealable_parameter(k));
     }
 
     pub(crate) fn mask_environment_variable_values(variables: &mut HashMap<String, String>) {
@@ -1060,6 +1091,7 @@ impl ExternalServiceManager {
             || has_secret_marker
             || normalized == "keyfile_content"
             || normalized.starts_with("private_")
+            || crate::externalsvc::is_internal_non_revealable_parameter(&normalized)
     }
 
     /// The sensitive parameters (passwords, keys, tokens, credential URLs) to

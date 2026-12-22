@@ -214,7 +214,7 @@ impl McpToolExtension for WebcasaMcpExtension {
             },
             McpTool {
                 name: TOOL_DEPLOY_PLAN.to_string(),
-                description: "Generate a read-only deployment and managed-service orchestration plan. Either pass `project_id` to inspect an existing project (bound vs missing Postgres/MariaDB/MySQL/MongoDB/Redis/Valkey/TursoDB, env var key names only, optional SSH headroom), OR pass one of `repo_url` / `compose_yaml` / `docker_image` for zero-clone pre-creation intent planning with reusable managed-database matching. Requires projects:read."
+                description: "Generate a read-only deployment and managed-service orchestration plan. Either pass `project_id` to inspect an existing project (bound vs missing Postgres/MariaDB/MySQL/MongoDB/Redis/Valkey, env var key names only, optional SSH headroom), OR pass one of `repo_url` / `compose_yaml` / `docker_image` for zero-clone pre-creation intent planning with reusable managed-database matching. Requires projects:read."
                     .to_string(),
                 input_schema: json!({
                     "type": "object",
@@ -224,7 +224,7 @@ impl McpToolExtension for WebcasaMcpExtension {
                         "target_ssh_server_id": { "type": "integer", "minimum": 1 },
                         "required_services": {
                             "type": "array",
-                            "items": { "type": "string", "enum": ["postgres", "mariadb", "mysql", "mongodb", "redis", "valkey", "tursodb"] }
+                            "items": { "type": "string", "enum": ["postgres", "mariadb", "mysql", "mongodb", "redis", "valkey"] }
                         },
                         "repo_url": { "type": "string", "description": "Optional public GitHub/GitLab HTTPS URL for zero-clone intent planning" },
                         "branch": { "type": "string", "description": "Optional branch name when repo_url is provided" },

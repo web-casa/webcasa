@@ -54,6 +54,18 @@ pub trait DataSource: Send + Sync + Downcast {
 
     /// Close the connection gracefully
     async fn close(&self) -> Result<()>;
+
+    /// Return this source as [`Queryable`] when supported, avoiding concrete
+    /// backend downcasts in orchestrators.
+    fn as_queryable(&self) -> Option<&dyn Queryable> {
+        None
+    }
+
+    /// Return this source as [`QuerySchemaProvider`] when supported, avoiding
+    /// concrete backend downcasts in orchestrators.
+    fn as_query_schema_provider(&self) -> Option<&dyn QuerySchemaProvider> {
+        None
+    }
 }
 
 impl_downcast!(DataSource);

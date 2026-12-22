@@ -5,7 +5,6 @@ use crate::externalsvc::{
     is_empty_parameter_value as is_empty_value,
     mariadb::{validate_mariadb_image, MariaDbSizeProfile, MARIADB_DEFAULT_IMAGE},
     mysql::{MysqlService, DEFAULT_MYSQL_IMAGE},
-    tursodb::{generate_tursodb_jwt_credentials, TursodbService, DEFAULT_TURSODB_IMAGE},
     valkey::{ValkeyService, DEFAULT_VALKEY_IMAGE},
     ServiceResourceLimits,
 };
@@ -479,7 +478,10 @@ pub struct MariaDbParameterStrategy;
 
 impl ParameterStrategy for MariaDbParameterStrategy {
     fn validate_for_creation(&self, params: &HashMap<String, JsonValue>) -> Result<(), String> {
-        reject_internal_only_keys(params, &["container_name"])?;
+        reject_internal_only_keys(
+            params,
+            &["container_name", "server_tls_mode", "server_tls_material"],
+        )?;
         reject_non_loopback_host(params)?;
         // Absent/empty is fine here -- `auto_generate_missing` (which runs
         // after this) fills it with `MARIADB_DEFAULT_IMAGE`, the pinned
@@ -1001,7 +1003,10 @@ pub struct MysqlParameterStrategy;
 
 impl ParameterStrategy for MysqlParameterStrategy {
     fn validate_for_creation(&self, params: &HashMap<String, JsonValue>) -> Result<(), String> {
-        reject_internal_only_keys(params, &["container_name"])?;
+        reject_internal_only_keys(
+            params,
+            &["container_name", "server_tls_mode", "server_tls_material"],
+        )?;
         reject_non_loopback_host(params)?;
         validate_optional_managed_image("mysql", params)?;
         for field in ["password", "root_password"] {
@@ -1103,87 +1108,6 @@ impl ParameterStrategy for MysqlParameterStrategy {
     }
 }
 
-/// TursoDB (libSQL Server) parameter strategy
-pub struct TursodbParameterStrategy;
-
-impl ParameterStrategy for TursodbParameterStrategy {
-    fn validate_for_creation(&self, params: &HashMap<String, JsonValue>) -> Result<(), String> {
-        reject_internal_only_keys(params, &["container_name", "jwt_public_key"])?;
-        reject_non_loopback_host(params)?;
-        validate_optional_managed_image("tursodb", params)?;
-        validate_service_resource_limits(params)?;
-        Ok(())
-    }
-
-    fn auto_generate_missing(&self, params: &mut HashMap<String, JsonValue>) -> Result<(), String> {
-        if is_empty_value(params.get("host")) {
-            params.insert(
-                "host".to_string(),
-                JsonValue::String("localhost".to_string()),
-            );
-        }
-        if is_empty_value(params.get("port")) {
-            if let Some(port) = find_available_port(8080) {
-                params.insert("port".to_string(), JsonValue::String(port.to_string()));
-            }
-        }
-        if is_empty_value(params.get("auth_token")) || is_empty_value(params.get("jwt_public_key")) {
-            let (pub_key, token) = generate_tursodb_jwt_credentials();
-            params.insert("jwt_public_key".to_string(), JsonValue::String(pub_key));
-            params.insert("auth_token".to_string(), JsonValue::String(token));
-        }
-        if is_empty_value(params.get("docker_image")) {
-            params.insert(
-                "docker_image".to_string(),
-                JsonValue::String(DEFAULT_TURSODB_IMAGE.to_string()),
-            );
-        }
-        Ok(())
-    }
-
-    fn validate_for_update(&self, updates: &HashMap<String, JsonValue>) -> Result<(), String> {
-        for key in updates.keys() {
-            if !self.updateable_keys().contains(&key.as_str()) {
-                return Err(format!(
-                    "Cannot update parameter '{}' for TursoDB. Updateable parameters: {}",
-                    key,
-                    self.updateable_keys().join(", ")
-                ));
-            }
-        }
-        validate_optional_managed_image("tursodb", updates)?;
-        Ok(())
-    }
-
-    fn updateable_keys(&self) -> Vec<&'static str> {
-        vec!["port", "docker_image"]
-    }
-
-    fn readonly_keys(&self) -> Vec<&'static str> {
-        vec!["host", "auth_token", "jwt_public_key"]
-    }
-
-    fn merge_updates(
-        &self,
-        existing: &mut HashMap<String, JsonValue>,
-        updates: HashMap<String, JsonValue>,
-    ) -> Result<(), String> {
-        self.validate_for_update(&updates)?;
-        for (key, value) in updates {
-            existing.insert(key, value);
-        }
-        Ok(())
-    }
-
-    fn get_schema(&self) -> Option<JsonValue> {
-        TursodbService::parameter_schema()
-    }
-
-    fn service_name(&self) -> &'static str {
-        "TursoDB"
-    }
-}
-
 /// Helper: Get strategy for a service type
 pub fn get_strategy(service_type: &str) -> Option<Box<dyn ParameterStrategy>> {
     match service_type {
@@ -1192,7 +1116,6 @@ pub fn get_strategy(service_type: &str) -> Option<Box<dyn ParameterStrategy>> {
         "postgres" => Some(Box::new(PostgresParameterStrategy)),
         "redis" => Some(Box::new(RedisParameterStrategy)),
         "valkey" => Some(Box::new(ValkeyParameterStrategy)),
-        "tursodb" => Some(Box::new(TursodbParameterStrategy)),
         "mongodb" => Some(Box::new(MongodbParameterStrategy)),
         // KV service uses Redis backend
         "kv" => Some(Box::new(RedisParameterStrategy)),
@@ -1279,7 +1202,6 @@ pub(crate) fn validate_managed_service_image(engine: &str, raw_image: &str) -> R
         ],
         "mysql" => &["mysql", "docker.io/library/mysql"],
         "valkey" => &["valkey/valkey", "docker.io/valkey/valkey"],
-        "tursodb" => &["ghcr.io/tursodatabase/libsql-server"],
         "redis" => &["redis", "docker.io/library/redis", "gotempsh/redis-walg"],
         "mongodb" => &["mongo", "docker.io/library/mongo", "gotempsh/mongodb-walg"],
         _ => return Err(format!("Unsupported managed image engine '{engine}'")),
@@ -1292,6 +1214,66 @@ pub(crate) fn validate_managed_service_image(engine: &str, raw_image: &str) -> R
         ));
     }
 
+    Ok(())
+}
+
+/// Parse the `(major, minor)` numeric pair from a MySQL Docker image tag
+/// (e.g. `mysql:8.4`, `docker.io/library/mysql:9.7.1`, `mysql:26.10@sha256:...`).
+/// Returns `None` for non-numeric tags such as `latest` or `lts`.
+fn parse_mysql_image_version(image: &str) -> Option<(u32, u32)> {
+    let without_digest = image.split_once('@').map(|(before, _)| before).unwrap_or(image);
+    let (_, tag) = without_digest.rsplit_once(':')?;
+    if tag.contains('/') {
+        return None;
+    }
+    let mut parts = tag.split(['.', '-', '_']);
+    let major = parts.next()?.parse::<u32>().ok()?;
+    let minor = parts
+        .next()
+        .and_then(|p| p.parse::<u32>().ok())
+        .unwrap_or(0);
+    Some((major, minor))
+}
+
+/// Guard MySQL major upgrade ordering and fail closed on ambiguous or
+/// downgrading targets:
+/// - Identical image strings are allowed (no-op / re-check).
+/// - Non-numeric tags (`latest`, `lts`) or digest-only refs (`mysql@sha256:...`)
+///   are rejected unless matching `old_image` verbatim.
+/// - Cross-major downgrades (`new_major < old_major`) are rejected.
+/// - Direct `8.x` -> `26.x+` upgrades are rejected (must upgrade to `9.7` LTS first).
+pub(crate) fn validate_mysql_upgrade_image(old_image: &str, new_image: &str) -> Result<(), String> {
+    let old_trimmed = old_image.trim();
+    let new_trimmed = new_image.trim();
+    if old_trimmed == new_trimmed {
+        return Ok(());
+    }
+    let Some((new_major, new_minor)) = parse_mysql_image_version(new_trimmed) else {
+        return Err(format!(
+            "MySQL upgrade target '{new_trimmed}' does not specify an explicit numeric version tag \
+             (for example 'mysql:8.4', 'mysql:9.7', or 'mysql:26.10'). Non-numeric tags such as \
+             'latest'/'lts' and digest-only references cannot be verified for safe major upgrade ordering."
+        ));
+    };
+    let Some((old_major, old_minor)) = parse_mysql_image_version(old_trimmed) else {
+        return Err(format!(
+            "Current MySQL image '{old_trimmed}' does not specify an explicit numeric version tag; \
+             cannot verify upgrade safety to '{new_trimmed}'."
+        ));
+    };
+    if new_major < old_major {
+        return Err(format!(
+            "MySQL cannot downgrade from {old_major}.{old_minor} ('{old_trimmed}') to \
+             {new_major}.{new_minor} ('{new_trimmed}')."
+        ));
+    }
+    if old_major == 8 && new_major >= 26 {
+        return Err(format!(
+            "MySQL cannot upgrade directly from {old_major}.{old_minor} ('{old_trimmed}') to \
+             {new_major}.{new_minor} ('{new_trimmed}'). Upgrade to MySQL 9.7 LTS first, verify \
+             health, and then upgrade to {new_major}.{new_minor}."
+        ));
+    }
     Ok(())
 }
 
@@ -1318,11 +1300,6 @@ mod tests {
             ("postgres", "postgres:19", "evil/postgres:latest"),
             ("mysql", "mysql:9.7", "attacker/mysql-evil:latest"),
             ("valkey", "valkey/valkey:9.2", "evil/valkey:latest"),
-            (
-                "tursodb",
-                "ghcr.io/tursodatabase/libsql-server:latest",
-                "attacker/libsql:latest",
-            ),
             ("redis", "redis:8.12", "attacker/redis:latest"),
             ("mongodb", "mongo:8", "attacker/mongo:latest"),
         ] {
@@ -1362,6 +1339,60 @@ mod tests {
             pg_params.get("docker_image").and_then(JsonValue::as_str),
             Some("postgres:19")
         );
+    }
+
+    #[test]
+    fn test_mysql_upgrade_rejects_skipping_9_7_lts() {
+        assert!(validate_mysql_upgrade_image("mysql:8.4", "mysql:26.10").is_err());
+        assert!(
+            validate_mysql_upgrade_image("docker.io/library/mysql:8.4.3", "mysql:26.10").is_err()
+        );
+        assert!(validate_mysql_upgrade_image("mysql:8.4", "mysql:9.7").is_ok());
+        assert!(validate_mysql_upgrade_image("mysql:9.7", "mysql:26.10").is_ok());
+        assert!(validate_mysql_upgrade_image("mysql:8.4", "mysql:8.4.4").is_ok());
+        // Identical image strings remain allowed even without a numeric tag.
+        assert!(validate_mysql_upgrade_image("mysql:lts", "mysql:lts").is_ok());
+        assert!(
+            validate_mysql_upgrade_image(
+                "mysql@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+                "mysql@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+            )
+            .is_ok()
+        );
+        // Non-numeric tags and digest-only targets fail closed.
+        for bad_target in [
+            "mysql:latest",
+            "mysql:lts",
+            "mysql@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+        ] {
+            assert!(
+                validate_mysql_upgrade_image("mysql:8.4", bad_target).is_err(),
+                "must reject {bad_target}"
+            );
+        }
+        // Ambiguous current image also fails closed when switching tags.
+        assert!(validate_mysql_upgrade_image("mysql:lts", "mysql:9.7").is_err());
+        // Cross-major downgrades fail closed.
+        assert!(validate_mysql_upgrade_image("mysql:9.7", "mysql:8.4").is_err());
+        assert!(validate_mysql_upgrade_image("mysql:26.10", "mysql:9.7").is_err());
+    }
+
+    #[test]
+    fn test_mariadb_and_mysql_reject_client_supplied_server_tls_parameters() {
+        for (name, strategy) in [
+            ("mariadb", Box::new(MariaDbParameterStrategy) as Box<dyn ParameterStrategy>),
+            ("mysql", Box::new(MysqlParameterStrategy) as Box<dyn ParameterStrategy>),
+        ] {
+            for key in ["server_tls_mode", "server_tls_material"] {
+                let params = HashMap::from([
+                    ("database".to_string(), JsonValue::String("app".into())),
+                    ("username".to_string(), JsonValue::String("app".into())),
+                    (key.to_string(), JsonValue::String("available".into())),
+                ]);
+                let err = strategy.validate_for_creation(&params).unwrap_err();
+                assert!(err.contains(key), "{name} error missing {key}: {err}");
+            }
+        }
     }
 
     #[test]

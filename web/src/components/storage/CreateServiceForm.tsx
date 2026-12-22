@@ -59,6 +59,15 @@ import {
   completeServiceCreation,
   ServiceCreationSuccessMessage,
 } from '@/lib/service-creation-success'
+import {
+  buildCreateParamDefaults,
+  buildServiceParamZodSchema,
+  createParamValidationMessages,
+  extractServiceParamFields,
+  serializeCreateServiceParameters,
+  type ServiceParamField,
+} from './service-form-params'
+import { ServiceBooleanParamControl } from './ServiceBooleanParamControl'
 
 function collectClientErrorPaths(
   errors: Record<string, unknown>,
@@ -161,23 +170,12 @@ interface CreateServiceFormProps {
   successMessage?: ServiceCreationSuccessMessage<CreateServiceResponse>
 }
 
-type ParamFieldObj = {
-  name: string
-  required?: boolean
-  encrypted?: boolean
-  validation_pattern?: string
-  default_value?: string
-  description?: string
-  type?: string
-  enum_values?: string[]
-}
-
 function ParamField({
   paramObj,
   control,
   serviceType,
 }: {
-  paramObj: ParamFieldObj
+  paramObj: ServiceParamField
   control: any
   serviceType: string
 }) {
@@ -194,6 +192,28 @@ function ParamField({
     paramObj.description || undefined,
     t
   )
+  const controlId = `create-service-param-${paramObj.name}`
+
+  if (paramObj.type === 'boolean') {
+    return (
+      <FormField
+        control={control}
+        name={`parameters.${paramObj.name}`}
+        render={({ field }) => (
+          <ServiceBooleanParamControl
+            id={controlId}
+            label={fieldLabel}
+            description={fieldDescription}
+            required={paramObj.required}
+            defaultBoolean={paramObj.default_boolean}
+            mode="create"
+            value={field.value as boolean | undefined}
+            onChange={(next) => field.onChange(next)}
+          />
+        )}
+      />
+    )
+  }
 
   return (
     <FormField
@@ -295,98 +315,18 @@ export function CreateServiceForm({
     }
   )
 
-  // Extract parameters array from response (handle JSON schema format)
-  const parameters = useMemo(() => {
-    if (!parametersResponse) return undefined
-
-    // If it's already an array, return it
-    if (Array.isArray(parametersResponse)) return parametersResponse
-
-    // If it has a 'parameters' property, use that
-    if (
-      typeof parametersResponse === 'object' &&
-      parametersResponse !== null &&
-      'parameters' in parametersResponse
-    ) {
-      return (parametersResponse as { parameters: unknown }).parameters
-    }
-
-    // If it's a JSON schema with 'properties', convert to parameter array
-    if (
-      typeof parametersResponse === 'object' &&
-      parametersResponse !== null &&
-      'properties' in parametersResponse
-    ) {
-      const schema = parametersResponse as {
-        properties: Record<string, any>
-        required?: string[]
-      }
-
-      return Object.entries(schema.properties).map(([key, prop]) => ({
-        name: key,
-        description: prop.description || '',
-        default_value:
-          prop.default !== undefined && prop.default !== null
-            ? String(prop.default)
-            : '',
-        required: schema.required?.includes(key) || false,
-        encrypted:
-          key.toLowerCase().includes('password') ||
-          key.toLowerCase().includes('secret'),
-        validation_pattern: prop.pattern || undefined,
-        enum_values: Array.isArray(prop.enum) ? prop.enum : undefined,
-        // Track if this field should be a number
-        type:
-          prop.type === 'integer' ||
-          prop.format === 'uint32' ||
-          prop.format === 'int32'
-            ? 'number'
-            : 'string',
-      }))
-    }
-
-    return undefined
-  }, [parametersResponse])
+  // Extract typed parameters array from response (preserving booleans)
+  const parameters = useMemo(
+    () => extractServiceParamFields(parametersResponse),
+    [parametersResponse]
+  )
 
   // Dynamically create the form schema based on parameters
   const formSchema = useMemo(() => {
-    // Build dynamic parameter schema based on loaded parameters
-    const paramSchema: Record<
-      string,
-      z.ZodString | z.ZodOptional<z.ZodString>
-    > = {}
-
-    if (parameters && Array.isArray(parameters)) {
-      parameters.forEach((param) => {
-        if (param && typeof param === 'object' && 'name' in param) {
-          const paramName = param.name as string
-          const isRequired = (param as { required?: boolean }).required || false
-          const validationPattern = (param as { validation_pattern?: string })
-            .validation_pattern
-
-          // Start with base string validation
-          let fieldSchema = z.string()
-
-          // Add pattern validation if provided
-          if (validationPattern) {
-            fieldSchema = fieldSchema.regex(
-              new RegExp(validationPattern),
-              t('serviceCreate.form.invalidFormat', { field: paramName })
-            )
-          }
-
-          // Make required or optional
-          if (isRequired) {
-            paramSchema[paramName] = fieldSchema.min(
-              1,
-              t('serviceCreate.form.fieldRequired', { field: paramName })
-            )
-          } else {
-            paramSchema[paramName] = fieldSchema.optional()
-          }
-        }
-      })
-    }
+    const paramSchema = buildServiceParamZodSchema(
+      parameters,
+      createParamValidationMessages(t, 'create')
+    )
 
     return z.object({
       name: z
@@ -431,29 +371,37 @@ export function CreateServiceForm({
     }
   }, [locale, form, t])
 
-  // Set default values for parameters when they are loaded
+  // Reset typed defaults on async schema refreshes without overwriting dirty
+  // user edits. Using `form.reset(..., { keepDirtyValues: true })` ensures
+  // defaults that become `undefined` genuinely clear stale `true`/`false`
+  // values (unlike `resetField(..., { defaultValue: undefined })`).
   useEffect(() => {
-    if (Array.isArray(parameters)) {
-      const defaultParameters = parameters.reduce<Record<string, string>>(
-        (acc, param) => {
-          if (param && typeof param === 'object' && 'name' in param) {
-            const defaultValue = (param as { default_value?: string })
-              .default_value
-            // Convert "null" string or null/undefined to empty string
-            acc[param.name as string] =
-              defaultValue && defaultValue !== 'null' ? defaultValue : ''
-          }
-          return acc
-        },
-        {}
-      )
-      form.setValue('parameters', defaultParameters)
-    }
     const defaults = serviceCreationDefaults(parametersResponse)
+    if (parameters) {
+      const defaultsByParam = buildCreateParamDefaults(parameters)
+      const currentDefaultName =
+        (form.formState.defaultValues?.name as string | undefined) ?? ''
+      const nextName =
+        defaults?.name && !form.getFieldState('name').isDirty
+          ? defaults.name
+          : currentDefaultName
+      form.reset(
+        {
+          name: nextName,
+          service_type: serviceType,
+          parameters: defaultsByParam,
+        } as FormValues,
+        { keepDirtyValues: true, keepErrors: true }
+      )
+      if (form.getFieldState('name').isDirty) {
+        void form.trigger()
+      }
+      return
+    }
     if (defaults?.name && !form.getFieldState('name').isDirty) {
       form.setValue('name', defaults.name, { shouldValidate: true })
     }
-  }, [parameters, parametersResponse, form])
+  }, [parameters, parametersResponse, serviceType, form])
 
   const createServiceMut = useMutation({
     ...createServiceMutation(),
@@ -490,29 +438,10 @@ export function CreateServiceForm({
   })
 
   const onSubmit = async (values: FormValues) => {
-    // Convert numeric parameters from strings to numbers
-    const processedParameters: Record<string, any> = {}
-
-    if (parameters && Array.isArray(parameters)) {
-      for (const param of parameters) {
-        const value = values.parameters[param.name]
-
-        // For password/encrypted fields, always send empty string even if empty
-        if (param.encrypted) {
-          processedParameters[param.name] = value || ''
-        } else if (value !== undefined && value !== '' && value !== null) {
-          // Convert to number if the parameter type is 'number'
-          if (param.type === 'number') {
-            processedParameters[param.name] = Number(value)
-          } else {
-            processedParameters[param.name] = value
-          }
-        }
-      }
-    } else {
-      // Fallback if parameters is not an array
-      Object.assign(processedParameters, values.parameters)
-    }
+    const processedParameters = serializeCreateServiceParameters(
+      parameters,
+      values.parameters
+    )
 
     if (placement.value === null) {
       // Never fall back to a machine other than the one chosen.
@@ -570,24 +499,10 @@ export function CreateServiceForm({
 
         {Array.isArray(parameters) &&
           (() => {
-            type ParamObj = {
-              name: string
-              required?: boolean
-              encrypted?: boolean
-              validation_pattern?: string
-              default_value?: string
-              description?: string
-              type?: string
-              enum_values?: string[]
-            }
-            const valid = (parameters as unknown[]).filter(
-              (p): p is ParamObj =>
-                !!p && typeof p === 'object' && 'name' in (p as object)
-            )
-            const basic = valid.filter(
+            const basic = parameters.filter(
               (p) => !ADVANCED_PARAM_NAMES.has(p.name.toLowerCase())
             )
-            const advanced = valid.filter((p) =>
+            const advanced = parameters.filter((p) =>
               ADVANCED_PARAM_NAMES.has(p.name.toLowerCase())
             )
             return (

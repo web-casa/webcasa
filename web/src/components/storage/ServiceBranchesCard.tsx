@@ -10,9 +10,7 @@ import {
   Database,
   GitBranch,
   Loader2,
-  Play,
   Plus,
-  ShieldCheck,
   Sparkles,
 } from 'lucide-react'
 import { toast } from 'sonner'
@@ -30,7 +28,6 @@ import {
 } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { Textarea } from '@/components/ui/textarea'
 
 interface BranchSummary {
   service_id: number
@@ -54,35 +51,17 @@ interface BranchOverview {
   child_branches: BranchSummary[]
 }
 
-interface ReadonlyQueryResult {
-  service_id: number
-  service_type: string
-  database: string
-  columns: string[]
-  rows: (string | null)[][]
-  row_count: number
-  truncated: boolean
-  duration_ms: number
-  enforcement: string
-}
-
-interface SchemaOverview {
-  service_id: number
-  service_type: string
-  database: string
-  tables: {
-    schema: string
-    name: string
-    columns: { name: string; data_type: string; nullable: boolean }[]
-  }[]
-  truncated: boolean
-}
-
-interface ServiceBranchesCardProps {
+export interface ServiceBranchesCardProps {
   serviceId: number
   serviceType: string
   serviceStatus: string
+  /** Backend-computed capability flag (`capabilities.supports_branches`). */
+  supported?: boolean
+  /** Backend-computed reason when branching is unavailable for this service. */
+  unsupportedReason?: string | null
 }
+
+const SQL_BRANCH_ENGINES = new Set(['postgres', 'mariadb', 'mysql'])
 
 function formatExpiry(iso: string | null | undefined, isZh: boolean): string {
   if (!iso) return isZh ? '永久保留' : 'Permanent'
@@ -97,15 +76,52 @@ function formatExpiry(iso: string | null | undefined, isZh: boolean): string {
 }
 
 export function ServiceBranchesCard(props: ServiceBranchesCardProps) {
-  if (props.serviceType !== 'postgres' && props.serviceType !== 'mariadb') {
+  const isSupported =
+    props.supported ??
+    (props.serviceType === 'postgres' || props.serviceType === 'mariadb')
+  if (!isSupported) {
+    if (SQL_BRANCH_ENGINES.has(props.serviceType) && props.unsupportedReason) {
+      return (
+        <ServiceBranchesUnavailableCard reason={props.unsupportedReason} />
+      )
+    }
     return null
   }
   return <ServiceBranchesCardInner key={props.serviceId} {...props} />
 }
 
+function ServiceBranchesUnavailableCard({ reason }: { reason: string }) {
+  const { locale } = useI18n()
+  const isZh = locale === 'zh-CN'
+  return (
+    <Card>
+      <CardHeader>
+        <div className="space-y-1">
+          <CardTitle className="flex items-center gap-2 text-base">
+            <GitBranch className="h-4 w-4 text-muted-foreground" />
+            <span>
+              {isZh
+                ? '数据库分支（Branching & TTL）'
+                : 'Database Branching (TTL)'}
+            </span>
+          </CardTitle>
+        </div>
+      </CardHeader>
+      <CardContent>
+        <Alert>
+          <AlertTriangle className="h-4 w-4" />
+          <AlertTitle>
+            {isZh ? '当前服务不支持分支' : 'Branching Unavailable'}
+          </AlertTitle>
+          <AlertDescription>{reason}</AlertDescription>
+        </Alert>
+      </CardContent>
+    </Card>
+  )
+}
+
 function ServiceBranchesCardInner({
   serviceId,
-  serviceType,
   serviceStatus,
 }: ServiceBranchesCardProps) {
   const { locale } = useI18n()
@@ -115,7 +131,6 @@ function ServiceBranchesCardInner({
   const queryKey = ['external-service-branches', serviceId]
   const { data, isLoading } = useQuery({
     queryKey,
-    enabled: serviceType === 'postgres' || serviceType === 'mariadb',
     queryFn: async () => {
       const res = await client.get<BranchOverview>({
         url: '/external-services/{id}/branches',
@@ -131,11 +146,6 @@ function ServiceBranchesCardInner({
   const [branchName, setBranchName] = useState('')
   const [cloneMode, setCloneMode] = useState<'full' | 'schema_only'>('full')
   const [ttlOption, setTtlOption] = useState<string>('1440')
-
-  const [showReadonly, setShowReadonly] = useState(false)
-  const [sqlText, setSqlText] = useState('SELECT 1 AS ok')
-  const [queryResult, setQueryResult] = useState<ReadonlyQueryResult | null>(null)
-  const [schemaOverview, setSchemaOverview] = useState<SchemaOverview | null>(null)
 
   const trimmedBranch = branchName.trim().toLowerCase()
   const branchNameValid =
@@ -215,88 +225,30 @@ function ServiceBranchesCardInner({
     onError: (err: Error) => toast.error(err.message),
   })
 
-  const readonlyQueryMutation = useMutation({
-    mutationFn: async () => {
-      const res = await client.post<ReadonlyQueryResult>({
-        url: '/external-services/{id}/readonly-query',
-        path: { id: serviceId },
-        body: { sql: sqlText, limit_rows: 100 },
-      })
-      if (res.error || !res.data) {
-        const detail =
-          typeof res.error === 'object' && res.error && 'detail' in res.error
-            ? String((res.error as { detail?: unknown }).detail)
-            : isZh
-              ? '只读查询被引擎拒绝'
-              : 'Read-only query rejected'
-        throw new Error(detail)
-      }
-      return res.data
-    },
-    onSuccess: (res) => setQueryResult(res),
-    onError: (err: Error) => toast.error(err.message),
-  })
-
-  const schemaMutation = useMutation({
-    mutationFn: async () => {
-      const res = await client.get<SchemaOverview>({
-        url: '/external-services/{id}/schema-overview',
-        path: { id: serviceId },
-      })
-      if (res.error || !res.data) {
-        throw new Error(isZh ? '读取表结构失败' : 'Failed to load schema overview')
-      }
-      return res.data
-    },
-    onSuccess: (res) => setSchemaOverview(res),
-    onError: (err: Error) => toast.error(err.message),
-  })
-
-  if (serviceType !== 'postgres' && serviceType !== 'mariadb') {
-    return null
-  }
-
   return (
     <Card>
       <CardHeader>
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="space-y-1">
-            <CardTitle className="flex items-center gap-2 text-base">
-              <GitBranch className="h-4 w-4 text-primary" />
-              <span>
-                {isZh
-                  ? '数据库分支（Branching & TTL）与 AI 只读沙箱'
-                  : 'Database Branching (TTL) & AI Read-Only Sandbox'}
-              </span>
-              {data?.current_branch && (
-                <Badge variant="secondary">
-                  {isZh
-                    ? `分支：${data.current_branch.branch_name}`
-                    : `Branch: ${data.current_branch.branch_name}`}
-                </Badge>
-              )}
-            </CardTitle>
-            <CardDescription>
+        <div className="space-y-1">
+          <CardTitle className="flex items-center gap-2 text-base">
+            <GitBranch className="h-4 w-4 text-primary" />
+            <span>
               {isZh
-                ? '一键克隆隔离的 PR/测试/AI 分支库并自动按 TTL 回收；同时为 MCP/AI 提供由数据库引擎强制执行的 READ ONLY 查询接口。'
-                : 'Clone isolated preview/AI database branches with automatic TTL reaping, plus engine-enforced READ ONLY SQL & schema introspection for MCP agents.'}
-            </CardDescription>
-          </div>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => setShowReadonly((v) => !v)}
-          >
-            <ShieldCheck className="mr-1.5 h-3.5 w-3.5" />
-            {showReadonly
-              ? isZh
-                ? '收起只读 SQL 验证台'
-                : 'Hide Read-Only SQL'
-              : isZh
-                ? 'AI 强制只读 SQL 验证台'
-                : 'AI Read-Only SQL'}
-          </Button>
+                ? '数据库分支（Branching & TTL）'
+                : 'Database Branching (TTL)'}
+            </span>
+            {data?.current_branch && (
+              <Badge variant="secondary">
+                {isZh
+                  ? `分支：${data.current_branch.branch_name}`
+                  : `Branch: ${data.current_branch.branch_name}`}
+              </Badge>
+            )}
+          </CardTitle>
+          <CardDescription>
+            {isZh
+              ? '一键克隆隔离的 PR/测试/AI 分支库并自动按 TTL 回收。'
+              : 'Clone isolated preview, test, or AI database branches with automatic TTL reaping.'}
+          </CardDescription>
         </div>
       </CardHeader>
 
@@ -466,121 +418,6 @@ function ServiceBranchesCardInner({
                     </div>
                   ))}
                 </div>
-              </div>
-            )}
-
-            {showReadonly && (
-              <div className="space-y-3 rounded-lg border border-border/80 bg-muted/20 p-3.5">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-xs font-medium">
-                    {isZh
-                      ? '引擎层强制只读 SQL（READ ONLY 事务 + 5s 超时 + 最多 200 行）'
-                      : 'Engine-Enforced Read-Only SQL (READ ONLY tx + 5s timeout + max 200 rows)'}
-                  </span>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    disabled={schemaMutation.isPending || serviceStatus !== 'running'}
-                    onClick={() => schemaMutation.mutate()}
-                  >
-                    {schemaMutation.isPending && (
-                      <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
-                    )}
-                    {isZh ? '加载表结构概览' : 'Load Schema Overview'}
-                  </Button>
-                </div>
-                <Textarea
-                  rows={3}
-                  className="font-mono text-xs"
-                  value={sqlText}
-                  onChange={(e) => setSqlText(e.target.value)}
-                  placeholder="SELECT table_name FROM information_schema.tables LIMIT 20"
-                />
-                <Button
-                  type="button"
-                  size="sm"
-                  disabled={readonlyQueryMutation.isPending || serviceStatus !== 'running'}
-                  onClick={() => readonlyQueryMutation.mutate()}
-                >
-                  {readonlyQueryMutation.isPending ? (
-                    <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
-                  ) : (
-                    <Play className="mr-1.5 h-3.5 w-3.5" />
-                  )}
-                  {isZh ? '执行只读查询' : 'Run Read-Only Query'}
-                </Button>
-
-                {queryResult && (
-                  <div className="space-y-1.5">
-                    <div className="flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
-                      <Badge variant="outline" className="font-mono">
-                        {queryResult.enforcement}
-                      </Badge>
-                      <span>
-                        {queryResult.row_count} rows · {queryResult.duration_ms}ms
-                        {queryResult.truncated ? ' (truncated)' : ''}
-                      </span>
-                    </div>
-                    <div className="max-h-56 overflow-auto rounded border bg-background">
-                      <table className="w-full text-left font-mono text-xs">
-                        <thead className="border-b bg-muted/50">
-                          <tr>
-                            {queryResult.columns.map((c) => (
-                              <th key={c} className="px-2 py-1">
-                                {c}
-                              </th>
-                            ))}
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y">
-                          {queryResult.rows.map((r, idx) => (
-                            <tr key={idx}>
-                              {r.map((cell, ci) => (
-                                <td key={ci} className="px-2 py-1">
-                                  {cell === null ? (
-                                    <span className="text-muted-foreground">NULL</span>
-                                  ) : (
-                                    cell
-                                  )}
-                                </td>
-                              ))}
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  </div>
-                )}
-
-                {schemaOverview && (
-                  <div className="space-y-1.5 text-xs">
-                    <div className="font-medium text-muted-foreground">
-                      {isZh
-                        ? `表结构概览（${schemaOverview.tables.length} 张表）`
-                        : `Schema Overview (${schemaOverview.tables.length} tables)`}
-                    </div>
-                    <div className="max-h-48 space-y-1 overflow-auto rounded border bg-background p-2 font-mono text-[11px]">
-                      {schemaOverview.tables.length === 0 ? (
-                        <span className="text-muted-foreground">
-                          {isZh ? '暂无用户表' : 'No user tables yet'}
-                        </span>
-                      ) : (
-                        schemaOverview.tables.map((t) => (
-                          <div key={`${t.schema}.${t.name}`}>
-                            <span className="font-semibold">
-                              {t.schema}.{t.name}
-                            </span>
-                            <span className="text-muted-foreground">
-                              {' '}
-                              ({t.columns.map((c) => `${c.name}:${c.data_type}`).join(', ')})
-                            </span>
-                          </div>
-                        ))
-                      )}
-                    </div>
-                  </div>
-                )}
               </div>
             )}
           </>

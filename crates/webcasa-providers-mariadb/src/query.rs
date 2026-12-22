@@ -5,7 +5,7 @@
 
 use async_trait::async_trait;
 use futures::TryStreamExt;
-use sqlx::mysql::{MySqlArguments, MySqlPool, MySqlPoolOptions};
+use sqlx::mysql::{MySqlArguments, MySqlConnectOptions, MySqlPool, MySqlPoolOptions, MySqlSslMode};
 use sqlx::{MySql, Row};
 use std::collections::{HashMap, HashSet};
 use webcasa_providers_core::query::{
@@ -87,9 +87,40 @@ fn database_size(
     }
 }
 
+/// Engine dialect for MySQL-protocol databases served by [`MariaDbSource`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MySqlFamilyDialect {
+    MariaDb,
+    MySql,
+}
+
+impl MySqlFamilyDialect {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::MariaDb => "mariadb",
+            Self::MySql => "mysql",
+        }
+    }
+
+    pub fn display_name(self) -> &'static str {
+        match self {
+            Self::MariaDb => "MariaDB",
+            Self::MySql => "MySQL",
+        }
+    }
+
+    pub fn statement_timeout_sql(self, timeout_ms: u64) -> String {
+        match self {
+            Self::MariaDb => format!("SET SESSION max_statement_time = {}", timeout_ms as f64 / 1000.0),
+            Self::MySql => format!("SET SESSION max_execution_time = {timeout_ms}"),
+        }
+    }
+}
+
 pub struct MariaDbSource {
     pool: MySqlPool,
     database_name: String,
+    dialect: MySqlFamilyDialect,
 }
 
 impl MariaDbSource {
@@ -111,7 +142,13 @@ impl MariaDbSource {
                 return None;
             }
         };
-        if !apply_statement_timeout(&mut conn, DATABASE_SIZES_TIMEOUT_MS, &self.database_name).await
+        if !apply_statement_timeout(
+            &mut conn,
+            self.dialect,
+            DATABASE_SIZES_TIMEOUT_MS,
+            &self.database_name,
+        )
+        .await
         {
             return None;
         }
@@ -219,33 +256,63 @@ impl MariaDbSource {
         password: &str,
         database: &str,
     ) -> Result<Self> {
-        validate_identifier("database", database)?;
-
-        let url = format!(
-            "mysql://{}:{}@{}:{}/{}",
-            urlencoding::encode(username),
-            urlencoding::encode(password),
+        Self::connect_with_dialect(
             host,
             port,
-            urlencoding::encode(database)
-        );
+            username,
+            password,
+            database,
+            MySqlFamilyDialect::MariaDb,
+            MySqlSslMode::Preferred,
+        )
+        .await
+    }
+
+    pub async fn connect_with_dialect(
+        host: &str,
+        port: u16,
+        username: &str,
+        password: &str,
+        database: &str,
+        dialect: MySqlFamilyDialect,
+        ssl_mode: MySqlSslMode,
+    ) -> Result<Self> {
+        validate_identifier("database", database)?;
 
         debug!(
-            "Connecting to MariaDB: {}@{}:{}/{}",
-            username, host, port, database
+            "Connecting to {}: {}@{}:{}/{} (ssl_mode={:?})",
+            dialect.display_name(),
+            username,
+            host,
+            port,
+            database,
+            ssl_mode
         );
+
+        let opts = MySqlConnectOptions::new()
+            .host(host)
+            .port(port)
+            .username(username)
+            .password(password)
+            .database(database)
+            .ssl_mode(ssl_mode);
 
         let pool = MySqlPoolOptions::new()
             .max_connections(5)
-            .connect(&url)
+            .connect_with(opts)
             .await
             .map_err(|e| {
-                DataError::ConnectionFailed(format!("MariaDB connection failed: {}", e))
+                DataError::ConnectionFailed(format!(
+                    "{} connection failed: {}",
+                    dialect.display_name(),
+                    e
+                ))
             })?;
 
         Ok(Self {
             pool,
             database_name: database.to_string(),
+            dialect,
         })
     }
 
@@ -263,6 +330,7 @@ impl MariaDbSource {
             "date" => FieldType::Date,
             "datetime" | "timestamp" | "time" => FieldType::Timestamp,
             "json" => FieldType::Json,
+            "vector" => FieldType::String,
             _ => FieldType::String,
         }
     }
@@ -310,7 +378,15 @@ impl MariaDbSource {
 #[async_trait]
 impl DataSource for MariaDbSource {
     fn source_type(&self) -> &'static str {
-        "mariadb"
+        self.dialect.as_str()
+    }
+
+    fn as_queryable(&self) -> Option<&dyn Queryable> {
+        Some(self)
+    }
+
+    fn as_query_schema_provider(&self) -> Option<&dyn QuerySchemaProvider> {
+        Some(self)
     }
 
     fn capabilities(&self) -> Vec<Capability> {
@@ -747,7 +823,7 @@ impl Queryable for MariaDbSource {
                 database_name, entity_name, e
             ))
         })?;
-        apply_statement_timeout(&mut conn, timeout_ms, database_name).await;
+        apply_statement_timeout(&mut conn, self.dialect, timeout_ms, database_name).await;
 
         let mut query = sqlx::query(&sql);
         if let Some(filter) = &filter {
@@ -898,7 +974,7 @@ impl Queryable for MariaDbSource {
                 database_name, entity_name, e
             ))
         })?;
-        apply_statement_timeout(&mut conn, COUNT_TIMEOUT_MS, database_name).await;
+        apply_statement_timeout(&mut conn, self.dialect, COUNT_TIMEOUT_MS, database_name).await;
 
         let mut query = sqlx::query(&sql);
         if let Some(filter) = &filter {
@@ -1087,6 +1163,14 @@ fn mariadb_json_projection(columns: &[MariaQueryColumn]) -> String {
         let column_ref = format!("__temps_source.{}", quote_identifier(&column.name));
         let value = if mariadb_binary_json_type(&column.data_type) {
             format!("TO_BASE64({column_ref})")
+        } else if column.data_type == "vector" {
+            // Portable bounded preview across MySQL 9.x/26.10 and MariaDB 11.8+/12.3
+            // without relying on engine-version-specific vector text functions.
+            format!(
+                "CASE WHEN {column_ref} IS NULL THEN NULL \
+                 WHEN OCTET_LENGTH({column_ref}) > 16384 THEN CONCAT('<vector ', OCTET_LENGTH({column_ref}), ' bytes, truncated>') \
+                 ELSE CONCAT('<vector ', OCTET_LENGTH({column_ref}), ' bytes: ', LEFT(TO_BASE64({column_ref}), 128), CASE WHEN LENGTH(TO_BASE64({column_ref})) > 128 THEN '...' ELSE '' END, '>') END"
+            )
         } else if column.data_type == "bit" {
             format!("CAST({column_ref} AS UNSIGNED)")
         } else {
@@ -1108,6 +1192,7 @@ fn mariadb_column_admission(column: &MariaQueryColumn) -> Result<String> {
             format!("OCTET_LENGTH({value}) * 6 + 8")
         }
         "json" => format!("JSON_STORAGE_SIZE({value}) * 6 + 8"),
+        "vector" => format!("LEAST(OCTET_LENGTH({value}), 256) + 64"),
         "bool" | "boolean" | "tinyint" | "smallint" | "mediumint" | "int" | "integer"
         | "bigint" | "float" | "double" | "real" | "decimal" | "numeric" | "date" | "datetime"
         | "timestamp" | "time" | "year" | "bit" => "128".to_string(),
@@ -1132,10 +1217,10 @@ fn with_wire_row_budget(
         .iter()
         .map(mariadb_column_admission)
         .collect::<Result<Vec<_>>>()?;
-    let max_cell = if estimates.is_empty() {
-        "0".to_string()
-    } else {
-        format!("GREATEST({})", estimates.join(", "))
+    let max_cell = match estimates.as_slice() {
+        [] => "0".to_string(),
+        [single] => single.clone(),
+        many => format!("GREATEST({})", many.join(", ")),
     };
     let key_overhead = columns.iter().fold(2usize, |total, column| {
         total.saturating_add(column.name.len().saturating_mul(6).saturating_add(4))
@@ -1406,29 +1491,21 @@ const COUNT_TIMEOUT_MS: u64 = 10_000;
 /// an optional query than run it unbounded.
 async fn apply_statement_timeout(
     conn: &mut sqlx::pool::PoolConnection<sqlx::MySql>,
+    dialect: MySqlFamilyDialect,
     timeout_ms: u64,
     database_name: &str,
 ) -> bool {
-    let mysql_set = sqlx::query(&format!("SET SESSION max_execution_time = {timeout_ms}"))
-        .execute(&mut **conn)
-        .await
-        .is_ok();
-    let mariadb_set = sqlx::query(&format!(
-        "SET SESSION max_statement_time = {}",
-        timeout_ms as f64 / 1000.0
-    ))
-    .execute(&mut **conn)
-    .await
-    .is_ok();
-
-    if !mysql_set && !mariadb_set {
+    let sql = dialect.statement_timeout_sql(timeout_ms);
+    let applied = sqlx::query(&sql).execute(&mut **conn).await.is_ok();
+    if !applied {
         warn!(
             database = %database_name,
-            "Neither max_execution_time nor max_statement_time is supported by this server; \
-             data browser statements are bounded only by the control-plane deadline"
+            dialect = %dialect.as_str(),
+            "Server rejected '{}'; data browser statements are bounded only by the control-plane deadline",
+            sql
         );
     }
-    mysql_set || mariadb_set
+    applied
 }
 
 #[cfg(test)]
@@ -1811,6 +1888,54 @@ mod tests {
         .expect("spatial and bit columns should remain browsable through bounded encodings");
         assert!(sql.contains("TO_BASE64(__temps_source.`shape`)"));
         assert!(sql.contains("CAST(__temps_source.`flags` AS UNSIGNED)"));
+    }
+
+    #[test]
+    fn vector_columns_use_bounded_portable_preview_and_dialect_sql() {
+        let sql = with_wire_row_budget(
+            "SELECT * FROM `app`.`embeddings`",
+            &[MariaQueryColumn {
+                name: "embedding".to_string(),
+                data_type: "vector".to_string(),
+            }],
+            QueryBudget::default(),
+        )
+        .expect("vector column must be safely browsable");
+        assert!(sql.contains("OCTET_LENGTH(__temps_source.`embedding`) > 16384"), "{sql}");
+        assert!(sql.contains("LEAST(OCTET_LENGTH(__temps_source.`embedding`), 256) + 64"), "{sql}");
+        assert!(
+            !sql.contains("GREATEST("),
+            "single-column query must not emit GREATEST(<1 arg>): {sql}"
+        );
+        let multi = with_wire_row_budget(
+            "SELECT * FROM `app`.`embeddings`",
+            &[
+                MariaQueryColumn {
+                    name: "id".to_string(),
+                    data_type: "bigint".to_string(),
+                },
+                MariaQueryColumn {
+                    name: "embedding".to_string(),
+                    data_type: "vector".to_string(),
+                },
+            ],
+            QueryBudget::default(),
+        )
+        .expect("multi-column query must succeed");
+        assert!(
+            multi.contains("GREATEST("),
+            "multi-column query must compute GREATEST across columns: {multi}"
+        );
+        assert_eq!(MySqlFamilyDialect::MariaDb.as_str(), "mariadb");
+        assert_eq!(MySqlFamilyDialect::MySql.as_str(), "mysql");
+        assert_eq!(
+            MySqlFamilyDialect::MariaDb.statement_timeout_sql(5000),
+            "SET SESSION max_statement_time = 5"
+        );
+        assert_eq!(
+            MySqlFamilyDialect::MySql.statement_timeout_sql(5000),
+            "SET SESSION max_execution_time = 5000"
+        );
     }
 
     #[test]

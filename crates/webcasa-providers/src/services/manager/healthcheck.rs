@@ -162,7 +162,7 @@ fn managed_engine(kind: EngineKind) -> Option<ManagedEngine> {
         EngineKind::Rustfs => Some(ManagedEngine::Rustfs),
         EngineKind::Minio => Some(ManagedEngine::Minio),
         // Checked through its own health probe / readiness gate instead.
-        EngineKind::Garage | EngineKind::Mysql | EngineKind::Valkey | EngineKind::Tursodb => None,
+        EngineKind::Garage | EngineKind::Mysql | EngineKind::Valkey => None,
     }
 }
 

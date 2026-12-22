@@ -1148,6 +1148,23 @@ impl RestoreService {
                         &mut errors,
                     );
                 }
+                "mysql" => {
+                    if target.topology == "cluster" {
+                        errors.push(
+                            "MySQL cluster topology restore is not yet supported.".to_string(),
+                        );
+                    } else {
+                        build_mysql_steps(
+                            strategy,
+                            &mode,
+                            &container_name,
+                            &resolved_location,
+                            &mut steps,
+                            &mut destructive,
+                            &mut errors,
+                        );
+                    }
+                }
                 "s3" | "rustfs" | "blob" | "minio" => {
                     build_object_store_steps(
                         strategy,
@@ -2157,6 +2174,13 @@ fn validate_pitr_backup_location(
                 ),
             });
         }
+    } else if target_service_type.eq_ignore_ascii_case("mysql") {
+        return Err(RestoreError::Validation {
+            message: format!(
+                "PITR is not supported for MySQL logical backups ('{}'). Use an in-place mysql_dump restore.",
+                backup_location
+            ),
+        });
     } else if !backup_location.starts_with("s3://") {
         return Err(RestoreError::Validation {
             message: format!(
@@ -2243,6 +2267,13 @@ fn classify_restore_strategy(service_type: &str, location: &str) -> &'static str
                 "unsupported"
             }
         }
+        "mysql" => {
+            if location.ends_with(".sql.gz") {
+                "mysql_dump_restore"
+            } else {
+                "unsupported"
+            }
+        }
         _ if location.starts_with("s3://") => "walg_restore",
         "mongodb" if !location.trim().is_empty() => "mongodump_restore",
         "s3" | "rustfs" | "blob" | "minio" if !location.trim().is_empty() => "s3_mirror_restore",
@@ -2267,6 +2298,7 @@ fn restore_format(strategy: &str) -> &'static str {
         "pg_dump_restore" => "pg_dump",
         "mariadb_physical_restore" => "mariadb_physical",
         "mariadb_dump_restore" => "mariadb_dump",
+        "mysql_dump_restore" => "mysql_dump",
         "mongodump_restore" => "mongodump",
         "redis_rdb_restore" => "redis_rdb",
         "s3_mirror_restore" => "s3_mirror",
@@ -2292,6 +2324,26 @@ fn worker_restore_plan(
     cross_service: bool,
 ) -> Option<WorkerRestorePlan> {
     let node = crate::engines::workload_job::worker_node(target)?;
+    if target.service_type == "mysql" {
+        let reason = if target.topology == "cluster" {
+            format!(
+                "MySQL cluster {} ('{}') on worker node {node} cannot be restored: MySQL cluster and worker-node restores are not yet supported.",
+                target.id, target.name
+            )
+        } else {
+            format!(
+                "MySQL service {} ('{}') runs on worker node {node}; worker-node MySQL restores are not yet supported.",
+                target.id, target.name
+            )
+        };
+        return Some(WorkerRestorePlan {
+            steps: vec![format!(
+                "Restore into MySQL service {} ('{}') on worker node {node} is currently unsupported.",
+                target.id, target.name
+            )],
+            refusal: Some(reason),
+        });
+    }
     if worker_walg::takes_walg_path(target, location) {
         return Some(WorkerRestorePlan {
             steps: worker_walg::steps(node, location, mode, container, cross_service),
@@ -2605,6 +2657,7 @@ fn credential_propagation_gates(target_service_type: &str, backup_location: &str
                 );
             (physical, physical)
         }
+        "mysql" => (false, false),
         _ => (false, false),
     }
 }
@@ -2963,6 +3016,11 @@ async fn run_restore_inner(
         }
         // Every other target is restored by this process's own Docker.
         RestorePlacement::ControlPlane => {}
+        RestorePlacement::Unsupported { reason } => {
+            return Err(RestoreError::Validation {
+                message: reason.to_string(),
+            });
+        }
     }
 
     let service_type = ServiceType::from_str(&target_service.service_type).map_err(|e| {
@@ -4279,6 +4337,9 @@ fn worker_restore_admitted(
         }
         RestorePlacement::Job => job_restore_supported(target, backup_location, mode),
         RestorePlacement::ControlPlane => Ok(()),
+        RestorePlacement::Unsupported { reason } => Err(RestoreError::Validation {
+            message: reason.to_string(),
+        }),
     }
 }
 
@@ -4838,6 +4899,7 @@ fn engine_container_name(engine_lower: &str, service_name: &str) -> String {
         // Matches MariaDbService::get_container_name() and the dispatch-side
         // PITR-tools probe in engines/dispatch.rs, both `mariadb-{name}`.
         "mariadb" => format!("mariadb-{}", service_name),
+        "mysql" => format!("mysql-{}", service_name),
         "s3" => format!("rustfs-{}", service_name),
         "rustfs" => format!("rustfs-{}", service_name),
         "blob" | "kv" | "minio" => format!("{}-{}", engine_lower, service_name),
@@ -5173,6 +5235,49 @@ fn build_mariadb_steps(
         _ => {
             errors.push(
                 "Backup format could not be classified as either a physical mariadb-backup base (base.mbstream.gz) or a logical mariadb-dump (.sql.gz). Restore is not supported."
+                    .into(),
+            );
+        }
+    }
+}
+
+fn build_mysql_steps(
+    strategy: &str,
+    mode: &RestoreRequestMode,
+    container_name: &str,
+    resolved_location: &str,
+    steps: &mut Vec<String>,
+    destructive: &mut bool,
+    errors: &mut Vec<String>,
+) {
+    match strategy {
+        "mysql_dump_restore" => match mode {
+            RestoreRequestMode::InPlace => {
+                *destructive = true;
+                steps.push(format!(
+                    "Stream {resolved_location} from S3 through `gunzip` and a DEFINER normalizer into `mysql --binary-mode` inside running {container_name}"
+                ));
+                steps.push(
+                    "The logical dump excludes the `mysql` system schema, so target accounts and passwords are preserved"
+                        .into(),
+                );
+            }
+            RestoreRequestMode::NewService { .. } => {
+                errors.push(
+                    "Restore-to-new-service is not yet enabled for MySQL logical dumps; create a new MySQL service and run an in-place restore."
+                        .into(),
+                );
+            }
+            RestoreRequestMode::Pitr { .. } => {
+                errors.push(
+                    "PITR is not supported for MySQL logical dumps (no binlog anchor)."
+                        .into(),
+                );
+            }
+        },
+        _ => {
+            errors.push(
+                "Backup format could not be classified as a MySQL logical dump (.sql.gz). Restore is not supported."
                     .into(),
             );
         }
@@ -6271,6 +6376,7 @@ mod tests {
         // dispatch.rs probes; a mismatch silently produces a plan naming a
         // container that doesn't exist.
         assert_eq!(engine_container_name("mariadb", "orders"), "mariadb-orders");
+        assert_eq!(engine_container_name("mysql", "orders"), "mysql-orders");
         assert_eq!(
             engine_container_name("mongodb", "orders"),
             "temps-mongodb-orders"
@@ -6479,6 +6585,16 @@ mod tests {
         );
         // Unknown/legacy empty location is treated as non-physical.
         assert_eq!(credential_propagation_gates("mariadb", ""), (false, false));
+        assert_eq!(credential_propagation_gates("mysql", "s3://bucket/external_services/mysql/svc/dump.sql.gz"), (false, false));
+        assert_eq!(
+            classify_restore_strategy("mysql", "s3://bucket/external_services/mysql/svc/dump.sql.gz"),
+            "mysql_dump_restore"
+        );
+        assert_eq!(
+            classify_restore_strategy("mysql", "external_services/mysql/svc/dump.sql.gz"),
+            "mysql_dump_restore"
+        );
+        assert_eq!(restore_format("mysql_dump_restore"), "mysql_dump");
 
         // Other engines are unchanged by the MariaDB format split.
         assert_eq!(
@@ -9257,6 +9373,35 @@ mod tests {
         let text = plan.steps.join("\n");
         assert!(text.contains("--overwrite --remove"), "{text}");
         assert!(text.contains("deleted"), "{text}");
+
+        let mut remote_mysql = crashed_run_service();
+        remote_mysql.service_type = "mysql".to_string();
+        remote_mysql.name = "orders".to_string();
+        remote_mysql.node_id = Some(2);
+        let plan = worker_restore_plan(
+            &remote_mysql,
+            "external_services/mysql/orders/u/dump.sql.gz",
+            &RestoreRequestMode::InPlace,
+            "mysql-orders",
+            false,
+        )
+        .expect("a worker MySQL");
+        let refusal = plan.refusal.expect("worker MySQL restore must be refused");
+        assert!(refusal.contains("worker-node"), "{refusal}");
+
+        remote_mysql.topology = "cluster".to_string();
+        let cluster_plan = worker_restore_plan(
+            &remote_mysql,
+            "external_services/mysql/orders/u/dump.sql.gz",
+            &RestoreRequestMode::InPlace,
+            "mysql-orders",
+            false,
+        )
+        .expect("a worker MySQL cluster");
+        let cluster_refusal = cluster_plan
+            .refusal
+            .expect("worker MySQL cluster restore must be refused");
+        assert!(cluster_refusal.contains("cluster"), "{cluster_refusal}");
     }
 
     fn crashed_run_service() -> webcasa_entities::external_services::Model {

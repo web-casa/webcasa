@@ -300,7 +300,6 @@ async function executeCreateService(
     redis: 'redis',
     valkey: 'valkey',
     mongodb: 'mongodb',
-    tursodb: 'tursodb',
   }
 
   const serviceType = serviceTypeMap[svc.type]

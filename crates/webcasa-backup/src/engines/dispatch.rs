@@ -130,7 +130,7 @@ pub enum ResolveEngineError {
     /// The service's `service_type` is not supported by any registered engine.
     #[error(
         "Service type '{service_type}' (service_id={service_id}) is not supported by any backup engine. \
-         Supported types: postgres, redis, mongodb, mariadb, s3, minio, blob"
+         Supported types: postgres, redis, mongodb, mariadb, mysql (standalone local), s3, minio, blob"
     )]
     Unsupported {
         service_id: i32,
@@ -197,6 +197,23 @@ fn engine_choice(
             match super::workload_job::worker_node(service) {
                 Some(node_id) => Ok(EngineChoice::ProbeWorkerMariadb { node_id }),
                 None => Ok(EngineChoice::ProbeMariadb),
+            }
+        }
+        // MySQL logical dump runs only on standalone control-plane Docker;
+        // worker-node and cluster MySQL backups fail closed explicitly.
+        "mysql" => {
+            if service.topology.as_str() == "cluster" {
+                Err(ResolveEngineError::Unsupported {
+                    service_id: service.id,
+                    service_type: "mysql (cluster topology not yet supported)".to_string(),
+                })
+            } else if super::workload_job::worker_node(service).is_some() {
+                Err(ResolveEngineError::Unsupported {
+                    service_id: service.id,
+                    service_type: "mysql (worker node not yet supported)".to_string(),
+                })
+            } else {
+                Ok(EngineChoice::Known(super::mysql_dump::ENGINE_KEY))
             }
         }
         // Every other service on a worker node is backed up by its node's
@@ -337,6 +354,7 @@ pub(crate) fn service_container_name(service: &webcasa_entities::external_servic
             "mongodb" | "mongo" => "temps-mongodb",
             "postgres" | "postgresql" | "timescale" | "timescaledb" => "postgres",
             "mariadb" => "mariadb",
+            "mysql" => "mysql",
             "redis" => "redis",
             _ => service.service_type.as_str(),
         };
@@ -693,6 +711,23 @@ mod tests {
             engine_choice(&make_service("mariadb", "standalone")),
             Ok(EngineChoice::ProbeMariadb)
         ));
+        assert!(matches!(
+            engine_choice(&make_service("mysql", "standalone")),
+            Ok(EngineChoice::Known("mysql_dump"))
+        ));
+        let mut remote_mysql = make_service("mysql", "standalone");
+        remote_mysql.node_id = Some(2);
+        let remote_err = engine_choice(&remote_mysql).err().expect("remote mysql must fail");
+        assert!(
+            remote_err.to_string().contains("worker node"),
+            "{remote_err}"
+        );
+        let cluster_mysql = make_service("mysql", "cluster");
+        let cluster_err = engine_choice(&cluster_mysql).err().expect("cluster mysql must fail");
+        assert!(
+            cluster_err.to_string().contains("cluster topology"),
+            "{cluster_err}"
+        );
     }
 
     /// Every non-PostgreSQL service on a worker is backed up by its node's
@@ -715,6 +750,23 @@ mod tests {
             engine_choice(&make_service("mariadb", "standalone")),
             Ok(EngineChoice::ProbeMariadb)
         ));
+        assert!(matches!(
+            engine_choice(&make_service("mysql", "standalone")),
+            Ok(EngineChoice::Known("mysql_dump"))
+        ));
+        let mut remote_mysql = make_service("mysql", "standalone");
+        remote_mysql.node_id = Some(2);
+        let remote_err = engine_choice(&remote_mysql).err().expect("remote mysql must fail");
+        assert!(
+            remote_err.to_string().contains("worker node"),
+            "{remote_err}"
+        );
+        let cluster_mysql = make_service("mysql", "cluster");
+        let cluster_err = engine_choice(&cluster_mysql).err().expect("cluster mysql must fail");
+        assert!(
+            cluster_err.to_string().contains("cluster topology"),
+            "{cluster_err}"
+        );
         assert!(matches!(
             engine_choice(&make_service("redis", "standalone")),
             Ok(EngineChoice::Known("redis"))

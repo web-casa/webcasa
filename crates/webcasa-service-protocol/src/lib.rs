@@ -41,7 +41,6 @@ pub enum ServiceType {
     Postgres,
     Redis,
     Valkey,
-    Tursodb,
     /// S3-compatible object storage (RustFS-backed by default)
     S3,
     /// RustFS S3-compatible object storage (standalone)
@@ -67,7 +66,6 @@ impl std::fmt::Display for ServiceType {
             ServiceType::Postgres => write!(f, "postgres"),
             ServiceType::Redis => write!(f, "redis"),
             ServiceType::Valkey => write!(f, "valkey"),
-            ServiceType::Tursodb => write!(f, "tursodb"),
             ServiceType::S3 => write!(f, "s3"),
             ServiceType::Rustfs => write!(f, "rustfs"),
             ServiceType::Kv => write!(f, "kv"),
@@ -88,7 +86,6 @@ impl ServiceType {
             "postgres" => Ok(ServiceType::Postgres),
             "redis" => Ok(ServiceType::Redis),
             "valkey" => Ok(ServiceType::Valkey),
-            "tursodb" => Ok(ServiceType::Tursodb),
             "s3" => Ok(ServiceType::S3),
             "rustfs" => Ok(ServiceType::Rustfs),
             "kv" => Ok(ServiceType::Kv),
@@ -110,7 +107,6 @@ impl ServiceType {
             ServiceType::Postgres,
             ServiceType::Redis,
             ServiceType::Valkey,
-            ServiceType::Tursodb,
             ServiceType::S3,
             ServiceType::Rustfs,
             ServiceType::Kv,
@@ -136,7 +132,7 @@ impl ServiceType {
 /// reads `service_type`.
 #[derive(Debug, thiserror::Error)]
 #[error(
-    "Invalid service type: expected one of mariadb, mysql, mongodb, postgres, redis, valkey, tursodb, s3, rustfs, kv, \
+    "Invalid service type: expected one of mariadb, mysql, mongodb, postgres, redis, valkey, s3, rustfs, kv, \
      blob, minio"
 )]
 pub struct ServiceTypeParseError {

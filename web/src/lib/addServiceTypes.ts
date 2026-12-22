@@ -47,11 +47,6 @@ export const ADD_SERVICE_TYPES: AddServiceTypeOption[] = [
     name: 'Valkey',
     description: 'High-performance open-source Redis-compatible key-value store',
   },
-  {
-    id: 'tursodb',
-    name: 'TursoDB',
-    description: 'Self-hosted libSQL / SQLite server over HTTP with JWT auth',
-  },
 ]
 
 const SERVICE_TYPE_KEYS: Partial<

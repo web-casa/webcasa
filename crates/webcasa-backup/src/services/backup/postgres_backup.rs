@@ -1537,7 +1537,7 @@ mod tests {
             let row_started_at = row
                 .iter()
                 .find_map(|value| match value {
-                    sea_orm::Value::ChronoDateTimeUtc(Some(at)) => Some(**at),
+                    sea_orm::Value::ChronoDateTimeUtc(Some(at)) => Some(*at),
                     _ => None,
                 })
                 .expect("the row has a start");

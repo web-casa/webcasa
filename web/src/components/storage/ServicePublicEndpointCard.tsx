@@ -111,6 +111,10 @@ interface ServicePublicEndpointCardProps {
   serviceName: string
   serviceType: string
   serviceStatus: string
+  /** Backend-computed capability flag (`capabilities.supports_public_endpoint`). */
+  supported?: boolean
+  /** Reason shown when the backend marks public endpoints unavailable. */
+  unsupportedReason?: string | null
 }
 
 function parseStrictUint(raw: string): number | null {
@@ -178,15 +182,20 @@ function ServicePublicEndpointCardInner({
   serviceName,
   serviceType,
   serviceStatus,
+  supported,
+  unsupportedReason,
 }: ServicePublicEndpointCardProps) {
   const { locale } = useI18n()
   const isZh = locale === 'zh-CN'
   const queryClient = useQueryClient()
+  const isMysqlFamily = serviceType === 'mariadb' || serviceType === 'mysql'
+  const displayEngineName = serviceType === 'mysql' ? 'MySQL' : 'MariaDB'
 
   const queryKey = ['external-service-public-endpoint', serviceId]
 
   const { data, isLoading, error } = useQuery({
     queryKey,
+    enabled: supported !== false,
     queryFn: async () => {
       const res = await client.get<PublicEndpointStatus>({
         url: '/external-services/{id}/public-endpoint',
@@ -535,17 +544,18 @@ function ServicePublicEndpointCardInner({
             <AlertTitle>{isZh ? '加载失败' : 'Load Failed'}</AlertTitle>
             <AlertDescription>{(error as Error).message}</AlertDescription>
           </Alert>
-        ) : data && !data.supported ? (
+        ) : supported === false || (data && !data.supported) ? (
           <Alert>
             <ShieldCheck className="h-4 w-4" />
             <AlertTitle>
               {isZh ? '当前服务暂不支持公网 TLS 网关' : 'Public TLS Gateway Unavailable'}
             </AlertTitle>
             <AlertDescription>
-              {data.unsupported_reason ??
+              {unsupportedReason ??
+                data?.unsupported_reason ??
                 (isZh
-                  ? 'Phase 1A 仅支持本机托管的 standalone PostgreSQL 与 Redis。'
-                  : 'Phase 1A supports control-plane local standalone PostgreSQL and Redis.')}
+                  ? '公网 TLS 网关仅支持本机托管的 standalone PostgreSQL、MariaDB、MySQL 与 Redis。'
+                  : 'Public TLS gateway supports control-plane local standalone PostgreSQL, MariaDB, MySQL, and Redis.')}
             </AlertDescription>
           </Alert>
         ) : (
@@ -1031,10 +1041,10 @@ function ServicePublicEndpointCardInner({
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-medium">
-                      {serviceType === 'mariadb'
+                      {isMysqlFamily
                         ? isZh
-                          ? 'MariaDB 强制 TLS 模板（ssl-mode=REQUIRED，密码已脱敏）'
-                          : 'MariaDB TLS Template (ssl-mode=REQUIRED, masked)'
+                          ? `${displayEngineName} 强制 TLS 模板（ssl-mode=REQUIRED，密码已脱敏）`
+                          : `${displayEngineName} TLS Template (ssl-mode=REQUIRED, masked)`
                         : data.pooled_enabled
                           ? isZh
                             ? 'Direct 直连模板 — DIRECT_URL（用于数据库迁移）'
@@ -1067,12 +1077,12 @@ function ServicePublicEndpointCardInner({
                   </ScrollRegion>
                 </div>
 
-                {(serviceType === 'postgres' || serviceType === 'mariadb') &&
+                {(serviceType === 'postgres' || isMysqlFamily) &&
                   data.verified_url_template && (
                     <div className="space-y-1.5">
                       <div className="flex items-center justify-between">
                         <span className="text-xs font-medium">
-                          {serviceType === 'mariadb'
+                          {isMysqlFamily
                             ? isZh
                               ? 'CA 严格校验模板（推荐：VERIFY_IDENTITY，防中间人）'
                               : 'CA-Verified Template (Recommended: VERIFY_IDENTITY)'

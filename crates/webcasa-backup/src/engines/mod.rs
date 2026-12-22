@@ -19,6 +19,7 @@
 //! - [`postgres_cluster`]: Postgres cluster (pg_auto_failover) via WAL-G.
 //! - [`mariadb_physical`]: MariaDB via `mariadb-backup` physical base (PITR).
 //! - [`mariadb_dump`]: MariaDB via `mariadb-dump` logical dump (fallback).
+//! - [`mysql_dump`]: MySQL via `mysqldump` logical dump.
 //! - [`s3_mirror`]: S3-compatible object storage via `rc mirror` (RustFS CLI).
 //! - [`workload_job`]: Postgres on a worker node, as a job on that node (ADR-055).
 //! - [`worker_agent`]: Redis, MariaDB and storage on a worker node, by its agent.
@@ -37,6 +38,7 @@ pub mod image_pull;
 pub mod mariadb_dump;
 pub mod mariadb_physical;
 pub mod mongodb;
+pub mod mysql_dump;
 pub mod oneshot;
 pub mod pg_client_tools;
 pub mod postgres_cluster;

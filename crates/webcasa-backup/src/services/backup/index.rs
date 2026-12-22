@@ -73,6 +73,9 @@ fn classify_backup_format(location: &str, engine: Option<&str>) -> Option<String
     if location.ends_with(".sql.gz") && engine.is_some_and(|e| e.eq_ignore_ascii_case("mariadb")) {
         return Some("mariadb_dump".to_string());
     }
+    if location.ends_with(".sql.gz") && engine.is_some_and(|e| e.eq_ignore_ascii_case("mysql")) {
+        return Some("mysql_dump".to_string());
+    }
     if location.ends_with(".sql.gz") || location.ends_with(".pgdump.gz") {
         return Some("pg_dump".to_string());
     }
@@ -1384,6 +1387,15 @@ mod tests {
             classify_backup_format(mariadb, Some("MariaDB")),
             Some("mariadb_dump".to_string()),
             "engine hint must be matched case-insensitively"
+        );
+        let mysql = "s3://bucket/external_services/mysql/svc/2026/05/01/uuid/dump.sql.gz";
+        assert_eq!(
+            classify_backup_format(mysql, Some("mysql")),
+            Some("mysql_dump".to_string())
+        );
+        assert_eq!(
+            classify_backup_format(mysql, Some("MySQL")),
+            Some("mysql_dump".to_string())
         );
 
         // Postgres behavior is unchanged: same suffix, different engine.

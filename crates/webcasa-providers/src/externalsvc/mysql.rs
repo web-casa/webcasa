@@ -17,7 +17,7 @@ use bollard::models::{
 use bollard::query_parameters::{
     CreateContainerOptionsBuilder, CreateImageOptionsBuilder, InspectContainerOptions,
     ListContainersOptionsBuilder, RemoveContainerOptionsBuilder, RemoveVolumeOptionsBuilder,
-    StartContainerOptions, StopContainerOptionsBuilder,
+    RenameContainerOptions, StartContainerOptions, StopContainerOptionsBuilder,
 };
 use bollard::Docker;
 use futures::TryStreamExt;
@@ -28,12 +28,19 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tokio::net::TcpStream;
 use tokio::sync::RwLock;
+use tokio_util::sync::CancellationToken;
 use tracing::{info, warn};
 use webcasa_providers_core::externalsvc::error::{EngineError, Result};
 use webcasa_providers_core::externalsvc::naming::mysql_container_name;
+use webcasa_providers_core::externalsvc::server_tls::{
+    install_tls_directory, ServerTlsMaterial, ServerTlsMode, TlsInstallTarget, SERVER_CERT_FILE,
+    SERVER_KEY_FILE, SERVER_TLS_FINGERPRINT_LABEL, SERVER_TLS_MATERIAL_PARAM,
+    SERVER_TLS_MODE_PARAM,
+};
 use webcasa_providers_core::externalsvc::{
     exact_container_name_filter, exact_named_container, DockerResourceNames, ExternalService,
-    HealthProbeResult, RuntimeEnvVar, ServiceConfig, ServiceResourceLimits, ServiceType,
+    HealthProbeResult, RestoreCapabilities, RestoreContext, RuntimeEnvVar, ServiceConfig,
+    ServiceResourceLimits, ServiceType,
 };
 
 fn is_container_not_found(err: &bollard::errors::Error) -> bool {
@@ -49,6 +56,25 @@ fn is_container_not_found(err: &bollard::errors::Error) -> bool {
 pub const DEFAULT_MYSQL_IMAGE: &str = "mysql:8.4";
 
 const MYSQL_INTERNAL_PORT: &str = "3306";
+/// Container mount target for the dedicated MySQL server TLS volume.
+const MYSQL_TLS_MOUNT_TARGET: &str = "/etc/mysql/tls";
+/// Subdirectory symlink inside `MYSQL_TLS_MOUNT_TARGET` written by `install_tls_directory`.
+const MYSQL_TLS_DIR_NAME: &str = "current";
+
+/// Server CLI flags enabling managed TLS on a standalone MySQL container.
+pub fn mysql_server_tls_args(mode: Option<ServerTlsMode>, has_tls: bool) -> Vec<String> {
+    if !has_tls {
+        return Vec::new();
+    }
+    let mut args = vec![
+        format!("--ssl-cert={MYSQL_TLS_MOUNT_TARGET}/{MYSQL_TLS_DIR_NAME}/{SERVER_CERT_FILE}"),
+        format!("--ssl-key={MYSQL_TLS_MOUNT_TARGET}/{MYSQL_TLS_DIR_NAME}/{SERVER_KEY_FILE}"),
+    ];
+    if mode == Some(ServerTlsMode::Required) {
+        args.push("--require-secure-transport=ON".to_string());
+    }
+    args
+}
 
 fn default_host() -> String {
     "localhost".to_string()
@@ -114,6 +140,16 @@ pub struct MysqlInputConfig {
     /// Variables Web.Casa manages are refused: `MYSQL_*`.
     #[serde(default)]
     pub env: Option<BTreeMap<String, String>>,
+
+    /// Managed server TLS mode injected internally on container lifecycle calls.
+    #[serde(default, rename = "server_tls_mode")]
+    #[schemars(skip)]
+    pub server_tls_mode: Option<ServerTlsMode>,
+
+    /// Managed server TLS certificate material injected internally at runtime.
+    #[serde(default, rename = "server_tls_material")]
+    #[schemars(skip)]
+    pub server_tls_material: Option<ServerTlsMaterial>,
 }
 
 #[derive(Debug, Clone)]
@@ -128,6 +164,8 @@ struct MysqlConfig {
     container_name: Option<String>,
     resources: Option<ServiceResourceLimits>,
     env: BTreeMap<String, String>,
+    server_tls_mode: Option<ServerTlsMode>,
+    server_tls_material: Option<ServerTlsMaterial>,
 }
 
 pub struct MysqlService {
@@ -156,6 +194,10 @@ impl MysqlService {
 
     fn volume_name(&self) -> String {
         format!("mysql_{}_data", self.name)
+    }
+
+    fn tls_volume_name(&self) -> String {
+        format!("mysql_tls_{}", self.name)
     }
 
     async fn ensure_network(&self) -> Result<()> {
@@ -224,6 +266,18 @@ impl MysqlService {
         } else {
             input.docker_image
         };
+        let server_tls_mode = input.server_tls_mode.or_else(|| {
+            config
+                .parameters
+                .get(SERVER_TLS_MODE_PARAM)
+                .and_then(|v| serde_json::from_value::<ServerTlsMode>(v.clone()).ok())
+        });
+        let server_tls_material = input.server_tls_material.or_else(|| {
+            config
+                .parameters
+                .get(SERVER_TLS_MATERIAL_PARAM)
+                .and_then(|v| serde_json::from_value::<ServerTlsMaterial>(v.clone()).ok())
+        });
         Ok(MysqlConfig {
             host: if input.host.trim().is_empty() {
                 default_host()
@@ -247,7 +301,212 @@ impl MysqlService {
             container_name: input.container_name,
             resources: input.resources,
             env: input.env.unwrap_or_default(),
+            server_tls_mode,
+            server_tls_material,
         })
+    }
+
+    fn desired_tls_enabled(parsed: &MysqlConfig) -> bool {
+        parsed.server_tls_material.is_some()
+            && parsed.server_tls_mode.is_none_or(ServerTlsMode::offers_tls)
+    }
+
+    fn container_matches_desired(
+        info: &bollard::models::ContainerInspectResponse,
+        parsed: &MysqlConfig,
+    ) -> bool {
+        let cfg = match info.config.as_ref() {
+            Some(cfg) => cfg,
+            None => return false,
+        };
+        if cfg.image.as_deref() != Some(parsed.docker_image.as_str()) {
+            return false;
+        }
+        let cmd = cfg.cmd.as_deref().unwrap_or_default();
+        let live_state = crate::services::manager::server_tls::container_tls_state(
+            cmd,
+            cfg.labels.as_ref(),
+        );
+        let has_tls_mount = info
+            .mounts
+            .as_deref()
+            .unwrap_or_default()
+            .iter()
+            .any(|m| m.destination.as_deref() == Some(MYSQL_TLS_MOUNT_TARGET));
+        let desired_tls = Self::desired_tls_enabled(parsed);
+        if !desired_tls {
+            return matches!(live_state, crate::managed_tls::ContainerTlsState::Off)
+                && !has_tls_mount;
+        }
+        let crate::managed_tls::ContainerTlsState::On { fingerprint_sha256 } = live_state else {
+            return false;
+        };
+        if !has_tls_mount {
+            return false;
+        }
+        let desired_fp = parsed
+            .server_tls_material
+            .as_ref()
+            .map(|m| m.fingerprint_sha256.as_str());
+        if fingerprint_sha256.as_deref() != desired_fp {
+            return false;
+        }
+        let has_require_secure = cmd
+            .iter()
+            .any(|t| t.trim().eq_ignore_ascii_case("--require-secure-transport=ON"));
+        let wants_require_secure = parsed.server_tls_mode == Some(ServerTlsMode::Required);
+        has_require_secure == wants_require_secure
+    }
+
+    async fn create_mysql_container(
+        &self,
+        parsed: &MysqlConfig,
+        container_name: &str,
+    ) -> Result<()> {
+        // Strictly inject only server initialization variables (never MYSQL_HOST).
+        let mut env_vars = vec![
+            format!("MYSQL_ROOT_PASSWORD={}", parsed.root_password),
+            format!("MYSQL_DATABASE={}", parsed.database),
+            format!("MYSQL_USER={}", parsed.username),
+            format!("MYSQL_PASSWORD={}", parsed.password),
+        ];
+        for (k, v) in &parsed.env {
+            if k.to_ascii_uppercase().starts_with("MYSQL_") {
+                continue;
+            }
+            env_vars.push(format!("{k}={v}"));
+        }
+
+        let mut port_bindings = HashMap::new();
+        port_bindings.insert(
+            format!("{MYSQL_INTERNAL_PORT}/tcp"),
+            Some(vec![PortBinding {
+                host_ip: Some("127.0.0.1".to_string()),
+                host_port: Some(parsed.port.clone()),
+            }]),
+        );
+
+        let mut binds = vec![format!("{}:/var/lib/mysql", self.volume_name())];
+        let mut server_cmd = Vec::new();
+        let mut container_labels = HashMap::new();
+
+        if let Some(material) = parsed
+            .server_tls_material
+            .as_ref()
+            .filter(|_| parsed.server_tls_mode.is_none_or(ServerTlsMode::offers_tls))
+        {
+            let tls_volume = self.tls_volume_name();
+            self.docker
+                .create_volume(bollard::models::VolumeCreateRequest {
+                    name: Some(tls_volume.clone()),
+                    ..Default::default()
+                })
+                .await
+                .map_err(|e| {
+                    EngineError::failed(
+                        &self.name,
+                        format!("Failed to create MySQL TLS volume '{tls_volume}': {e}"),
+                    )
+                })?;
+
+            install_tls_directory(
+                self.docker.as_ref(),
+                TlsInstallTarget {
+                    service_name: &self.name,
+                    image: &parsed.docker_image,
+                    volume: &tls_volume,
+                    mount_target: MYSQL_TLS_MOUNT_TARGET,
+                    dir: MYSQL_TLS_DIR_NAME,
+                    owner_user: "mysql",
+                },
+                material,
+            )
+            .await
+            .map_err(|e| EngineError::failed(&self.name, e.to_string()))?;
+
+            container_labels.insert(
+                SERVER_TLS_FINGERPRINT_LABEL.to_string(),
+                material.fingerprint_sha256.clone(),
+            );
+            binds.push(format!("{tls_volume}:{MYSQL_TLS_MOUNT_TARGET}:ro"));
+            server_cmd.extend(mysql_server_tls_args(parsed.server_tls_mode, true));
+            info!(
+                service = %self.name,
+                fingerprint = %material.fingerprint_sha256,
+                "Installed managed server TLS certificate for MySQL container {}",
+                container_name
+            );
+        } else if parsed.server_tls_mode == Some(ServerTlsMode::Required)
+            && parsed.container_name.is_none()
+        {
+            return Err(EngineError::failed(
+                &self.name,
+                "Refusing to create MySQL container with server_tls_mode=required without TLS certificate material",
+            ));
+        }
+
+        let mut host_config = HostConfig {
+            binds: Some(binds),
+            port_bindings: Some(port_bindings),
+            restart_policy: Some(bollard::models::RestartPolicy {
+                name: Some(bollard::models::RestartPolicyNameEnum::UNLESS_STOPPED),
+                maximum_retry_count: None,
+            }),
+            security_opt: Some(vec!["no-new-privileges:true".to_string()]),
+            pids_limit: Some(512),
+            ..Default::default()
+        };
+        if let Some(limits) = &parsed.resources {
+            if let Some(mem) = limits.memory_mb {
+                host_config.memory = Some(mem.saturating_mul(1024 * 1024));
+            }
+            if let Some(cpu) = limits.nano_cpus {
+                host_config.nano_cpus = Some(cpu);
+            }
+        }
+
+        let mut endpoints = HashMap::new();
+        endpoints.insert(
+            webcasa_core::NETWORK_NAME.as_str().to_string(),
+            EndpointSettings::default(),
+        );
+
+        let container_body = ContainerCreateBody {
+            image: Some(parsed.docker_image.clone()),
+            env: Some(env_vars),
+            cmd: (!server_cmd.is_empty()).then_some(server_cmd),
+            labels: (!container_labels.is_empty()).then_some(container_labels),
+            healthcheck: Some(HealthConfig {
+                test: Some(vec![
+                    "CMD-SHELL".to_string(),
+                    "MYSQL_PWD=\"$MYSQL_ROOT_PASSWORD\" mysqladmin ping -h 127.0.0.1 -u root --silent".to_string(),
+                ]),
+                interval: Some(10_000_000_000),
+                timeout: Some(5_000_000_000),
+                retries: Some(10),
+                start_period: Some(15_000_000_000),
+                start_interval: None,
+            }),
+            host_config: Some(host_config),
+            networking_config: Some(NetworkingConfig {
+                endpoints_config: Some(endpoints),
+            }),
+            ..Default::default()
+        };
+
+        let create_opts = CreateContainerOptionsBuilder::default()
+            .name(container_name)
+            .build();
+        self.docker
+            .create_container(Some(create_opts), container_body)
+            .await
+            .map_err(|e| {
+                EngineError::failed(
+                    &self.name,
+                    format!("Failed to create MySQL container {container_name}: {e}"),
+                )
+            })?;
+        Ok(())
     }
 }
 
@@ -283,96 +542,71 @@ impl ExternalService for MysqlService {
             .await
             .map_err(|e| EngineError::failed(&self.name, format!("Failed to list MySQL containers: {e}")))?;
 
-        if exact_named_container(&existing, &container_name).is_none() {
+        let exists = exact_named_container(&existing, &container_name).is_some();
+        let mut needs_create = !exists;
+        if exists && parsed.container_name.is_none() {
+            let info = self
+                .docker
+                .inspect_container(&container_name, None::<InspectContainerOptions>)
+                .await
+                .map_err(|e| {
+                    EngineError::failed(
+                        &self.name,
+                        format!("Failed to inspect existing MySQL container {container_name}: {e}"),
+                    )
+                })?;
+            if !Self::container_matches_desired(&info, &parsed) {
+                info!(
+                    service = %self.name,
+                    container = %container_name,
+                    "Recreating existing MySQL container to match target image/TLS state"
+                );
+                if parsed.server_tls_mode == Some(ServerTlsMode::Required)
+                    && parsed.server_tls_material.is_none()
+                {
+                    return Err(EngineError::failed(
+                        &self.name,
+                        "Refusing to recreate MySQL container with server_tls_mode=required without TLS certificate material",
+                    ));
+                }
+                crate::parameter_strategies::validate_managed_service_image(
+                    "mysql",
+                    &parsed.docker_image,
+                )
+                .map_err(|reason| EngineError::failed(&self.name, reason))?;
+                self.pull_image_if_needed(&parsed.docker_image).await?;
+                let _ = self.stop().await;
+                self.docker
+                    .remove_container(
+                        &container_name,
+                        Some(
+                            RemoveContainerOptionsBuilder::default()
+                                .force(true)
+                                .v(false)
+                                .build(),
+                        ),
+                    )
+                    .await
+                    .map_err(|e| {
+                        EngineError::failed(
+                            &self.name,
+                            format!(
+                                "Failed to remove outdated MySQL container {container_name}: {e}"
+                            ),
+                        )
+                    })?;
+                needs_create = true;
+            }
+        }
+
+        if needs_create {
             crate::parameter_strategies::validate_managed_service_image(
                 "mysql",
                 &parsed.docker_image,
             )
             .map_err(|reason| EngineError::failed(&self.name, reason))?;
             self.pull_image_if_needed(&parsed.docker_image).await?;
-
-            // Strictly inject only server initialization variables (never MYSQL_HOST).
-            let mut env_vars = vec![
-                format!("MYSQL_ROOT_PASSWORD={}", parsed.root_password),
-                format!("MYSQL_DATABASE={}", parsed.database),
-                format!("MYSQL_USER={}", parsed.username),
-                format!("MYSQL_PASSWORD={}", parsed.password),
-            ];
-            for (k, v) in &parsed.env {
-                if k.to_ascii_uppercase().starts_with("MYSQL_") {
-                    continue;
-                }
-                env_vars.push(format!("{k}={v}"));
-            }
-
-            let mut port_bindings = HashMap::new();
-            port_bindings.insert(
-                format!("{MYSQL_INTERNAL_PORT}/tcp"),
-                Some(vec![PortBinding {
-                    host_ip: Some("127.0.0.1".to_string()),
-                    host_port: Some(parsed.port.clone()),
-                }]),
-            );
-
-            let mut host_config = HostConfig {
-                binds: Some(vec![format!("{}:/var/lib/mysql", self.volume_name())]),
-                port_bindings: Some(port_bindings),
-                restart_policy: Some(bollard::models::RestartPolicy {
-                    name: Some(bollard::models::RestartPolicyNameEnum::UNLESS_STOPPED),
-                    maximum_retry_count: None,
-                }),
-                security_opt: Some(vec!["no-new-privileges:true".to_string()]),
-                pids_limit: Some(512),
-                ..Default::default()
-            };
-            if let Some(limits) = &parsed.resources {
-                if let Some(mem) = limits.memory_mb {
-                    host_config.memory = Some(mem.saturating_mul(1024 * 1024));
-                }
-                if let Some(cpu) = limits.nano_cpus {
-                    host_config.nano_cpus = Some(cpu);
-                }
-            }
-
-            let mut endpoints = HashMap::new();
-            endpoints.insert(
-                webcasa_core::NETWORK_NAME.as_str().to_string(),
-                EndpointSettings::default(),
-            );
-
-            let container_body = ContainerCreateBody {
-                image: Some(parsed.docker_image.clone()),
-                env: Some(env_vars),
-                healthcheck: Some(HealthConfig {
-                    test: Some(vec![
-                        "CMD-SHELL".to_string(),
-                        "MYSQL_PWD=\"$MYSQL_ROOT_PASSWORD\" mysqladmin ping -h 127.0.0.1 -u root --silent".to_string(),
-                    ]),
-                    interval: Some(10_000_000_000),
-                    timeout: Some(5_000_000_000),
-                    retries: Some(10),
-                    start_period: Some(15_000_000_000),
-                    start_interval: None,
-                }),
-                host_config: Some(host_config),
-                networking_config: Some(NetworkingConfig {
-                    endpoints_config: Some(endpoints),
-                }),
-                ..Default::default()
-            };
-
-            let create_opts = CreateContainerOptionsBuilder::default()
-                .name(&container_name)
-                .build();
-            self.docker
-                .create_container(Some(create_opts), container_body)
-                .await
-                .map_err(|e| {
-                    EngineError::failed(
-                        &self.name,
-                        format!("Failed to create MySQL container {container_name}: {e}"),
-                    )
-                })?;
+            self.create_mysql_container(&parsed, &container_name).await?;
         }
 
         self.start().await?;
@@ -522,13 +756,24 @@ impl ExternalService for MysqlService {
         {
             warn!(service = %self.name, volume = %volume, error = %err, "Failed to remove MySQL volume");
         }
+        let tls_volume = self.tls_volume_name();
+        if let Err(err) = self
+            .docker
+            .remove_volume(
+                &tls_volume,
+                Some(RemoveVolumeOptionsBuilder::default().force(true).build()),
+            )
+            .await
+        {
+            warn!(service = %self.name, volume = %tls_volume, error = %err, "Failed to remove MySQL TLS volume");
+        }
         Ok(())
     }
 
     fn docker_resource_names(&self) -> Option<DockerResourceNames> {
         Some(DockerResourceNames {
             containers: vec![self.container_name()],
-            volumes: vec![self.volume_name()],
+            volumes: vec![self.volume_name(), self.tls_volume_name()],
         })
     }
 
@@ -664,6 +909,241 @@ impl ExternalService for MysqlService {
     fn get_docker_internal_port(&self) -> String {
         MYSQL_INTERNAL_PORT.to_string()
     }
+
+    async fn upgrade(&self, old_config: ServiceConfig, new_config: ServiceConfig) -> Result<()> {
+        let old_image = old_config
+            .parameters
+            .get("docker_image")
+            .and_then(|v| v.as_str())
+            .unwrap_or(DEFAULT_MYSQL_IMAGE);
+        let new_image = new_config
+            .parameters
+            .get("docker_image")
+            .and_then(|v| v.as_str())
+            .unwrap_or(DEFAULT_MYSQL_IMAGE);
+        crate::parameter_strategies::validate_mysql_upgrade_image(old_image, new_image)
+            .map_err(|reason| EngineError::invalid_input(&self.name, reason))?;
+        crate::parameter_strategies::validate_managed_service_image("mysql", new_image)
+            .map_err(|reason| EngineError::invalid_input(&self.name, reason))?;
+        let parsed = self.parse_config(&new_config)?;
+        if parsed.server_tls_mode == Some(ServerTlsMode::Required)
+            && parsed.server_tls_material.is_none()
+            && parsed.container_name.is_none()
+        {
+            return Err(EngineError::failed(
+                &self.name,
+                "Refusing to upgrade MySQL container with server_tls_mode=required without TLS certificate material",
+            ));
+        }
+
+        // Validate network and pull the target image BEFORE touching the running container.
+        self.ensure_network().await?;
+        self.pull_image_if_needed(&parsed.docker_image).await?;
+
+        let container_name = parsed
+            .container_name
+            .clone()
+            .unwrap_or_else(|| self.container_name());
+        let backup_name = format!(
+            "{container_name}-upgrade-prev-{}",
+            uuid::Uuid::new_v4().simple()
+        );
+        let mut renamed = false;
+
+        let existing = self
+            .docker
+            .inspect_container(&container_name, None::<InspectContainerOptions>)
+            .await;
+        if existing.is_ok() {
+            let _ = self.stop().await;
+            self.docker
+                .rename_container(
+                    &container_name,
+                    RenameContainerOptions {
+                        name: backup_name.clone(),
+                    },
+                )
+                .await
+                .map_err(|err| {
+                    EngineError::failed(
+                        &self.name,
+                        format!(
+                            "Failed to rename old MySQL container '{container_name}' to '{backup_name}' during upgrade: {err}"
+                        ),
+                    )
+                })?;
+            renamed = true;
+        }
+
+        let upgrade_result = async {
+            self.create_mysql_container(&parsed, &container_name)
+                .await?;
+            self.docker
+                .start_container(&container_name, None::<StartContainerOptions>)
+                .await
+                .map_err(|e| {
+                    EngineError::failed(
+                        &self.name,
+                        format!("Failed to start upgraded MySQL container {container_name}: {e}"),
+                    )
+                })?;
+            Ok::<(), EngineError>(())
+        }
+        .await;
+
+        match upgrade_result {
+            Ok(()) => {
+                {
+                    let mut guard = self.config.write().await;
+                    *guard = Some(parsed);
+                }
+                if renamed {
+                    if let Err(err) = self
+                        .docker
+                        .remove_container(
+                            &backup_name,
+                            Some(
+                                RemoveContainerOptionsBuilder::default()
+                                    .force(true)
+                                    .v(false)
+                                    .build(),
+                            ),
+                        )
+                        .await
+                    {
+                        warn!(
+                            service = %self.name,
+                            backup = %backup_name,
+                            error = %err,
+                            "Upgraded MySQL container started, but removing previous backup container failed"
+                        );
+                    }
+                }
+                Ok(())
+            }
+            Err(upgrade_err) => {
+                let _ = self
+                    .docker
+                    .remove_container(
+                        &container_name,
+                        Some(
+                            RemoveContainerOptionsBuilder::default()
+                                .force(true)
+                                .v(false)
+                                .build(),
+                        ),
+                    )
+                    .await;
+                if renamed {
+                    if let Err(rename_err) = self
+                        .docker
+                        .rename_container(
+                            &backup_name,
+                            RenameContainerOptions {
+                                name: container_name.clone(),
+                            },
+                        )
+                        .await
+                    {
+                        warn!(
+                            service = %self.name,
+                            backup = %backup_name,
+                            container = %container_name,
+                            error = %rename_err,
+                            "Rollback failed to rename backup MySQL container back"
+                        );
+                    } else if let Err(start_err) = self
+                        .docker
+                        .start_container(&container_name, None::<StartContainerOptions>)
+                        .await
+                    {
+                        warn!(
+                            service = %self.name,
+                            container = %container_name,
+                            error = %start_err,
+                            "Rollback restored container name but failed to restart previous MySQL container"
+                        );
+                    }
+                }
+                Err(upgrade_err)
+            }
+        }
+    }
+
+    async fn restore_capabilities(
+        &self,
+        _service_config: ServiceConfig,
+    ) -> Result<RestoreCapabilities> {
+        Ok(RestoreCapabilities {
+            restore_in_place: true,
+            restore_to_new_service: false,
+            pitr: false,
+            earliest_pitr_time: None,
+            latest_pitr_time: None,
+        })
+    }
+
+    async fn restore_in_place(&self, ctx: RestoreContext<'_>) -> Result<()> {
+        let parsed = self.parse_config(&ctx.source_config)?;
+        let container_name = parsed
+            .container_name
+            .clone()
+            .unwrap_or_else(|| self.container_name());
+        let tls_mode = parsed.server_tls_mode.unwrap_or(ServerTlsMode::Off);
+        let live_tls_enabled = self
+            .docker
+            .inspect_container(&container_name, None::<InspectContainerOptions>)
+            .await
+            .ok()
+            .and_then(|info| info.config)
+            .is_some_and(|cfg| {
+                matches!(
+                    crate::services::manager::server_tls::container_tls_state(
+                        cfg.cmd.as_deref().unwrap_or_default(),
+                        cfg.labels.as_ref(),
+                    ),
+                    crate::managed_tls::ContainerTlsState::On { .. }
+                )
+            });
+        let ssl_mode = if live_tls_enabled {
+            "REQUIRED"
+        } else {
+            super::mysql_node::effective_mysql_client_ssl_mode(tls_mode, live_tls_enabled)
+        };
+        let cancel = CancellationToken::new();
+        let finished = CancellationToken::new();
+        let restore_fut = async {
+            let res = super::mysql_node::restore_dump(
+                self.docker.as_ref(),
+                super::mysql_node::MysqlRestore {
+                    s3_client: ctx.s3_client,
+                    bucket: &ctx.s3_credentials.bucket_name,
+                    key: ctx.backup_location,
+                    container_name: &container_name,
+                    root_password: &parsed.root_password,
+                    ssl_mode,
+                    cancel: &cancel,
+                },
+            )
+            .await;
+            finished.cancel();
+            res
+        };
+        let gate_fut = async {
+            loop {
+                if ctx.gate.is_cancelled() {
+                    cancel.cancel();
+                    break;
+                }
+                tokio::select! {
+                    _ = finished.cancelled() => break,
+                    _ = tokio::time::sleep(Duration::from_millis(200)) => {}
+                }
+            }
+        };
+        let (result, ()) = tokio::join!(restore_fut, gate_fut);
+        result.map_err(|e| EngineError::failed(&self.name, e.to_string()))
+    }
 }
 
 #[cfg(test)]
@@ -680,6 +1160,26 @@ mod tests {
         assert!(props.contains_key("password"));
         assert!(props.contains_key("root_password"));
         assert!(!props.contains_key("container_name"));
+    }
+
+    #[test]
+    fn mysql_server_tls_args_emit_cert_key_and_required_flag() {
+        assert!(mysql_server_tls_args(Some(ServerTlsMode::Available), false).is_empty());
+        assert_eq!(
+            mysql_server_tls_args(Some(ServerTlsMode::Available), true),
+            vec![
+                "--ssl-cert=/etc/mysql/tls/current/server.crt".to_string(),
+                "--ssl-key=/etc/mysql/tls/current/server.key".to_string(),
+            ]
+        );
+        assert_eq!(
+            mysql_server_tls_args(Some(ServerTlsMode::Required), true),
+            vec![
+                "--ssl-cert=/etc/mysql/tls/current/server.crt".to_string(),
+                "--ssl-key=/etc/mysql/tls/current/server.key".to_string(),
+                "--require-secure-transport=ON".to_string(),
+            ]
+        );
     }
 
     #[test]
@@ -704,5 +1204,96 @@ mod tests {
             Some("mysql://app:p%40ss%2Fword@mysql-orders:3306/shop")
         );
         assert_eq!(env.get("DATABASE_URL"), env.get("MYSQL_URL"));
+    }
+
+    #[test]
+    fn docker_resource_names_include_tls_volume() {
+        let docker = Arc::new(
+            Docker::connect_with_local_defaults().unwrap_or_else(|_| {
+                Docker::connect_with_http_defaults().expect("http docker client")
+            }),
+        );
+        let svc = MysqlService::new("orders".to_string(), docker);
+        let resources = svc.docker_resource_names().expect("resource names");
+        assert!(resources.volumes.contains(&"mysql_orders_data".to_string()));
+        assert!(resources.volumes.contains(&"mysql_tls_orders".to_string()));
+    }
+
+    #[test]
+    fn container_matches_desired_detects_image_and_tls_drift() {
+        use bollard::models::{ContainerConfig, ContainerInspectResponse, MountPoint};
+        use webcasa_providers_core::externalsvc::server_tls::ServerTlsMaterial;
+
+        let make_parsed = |image: &str, mode: Option<ServerTlsMode>, fp: Option<&str>| MysqlConfig {
+            host: "localhost".to_string(),
+            port: "3306".to_string(),
+            database: "app".to_string(),
+            username: "app".to_string(),
+            password: "pw".to_string(),
+            root_password: "root".to_string(),
+            docker_image: image.to_string(),
+            container_name: None,
+            resources: None,
+            env: BTreeMap::new(),
+            server_tls_mode: mode,
+            server_tls_material: fp.map(|f| ServerTlsMaterial {
+                cert_pem: "cert".to_string(),
+                key_pem: "key".to_string(),
+                fingerprint_sha256: f.to_string(),
+            }),
+        };
+
+        let plain = ContainerInspectResponse {
+            config: Some(ContainerConfig {
+                image: Some("mysql:8.4".to_string()),
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        assert!(MysqlService::container_matches_desired(
+            &plain,
+            &make_parsed("mysql:8.4", Some(ServerTlsMode::Off), None)
+        ));
+        assert!(!MysqlService::container_matches_desired(
+            &plain,
+            &make_parsed("mysql:9.7", Some(ServerTlsMode::Off), None)
+        ));
+        assert!(!MysqlService::container_matches_desired(
+            &plain,
+            &make_parsed("mysql:8.4", Some(ServerTlsMode::Available), Some("abc"))
+        ));
+
+        let tls_container = ContainerInspectResponse {
+            config: Some(ContainerConfig {
+                image: Some("mysql:8.4".to_string()),
+                cmd: Some(mysql_server_tls_args(Some(ServerTlsMode::Available), true)),
+                labels: Some(HashMap::from([(
+                    SERVER_TLS_FINGERPRINT_LABEL.to_string(),
+                    "abc".to_string(),
+                )])),
+                ..Default::default()
+            }),
+            mounts: Some(vec![MountPoint {
+                destination: Some(MYSQL_TLS_MOUNT_TARGET.to_string()),
+                ..Default::default()
+            }]),
+            ..Default::default()
+        };
+        assert!(MysqlService::container_matches_desired(
+            &tls_container,
+            &make_parsed("mysql:8.4", Some(ServerTlsMode::Available), Some("abc"))
+        ));
+        assert!(!MysqlService::container_matches_desired(
+            &tls_container,
+            &make_parsed("mysql:8.4", Some(ServerTlsMode::Required), Some("abc"))
+        ));
+        assert!(!MysqlService::container_matches_desired(
+            &tls_container,
+            &make_parsed("mysql:8.4", Some(ServerTlsMode::Available), Some("def"))
+        ));
+        assert!(!MysqlService::container_matches_desired(
+            &tls_container,
+            &make_parsed("mysql:8.4", Some(ServerTlsMode::Off), None)
+        ));
     }
 }

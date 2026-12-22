@@ -24,7 +24,6 @@ export const SERVICE_TYPES: {
   { id: 'mongodb', name: 'MongoDB', description: 'Document Database' },
   { id: 'redis', name: 'Redis', description: 'In-Memory Data Store' },
   { id: 'valkey', name: 'Valkey', description: 'Open-Source Redis-Compatible Key-Value Store' },
-  { id: 'tursodb', name: 'TursoDB', description: 'Self-Hosted libSQL / SQLite Server' },
 ]
 
 /**

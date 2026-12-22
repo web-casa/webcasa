@@ -37,9 +37,11 @@ import { useForm, useWatch } from 'react-hook-form'
 import { toast } from 'sonner'
 import {
   createUpgradeFormSchema,
+  formatMysqlUpgradeError,
   type UpgradeFormValues,
   getSupportedImages,
   isWalgImage,
+  validateMysqlUpgradeImage,
   type UpgradeServiceDialogProps,
 } from './UpgradeServiceDialog-shared'
 
@@ -56,7 +58,7 @@ export function UpgradeServiceDialog({
 }: UpgradeServiceDialogProps) {
   const { locale, t } = useI18n()
   const queryClient = useQueryClient()
-  const supportedImages = getSupportedImages(serviceType)
+  const supportedImages = getSupportedImages(serviceType, currentImage)
 
   const resolver = useMemo(() => zodResolver(createUpgradeFormSchema(t)), [t])
 
@@ -98,6 +100,10 @@ export function UpgradeServiceDialog({
     control: form.control,
     name: 'docker_image',
   })
+  const mysqlValidation =
+    serviceType === 'mysql'
+      ? validateMysqlUpgradeImage(currentImage, selectedImage)
+      : ({ ok: true } as const)
 
   // Track whether the user picked "Custom" from the select
   const isCustom =
@@ -128,6 +134,13 @@ export function UpgradeServiceDialog({
   })
 
   const onSubmit = (values: UpgradeFormValues) => {
+    if (serviceType === 'mysql') {
+      const check = validateMysqlUpgradeImage(currentImage, values.docker_image)
+      if (!check.ok) {
+        toast.error(formatMysqlUpgradeError(check, locale))
+        return
+      }
+    }
     upgradeService.mutate({
       path: { id: serviceId },
       body: {
@@ -258,6 +271,18 @@ export function UpgradeServiceDialog({
               />
             )}
 
+            {!mysqlValidation.ok && (
+              <div
+                role="alert"
+                className="rounded-lg border border-destructive/30 bg-destructive/10 p-3 flex gap-2"
+              >
+                <AlertCircle className="h-4 w-4 text-destructive mt-0.5 flex-shrink-0" />
+                <p className="text-xs text-destructive">
+                  {formatMysqlUpgradeError(mysqlValidation, locale)}
+                </p>
+              </div>
+            )}
+
             {!isWalgImage(currentImage) && isWalgImage(selectedImage) && (
                 <div className="rounded-lg border border-blue-500/20 bg-blue-500/10 p-3 flex gap-2">
                   <AlertCircle className="h-4 w-4 text-blue-600 dark:text-blue-400 mt-0.5 flex-shrink-0" />
@@ -290,7 +315,11 @@ export function UpgradeServiceDialog({
               </Button>
               <Button
                 type="submit"
-                disabled={upgradeService.isPending || !selectedImage}
+                disabled={
+                  upgradeService.isPending ||
+                  !selectedImage ||
+                  !mysqlValidation.ok
+                }
               >
                 {upgradeService.isPending && (
                   <Loader2 className="h-4 w-4 mr-2 animate-spin" />

@@ -38,7 +38,7 @@ use pooler::{
     POOLER_ENGINE_PGDOG,
 };
 use protocol::{
-    accept_implicit_tls, accept_mariadb_starttls, accept_postgres_starttls, canonicalize_ip,
+    accept_implicit_tls, accept_mysql_starttls, accept_postgres_starttls, canonicalize_ip,
     inspect_and_filter_pg_startup, IpAllowlist, ProtocolError,
 };
 use rand::RngExt;
@@ -92,7 +92,7 @@ pub enum PublicProtocol {
     PostgresStartTls,
     PostgresPooledStartTls,
     RedisImplicitTls,
-    MariaDbStartTls,
+    MysqlStartTls,
 }
 
 impl PublicProtocol {
@@ -100,7 +100,7 @@ impl PublicProtocol {
         match service_type {
             "postgres" => Some(Self::PostgresStartTls),
             "redis" => Some(Self::RedisImplicitTls),
-            "mariadb" => Some(Self::MariaDbStartTls),
+            "mariadb" | "mysql" => Some(Self::MysqlStartTls),
             _ => None,
         }
     }
@@ -330,6 +330,7 @@ pub struct PublicDatabaseGateway {
     pooler: Option<Arc<dyn PoolerEngine>>,
     managed_dns: OnceLock<Arc<webcasa_dns::ManagedDnsRecordService>>,
     dns_providers: OnceLock<Arc<webcasa_dns::DnsProviderService>>,
+    docker_handle: OnceLock<Arc<webcasa_core::DockerHandle>>,
     local_workloads_enabled: bool,
     node_permits: Arc<Semaphore>,
     listeners: Mutex<HashMap<(i32, ListenerKind), RunningListener>>,
@@ -366,11 +367,18 @@ impl PublicDatabaseGateway {
             pooler,
             managed_dns: OnceLock::new(),
             dns_providers: OnceLock::new(),
+            docker_handle: OnceLock::new(),
             local_workloads_enabled,
             node_permits: Arc::new(Semaphore::new(NODE_MAX_PUBLIC_CONNECTIONS)),
             listeners: Mutex::new(HashMap::new()),
             service_locks: std::sync::Mutex::new(HashMap::new()),
         }
+    }
+
+    /// Inject the local Docker handle so upstream TLS verification inspects
+    /// the live container state (not just the database record).
+    pub fn set_docker_handle(&self, docker_handle: Arc<webcasa_core::DockerHandle>) {
+        let _ = self.docker_handle.set(docker_handle);
     }
 
     /// Inject cross-plugin DNS services during phase-2 plugin initialization
@@ -565,7 +573,7 @@ impl PublicDatabaseGateway {
                 service_id: service.id,
                 name: service.name.clone(),
                 reason: format!(
-                    "Service type '{}' is not yet supported for public TLS endpoints (supported: PostgreSQL, MariaDB, and Redis).",
+                    "Service type '{}' is not yet supported for public TLS endpoints (supported: PostgreSQL, MariaDB, MySQL, and Redis).",
                     service.service_type
                 ),
             }),
@@ -872,8 +880,8 @@ impl PublicDatabaseGateway {
                     }
                 }
             }
-            if protocol == PublicProtocol::MariaDbStartTls {
-                self.verify_mariadb_server_tls_enabled(&service).await?;
+            if protocol == PublicProtocol::MysqlStartTls {
+                self.verify_mysql_family_server_tls_enabled(&service).await?;
             }
         }
 
@@ -2162,8 +2170,8 @@ impl PublicDatabaseGateway {
             }
         }
 
-        let upstream_connector = if protocol == PublicProtocol::MariaDbStartTls {
-            if let Err(e) = self.verify_mariadb_server_tls_enabled(&service).await {
+        let upstream_connector = if protocol == PublicProtocol::MysqlStartTls {
+            if let Err(e) = self.verify_mysql_family_server_tls_enabled(&service).await {
                 self.stop_service_locked(service_id).await;
                 self.persist_last_error(endpoint, Some(e.to_string())).await;
                 return Err(e);
@@ -2171,7 +2179,10 @@ impl PublicDatabaseGateway {
             let authority = self.managed_tls.ensure_authority().await.map_err(|e| {
                 PublicGatewayError::TlsCertificate {
                     service_id,
-                    reason: format!("managed-services CA unavailable for MariaDB upstream TLS: {e}"),
+                    reason: format!(
+                        "managed-services CA unavailable for {} upstream TLS: {e}",
+                        service.service_type
+                    ),
                 }
             })?;
             let connector =
@@ -2345,7 +2356,7 @@ impl PublicDatabaseGateway {
         .await
     }
 
-    async fn verify_mariadb_server_tls_enabled(
+    async fn verify_mysql_family_server_tls_enabled(
         &self,
         service: &external_services::Model,
     ) -> Result<(), PublicGatewayError> {
@@ -2362,7 +2373,89 @@ impl PublicDatabaseGateway {
             .is_some_and(|r| r.mode == "available" || r.mode == "required");
         if !offers_tls {
             return Err(PublicGatewayError::Validation {
-                reason: "Enable managed Server TLS ('available' or 'required') on this MariaDB service first so the public gateway can enforce end-to-end STARTTLS.".to_string(),
+                reason: format!(
+                    "Enable managed Server TLS ('available' or 'required') on this {} service first so the public gateway can enforce end-to-end STARTTLS.",
+                    service.service_type
+                ),
+            });
+        }
+        // Fail closed unless the managed CA and live container both confirm TLS.
+        let container_name =
+            crate::services::manager::server_tls::standalone_tls_container_name(service)
+                .ok_or_else(|| PublicGatewayError::Validation {
+                    reason: format!(
+                        "Service {} ('{}') has no managed Server TLS container for public STARTTLS.",
+                        service.id, service.service_type
+                    ),
+                })?;
+        if let Some(docker) = self.docker_handle.get().and_then(|h| h.cloned()) {
+            let info = docker
+                .inspect_container(
+                    &container_name,
+                    None::<bollard::query_parameters::InspectContainerOptions>,
+                )
+                .await
+                .map_err(|e| PublicGatewayError::Validation {
+                    reason: format!(
+                        "Cannot verify live Server TLS state of container '{container_name}': {e}"
+                    ),
+                })?;
+            let is_running = info.state.as_ref().and_then(|s| s.running) == Some(true);
+            if !is_running {
+                return Err(PublicGatewayError::Validation {
+                    reason: format!(
+                        "Container '{container_name}' for {} service '{}' is not running; start it with managed Server TLS enabled before exposing it through the public gateway.",
+                        service.service_type, service.name
+                    ),
+                });
+            }
+            let has_tls_mount = info
+                .mounts
+                .as_deref()
+                .unwrap_or_default()
+                .iter()
+                .any(|m| m.destination.as_deref() == Some("/etc/mysql/tls"));
+            if !has_tls_mount {
+                return Err(PublicGatewayError::Validation {
+                    reason: format!(
+                        "Container '{container_name}' for {} service '{}' is missing the managed Server TLS mount ('/etc/mysql/tls'). Restart/reconcile Server TLS first.",
+                        service.service_type, service.name
+                    ),
+                });
+            }
+            let config = info.config.unwrap_or_default();
+            let live_state = crate::services::manager::server_tls::container_tls_state(
+                config.cmd.as_deref().unwrap_or_default(),
+                config.labels.as_ref(),
+            );
+            let crate::managed_tls::ContainerTlsState::On { fingerprint_sha256 } = live_state
+            else {
+                return Err(PublicGatewayError::Validation {
+                    reason: format!(
+                        "Server TLS is recorded in the database for {} service '{}', but container '{container_name}' is not currently running with managed TLS certificates. Restart/reconcile Server TLS first.",
+                        service.service_type, service.name
+                    ),
+                });
+            };
+            if let Some(expected_fp) = tls_row
+                .as_ref()
+                .and_then(|r| r.fingerprint_sha256.as_deref())
+                .filter(|fp| !fp.is_empty())
+            {
+                if fingerprint_sha256.as_deref() != Some(expected_fp) {
+                    return Err(PublicGatewayError::Validation {
+                        reason: format!(
+                            "Container '{container_name}' for {} service '{}' is serving a stale or mismatched TLS certificate fingerprint. Restart/reconcile Server TLS first.",
+                            service.service_type, service.name
+                        ),
+                    });
+                }
+            }
+        } else {
+            return Err(PublicGatewayError::Validation {
+                reason: format!(
+                    "Cannot verify live Server TLS state of container '{container_name}' because Docker is unavailable on this node."
+                ),
             });
         }
         Ok(())
@@ -2670,9 +2763,9 @@ async fn handle_public_connection(
     let _ = client_stream.set_nodelay(true);
     let upstream_addr = SocketAddr::from(([127, 0, 0, 1], upstream_port));
 
-    if protocol == PublicProtocol::MariaDbStartTls {
+    if protocol == PublicProtocol::MysqlStartTls {
         let connector = upstream_connector
-            .ok_or_else(|| "missing upstream TLS connector for MariaDB".to_string())?;
+            .ok_or_else(|| "missing upstream TLS connector for MariaDB/MySQL".to_string())?;
         let upstream = tokio::select! {
             _ = cancel.cancelled() => return Ok(()),
             res = timeout(UPSTREAM_CONNECT_TIMEOUT, TcpStream::connect(upstream_addr)) => {
@@ -2683,7 +2776,7 @@ async fn handle_public_connection(
         let _ = upstream.set_nodelay(true);
         let server_name = ServerName::try_from("localhost")
             .map_err(|e| format!("invalid upstream server name: {e}"))?;
-        let (mut client_tls, mut upstream_tls) = accept_mariadb_starttls(
+        let (mut client_tls, mut upstream_tls) = accept_mysql_starttls(
             client_stream,
             upstream,
             acceptor,
@@ -2711,7 +2804,7 @@ async fn handle_public_connection(
         PublicProtocol::RedisImplicitTls => accept_implicit_tls(client_stream, acceptor, &cancel)
             .await
             .map_err(|e| e.to_string())?,
-        PublicProtocol::MariaDbStartTls => unreachable!(),
+        PublicProtocol::MysqlStartTls => unreachable!(),
     };
 
     let initial_pg_startup = if protocol == PublicProtocol::PostgresPooledStartTls {
@@ -2756,6 +2849,19 @@ async fn handle_public_connection(
 mod tests {
     use super::*;
     use std::net::Ipv4Addr;
+
+    #[test]
+    fn mysql_and_mariadb_both_route_to_mysql_starttls() {
+        assert_eq!(
+            PublicProtocol::from_service_type("mariadb"),
+            Some(PublicProtocol::MysqlStartTls)
+        );
+        assert_eq!(
+            PublicProtocol::from_service_type("mysql"),
+            Some(PublicProtocol::MysqlStartTls)
+        );
+        assert_eq!(PublicProtocol::from_service_type("valkey"), None);
+    }
 
     #[test]
     fn per_ip_tracker_enforces_cap_and_releases_on_drop() {

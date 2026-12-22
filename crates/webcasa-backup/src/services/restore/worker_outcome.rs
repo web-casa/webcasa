@@ -87,6 +87,9 @@ pub(super) enum RestorePlacement {
     /// This process, with its own Docker helpers: they are fenced, and the
     /// run marked interrupted, when it restarts.
     ControlPlane,
+    /// Explicitly refused (fail-closed) because neither control-plane nor
+    /// worker restore is implemented for this service kind/topology.
+    Unsupported { reason: &'static str },
 }
 
 /// Where a restore of the backup at `location` into `target` writes: the
@@ -98,6 +101,19 @@ pub(super) fn restore_placement(
     target: &webcasa_entities::external_services::Model,
     location: &str,
 ) -> RestorePlacement {
+    if target.service_type == "mysql" {
+        if target.topology == "cluster" {
+            return RestorePlacement::Unsupported {
+                reason: "MySQL cluster topology restore is not yet supported",
+            };
+        }
+        if workload_job::worker_node(target).is_some() {
+            return RestorePlacement::Unsupported {
+                reason: "MySQL worker-node restore is not yet supported",
+            };
+        }
+        return RestorePlacement::ControlPlane;
+    }
     if super::worker_walg::takes_walg_path(target, location) {
         RestorePlacement::Node(WorkerRestoreEngine::PostgresWalg)
     } else if super::worker_mariadb::takes_mariadb_path(target) {
@@ -750,7 +766,9 @@ impl ResumedWorkerRestore {
             Ok(backup) => match restore_placement(&target, &backup.s3_location) {
                 RestorePlacement::Node(engine) => Resume::Node { engine, backup },
                 RestorePlacement::Job => Resume::Job { backup },
-                RestorePlacement::ControlPlane => return None,
+                RestorePlacement::ControlPlane | RestorePlacement::Unsupported { .. } => {
+                    return None
+                }
             },
             Err(e) => {
                 warn!(
@@ -2602,5 +2620,35 @@ mod tests {
             fixture.run(run.id).await.phase,
             crate::services::restore_cancel::WAITING_FOR_NODE_PHASE
         );
+    }
+
+    #[test]
+    fn mysql_worker_and_cluster_restores_fail_closed() {
+        let loc = "s3://backups/external_services/mysql/orders/u/dump.sql.gz";
+        let local_standalone = service("mysql", None);
+        assert_eq!(
+            restore_placement(&local_standalone, loc),
+            RestorePlacement::ControlPlane
+        );
+        assert!(worker_restore_admitted(&local_standalone, loc, &RestoreRequestMode::InPlace).is_ok());
+
+        let worker_mysql = service("mysql", Some(2));
+        assert!(matches!(
+            restore_placement(&worker_mysql, loc),
+            RestorePlacement::Unsupported { .. }
+        ));
+        let err = worker_restore_admitted(&worker_mysql, loc, &RestoreRequestMode::InPlace)
+            .expect_err("worker mysql restore must fail closed");
+        assert!(err.to_string().contains("worker-node"), "{err}");
+
+        let mut cluster_mysql = service("mysql", None);
+        cluster_mysql.topology = "cluster".to_string();
+        assert!(matches!(
+            restore_placement(&cluster_mysql, loc),
+            RestorePlacement::Unsupported { .. }
+        ));
+        let err = worker_restore_admitted(&cluster_mysql, loc, &RestoreRequestMode::InPlace)
+            .expect_err("cluster mysql restore must fail closed");
+        assert!(err.to_string().contains("cluster"), "{err}");
     }
 }

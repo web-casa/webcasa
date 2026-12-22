@@ -79,6 +79,15 @@ pub(crate) fn external_service_problem(
     }
     if matches!(
         error,
+        crate::services::ExternalServiceError::InternalParameterNotRevealable { .. }
+    ) {
+        return forbidden()
+            .title("Internal Secret Cannot Be Revealed")
+            .detail(error.to_string())
+            .build();
+    }
+    if matches!(
+        error,
         crate::services::ExternalServiceError::ParameterValidationFailed { .. }
     ) {
         return bad_request().detail(error.to_string()).build();
@@ -107,6 +116,15 @@ fn cluster_operation_problem(
         return webcasa_core::error_builder::ErrorBuilder::new(StatusCode::CONFLICT)
             .type_("https://web.casa/probs/deletion-locked")
             .title("Managed Service Deletion Protected")
+            .detail(error.to_string())
+            .build();
+    }
+    if matches!(
+        error,
+        crate::services::ExternalServiceError::InternalParameterNotRevealable { .. }
+    ) {
+        return forbidden()
+            .title("Internal Secret Cannot Be Revealed")
             .detail(error.to_string())
             .build();
     }
@@ -220,6 +238,7 @@ fn data_safety_problem(error: &crate::services::ExternalServiceError) -> Option<
         | E::EnvironmentVariableNotFound { .. }
         | E::ParameterNotFound { .. }
         | E::ParameterNotSensitive { .. }
+        | E::InternalParameterNotRevealable { .. }
         | E::EncryptedVariableAccessDenied { .. }
         | E::DockerError { .. }
         | E::DuplicateServiceType { .. }
@@ -288,6 +307,7 @@ fn service_name_problem(error: &crate::services::ExternalServiceError) -> Option
         | E::EnvironmentVariableNotFound { .. }
         | E::ParameterNotFound { .. }
         | E::ParameterNotSensitive { .. }
+        | E::InternalParameterNotRevealable { .. }
         | E::EncryptedVariableAccessDenied { .. }
         | E::DockerError { .. }
         | E::DuplicateServiceType { .. }
@@ -386,6 +406,7 @@ fn cluster_placement_problem(error: &crate::services::ExternalServiceError) -> O
         | E::EnvironmentVariableNotFound { .. }
         | E::ParameterNotFound { .. }
         | E::ParameterNotSensitive { .. }
+        | E::InternalParameterNotRevealable { .. }
         | E::EncryptedVariableAccessDenied { .. }
         | E::DockerError { .. }
         | E::DuplicateServiceType { .. }
@@ -914,8 +935,29 @@ async fn get_service(
 fn refuse_assistant_supplied_secrets(
     parameters: &HashMap<String, serde_json::Value>,
 ) -> Result<(), Problem> {
-    let supplied =
+    let mut supplied =
         crate::services::ExternalServiceManager::supplied_sensitive_parameters(parameters);
+    for key in parameters.keys() {
+        if crate::externalsvc::is_internal_non_revealable_parameter(key)
+            && !supplied.iter().any(|existing| existing == key)
+        {
+            supplied.push(key.clone());
+        }
+    }
+    if let Some(env_map) = parameters
+        .get(crate::env_overrides::ENV_OVERRIDES_PARAMETER)
+        .and_then(serde_json::Value::as_object)
+    {
+        for key in env_map.keys() {
+            let full = format!("env.{key}");
+            if crate::externalsvc::is_internal_non_revealable_parameter(key)
+                && !supplied.iter().any(|existing| existing == &full)
+            {
+                supplied.push(full);
+            }
+        }
+    }
+    supplied.sort();
     if supplied.is_empty() {
         return Ok(());
     }
@@ -1329,6 +1371,14 @@ async fn reveal_service_parameter(
     permission_guard!(auth, SecretsRead);
     super::metrics_handlers::assert_service_owned_by_caller(id, &auth, &app_state).await?;
     require_service_parameter_project_access(&auth, &app_state, id).await?;
+    if crate::externalsvc::is_internal_non_revealable_parameter(&param_name) {
+        return Err(forbidden()
+            .title("Internal Secret Cannot Be Revealed")
+            .detail(format!(
+                "Parameter '{param_name}' for service {id} is an internal platform secret and cannot be revealed"
+            ))
+            .build());
+    }
 
     let value = app_state
         .external_service_manager
@@ -1341,6 +1391,12 @@ async fn reveal_service_parameter(
             }
             crate::services::ExternalServiceError::ParameterNotSensitive { .. } => {
                 bad_request().detail(error.to_string()).build()
+            }
+            crate::services::ExternalServiceError::InternalParameterNotRevealable { .. } => {
+                forbidden()
+                    .title("Internal Secret Cannot Be Revealed")
+                    .detail(error.to_string())
+                    .build()
             }
             _ => internal_server_error().detail(error.to_string()).build(),
         })?;
@@ -3366,6 +3422,14 @@ async fn get_service_environment_variable(
     project_scope_guard!(auth, project_id);
     project_access_guard!(auth, project_id, app_state.project_access_checker);
     super::metrics_handlers::assert_service_owned_by_caller(id, &auth, &app_state).await?;
+    if crate::externalsvc::is_internal_non_revealable_parameter(&var_name) {
+        return Err(forbidden()
+            .title("Internal Secret Cannot Be Revealed")
+            .detail(format!(
+                "Environment variable '{var_name}' for service {id} is an internal platform secret and cannot be revealed"
+            ))
+            .build());
+    }
 
     match app_state
         .external_service_manager
@@ -3835,10 +3899,13 @@ async fn reveal_service_environment_variables(
         "The environment variables could not be revealed because their audit record failed",
     )?;
 
+    let mut variables = response.variables;
+    crate::services::ExternalServiceManager::strip_internal_non_revealable_vars(&mut variables);
+
     Ok((
         StatusCode::OK,
         [(header::CACHE_CONTROL, "no-store")],
-        Json(response.variables),
+        Json(variables),
     ))
 }
 
@@ -4244,6 +4311,7 @@ async fn update_service_log_ingestion(
         ProviderMetadata,
         ExternalServiceDetails,
         ExternalServiceInfo,
+        crate::services::ServiceCapabilities,
         crate::readiness::ServiceReadiness,
         crate::readiness::ReadinessPhase,
         crate::readiness::InitializationFailure,

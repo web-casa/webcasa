@@ -128,11 +128,6 @@ pub fn mysql_container_name(name: &str) -> String {
     format!("mysql-{}", name)
 }
 
-/// Container name of a TursoDB (libSQL Server) service named `name`.
-pub fn tursodb_container_name(name: &str) -> String {
-    format!("tursodb-{}", name)
-}
-
 /// Container name of a service named `name`. The single derivation shared by
 /// the engine and anything that must find its container without an instance.
 pub fn mongodb_container_name(name: &str) -> String {
