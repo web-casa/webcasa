@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'motion/react';
 import type { Locale } from '@/data/site-content';
 import { SolarIcon, type SolarIconName } from './SolarIcons';
@@ -286,13 +287,24 @@ export function ProductWindowFrame({
   const src = getProductImageSrc(screenId, locale, activeTheme);
   const caption = customCaption ?? meta.caption[locale];
 
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
   useEffect(() => {
     if (!zoomed) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setZoomed(false);
     };
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKey);
+    };
   }, [zoomed]);
 
   return (
@@ -320,8 +332,8 @@ export function ProductWindowFrame({
             }`}
           >
             <div className="flex items-center gap-1.5" aria-hidden="true">
-              <span className="h-2.5 w-2.5 rounded-full bg-[#D0D5DF] dark:bg-white/20" />
-              <span className="h-2.5 w-2.5 rounded-full bg-[#D0D5DF] dark:bg-white/20" />
+              <span className={`h-2.5 w-2.5 rounded-full ${activeTheme === 'dark' ? 'bg-white/20' : 'bg-[#D0D5DF]'}`} />
+              <span className={`h-2.5 w-2.5 rounded-full ${activeTheme === 'dark' ? 'bg-white/20' : 'bg-[#D0D5DF]'}`} />
               <span className="h-2.5 w-2.5 rounded-full bg-[#3B5BFD]/75" />
             </div>
 
@@ -385,7 +397,7 @@ export function ProductWindowFrame({
                 ? `放大查看真实产品界面：${meta.title.zh}`
                 : `Zoom real product UI: ${meta.title.en}`
             }
-            className="relative block w-full cursor-zoom-in overflow-hidden text-left focus:outline-none"
+            className="relative block w-full cursor-zoom-in overflow-hidden text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3B5BFD] focus-visible:ring-inset"
           >
             <img
               src={src}
@@ -393,6 +405,7 @@ export function ProductWindowFrame({
               width={2560}
               height={1600}
               loading={priority ? 'eager' : 'lazy'}
+              fetchPriority={priority ? 'high' : undefined}
               decoding="async"
               className="block aspect-[16/10] w-full object-cover object-top transition-transform duration-500 ease-[cubic-bezier(0.32,0.72,0,1)] group-hover:scale-[1.006]"
             />
@@ -413,83 +426,87 @@ export function ProductWindowFrame({
         )}
       </figure>
 
-      {/* Full-Screen Retina @2x Lightbox */}
-      <AnimatePresence>
-        {zoomed && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.2 }}
-            onClick={() => setZoomed(false)}
-            className="fixed inset-0 z-[120] flex items-center justify-center bg-[#0D0F13]/88 p-3 backdrop-blur-md sm:p-8"
-            role="dialog"
-            aria-modal="true"
-            aria-label={meta.title[locale]}
-          >
-            <motion.div
-              initial={{ scale: 0.96, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              exit={{ scale: 0.97, opacity: 0 }}
-              transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
-              onClick={(e) => e.stopPropagation()}
-              className="relative flex max-h-[94vh] w-full max-w-[1440px] flex-col overflow-hidden rounded-[20px] border border-white/15 bg-[#15171C] shadow-[0_32px_90px_rgba(0,0,0,0.55)]"
-            >
-              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 px-4 py-3 text-white sm:px-6">
-                <div className="flex min-w-0 items-center gap-2.5">
-                  <SolarIcon name={meta.icon} size={18} className="text-[#8EA2FF]" />
-                  <span className="truncate text-[14px] font-semibold">
-                    {meta.title[locale]}
-                  </span>
-                  <span className="hidden rounded-full bg-white/10 px-2.5 py-0.5 font-mono text-[11px] text-zinc-300 md:inline">
-                    {meta.urlPath}
-                  </span>
-                </div>
-
-                <div className="flex items-center gap-2">
-                  {meta.hasDark && (
-                    <button
-                      type="button"
-                      onClick={() => setTheme((t) => (t === 'light' ? 'dark' : 'light'))}
-                      className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-3 py-1 text-[12px] font-medium text-white hover:bg-white/20"
-                    >
-                      <SolarIcon name={activeTheme === 'dark' ? 'sun' : 'moon'} size={14} />
-                      <span>
-                        {activeTheme === 'dark'
-                          ? isZh
-                            ? '切换浅色界面'
-                            : 'Switch to Light'
-                          : isZh
-                            ? '切换深色界面'
-                            : 'Switch to Dark'}
+      {/* Full-Screen Retina @2x Lightbox (portaled to document.body to escape ancestor stacking contexts) */}
+      {mounted &&
+        createPortal(
+          <AnimatePresence>
+            {zoomed && (
+              <motion.div
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.2 }}
+                onClick={() => setZoomed(false)}
+                className="fixed inset-0 z-[120] flex items-center justify-center bg-[#0D0F13]/88 p-3 backdrop-blur-md sm:p-8"
+                role="dialog"
+                aria-modal="true"
+                aria-label={meta.title[locale]}
+              >
+                <motion.div
+                  initial={{ scale: 0.96, opacity: 0 }}
+                  animate={{ scale: 1, opacity: 1 }}
+                  exit={{ scale: 0.97, opacity: 0 }}
+                  transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
+                  onClick={(e) => e.stopPropagation()}
+                  className="relative flex max-h-[94vh] w-full max-w-[1440px] flex-col overflow-hidden rounded-[20px] border border-white/15 bg-[#15171C] shadow-[0_32px_90px_rgba(0,0,0,0.55)]"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 px-4 py-3 text-white sm:px-6">
+                    <div className="flex min-w-0 items-center gap-2.5">
+                      <SolarIcon name={meta.icon} size={18} className="text-[#8EA2FF]" />
+                      <span className="truncate text-[14px] font-semibold">
+                        {meta.title[locale]}
                       </span>
-                    </button>
-                  )}
+                      <span className="hidden rounded-full bg-white/10 px-2.5 py-0.5 font-mono text-[11px] text-zinc-300 md:inline">
+                        {meta.urlPath}
+                      </span>
+                    </div>
 
-                  <button
-                    type="button"
-                    onClick={() => setZoomed(false)}
-                    className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-white/10 px-3 py-1 text-[12px] font-medium text-white hover:bg-white/20"
-                  >
-                    <SolarIcon name="close" size={15} />
-                    <span>{isZh ? '关闭 (Esc)' : 'Close (Esc)'}</span>
-                  </button>
-                </div>
-              </div>
+                    <div className="flex items-center gap-2">
+                      {meta.hasDark && (
+                        <button
+                          type="button"
+                          onClick={() => setTheme((t) => (t === 'light' ? 'dark' : 'light'))}
+                          className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-3 py-1 text-[12px] font-medium text-white hover:bg-white/20"
+                        >
+                          <SolarIcon name={activeTheme === 'dark' ? 'sun' : 'moon'} size={14} />
+                          <span>
+                            {activeTheme === 'dark'
+                              ? isZh
+                                ? '切换浅色界面'
+                                : 'Switch to Light'
+                              : isZh
+                                ? '切换深色界面'
+                                : 'Switch to Dark'}
+                          </span>
+                        </button>
+                      )}
 
-              <div className="overflow-auto p-2 sm:p-4">
-                <img
-                  src={src}
-                  alt={meta.title[locale]}
-                  width={2560}
-                  height={1600}
-                  className="mx-auto block h-auto max-h-[82vh] w-auto rounded-[12px]"
-                />
-              </div>
-            </motion.div>
-          </motion.div>
+                      <button
+                        type="button"
+                        onClick={() => setZoomed(false)}
+                        className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-white/10 px-3 py-1 text-[12px] font-medium text-white hover:bg-white/20"
+                      >
+                        <SolarIcon name="close" size={15} />
+                        <span>{isZh ? '关闭 (Esc)' : 'Close (Esc)'}</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="overflow-auto p-2 sm:p-4">
+                    <img
+                      src={src}
+                      alt={meta.title[locale]}
+                      width={2560}
+                      height={1600}
+                      className="mx-auto block h-auto max-h-[82vh] w-auto rounded-[12px]"
+                    />
+                  </div>
+                </motion.div>
+              </motion.div>
+            )}
+          </AnimatePresence>,
+          document.body
         )}
-      </AnimatePresence>
     </>
   );
 }
@@ -503,39 +520,71 @@ export function ConsolePanoramicShowcase({ locale }: { locale: Locale }) {
   const src = getProductImageSrc(activeTab, locale, consoleTheme);
   const [zoomed, setZoomed] = useState(false);
 
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
   useEffect(() => {
     if (!zoomed) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setZoomed(false);
     };
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKey);
+    };
   }, [zoomed]);
 
   return (
     <div className="mx-auto max-w-[1220px] px-4 sm:px-8">
-      {/* Header Row */}
-      <div className="flex flex-col justify-between gap-6 lg:flex-row lg:items-end">
-        <div className="max-w-[860px]">
-          <span className="font-mono text-[11px] font-semibold uppercase tracking-[0.18em] text-[#3B5BFD]">
-            {isZh ? 'OLIVE STUDIO 真实控制台实拍' : 'AUTHENTIC OLIVE STUDIO CONSOLE'}
-          </span>
-          <h2 className="edition-h2 mt-2.5 font-editorial text-[30px] font-normal leading-[1.12] tracking-[-0.025em] text-[#15171C] sm:text-[42px]">
-            {isZh
-              ? '所见即交付，开箱即用的双语生产工作台'
-              : 'The exact bilingual console your binary serves'}
-          </h2>
-          <p className="mt-3 text-[16px] leading-[1.65] text-[#525866]">
-            {isZh
-              ? '零外部字体请求、零第三方 CDN，全部 60+ 运维视图编译内嵌于单个 webcasa 可执行文件中。点击下方标签切换核心模块或体验浅色/深色双主题。'
-              : 'All 60+ bilingual operational screens ship compiled inside the single webcasa binary with zero external CDN requests. Switch modules or toggle Light & Dark themes below.'}
-          </p>
+      <h2 className="sr-only">{isZh ? '真实控制台界面' : 'The real console'}</h2>
+      <div className="flex flex-col justify-between gap-3 lg:flex-row lg:items-center">
+        <div
+          role="tablist"
+          aria-label={isZh ? '控制台模块视图' : 'Console module views'}
+          className="flex min-w-0 items-center gap-2 overflow-x-auto py-2"
+        >
+          {HOMEPAGE_SHOWCASE_TABS.map((id) => {
+            const item = PRODUCT_SCREENS[id];
+            const selected = activeTab === id;
+            return (
+              <button
+                key={id}
+                type="button"
+                role="tab"
+                aria-selected={selected}
+                onClick={() => setActiveTab(id)}
+                className={`inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-[12px] border px-4 py-2.5 text-[13.5px] font-medium transition-all duration-200 ${
+                  selected
+                    ? 'border-[#15171C] bg-[#15171C] text-white shadow-[0_8px_20px_rgba(21,23,28,0.12)]'
+                    : 'border-[#15171C]/10 bg-white text-[#525866] hover:border-[#15171C]/25 hover:text-[#15171C]'
+                }`}
+              >
+                <SolarIcon
+                  name={item.icon}
+                  size={17}
+                  className={selected ? 'text-[#8EA2FF]' : 'text-[#3B5BFD]'}
+                />
+                <span>{item.tabLabel[locale]}</span>
+              </button>
+            );
+          })}
         </div>
 
         {/* Atelier Light / Dark Theme Switcher */}
-        <div className="inline-flex shrink-0 self-start rounded-full border border-[#15171C]/12 bg-white p-1 shadow-2xs lg:self-auto">
+        <div
+          role="group"
+          aria-label={isZh ? '控制台主题切换' : 'Console theme'}
+          className="inline-flex shrink-0 self-start rounded-full border border-[#15171C]/12 bg-white p-1 shadow-2xs lg:self-auto"
+        >
           <button
             type="button"
+            aria-pressed={consoleTheme === 'light'}
             onClick={() => setConsoleTheme('light')}
             className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 py-1.5 text-[12.5px] font-medium transition-all ${
               consoleTheme === 'light'
@@ -544,10 +593,11 @@ export function ConsolePanoramicShowcase({ locale }: { locale: Locale }) {
             }`}
           >
             <SolarIcon name="sun" size={15} />
-            <span>{isZh ? 'Olive 浅色' : 'Olive Light'}</span>
+            <span>{isZh ? '浅色' : 'Light'}</span>
           </button>
           <button
             type="button"
+            aria-pressed={consoleTheme === 'dark'}
             onClick={() => setConsoleTheme('dark')}
             className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 py-1.5 text-[12.5px] font-medium transition-all ${
               consoleTheme === 'dark'
@@ -556,36 +606,9 @@ export function ConsolePanoramicShowcase({ locale }: { locale: Locale }) {
             }`}
           >
             <SolarIcon name="moon" size={15} />
-            <span>{isZh ? 'Olive 深色' : 'Olive Dark'}</span>
+            <span>{isZh ? '深色' : 'Dark'}</span>
           </button>
         </div>
-      </div>
-
-      {/* 6-Tab Interactive Module Bar */}
-      <div className="mt-8 flex items-center gap-2 overflow-x-auto pb-2">
-        {HOMEPAGE_SHOWCASE_TABS.map((id) => {
-          const item = PRODUCT_SCREENS[id];
-          const selected = activeTab === id;
-          return (
-            <button
-              key={id}
-              type="button"
-              onClick={() => setActiveTab(id)}
-              className={`inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-[12px] border px-4 py-2.5 text-[13.5px] font-medium transition-all duration-200 ${
-                selected
-                  ? 'border-[#15171C] bg-[#15171C] text-white shadow-[0_8px_20px_rgba(21,23,28,0.12)]'
-                  : 'border-[#15171C]/10 bg-white text-[#525866] hover:border-[#15171C]/25 hover:text-[#15171C]'
-              }`}
-            >
-              <SolarIcon
-                name={item.icon}
-                size={17}
-                className={selected ? 'text-[#8EA2FF]' : 'text-[#3B5BFD]'}
-              />
-              <span>{item.tabLabel[locale]}</span>
-            </button>
-          );
-        })}
       </div>
 
       {/* Double-Bezel Stage */}
@@ -593,7 +616,7 @@ export function ConsolePanoramicShowcase({ locale }: { locale: Locale }) {
         className={`mt-4 rounded-[24px] border p-2.5 transition-colors duration-300 sm:rounded-[28px] sm:p-4 ${
           consoleTheme === 'dark'
             ? 'border-[#15171C]/25 bg-[#1B1E24] shadow-[0_30px_80px_rgba(21,23,28,0.18)]'
-            : 'border-[#15171C]/[0.09] bg-[#ECEFF4] shadow-[0_28px_75px_rgba(21,23,28,0.09)]'
+            : 'border-[#3B5BFD]/20 bg-[#DCE3FF] shadow-[0_40px_90px_-30px_rgba(59,91,253,0.45)]'
         }`}
       >
         <div
@@ -612,8 +635,8 @@ export function ConsolePanoramicShowcase({ locale }: { locale: Locale }) {
             }`}
           >
             <div className="flex items-center gap-1.5" aria-hidden="true">
-              <span className="h-2.5 w-2.5 rounded-full bg-[#D0D5DF] dark:bg-white/20" />
-              <span className="h-2.5 w-2.5 rounded-full bg-[#D0D5DF] dark:bg-white/20" />
+              <span className={`h-2.5 w-2.5 rounded-full ${consoleTheme === 'dark' ? 'bg-white/20' : 'bg-[#D0D5DF]'}`} />
+              <span className={`h-2.5 w-2.5 rounded-full ${consoleTheme === 'dark' ? 'bg-white/20' : 'bg-[#D0D5DF]'}`} />
               <span className="h-2.5 w-2.5 rounded-full bg-[#3B5BFD]" />
             </div>
 
@@ -646,7 +669,7 @@ export function ConsolePanoramicShowcase({ locale }: { locale: Locale }) {
           <button
             type="button"
             onClick={() => setZoomed(true)}
-            className="block w-full cursor-zoom-in overflow-hidden focus:outline-none"
+            className="block w-full cursor-zoom-in overflow-hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3B5BFD] focus-visible:ring-inset"
             aria-label={meta.title[locale]}
           >
             <img
@@ -657,6 +680,7 @@ export function ConsolePanoramicShowcase({ locale }: { locale: Locale }) {
               height={1600}
               loading="eager"
               decoding="async"
+              fetchPriority={activeTab === 'projects' && consoleTheme === 'light' ? 'high' : 'auto'}
               className="block aspect-[16/10] w-full object-cover object-top"
             />
           </button>
@@ -684,7 +708,7 @@ export function ConsolePanoramicShowcase({ locale }: { locale: Locale }) {
           <a
             href={`/${locale}/features/${meta.featureSlug}/`}
             className={`inline-flex shrink-0 items-center gap-1.5 text-[13px] font-semibold hover:underline ${
-              consoleTheme === 'dark' ? 'text-[#9AB0FF]' : 'text-[#3B5BFD]'
+              consoleTheme === 'dark' ? 'text-[#9AB0FF]' : 'text-[#2A43CF]'
             }`}
           >
             <span>{isZh ? '深入了解该模块架构' : 'Explore module architecture'}</span>
@@ -693,70 +717,75 @@ export function ConsolePanoramicShowcase({ locale }: { locale: Locale }) {
         </div>
       </div>
 
-      {/* Lightbox for Panoramic Showcase */}
-      <AnimatePresence>
-        {zoomed && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            onClick={() => setZoomed(false)}
-            className="fixed inset-0 z-[120] flex items-center justify-center bg-[#0D0F13]/88 p-3 backdrop-blur-md sm:p-8"
-            role="dialog"
-            aria-modal="true"
-          >
-            <motion.div
-              initial={{ scale: 0.96, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              exit={{ scale: 0.97, opacity: 0 }}
-              onClick={(e) => e.stopPropagation()}
-              className="relative flex max-h-[94vh] w-full max-w-[1440px] flex-col overflow-hidden rounded-[20px] border border-white/15 bg-[#15171C] shadow-2xl"
-            >
-              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 px-4 py-3 text-white sm:px-6">
-                <div className="flex items-center gap-2.5">
-                  <SolarIcon name={meta.icon} size={18} className="text-[#8EA2FF]" />
-                  <span className="text-[14px] font-semibold">{meta.title[locale]}</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setConsoleTheme((t) => (t === 'light' ? 'dark' : 'light'))}
-                    className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-3 py-1 text-[12px] font-medium text-white hover:bg-white/20"
-                  >
-                    <SolarIcon name={consoleTheme === 'dark' ? 'sun' : 'moon'} size={14} />
-                    <span>
-                      {consoleTheme === 'dark'
-                        ? isZh
-                          ? '切换浅色'
-                          : 'Light mode'
-                        : isZh
-                          ? '切换深色'
-                          : 'Dark mode'}
-                    </span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setZoomed(false)}
-                    className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-white/10 px-3 py-1 text-[12px] font-medium text-white hover:bg-white/20"
-                  >
-                    <SolarIcon name="close" size={15} />
-                    <span>{isZh ? '关闭 (Esc)' : 'Close (Esc)'}</span>
-                  </button>
-                </div>
-              </div>
-              <div className="overflow-auto p-2 sm:p-4">
-                <img
-                  src={src}
-                  alt={meta.title[locale]}
-                  width={2560}
-                  height={1600}
-                  className="mx-auto block h-auto max-h-[82vh] w-auto rounded-[12px]"
-                />
-              </div>
-            </motion.div>
-          </motion.div>
+      {/* Lightbox for Panoramic Showcase (portaled to document.body to escape ancestor stacking contexts) */}
+      {mounted &&
+        createPortal(
+          <AnimatePresence>
+            {zoomed && (
+              <motion.div
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                onClick={() => setZoomed(false)}
+                className="fixed inset-0 z-[120] flex items-center justify-center bg-[#0D0F13]/88 p-3 backdrop-blur-md sm:p-8"
+                role="dialog"
+                aria-modal="true"
+                aria-label={meta.title[locale]}
+              >
+                <motion.div
+                  initial={{ scale: 0.96, opacity: 0 }}
+                  animate={{ scale: 1, opacity: 1 }}
+                  exit={{ scale: 0.97, opacity: 0 }}
+                  onClick={(e) => e.stopPropagation()}
+                  className="relative flex max-h-[94vh] w-full max-w-[1440px] flex-col overflow-hidden rounded-[20px] border border-white/15 bg-[#15171C] shadow-2xl"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 px-4 py-3 text-white sm:px-6">
+                    <div className="flex items-center gap-2.5">
+                      <SolarIcon name={meta.icon} size={18} className="text-[#8EA2FF]" />
+                      <span className="text-[14px] font-semibold">{meta.title[locale]}</span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setConsoleTheme((t) => (t === 'light' ? 'dark' : 'light'))}
+                        className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-3 py-1 text-[12px] font-medium text-white hover:bg-white/20"
+                      >
+                        <SolarIcon name={consoleTheme === 'dark' ? 'sun' : 'moon'} size={14} />
+                        <span>
+                          {consoleTheme === 'dark'
+                            ? isZh
+                              ? '切换浅色'
+                              : 'Light mode'
+                            : isZh
+                              ? '切换深色'
+                              : 'Dark mode'}
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setZoomed(false)}
+                        className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-white/10 px-3 py-1 text-[12px] font-medium text-white hover:bg-white/20"
+                      >
+                        <SolarIcon name="close" size={15} />
+                        <span>{isZh ? '关闭 (Esc)' : 'Close (Esc)'}</span>
+                      </button>
+                    </div>
+                  </div>
+                  <div className="overflow-auto p-2 sm:p-4">
+                    <img
+                      src={src}
+                      alt={meta.title[locale]}
+                      width={2560}
+                      height={1600}
+                      className="mx-auto block h-auto max-h-[82vh] w-auto rounded-[12px]"
+                    />
+                  </div>
+                </motion.div>
+              </motion.div>
+            )}
+          </AnimatePresence>,
+          document.body
         )}
-      </AnimatePresence>
     </div>
   );
 }
