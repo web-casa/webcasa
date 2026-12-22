@@ -38,9 +38,10 @@ export function isWalgImage(image?: string): boolean {
 }
 
 /**
- * Parse the numeric `(major, minor)` pair from a MySQL Docker image tag
- * (e.g. `mysql:8.4`, `docker.io/library/mysql:9.7.1`, `mysql:26.10@sha256:...`).
- * Returns `null` for non-numeric tags such as `latest` or `lts`.
+ * Parse the numeric `(major, minor)` pair from a Docker image tag
+ * (e.g. `mysql:8.4`, `docker.io/library/mysql:9.7.1`, `valkey/valkey:9.2-alpine`,
+ * `mariadb:11.8@sha256:...`).
+ * Returns `null` for non-numeric tags such as `latest`, `lts`, or `alpine`.
  */
 export function parseMysqlImageVersion(
   image?: string
@@ -59,6 +60,13 @@ export function parseMysqlImageVersion(
   const minor =
     minorRaw && /^\d+$/.test(minorRaw) ? Number.parseInt(minorRaw, 10) : 0
   return [major, minor]
+}
+
+function isVersionDowngrade(
+  from: [number, number],
+  to: [number, number]
+): boolean {
+  return to[0] < from[0] || (to[0] === from[0] && to[1] < from[1])
 }
 
 export type MysqlUpgradeValidationResult =
@@ -151,6 +159,263 @@ export function isSkippedMysqlMajorUpgrade(
   return !result.ok && result.code === 'skip_lts'
 }
 
+const ALLOWED_VALKEY_REPOS = new Set([
+  'valkey/valkey',
+  'docker.io/valkey/valkey',
+])
+
+const CURATED_MARIADB_OFFICIAL_IMAGES = new Set([
+  'mariadb:11.4',
+  'mariadb:11.8',
+  'mariadb:12.3',
+])
+
+const LEGACY_MARIADB_DEFAULT_IMAGE = 'mariadb:lts'
+
+const SHA256_DIGEST_PATTERN = /^sha256:[0-9a-fA-F]{64}$/
+
+function splitImageRef(image: string): {
+  repo: string
+  tag?: string
+  digest?: string
+} {
+  const trimmed = image.trim()
+  const atIdx = trimmed.indexOf('@')
+  const repoAndTag = atIdx === -1 ? trimmed : trimmed.slice(0, atIdx)
+  const digest = atIdx === -1 ? undefined : trimmed.slice(atIdx + 1)
+  const colonIdx = repoAndTag.lastIndexOf(':')
+  const slashIdx = repoAndTag.lastIndexOf('/')
+  if (colonIdx !== -1 && colonIdx > slashIdx) {
+    return {
+      repo: repoAndTag.slice(0, colonIdx),
+      tag: repoAndTag.slice(colonIdx + 1),
+      digest,
+    }
+  }
+  return { repo: repoAndTag, digest }
+}
+
+function isValidMariadbImage(image: string): boolean {
+  const trimmed = image.trim()
+  if (
+    trimmed === LEGACY_MARIADB_DEFAULT_IMAGE ||
+    CURATED_MARIADB_OFFICIAL_IMAGES.has(trimmed)
+  ) {
+    return true
+  }
+  if (SHA256_DIGEST_PATTERN.test(trimmed)) {
+    return true
+  }
+  const atIdx = trimmed.indexOf('@')
+  if (atIdx === -1) {
+    return false
+  }
+  const repository = trimmed.slice(0, atIdx)
+  const digest = trimmed.slice(atIdx + 1)
+  return (
+    repository.length > 0 &&
+    !/\s/.test(repository) &&
+    SHA256_DIGEST_PATTERN.test(digest)
+  )
+}
+
+export type ValkeyUpgradeValidationResult =
+  | { ok: true }
+  | {
+      ok: false
+      code:
+        | 'disallowed_repo'
+        | 'unversioned'
+        | 'unknown_current_version'
+        | 'downgrade'
+      from?: [number, number]
+      to?: [number, number]
+      reason: string
+    }
+
+/**
+ * Validate a Valkey image change against the strict rules enforced by the
+ * backend:
+ * - Target repository must be in the managed allowlist (`valkey/valkey` or
+ *   `docker.io/valkey/valkey`).
+ * - Non-numeric / unversioned target tags (`latest`, `alpine`, digest-only) are
+ *   always rejected, even when `currentImage === targetImage`.
+ * - When changing images and `currentImage` is provided but unparseable (e.g.
+ *   `latest` or digest-only), fail closed so downgrades cannot slip through.
+ * - Downgrades (`target < current` by major/minor version) are rejected.
+ */
+export function validateValkeyUpgradeImage(
+  currentImage?: string,
+  targetImage?: string
+): ValkeyUpgradeValidationResult {
+  const current = (currentImage ?? '').trim()
+  const target = (targetImage ?? '').trim()
+  if (!target) {
+    return { ok: true }
+  }
+
+  const { repo } = splitImageRef(target)
+  if (!ALLOWED_VALKEY_REPOS.has(repo)) {
+    return {
+      ok: false,
+      code: 'disallowed_repo',
+      reason: `Valkey image repository '${repo || target}' is not in the managed allowlist (allowed: valkey/valkey, docker.io/valkey/valkey).`,
+    }
+  }
+
+  const to = parseMysqlImageVersion(target)
+  if (to === null) {
+    return {
+      ok: false,
+      code: 'unversioned',
+      reason:
+        'Valkey requires an explicit numeric version tag (for example valkey/valkey:9.2, valkey/valkey:8.1, or valkey/valkey:7.2). Tags like latest, alpine, or digest-only images are not allowed.',
+    }
+  }
+
+  if (current !== target && current !== '') {
+    const from = parseMysqlImageVersion(current)
+    if (from === null) {
+      return {
+        ok: false,
+        code: 'unknown_current_version',
+        to,
+        reason: `Current Valkey image '${current}' does not specify an explicit numeric version tag, so downgrades cannot be ruled out for '${target}'.`,
+      }
+    }
+    if (isVersionDowngrade(from, to)) {
+      return {
+        ok: false,
+        code: 'downgrade',
+        from,
+        to,
+        reason: `Valkey downgrade from ${from[0]}.${from[1]} to ${to[0]}.${to[1]} is not supported.`,
+      }
+    }
+  }
+
+  return { ok: true }
+}
+
+/**
+ * Localize a failed `validateValkeyUpgradeImage` result for UI banners.
+ */
+export function formatValkeyUpgradeError(
+  result: Exclude<ValkeyUpgradeValidationResult, { ok: true }>,
+  locale: string
+): string {
+  if (locale !== 'zh-CN') {
+    return result.reason
+  }
+  switch (result.code) {
+    case 'disallowed_repo':
+      return 'Valkey 镜像仓库不在受管白名单内（仅允许 valkey/valkey 或 docker.io/valkey/valkey）。'
+    case 'unversioned':
+      return 'Valkey 升级必须指定明确的数字版本标签（例如 valkey/valkey:9.2、valkey/valkey:8.1 或 valkey/valkey:7.2），不允许使用 latest、alpine 或仅 digest 的镜像。'
+    case 'unknown_current_version':
+      return '当前 Valkey 镜像缺少明确的数字版本标签（例如 latest 或仅 digest），无法排除降级风险，已拒绝自动原地切换。'
+    case 'downgrade':
+      if (result.from && result.to) {
+        return `不支持 Valkey 版本降级（${result.from[0]}.${result.from[1]} → ${result.to[0]}.${result.to[1]}）。`
+      }
+      return '不支持 Valkey 版本降级（目标版本低于当前版本）。'
+  }
+}
+
+export type MariadbUpgradeValidationResult =
+  | { ok: true }
+  | {
+      ok: false
+      code: 'invalid_image' | 'mutable_target' | 'downgrade'
+      from?: [number, number]
+      to?: [number, number]
+      reason: string
+    }
+
+/**
+ * Validate a MariaDB image change against the backend `validate_mariadb_image`
+ * rules plus downgrade protection:
+ * - Target must be one of the curated official tags (`mariadb:11.4`,
+ *   `mariadb:11.8`, `mariadb:12.3`), legacy `mariadb:lts`, or an immutable
+ *   `repository@sha256:<64-hex>` / `sha256:<64-hex>` digest reference.
+ * - When changing from a numeric current version (e.g. `mariadb:12.3`),
+ *   mutable non-numeric targets such as `mariadb:lts` are rejected so they
+ *   cannot bypass downgrade checks.
+ * - When both current and target images have numeric version tags, downgrades
+ *   (`target < current` by major/minor version) are rejected.
+ */
+export function validateMariadbUpgradeImage(
+  currentImage?: string,
+  targetImage?: string
+): MariadbUpgradeValidationResult {
+  const current = (currentImage ?? '').trim()
+  const target = (targetImage ?? '').trim()
+  if (!target) {
+    return { ok: true }
+  }
+
+  if (!isValidMariadbImage(target)) {
+    return {
+      ok: false,
+      code: 'invalid_image',
+      reason:
+        'MariaDB requires a curated official tag (mariadb:11.4, mariadb:11.8, mariadb:12.3) or an immutable @sha256:<64-hex-digest> image reference.',
+    }
+  }
+
+  if (current !== target && current !== '') {
+    const from = parseMysqlImageVersion(current)
+    const to = parseMysqlImageVersion(target)
+    const hasDigest =
+      target.includes('@sha256:') || SHA256_DIGEST_PATTERN.test(target)
+    if (from !== null && to === null && !hasDigest) {
+      return {
+        ok: false,
+        code: 'mutable_target',
+        from,
+        reason: `Cannot switch MariaDB from ${from[0]}.${from[1]} to mutable tag '${target}' because downgrades cannot be ruled out. Choose an explicit version tag (mariadb:11.4, mariadb:11.8, mariadb:12.3) or an immutable @sha256 digest.`,
+      }
+    }
+    if (from !== null && to !== null && isVersionDowngrade(from, to)) {
+      return {
+        ok: false,
+        code: 'downgrade',
+        from,
+        to,
+        reason: `MariaDB downgrade from ${from[0]}.${from[1]} to ${to[0]}.${to[1]} is not supported.`,
+      }
+    }
+  }
+
+  return { ok: true }
+}
+
+/**
+ * Localize a failed `validateMariadbUpgradeImage` result for UI banners.
+ */
+export function formatMariadbUpgradeError(
+  result: Exclude<MariadbUpgradeValidationResult, { ok: true }>,
+  locale: string
+): string {
+  if (locale !== 'zh-CN') {
+    return result.reason
+  }
+  switch (result.code) {
+    case 'invalid_image':
+      return 'MariaDB 镜像必须为受管白名单标签（mariadb:11.4、mariadb:11.8、mariadb:12.3）或不可变的 @sha256:<64位十六进制摘要> 引用。'
+    case 'mutable_target':
+      if (result.from) {
+        return `不能将 MariaDB 从 ${result.from[0]}.${result.from[1]} 切换到可变标签（如 mariadb:lts），因为无法排除降级风险。请选择明确的版本标签或不可变 @sha256 摘要。`
+      }
+      return '不能切换到可变非数字标签（如 mariadb:lts），因为无法排除降级风险。'
+    case 'downgrade':
+      if (result.from && result.to) {
+        return `不支持 MariaDB 版本降级（${result.from[0]}.${result.from[1]} → ${result.to[0]}.${result.to[1]}）。`
+      }
+      return '不支持 MariaDB 版本降级（目标版本低于当前版本）。'
+  }
+}
+
 /**
  * Returns the list of safe upgrade images for a given service type.
  *
@@ -183,11 +448,22 @@ export function getSupportedImages(
     ]
   }
   if (serviceType === 'mariadb') {
-    return [
+    const allMariadbImages = [
       { image: 'mariadb:12.3', label: 'MariaDB 12.3' },
       { image: 'mariadb:11.8', label: 'MariaDB 11.8' },
       { image: 'mariadb:11.4', label: 'MariaDB 11.4' },
     ]
+    const currentVersion = parseMysqlImageVersion(currentImage)
+    if (currentVersion !== null) {
+      return allMariadbImages.filter((candidate) => {
+        const candidateVersion = parseMysqlImageVersion(candidate.image)
+        return (
+          candidateVersion === null ||
+          !isVersionDowngrade(currentVersion, candidateVersion)
+        )
+      })
+    }
+    return allMariadbImages
   }
   if (serviceType === 'mongodb') {
     return [
@@ -205,11 +481,22 @@ export function getSupportedImages(
     ]
   }
   if (serviceType === 'valkey') {
-    return [
+    const allValkeyImages = [
       { image: 'valkey/valkey:9.2', label: 'Valkey 9.2' },
       { image: 'valkey/valkey:8.1', label: 'Valkey 8.1' },
       { image: 'valkey/valkey:7.2', label: 'Valkey 7.2' },
     ]
+    const currentVersion = parseMysqlImageVersion(currentImage)
+    if (currentVersion !== null) {
+      return allValkeyImages.filter((candidate) => {
+        const candidateVersion = parseMysqlImageVersion(candidate.image)
+        return (
+          candidateVersion === null ||
+          !isVersionDowngrade(currentVersion, candidateVersion)
+        )
+      })
+    }
+    return allValkeyImages
   }
   if (serviceType === 'wodenbase') {
     return [

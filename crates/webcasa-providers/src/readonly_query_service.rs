@@ -698,15 +698,7 @@ impl ReadonlyQueryService {
                 ),
             });
         }
-        let escaped_pw = ro_pass.replace('\'', "''");
-        let escaped_db = database.replace('`', "``");
-        let init_sql = format!(
-            "CREATE USER IF NOT EXISTS 'wc_ro'@'%' IDENTIFIED BY '{escaped_pw}';\n\
-             ALTER USER 'wc_ro'@'%' IDENTIFIED BY '{escaped_pw}';\n\
-             REVOKE ALL PRIVILEGES, GRANT OPTION FROM 'wc_ro'@'%';\n\
-             GRANT SELECT ON `{escaped_db}`.* TO 'wc_ro'@'%';\n\
-             FLUSH PRIVILEGES;\n"
-        );
+        let init_sql = build_mysql_family_readonly_init_sql(dialect, database, ro_pass);
         let mysql_pwd = format!("MYSQL_PWD={root_pass}");
 
         let exec = docker
@@ -865,13 +857,9 @@ impl ReadonlyQueryService {
         let (mut conn, conn_id) = {
             use sqlx::{Connection, Executor, Row};
 
-            let opts = sqlx::mysql::MySqlConnectOptions::new()
-                .host("127.0.0.1")
-                .port(port)
-                .username("wc_ro")
-                .password(&ro_pass)
-                .database(database)
-                .ssl_mode(ssl_mode);
+            let opts = build_mysql_family_readonly_connect_options(
+                dialect, port, &ro_pass, database, ssl_mode,
+            );
 
             let mut conn = timeout(
                 Duration::from_secs(5),
@@ -1045,7 +1033,16 @@ impl ReadonlyQueryService {
             Err(_) => {
                 use sqlx::Connection;
                 if dialect == MySqlFamilyDialect::WodenBase && !root_pass.is_empty() {
-                    kill_wodenbase_query(service.id, port, root_pass, ssl_mode, conn_id).await;
+                    kill_wodenbase_query(
+                        &docker,
+                        service.id,
+                        &service.name,
+                        &container_name,
+                        root_pass,
+                        live_tls_enabled,
+                        conn_id,
+                    )
+                    .await;
                 }
                 let _ = conn.close().await;
                 return Err(ReadonlyQueryError::Timeout {
@@ -1086,37 +1083,108 @@ fn validate_wodenbase_connection_id(
     }
 }
 
-/// Best-effort `KILL QUERY <conn_id>` on a separate loopback root connection
-/// when a WodenBase read-only query hits the outer wall-clock timeout
-/// (Wave 3A Probe 3 confirmed 37ms interruption with ERROR 1317).
-async fn kill_wodenbase_query(
-    service_id: i32,
+fn build_mysql_family_readonly_init_sql(
+    dialect: MySqlFamilyDialect,
+    database: &str,
+    ro_pass: &str,
+) -> String {
+    let escaped_pw = ro_pass.replace('\'', "''");
+    let escaped_db = database.replace('`', "``");
+    let auth_clause = if dialect == MySqlFamilyDialect::WodenBase {
+        format!(
+            "IDENTIFIED WITH {} BY '{escaped_pw}'",
+            crate::externalsvc::wodenbase::WODENBASE_DEFAULT_AUTH_PLUGIN
+        )
+    } else {
+        format!("IDENTIFIED BY '{escaped_pw}'")
+    };
+    format!(
+        "CREATE USER IF NOT EXISTS 'wc_ro'@'%' {auth_clause};\n\
+         ALTER USER 'wc_ro'@'%' {auth_clause};\n\
+         REVOKE ALL PRIVILEGES, GRANT OPTION FROM 'wc_ro'@'%';\n\
+         GRANT SELECT ON `{escaped_db}`.* TO 'wc_ro'@'%';\n\
+         FLUSH PRIVILEGES;\n"
+    )
+}
+
+fn build_mysql_family_readonly_connect_options(
+    dialect: MySqlFamilyDialect,
     port: u16,
-    root_pass: &str,
+    ro_pass: &str,
+    database: &str,
     ssl_mode: sqlx::mysql::MySqlSslMode,
-    conn_id: u64,
-) {
-    use sqlx::{Connection, Executor};
-    let opts = sqlx::mysql::MySqlConnectOptions::new()
+) -> sqlx::mysql::MySqlConnectOptions {
+    let mut opts = sqlx::mysql::MySqlConnectOptions::new()
         .host("127.0.0.1")
         .port(port)
-        .username("root")
-        .password(root_pass)
+        .username("wc_ro")
+        .password(ro_pass)
+        .database(database)
         .ssl_mode(ssl_mode);
-    let res = timeout(Duration::from_secs(3), async {
-        let mut ctrl = sqlx::mysql::MySqlConnection::connect_with(&opts).await?;
-        let kill_sql = format!("KILL QUERY {conn_id}");
-        let _ = ctrl.execute(kill_sql.as_str()).await?;
-        let _ = ctrl.close().await;
-        Ok::<_, sqlx::Error>(())
-    })
+    if dialect == MySqlFamilyDialect::WodenBase {
+        // WodenBase 1.1.3 rejects sqlx-mysql 0.8.6's compound SET
+        // sql_mode/time_zone/NAMES handshake statement with error 1064.
+        opts = opts
+            .pipes_as_concat(false)
+            .no_engine_substitution(false)
+            .timezone(None::<String>)
+            .set_names(false);
+    }
+    opts
+}
+
+/// Best-effort `KILL QUERY <conn_id>` executed inside the WodenBase container
+/// against `127.0.0.1:8738` so `'root'@'localhost'` matches without crossing
+/// the Docker bridge (Wave 3A Probe 3 confirmed 37ms interruption with ERROR 1317).
+async fn kill_wodenbase_query(
+    docker: &bollard::Docker,
+    service_id: i32,
+    service_name: &str,
+    container_name: &str,
+    root_pass: &str,
+    use_ssl: bool,
+    conn_id: u64,
+) {
+    let kill_sql = format!("KILL QUERY {conn_id};\n");
+    let res = timeout(
+        Duration::from_secs(3),
+        crate::externalsvc::wodenbase::exec_wodenbase_root_sql(
+            docker,
+            service_name,
+            container_name,
+            root_pass,
+            use_ssl,
+            false,
+            &kill_sql,
+        ),
+    )
     .await;
-    if !matches!(res, Ok(Ok(()))) {
-        tracing::warn!(
-            service_id,
-            conn_id,
-            "Failed to send KILL QUERY after WodenBase read-only query timeout"
-        );
+    match res {
+        Ok(Ok((0, _, _))) => {}
+        Ok(Ok((exit_code, _, stderr))) => {
+            tracing::warn!(
+                service_id,
+                conn_id,
+                exit_code,
+                stderr = %stderr.trim(),
+                "KILL QUERY returned non-zero exit status after WodenBase read-only query timeout"
+            );
+        }
+        Ok(Err(error)) => {
+            tracing::warn!(
+                service_id,
+                conn_id,
+                error = %error,
+                "Failed to execute KILL QUERY via docker exec after WodenBase read-only query timeout"
+            );
+        }
+        Err(_) => {
+            tracing::warn!(
+                service_id,
+                conn_id,
+                "Timed out executing KILL QUERY via docker exec after WodenBase read-only query timeout"
+            );
+        }
     }
 }
 
@@ -1636,5 +1704,37 @@ mod tests {
             validate_wodenbase_connection_id(7, Err("boom".to_string())),
             Err(ReadonlyQueryError::EngineError { service_id: 7, .. })
         ));
+    }
+
+    #[test]
+    fn wodenbase_readonly_init_sql_uses_mysql_native_password() {
+        let wb_sql = build_mysql_family_readonly_init_sql(
+            MySqlFamilyDialect::WodenBase,
+            "shop",
+            "ro'pw",
+        );
+        assert!(wb_sql.contains(
+            "CREATE USER IF NOT EXISTS 'wc_ro'@'%' IDENTIFIED WITH mysql_native_password BY 'ro''pw';"
+        ));
+        assert!(wb_sql.contains(
+            "ALTER USER 'wc_ro'@'%' IDENTIFIED WITH mysql_native_password BY 'ro''pw';"
+        ));
+        assert!(wb_sql.contains("GRANT SELECT ON `shop`.* TO 'wc_ro'@'%';"));
+
+        let mariadb_sql = build_mysql_family_readonly_init_sql(
+            MySqlFamilyDialect::MariaDb,
+            "shop",
+            "ro-pw",
+        );
+        assert!(mariadb_sql.contains("CREATE USER IF NOT EXISTS 'wc_ro'@'%' IDENTIFIED BY 'ro-pw';"));
+        assert!(!mariadb_sql.contains("mysql_native_password"));
+
+        let _wb_opts = build_mysql_family_readonly_connect_options(
+            MySqlFamilyDialect::WodenBase,
+            8738,
+            "ro-pw",
+            "shop",
+            sqlx::mysql::MySqlSslMode::Required,
+        );
     }
 }

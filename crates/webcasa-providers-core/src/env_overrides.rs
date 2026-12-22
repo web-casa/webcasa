@@ -228,6 +228,19 @@ pub static MONGODB_ENV_POLICY: EnvOverridePolicy = EnvOverridePolicy {
     )],
 };
 
+/// MySQL (standalone). `MYSQL_*` carries credentials, initialization switches
+/// and client settings (`MYSQL_PWD`/`MYSQL_HOST` would also change clients
+/// Temps runs inside the container).
+pub static MYSQL_ENV_POLICY: EnvOverridePolicy = EnvOverridePolicy {
+    engine: "MySQL",
+    managed: &[prefix(
+        "MYSQL_",
+        "credentials, initialization and client settings are managed by Temps (the username, \
+         password, root_password and database parameters); MYSQL_* would also change the \
+         clients Temps runs inside the container",
+    )],
+};
+
 /// Redis (also the engine of the `kv` type). The password is Temps'; a
 /// `REDISCLI_AUTH` would change the CLI Temps' backups run inside the
 /// container.
@@ -238,6 +251,24 @@ pub static REDIS_ENV_POLICY: EnvOverridePolicy = EnvOverridePolicy {
         "the password and the redis-cli settings Temps' backups use are managed by Temps \
          (the password parameter)",
     )],
+};
+
+/// Valkey (wire-compatible with Redis). Blocks both `VALKEY*` and `REDIS*`
+/// so neither `VALKEYCLI_AUTH` nor `REDISCLI_AUTH` can alter Temps' clients.
+pub static VALKEY_ENV_POLICY: EnvOverridePolicy = EnvOverridePolicy {
+    engine: "Valkey",
+    managed: &[
+        prefix(
+            "VALKEY",
+            "the password and the valkey-cli settings Temps uses are managed by Temps \
+             (the password parameter)",
+        ),
+        prefix(
+            "REDIS",
+            "the password and Redis-compatible client settings are managed by Temps \
+             (the password parameter)",
+        ),
+    ],
 };
 
 const GARAGE_SECRETS: &str = "Garage's RPC secret, admin and metrics tokens and its config file \
@@ -274,6 +305,11 @@ pub static WODENBASE_ENV_POLICY: EnvOverridePolicy = EnvOverridePolicy {
         exact("WB_REQUIRE_SECURE_TRANSPORT", WODENBASE_MANAGED),
         prefix("WB_REST_", WODENBASE_MANAGED),
         prefix("WB_MCP_", WODENBASE_MANAGED),
+        prefix("WB_HTTP_", WODENBASE_MANAGED),
+        prefix("WB_AI_", WODENBASE_MANAGED),
+        prefix("WB_BACKUP_", WODENBASE_MANAGED),
+        exact("WB_AUTH_RSA_PRIVATE_KEY", WODENBASE_MANAGED),
+        exact("WB_DEFAULT_AUTH_PLUGIN", WODENBASE_MANAGED),
     ],
 };
 
@@ -287,8 +323,10 @@ pub fn policy_for_strategy(strategy_key: &str) -> Option<&'static EnvOverridePol
         "s3" | "rustfs" | "blob" => Some(&RUSTFS_ENV_POLICY),
         "postgres" => Some(&POSTGRES_ENV_POLICY),
         "mariadb" => Some(&MARIADB_ENV_POLICY),
+        "mysql" => Some(&MYSQL_ENV_POLICY),
         "mongodb" => Some(&MONGODB_ENV_POLICY),
         "redis" | "kv" => Some(&REDIS_ENV_POLICY),
+        "valkey" => Some(&VALKEY_ENV_POLICY),
         "garage" => Some(&GARAGE_ENV_POLICY),
         "wodenbase" => Some(&WODENBASE_ENV_POLICY),
         // Legacy MinIO is deprecated and kept only for existing services.
@@ -793,8 +831,11 @@ mod tests {
             ("postgres", "PostgreSQL"),
             ("redis", "Redis"),
             ("kv", "Redis"),
+            ("valkey", "Valkey"),
             ("mariadb", "MariaDB"),
+            ("mysql", "MySQL"),
             ("mongodb", "MongoDB"),
+            ("wodenbase", "WodenBase"),
         ] {
             assert_eq!(
                 policy_for_strategy(key).map(|p| p.engine),
@@ -1303,6 +1344,11 @@ mod tests {
             "WB_REST_PORT",
             "WB_MCP_ENABLED",
             "WB_MCP_MAX_RESULT_ROWS",
+            "WB_HTTP_LOCAL_CONFIG",
+            "WB_AI_ENCRYPT_KEY",
+            "WB_BACKUP_REPOSITORY",
+            "WB_AUTH_RSA_PRIVATE_KEY",
+            "WB_DEFAULT_AUTH_PLUGIN",
         ] {
             assert!(
                 managed_reason(policy, denied).is_some(),
@@ -1311,5 +1357,42 @@ mod tests {
         }
         assert_eq!(managed_reason(policy, "WB_MEMORY_TARGET"), None);
         assert_eq!(managed_reason(policy, "WB_MEMORY_LIMIT"), None);
+    }
+
+    #[test]
+    fn mysql_and_valkey_policies_block_managed_vars() {
+        let mysql = policy_for_strategy("mysql").expect("mysql policy");
+        for denied in [
+            "MYSQL_ROOT_PASSWORD",
+            "MYSQL_PASSWORD",
+            "MYSQL_USER",
+            "MYSQL_DATABASE",
+            "MYSQL_ALLOW_EMPTY_PASSWORD",
+            "MYSQL_RANDOM_ROOT_PASSWORD",
+            "MYSQL_PWD",
+            "mysql_host",
+        ] {
+            assert!(
+                managed_reason(mysql, denied).is_some(),
+                "expected {denied} to be blocked on MySQL"
+            );
+        }
+        assert_eq!(managed_reason(mysql, "TZ"), None);
+        assert_eq!(managed_reason(mysql, "MALLOC_ARENA_MAX"), None);
+
+        let valkey = policy_for_strategy("valkey").expect("valkey policy");
+        for denied in [
+            "VALKEY_PASSWORD",
+            "VALKEYCLI_AUTH",
+            "REDIS_PASSWORD",
+            "REDISCLI_AUTH",
+            "valkey_extra_flags",
+        ] {
+            assert!(
+                managed_reason(valkey, denied).is_some(),
+                "expected {denied} to be blocked on Valkey"
+            );
+        }
+        assert_eq!(managed_reason(valkey, "MALLOC_ARENA_MAX"), None);
     }
 }

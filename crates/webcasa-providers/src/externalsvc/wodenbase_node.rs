@@ -314,6 +314,7 @@ pub struct WodenbaseRestore<'a> {
     pub enable_mcp: bool,
     pub use_ssl: bool,
     pub cancel: &'a CancellationToken,
+    pub gate: Option<&'a dyn webcasa_providers_core::externalsvc::RestoreGate>,
 }
 
 #[derive(Debug, Clone)]
@@ -2298,6 +2299,18 @@ async fn converge_restored_instance_or_rollback(
     }
 }
 
+async fn enter_write_phase_gate(
+    service_id: i32,
+    gate: Option<&dyn webcasa_providers_core::externalsvc::RestoreGate>,
+) -> Result<(), WodenbaseNodeError> {
+    if let Some(gate) = gate {
+        gate.begin_target_writes()
+            .await
+            .map_err(|_| WodenbaseNodeError::Cancelled { service_id })?;
+    }
+    Ok(())
+}
+
 /// Restore a WodenBase native bundle atomically with deadlock-free root
 /// password convergence.
 pub async fn restore_backup(
@@ -2394,6 +2407,7 @@ pub async fn restore_backup(
             expected_sha256.as_deref(),
         )
         .await?;
+        enter_write_phase_gate(req.service_id, req.gate).await?;
         execute_two_phase_volume_swap(docker, &req, &helper.name, &paths, &base_id).await?;
         converge_restored_instance_or_rollback(
             docker,
@@ -2783,5 +2797,40 @@ mod tests {
         assert!(fresh
             .chars()
             .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-'));
+    }
+
+    #[tokio::test]
+    async fn restore_gate_blocks_write_phase_when_cancelled() {
+        struct RejectGate;
+        #[async_trait::async_trait]
+        impl webcasa_providers_core::externalsvc::RestoreGate for RejectGate {
+            fn is_cancelled(&self) -> bool {
+                true
+            }
+            async fn begin_target_writes(
+                &self,
+            ) -> Result<(), webcasa_providers_core::externalsvc::RestoreCancelled> {
+                Err(webcasa_providers_core::externalsvc::RestoreCancelled {
+                    target: "wodenbase-9".to_string(),
+                })
+            }
+        }
+
+        let err = enter_write_phase_gate(9, Some(&RejectGate))
+            .await
+            .expect_err("cancelled gate must refuse entering write phase");
+        assert!(
+            matches!(err, WodenbaseNodeError::Cancelled { service_id: 9 }),
+            "{err:?}"
+        );
+        assert!(
+            enter_write_phase_gate(
+                9,
+                Some(&webcasa_providers_core::externalsvc::NoopRestoreGate)
+            )
+            .await
+            .is_ok()
+        );
+        assert!(enter_write_phase_gate(9, None).await.is_ok());
     }
 }

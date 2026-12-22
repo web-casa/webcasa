@@ -23,6 +23,7 @@ pub mod postgres;
 pub mod prometheus;
 pub mod redis;
 pub mod s3;
+pub mod wodenbase;
 
 use async_trait::async_trait;
 use std::time::Duration;

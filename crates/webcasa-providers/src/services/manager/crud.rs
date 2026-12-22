@@ -950,18 +950,12 @@ impl ExternalServiceManager {
                 service_type: service.service_type.clone(),
             }
         })?;
-        // Create new configuration with updated Docker image
-        if service_type_enum == ServiceType::Mysql {
-            let old_image = old_parameters
-                .get("docker_image")
-                .and_then(serde_json::Value::as_str)
-                .unwrap_or(crate::externalsvc::mysql::DEFAULT_MYSQL_IMAGE);
-            parameter_strategies::validate_mysql_upgrade_image(old_image, &new_docker_image)
-                .map_err(|reason| ExternalServiceError::UpgradeRejected {
-                    id: service_id,
-                    reason,
-                })?;
-        }
+        // Validate upgrade ordering / downgrade guards before touching Docker.
+        validate_service_image_change(service_type_enum, &old_parameters, &new_docker_image)
+            .map_err(|reason| ExternalServiceError::UpgradeRejected {
+                id: service_id,
+                reason,
+            })?;
         let mut persisted_parameters = old_parameters.clone();
         persisted_parameters.insert(
             "docker_image".to_string(),
@@ -1102,21 +1096,16 @@ impl ExternalServiceManager {
                 service_id,
                 reason,
             })?;
-        if service.service_type == "mysql" {
-            if let Some(new_image) = update_params
-                .get("docker_image")
-                .and_then(serde_json::Value::as_str)
-            {
-                let old_image = existing_params
-                    .get("docker_image")
-                    .and_then(serde_json::Value::as_str)
-                    .unwrap_or(crate::externalsvc::mysql::DEFAULT_MYSQL_IMAGE);
-                parameter_strategies::validate_mysql_upgrade_image(old_image, new_image).map_err(
-                    |reason| ExternalServiceError::ParameterValidationFailed {
+        if let Some(new_image) = update_params
+            .get("docker_image")
+            .and_then(serde_json::Value::as_str)
+        {
+            if let Ok(service_type_enum) = ServiceType::from_str(&service.service_type) {
+                validate_service_image_change(service_type_enum, &existing_params, new_image)
+                    .map_err(|reason| ExternalServiceError::ParameterValidationFailed {
                         service_id,
                         reason,
-                    },
-                )?;
+                    })?;
             }
         }
 
@@ -2066,6 +2055,40 @@ fn partial_revocation_reason(
     format!(
         "Could not revoke the storage credentials of project {failed_project} on service {service_id}, so the service and its links were not deleted. {affected}; revoked credentials come back on a project's next deployment. Make sure the service is running and reachable, then delete again: {error}"
     )
+}
+
+/// Shared image-change guard invoked by both `upgrade_service` and
+/// `update_service` so MySQL, Valkey, and MariaDB downgrade/ambiguity checks
+/// cannot be bypassed via the generic update endpoint.
+pub(crate) fn validate_service_image_change(
+    service_type: ServiceType,
+    old_parameters: &HashMap<String, serde_json::Value>,
+    new_image: &str,
+) -> std::result::Result<(), String> {
+    match service_type {
+        ServiceType::Mysql => {
+            let old_image = old_parameters
+                .get("docker_image")
+                .and_then(serde_json::Value::as_str)
+                .unwrap_or(crate::externalsvc::mysql::DEFAULT_MYSQL_IMAGE);
+            parameter_strategies::validate_mysql_upgrade_image(old_image, new_image)
+        }
+        ServiceType::Valkey => {
+            let old_image = old_parameters
+                .get("docker_image")
+                .and_then(serde_json::Value::as_str)
+                .unwrap_or(crate::externalsvc::valkey::DEFAULT_VALKEY_IMAGE);
+            parameter_strategies::validate_valkey_upgrade_image(old_image, new_image)
+        }
+        ServiceType::Mariadb => {
+            let old_image = old_parameters
+                .get("docker_image")
+                .and_then(serde_json::Value::as_str)
+                .unwrap_or(crate::externalsvc::mariadb::MARIADB_DEFAULT_IMAGE);
+            parameter_strategies::validate_mariadb_upgrade_image(old_image, new_image)
+        }
+        _ => Ok(()),
+    }
 }
 
 #[cfg(test)]

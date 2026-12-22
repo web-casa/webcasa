@@ -1,7 +1,7 @@
 export const metadata = {
   title: 'Set Up Managed Services',
   description:
-    'Provision PostgreSQL, MariaDB, Redis, MongoDB, and S3 storage as Docker containers managed by Temps. Link them to projects for automatic credential injection.',
+    'Provision PostgreSQL, MariaDB, MySQL, Redis, Valkey, MongoDB, WodenBase, and S3 storage as Docker containers managed by Temps. Link them to projects for automatic credential injection.',
   alternates: {
     canonical: '/docs/set-up-managed-services',
   },
@@ -27,9 +27,12 @@ Managed services are databases and storage systems that Temps provisions as Dock
 | Service | Default Image | Use case |
 |---------|--------------|----------|
 | **PostgreSQL** | `gotempsh/postgres-walg:18-bookworm` | Primary database with WAL-G streaming backups |
-| **MariaDB** | `mariadb:lts` | MySQL-compatible relational database |
+| **MariaDB** | `ghcr.io/gotempsh/mariadb-walg@sha256:fa4c9247f82c47ace7c1aa9b77010870f4905bbae57c4f0aa24ae6ba3b6cdbf3` (or `mariadb:11.4` / `11.8` / `12.3`) | MySQL-compatible relational database |
+| **MySQL** | `mysql:8.4` | Official MySQL (`8.4` LTS / `9.7` LTS / `26.10`) with upgrade guards |
 | **Redis** | `ghcr.io/gotempsh/redis-walg:8-trixie` | Caching, sessions, pub/sub, and queues |
+| **Valkey** | `valkey/valkey:8.1` | Open-source Redis-compatible cache (`7.2` / `8.1` / `9.2`, forkless snapshots on 9.2) |
 | **MongoDB** | `gotempsh/mongodb-walg:8.0` | Document database |
+| **WodenBase** | `ghcr.io/web-casa/wodenbase:1.1.3` | MySQL 8.0-compatible database with vector, full-text, and graph search plus Server TLS |
 | **S3 Storage** | `rustfs/rustfs:1.0.0` | S3-compatible object storage (`rustfs` by default or `garage`) |
 
 Temps also provides higher-level abstractions built on these services:
@@ -90,8 +93,19 @@ curl -X POST "https://your-temps-instance/api/external-services" \
 | Parameter | Default | Editable after creation |
 |-----------|---------|----------------------|
 | `port` | Auto-assigned from 3306 | Yes |
-| `docker_image` | `mariadb:lts` | Yes |
+| `docker_image` | `ghcr.io/gotempsh/mariadb-walg@sha256:fa4c9247f82c47ace7c1aa9b77010870f4905bbae57c4f0aa24ae6ba3b6cdbf3` (also accepts `mariadb:11.4` / `11.8` / `12.3`) | Yes |
 | `size_profile` | `small` | Yes |
+| `database` | `app` | No (read-only) |
+| `username` | `app` | No (read-only) |
+| `password` | Auto-generated | No (read-only) |
+| `root_password` | Auto-generated | No (read-only) |
+
+**MySQL:**
+
+| Parameter | Default | Editable after creation |
+|-----------|---------|----------------------|
+| `port` | Auto-assigned from 3306 | Yes |
+| `docker_image` | `mysql:8.4` | Yes (explicit numeric tag; major downgrades blocked; `8.x → 26.x` must hop `9.7`) |
 | `database` | `app` | No (read-only) |
 | `username` | `app` | No (read-only) |
 | `password` | Auto-generated | No (read-only) |
@@ -104,6 +118,31 @@ curl -X POST "https://your-temps-instance/api/external-services" \
 | `port` | Auto-assigned from 6379 | Yes |
 | `docker_image` | `ghcr.io/gotempsh/redis-walg:8-trixie` | Yes |
 | `password` | Auto-generated | No (read-only) |
+
+**Valkey:**
+
+| Parameter | Default | Editable after creation |
+|-----------|---------|----------------------|
+| `port` | Auto-assigned from 6379 | Yes |
+| `docker_image` | `valkey/valkey:8.1` | Yes (explicit numeric tag; no downgrades across `7.2` / `8.1` / `9.2`) |
+| `password` | Auto-generated | No (read-only) |
+
+**WodenBase:**
+
+| Parameter | Default | Editable after creation |
+|-----------|---------|----------------------|
+| `port` | Auto-assigned from 8738 | Yes (MySQL 8.0 wire protocol with Server TLS) |
+| `rest_port` | Auto-assigned (container `8739`) | No (auto-allocated, read-only; binds `127.0.0.1` only when REST/MCP is enabled) |
+| `docker_image` | `ghcr.io/web-casa/wodenbase:1.1.3` | Yes |
+| `enable_rest` | `false` | Yes |
+| `enable_mcp` | `false` | Yes |
+| `database` | `app` | No (read-only) |
+| `username` | `app` (reserved system usernames rejected) | No (read-only) |
+| `password` | Auto-generated | No (read-only) |
+| `root_password` | Auto-generated | No (read-only) |
+| `rest_api_key` | Auto-generated when `enable_rest=true` | No (read-only, role-isolated for REST SQL) |
+| `mcp_api_key` | Auto-generated when `enable_mcp=true` | No (read-only, role-isolated for MCP) |
+| `rest_encrypt_key` | Auto-generated internal key | No (internal secret — never returned or displayed in API/UI) |
 
 **MongoDB:**
 

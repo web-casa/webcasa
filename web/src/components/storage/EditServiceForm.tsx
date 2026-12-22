@@ -39,9 +39,13 @@ import { useForm, useWatch } from 'react-hook-form'
 import { toast } from 'sonner'
 import * as z from 'zod'
 import {
+  formatMariadbUpgradeError,
   formatMysqlUpgradeError,
+  formatValkeyUpgradeError,
   getSupportedImages,
+  validateMariadbUpgradeImage,
   validateMysqlUpgradeImage,
+  validateValkeyUpgradeImage,
 } from './UpgradeServiceDialog'
 import {
   ENV_OVERRIDES_PARAMETER,
@@ -247,10 +251,30 @@ export function EditServiceForm({
     control: form.control,
     name: 'parameters.docker_image',
   }) as string | undefined
-  const mysqlImageValidation =
-    service.service_type === 'mysql'
-      ? validateMysqlUpgradeImage(currentDockerImage, dockerImageValue)
-      : ({ ok: true } as const)
+  const imageValidationError = (() => {
+    if (service.service_type === 'mysql') {
+      const check = validateMysqlUpgradeImage(
+        currentDockerImage,
+        dockerImageValue
+      )
+      return check.ok ? null : formatMysqlUpgradeError(check, locale)
+    }
+    if (service.service_type === 'valkey') {
+      const check = validateValkeyUpgradeImage(
+        currentDockerImage,
+        dockerImageValue
+      )
+      return check.ok ? null : formatValkeyUpgradeError(check, locale)
+    }
+    if (service.service_type === 'mariadb') {
+      const check = validateMariadbUpgradeImage(
+        currentDockerImage,
+        dockerImageValue
+      )
+      return check.ok ? null : formatMariadbUpgradeError(check, locale)
+    }
+    return null
+  })()
   const isKnownImage = supportedImages.some((s) => s.image === dockerImageValue)
   const showCustomImage =
     useCustomImage || Boolean(dockerImageValue && !isKnownImage)
@@ -267,14 +291,26 @@ export function EditServiceForm({
   })
 
   const onSubmit = async (values: FormValues) => {
+    const targetImage =
+      typeof values.parameters.docker_image === 'string'
+        ? values.parameters.docker_image
+        : undefined
     if (service.service_type === 'mysql') {
-      const targetImage =
-        typeof values.parameters.docker_image === 'string'
-          ? values.parameters.docker_image
-          : undefined
       const check = validateMysqlUpgradeImage(currentDockerImage, targetImage)
       if (!check.ok) {
         toast.error(formatMysqlUpgradeError(check, locale))
+        return
+      }
+    } else if (service.service_type === 'valkey') {
+      const check = validateValkeyUpgradeImage(currentDockerImage, targetImage)
+      if (!check.ok) {
+        toast.error(formatValkeyUpgradeError(check, locale))
+        return
+      }
+    } else if (service.service_type === 'mariadb') {
+      const check = validateMariadbUpgradeImage(currentDockerImage, targetImage)
+      if (!check.ok) {
+        toast.error(formatMariadbUpgradeError(check, locale))
         return
       }
     }
@@ -427,17 +463,14 @@ export function EditServiceForm({
                             />
                           </FormControl>
                         )}
-                        {!mysqlImageValidation.ok && (
+                        {imageValidationError && (
                           <div
                             role="alert"
                             className="rounded-lg border border-destructive/30 bg-destructive/10 p-3 flex gap-2"
                           >
                             <AlertCircle className="h-4 w-4 text-destructive mt-0.5 flex-shrink-0" />
                             <p className="text-xs text-destructive">
-                              {formatMysqlUpgradeError(
-                                mysqlImageValidation,
-                                locale
-                              )}
+                              {imageValidationError}
                             </p>
                           </div>
                         )}
@@ -595,7 +628,7 @@ export function EditServiceForm({
             disabled={
               updateServiceMut.isPending ||
               !form.formState.isValid ||
-              !mysqlImageValidation.ok
+              imageValidationError !== null
             }
           >
             {updateServiceMut.isPending

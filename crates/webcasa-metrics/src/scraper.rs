@@ -45,14 +45,15 @@ use tracing::{debug, error, info, warn};
 
 use webcasa_config::ConfigService;
 use webcasa_core::EncryptionService;
-use webcasa_entities::{external_services, nodes};
+use webcasa_entities::{external_service_tls, external_services, nodes};
 
 use crate::cache_hit_window::CacheHitWindows;
-use crate::collector::mariadb::MariaDbCollector;
+use crate::collector::mariadb::{MariaDbCollector, MySqlCollector};
 use crate::collector::mongodb::MongoCollector;
 use crate::collector::postgres::PostgresCollector;
 use crate::collector::redis::RedisCollector;
 use crate::collector::s3::S3Collector;
+use crate::collector::wodenbase::WodenBaseCollector;
 use crate::collector::{Collector, CollectorConfig};
 use crate::error::MetricsError;
 use crate::store::{MetricKind, MetricPoint, MetricsStore, SourceKind};
@@ -265,10 +266,10 @@ impl MetricsScraper {
 
         // Where each worker node publishes its services, loaded once for the
         // whole cycle rather than once per service.
-        let (worker_addresses, node_lookup_error) =
-            self.load_worker_data_addresses(&services).await;
-        let worker_addresses = Arc::new(worker_addresses);
-        let node_lookup_error = Arc::new(node_lookup_error);
+        let (worker_addresses, node_lookup_error) = self.load_worker_data_addresses(&services).await;
+        let (worker_addresses, node_lookup_error) = (Arc::new(worker_addresses), Arc::new(node_lookup_error));
+        let (mysql_tls_modes, tls_lookup_error) = self.load_mysql_family_tls_modes(&services).await;
+        let (mysql_tls_modes, tls_lookup_error) = (Arc::new(mysql_tls_modes), Arc::new(tls_lookup_error));
 
         // Semaphore caps concurrent collector tasks to avoid thundering-herd on
         // the DB pool and TimescaleDB chunk locks.
@@ -295,6 +296,8 @@ impl MetricsScraper {
             let encryption = Arc::clone(&self.encryption_service);
             let worker_addresses = Arc::clone(&worker_addresses);
             let node_lookup_error = Arc::clone(&node_lookup_error);
+            let mysql_tls_modes = Arc::clone(&mysql_tls_modes);
+            let tls_lookup_error = Arc::clone(&tls_lookup_error);
             let cluster_primary = self.cluster_primary.clone();
             let cluster_primaries = Arc::clone(&self.cluster_primaries);
             let last_values = Arc::clone(&self.last_scalar_values);
@@ -418,12 +421,15 @@ impl MetricsScraper {
                             collect_with_timeout(RedisCollector::new(), &config).await
                         }
                         "mongodb" => collect_with_timeout(MongoCollector::new(), &config).await,
-                        "mariadb" => {
-                            let mut collector = MariaDbCollector::new();
-                            if let Some(app_user) = mariadb_app_user_connection_string(&params) {
-                                collector = collector.with_fallback_connection_string(app_user);
-                            }
-                            collect_with_timeout(collector, &config).await
+                        "mariadb" | "mysql" | "wodenbase" => {
+                            scrape_mysql_family(
+                                &service_type,
+                                &params,
+                                &config,
+                                &mysql_tls_modes,
+                                tls_lookup_error.as_deref(),
+                            )
+                            .await
                         }
                         // RustFS is S3-compatible: reuse the same collector.
                         "s3" | "rustfs" => collect_with_timeout(S3Collector::new(), &config).await,
@@ -519,6 +525,41 @@ impl MetricsScraper {
             }
         }
     }
+
+    /// TLS modes of all MySQL-family services in this cycle, fetched in one
+    /// query so the scraper never downgrades a TLS-required service to
+    /// plaintext.
+    async fn load_mysql_family_tls_modes(
+        &self,
+        services: &[external_services::Model],
+    ) -> (HashMap<i32, String>, Option<String>) {
+        let ids: Vec<i32> = services
+            .iter()
+            .filter(|s| is_mysql_family(&s.service_type))
+            .map(|s| s.id)
+            .collect();
+        if ids.is_empty() {
+            return (HashMap::new(), None);
+        }
+        match external_service_tls::Entity::find()
+            .filter(external_service_tls::Column::ServiceId.is_in(ids.clone()))
+            .all(self.db.as_ref())
+            .await
+        {
+            Ok(rows) => (
+                rows.into_iter().map(|row| (row.service_id, row.mode)).collect(),
+                None,
+            ),
+            Err(e) => {
+                warn!(
+                    service_ids = ?ids,
+                    "MetricsScraper: failed to load external_service_tls modes; \
+                     MySQL-family services are skipped this cycle: {e}"
+                );
+                (HashMap::new(), Some(e.to_string()))
+            }
+        }
+    }
 }
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
@@ -526,6 +567,112 @@ impl MetricsScraper {
 /// Node id the control plane uses for itself. A service placed there runs
 /// beside the scraper, like one with no node at all.
 const CONTROL_PLANE_NODE_ID: i32 = 0;
+
+/// Account name provisioned for WodenBase least-privilege metric scraping.
+pub(crate) const WODENBASE_METRICS_USER: &str = "wc_metrics";
+
+fn is_mysql_family(service_type: &str) -> bool {
+    matches!(
+        service_type.to_ascii_lowercase().as_str(),
+        "mariadb" | "mysql" | "wodenbase"
+    )
+}
+
+/// Decide whether a MySQL-family metrics scrape must require TLS.
+///
+/// `mode == "required"` always requires TLS (no silent plaintext fallback).
+/// Remote worker nodes with TLS enabled (`mode == "available"`) also require
+/// TLS over the network hop; local/off defaults stay `Preferred`.
+fn should_require_mysql_tls(tls_mode: Option<&str>, is_remote_worker: bool) -> bool {
+    match tls_mode.map(str::trim) {
+        Some(mode) if mode.eq_ignore_ascii_case("required") => true,
+        Some(mode) if is_remote_worker && mode.eq_ignore_ascii_case("available") => true,
+        _ => false,
+    }
+}
+
+fn resolve_mysql_family_require_tls(
+    service_id: i32,
+    service_type: &str,
+    node_id: Option<i32>,
+    tls_modes: &HashMap<i32, String>,
+    tls_lookup_error: Option<&str>,
+) -> Result<bool, ()> {
+    if let Some(lookup_error) = tls_lookup_error {
+        warn!(
+            service_id,
+            service_type,
+            "MetricsScraper: external_service_tls lookup failed ({lookup_error}); \
+             skipping scrape to avoid downgrading TLS"
+        );
+        return Err(());
+    }
+    let is_remote_worker = node_id.is_some_and(|id| id != CONTROL_PLANE_NODE_ID);
+    Ok(should_require_mysql_tls(
+        tls_modes.get(&service_id).map(String::as_str),
+        is_remote_worker,
+    ))
+}
+
+async fn scrape_mysql_family(
+    service_type: &str,
+    params: &ServiceParams,
+    config: &CollectorConfig,
+    tls_modes: &HashMap<i32, String>,
+    tls_lookup_error: Option<&str>,
+) -> Vec<MetricPoint> {
+    let Ok(require_tls) = resolve_mysql_family_require_tls(
+        config.source_id,
+        service_type,
+        config.node_id,
+        tls_modes,
+        tls_lookup_error,
+    ) else {
+        return vec![];
+    };
+    match service_type.to_ascii_lowercase().as_str() {
+        "mariadb" => {
+            let mut collector = MariaDbCollector::new().with_require_tls(require_tls);
+            if let Some(app_user) = mysql_family_app_user_connection_string(params, "3306") {
+                collector = collector.with_fallback_connection_string(app_user);
+            }
+            collect_with_timeout(collector, config).await
+        }
+        "mysql" => {
+            let mut collector = MySqlCollector::new().with_require_tls(require_tls);
+            if let Some(app_user) = mysql_family_app_user_connection_string(params, "3306") {
+                collector = collector.with_fallback_connection_string(app_user);
+            }
+            collect_with_timeout(collector, config).await
+        }
+        "wodenbase" => {
+            let mut collector = WodenBaseCollector::new().with_require_tls(require_tls);
+            if let Some(app_user) = mysql_family_app_user_connection_string(params, "8738") {
+                collector = collector.with_fallback_connection_string(app_user);
+            }
+            collect_with_timeout(collector, config).await
+        }
+        _ => vec![],
+    }
+}
+
+/// Derive the deterministic password for WodenBase's least-privilege
+/// `wc_metrics` account.
+///
+/// Matches the provider provisioning formula byte-for-byte: the first 16 bytes
+/// (32 lowercase hex chars) of
+/// `SHA-256("webcasa-wodenbase-metrics-v1:" + service_name + ":" + root_password)`.
+pub(crate) fn derive_wodenbase_metrics_password(service_name: &str, root_password: &str) -> String {
+    use sha2::{Digest, Sha256};
+
+    let mut hasher = Sha256::new();
+    hasher.update(b"webcasa-wodenbase-metrics-v1:");
+    hasher.update(service_name.as_bytes());
+    hasher.update(b":");
+    hasher.update(root_password.as_bytes());
+    let digest = hasher.finalize();
+    hex::encode(&digest[..16])
+}
 
 /// The address to dial for a service on a worker node: `Ok(None)` for a
 /// service on the control plane, `Err(node_id)` when its worker is unknown.
@@ -799,8 +946,8 @@ fn param_str(params: &ServiceParams, key: &str) -> String {
         .to_string()
 }
 
-/// Host and port of a MariaDB service, with the provider's defaults.
-fn mariadb_host_port(params: &ServiceParams) -> (String, String) {
+/// Host and port of a MySQL-family service, using the engine's default port.
+fn mysql_family_host_port(params: &ServiceParams, default_port: &str) -> (String, String) {
     let host = param_str(params, "host");
     let port = param_str(params, "port");
     (
@@ -810,23 +957,26 @@ fn mariadb_host_port(params: &ServiceParams) -> (String, String) {
             host
         },
         if port.is_empty() {
-            "3306".to_string()
+            default_port.to_string()
         } else {
             port
         },
     )
 }
 
-/// Connection string for a MariaDB service's application user — the
+/// Connection string for a MySQL-family service's application user — the
 /// collector's fallback when the root login is rejected. `None` when the
 /// service has no application credentials.
-fn mariadb_app_user_connection_string(params: &ServiceParams) -> Option<String> {
+fn mysql_family_app_user_connection_string(
+    params: &ServiceParams,
+    default_port: &str,
+) -> Option<String> {
     let username = param_str(params, "username");
     let password = param_str(params, "password");
     if username.is_empty() || password.is_empty() {
         return None;
     }
-    let (host, port) = mariadb_host_port(params);
+    let (host, port) = mysql_family_host_port(params, default_port);
     Some(format!(
         "mysql://{}:{}@{}:{}/",
         urlencoded(&username),
@@ -834,6 +984,14 @@ fn mariadb_app_user_connection_string(params: &ServiceParams) -> Option<String> 
         host,
         port
     ))
+}
+
+/// Connection string for a MariaDB service's application user — the
+/// collector's fallback when the root login is rejected. `None` when the
+/// service has no application credentials.
+#[cfg(test)]
+fn mariadb_app_user_connection_string(params: &ServiceParams) -> Option<String> {
+    mysql_family_app_user_connection_string(params, "3306")
 }
 
 /// Build a connection string for the given external service from its
@@ -953,25 +1111,58 @@ fn build_connection_string(
                 ))
             }
         }
-        // MariaDB: log in as root, the account Temps provisions with, so the
-        // scrape sees every schema (project databases have their own users)
-        // and the replication status. The collector falls back to the
-        // application user — see `mariadb_app_user_connection_string`.
-        "mariadb" => {
+        // MariaDB / MySQL: log in as root, the account Temps provisions with,
+        // so the scrape sees every schema (project databases have their own
+        // users) and replication status. The collector falls back to the
+        // application user — see `mysql_family_app_user_connection_string`.
+        engine @ ("mariadb" | "mysql") => {
+            let (label, default_port) = if engine == "mysql" {
+                ("MySQL", "3306")
+            } else {
+                ("MariaDB", "3306")
+            };
             let root_password = get_str("root_password");
             if root_password.is_empty() {
-                return mariadb_app_user_connection_string(params).ok_or_else(|| {
+                return mysql_family_app_user_connection_string(params, default_port).ok_or_else(
+                    || {
+                        format!(
+                            "Service {}: {label} config has neither root_password nor \
+                             username/password",
+                            service.id
+                        )
+                    },
+                );
+            }
+            let (host, port) = mysql_family_host_port(params, default_port);
+            Ok(format!(
+                "mysql://root:{}@{}:{}/",
+                urlencoded(&root_password),
+                host,
+                port
+            ))
+        }
+        // WodenBase: connect with the least-privilege `wc_metrics` account
+        // (`PROCESS, SHOW DATABASES`, `mysql_native_password`) derived from
+        // `service.name` and `root_password` because `'root'@'localhost'`
+        // rejects bridge TCP connections. Falls back to the app user when
+        // `root_password` is absent or primary auth fails.
+        "wodenbase" => {
+            let root_password = get_str("root_password");
+            if root_password.is_empty() {
+                return mysql_family_app_user_connection_string(params, "8738").ok_or_else(|| {
                     format!(
-                        "Service {}: MariaDB config has neither root_password nor \
+                        "Service {}: WodenBase config has neither root_password nor \
                          username/password",
                         service.id
                     )
                 });
             }
-            let (host, port) = mariadb_host_port(params);
+            let metrics_password = derive_wodenbase_metrics_password(&service.name, &root_password);
+            let (host, port) = mysql_family_host_port(params, "8738");
             Ok(format!(
-                "mysql://root:{}@{}:{}/",
-                urlencoded(&root_password),
+                "mysql://{}:{}@{}:{}/",
+                WODENBASE_METRICS_USER,
+                urlencoded(&metrics_password),
                 host,
                 port
             ))
@@ -1019,28 +1210,22 @@ fn build_connection_string(
 }
 
 /// Percent-encode a string for use in a URI user-info component (username or
-/// password).
+/// password) using RFC 3986 unreserved ASCII bytes only.
 ///
-/// Encodes all characters that are either reserved in the URI user-info
-/// position or could break URI parsing if left bare.  Crucially, `%` itself
-/// is encoded first so that subsequent passes do not double-encode it.
+/// Every non-unreserved byte (including all UTF-8 multi-byte bytes `>= 0x80`)
+/// is encoded as `%XX` with uppercase hex digits.
 pub(crate) fn urlencoded(s: &str) -> String {
-    // Each byte is encoded independently so multi-byte UTF-8 sequences are
-    // handled correctly (each byte gets its own %XX escape).
+    use std::fmt::Write;
+
     let mut out = String::with_capacity(s.len() * 3);
-    for byte in s.as_bytes() {
+    for &byte in s.as_bytes() {
         match byte {
-            b'%' => out.push_str("%25"),
-            b':' => out.push_str("%3A"),
-            b'@' => out.push_str("%40"),
-            b'/' => out.push_str("%2F"),
-            b'#' => out.push_str("%23"),
-            b'?' => out.push_str("%3F"),
-            b' ' => out.push_str("%20"),
-            b'+' => out.push_str("%2B"),
-            b'[' => out.push_str("%5B"),
-            b']' => out.push_str("%5D"),
-            b => out.push(*b as char),
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
+                out.push(byte as char);
+            }
+            _ => {
+                let _ = write!(out, "%{byte:02X}");
+            }
         }
     }
     out
@@ -1754,6 +1939,48 @@ mod tests {
         assert_eq!(urlencoded("a/b"), "a%2Fb");
     }
 
+    #[test]
+    fn urlencoded_roundtrips_non_ascii_and_reserved_chars_through_mysql_url_parser() {
+        let password = "密码测试-café-naïve@:/?#% +[]&=!*'(),";
+        let encoded = urlencoded(password);
+        assert!(
+            encoded
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'~' | b'%')),
+            "encoded password must contain only RFC 3986 unreserved bytes and %: {encoded}"
+        );
+        let url = format!("mysql://wc_metrics:{encoded}@127.0.0.1:8738/");
+        let parsed = crate::collector::mariadb::parse_mysql_url(&url)
+            .expect("urlencoded password must parse cleanly");
+        assert_eq!(parsed.password, password);
+    }
+
+    #[test]
+    fn should_require_mysql_tls_matches_mode_and_placement() {
+        assert!(!should_require_mysql_tls(None, false));
+        assert!(!should_require_mysql_tls(None, true));
+        assert!(!should_require_mysql_tls(Some("off"), false));
+        assert!(!should_require_mysql_tls(Some("off"), true));
+        assert!(!should_require_mysql_tls(Some("available"), false));
+        assert!(should_require_mysql_tls(Some("available"), true));
+        assert!(should_require_mysql_tls(Some("required"), false));
+        assert!(should_require_mysql_tls(Some("required"), true));
+        assert!(should_require_mysql_tls(Some("REQUIRED"), false));
+    }
+
+    #[test]
+    fn resolve_mysql_family_require_tls_fails_closed_on_lookup_error() {
+        let modes = HashMap::from([(1, "required".to_string())]);
+        assert_eq!(
+            resolve_mysql_family_require_tls(1, "mariadb", None, &modes, None),
+            Ok(true)
+        );
+        assert_eq!(
+            resolve_mysql_family_require_tls(1, "mariadb", None, &modes, Some("db down")),
+            Err(())
+        );
+    }
+
     fn params(pairs: &[(&str, &str)]) -> ServiceParams {
         pairs
             .iter()
@@ -1797,6 +2024,75 @@ mod tests {
         let err = build_connection_string(&service, &params(&[]))
             .expect_err("no credentials at all cannot be scraped");
         assert!(err.contains("Service 6"), "error names the service: {err}");
+    }
+
+    #[test]
+    fn mysql_connects_as_root_with_default_3306_and_app_user_fallback() {
+        let service = cluster_service(15, "mysql");
+        let p = params(&[
+            ("username", "app"),
+            ("password", "app:p@ss"),
+            ("root_password", "r00t/pw#"),
+        ]);
+        assert_eq!(
+            build_connection_string(&service, &p),
+            Ok("mysql://root:r00t%2Fpw%23@localhost:3306/".to_string())
+        );
+        assert_eq!(
+            mysql_family_app_user_connection_string(&p, "3306"),
+            Some("mysql://app:app%3Ap%40ss@localhost:3306/".to_string())
+        );
+
+        let app_only = params(&[("host", "10.0.0.2"), ("username", "u"), ("password", "p%1")]);
+        assert_eq!(
+            build_connection_string(&service, &app_only),
+            Ok("mysql://u:p%251@10.0.0.2:3306/".to_string())
+        );
+        let err = build_connection_string(&service, &params(&[]))
+            .expect_err("no credentials must return an error");
+        assert!(err.contains("MySQL") && err.contains("Service 15"), "{err}");
+    }
+
+    #[test]
+    fn wodenbase_uses_default_port_8738_and_supports_fallback() {
+        use sha2::{Digest, Sha256};
+
+        let service = cluster_service(16, "WodenBase");
+        let p = params(&[
+            ("username", "wb_app"),
+            ("password", "pw@123:45"),
+            ("root_password", "wb+root#1"),
+        ]);
+        let expected_hash = Sha256::digest(
+            format!("webcasa-wodenbase-metrics-v1:{}:wb+root#1", service.name).as_bytes(),
+        );
+        let expected_pw = hex::encode(&expected_hash[..16]);
+        assert_eq!(expected_pw.len(), 32);
+        assert_eq!(
+            derive_wodenbase_metrics_password(&service.name, "wb+root#1"),
+            expected_pw
+        );
+        assert_eq!(
+            build_connection_string(&service, &p),
+            Ok(format!("mysql://wc_metrics:{expected_pw}@localhost:8738/"))
+        );
+        assert_eq!(
+            mysql_family_app_user_connection_string(&p, "8738"),
+            Some("mysql://wb_app:pw%40123%3A45@localhost:8738/".to_string())
+        );
+
+        let app_only = params(&[("username", "wb_app"), ("password", "secret/1")]);
+        assert_eq!(
+            build_connection_string(&service, &app_only),
+            Ok("mysql://wb_app:secret%2F1@localhost:8738/".to_string())
+        );
+
+        let err = build_connection_string(&service, &params(&[]))
+            .expect_err("no credentials must return an error");
+        assert!(
+            err.contains("WodenBase") && err.contains("Service 16"),
+            "{err}"
+        );
     }
 
     #[test]

@@ -180,8 +180,9 @@ sea-orm-migration = { version = "2.0.4", default-features = false, features = [
     "runtime-tokio-rustls"
 ] }
 # Used ONLY by user-managed database providers (temps-providers-postgres, temps-providers-mariadb)
-# to connect to user-provisioned database containers, never for the Web.Casa control plane.
-sqlx = { version = "0.8", features = ["postgres", "mysql", "runtime-tokio"] }
+# and user-database metric collectors (webcasa-metrics) to connect to user-provisioned
+# database containers, never for the Web.Casa control plane.
+sqlx = { version = "0.8", features = ["postgres", "mysql", "runtime-tokio", "tls-rustls-aws-lc-rs"] }
 
 # ============================================================================
 # HTTP Framework & Web Server

@@ -68,8 +68,11 @@ Each managed service is backed up with its engine's own tooling:
 
 - **PostgreSQL** - WAL-G or `pg_dump` backups, with point-in-time recovery where WAL archiving is enabled
 - **MariaDB** - Physical backups when the point-in-time tools are available, database dumps otherwise
+- **MySQL** - Streaming `mysqldump` backups with SQL lexical streaming restore
 - **Redis** - RDB snapshots
+- **Valkey** - RDB snapshots for `7.2` / `8.1` / `9.2` (on Valkey 9+, `BGSAVE` with mounted volume reads preserves native RDB magic bytes and `HEXPIRE` metadata)
 - **MongoDB** - Archive dumps
+- **WodenBase** - Native `wodenbase-backup` bundles with SHA-256 verification and three-phase same-volume atomic restore with automatic rollback on failure
 - **Object storage** - Bucket contents
 
 ### Temps Itself
@@ -188,7 +191,7 @@ A restore can be cancelled only while stopping it is safe:
 | In place / point-in-time in place | Preparing and **downloading** the backup | Stops before anything is written. The database keeps its current data and the partial download is deleted. |
 | New service / point-in-time to a new service | Preparing, downloading, provisioning and recovering | Stops and removes the partially created container and volume, so nothing is left behind. |
 
-The separate download phase applies to PostgreSQL (WAL-G and `pg_dump` backups, single-node) and MongoDB archive backups, which are fully staged before the database is touched. Other engines (Redis, MariaDB, object storage, PostgreSQL clusters) write while they read, so in place they can only be cancelled while the restore is still preparing.
+The separate download phase applies to PostgreSQL (WAL-G and `pg_dump` backups, single-node), MongoDB archive backups, **Valkey** (RDB snapshot downloaded before stopping or writing), and **WodenBase** (native `wodenbase-backup` bundles are downloaded, decompressed, and SHA-256 verified in a separate staging phase before downtime or the three-phase atomic volume swap begins, so in-place restores can be cancelled safely before the service is stopped). Other engines (Redis, MariaDB, MySQL, object storage, PostgreSQL clusters) write while they read, so in place they can only be cancelled while the restore is still preparing.
 
 Once an in-place restore starts writing data (or a new service is being registered), **Cancel restore** is replaced by an explanation of why the run can no longer be stopped, and the API answers `409 restore-not-cancellable` for `POST /restore-runs/{id}/cancel`. Cancelled runs end with the status `cancelled`, keep the phase they stopped in, and are recorded in the audit log.
 

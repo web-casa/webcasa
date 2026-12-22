@@ -9177,6 +9177,7 @@ dependencies = [
  "memchr",
  "once_cell",
  "percent-encoding",
+ "rustls",
  "serde",
  "serde_json",
  "sha2 0.10.9",
@@ -9186,6 +9187,7 @@ dependencies = [
  "tokio-stream",
  "tracing",
  "url",
+ "webpki-roots 0.26.11",
 ]
 
 [[package]]
@@ -12406,6 +12408,7 @@ dependencies = [
  "aws-sdk-s3",
  "aws-smithy-http-client",
  "chrono",
+ "hex",
  "libc",
  "mongodb",
  "pem 4.0.0",
@@ -12414,6 +12417,8 @@ dependencies = [
  "sea-orm",
  "serde",
  "serde_json",
+ "sha2 0.11.1",
+ "sqlx 0.8.6",
  "sysinfo",
  "tempfile",
  "testcontainers",

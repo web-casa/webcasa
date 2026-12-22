@@ -16,11 +16,15 @@ describe('serviceMetricsEngine', () => {
       'redis',
       'valkey',
       'mongodb',
+      'mysql',
+      'wodenbase',
       's3',
       'rustfs',
     ] as const) {
       expect(serviceMetricsEngine(engine)).toBe(engine)
     }
+    expect(serviceMetricsEngine('MySQL')).toBe('mysql')
+    expect(serviceMetricsEngine('WodenBase')).toBe('wodenbase')
   })
 
   test('an s3 service running RustFS uses the RustFS layout', () => {

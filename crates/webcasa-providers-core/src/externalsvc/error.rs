@@ -43,6 +43,9 @@ pub enum PostgresUpgradeRejected {
          mandatory pre-upgrade backup."
     )]
     MajorVersionChange { from: u32, to: u32 },
+
+    #[error("{reason}")]
+    Rejected { reason: String },
 }
 
 /// Enabling WAL archiving would restart PostgreSQL, and the caller did not

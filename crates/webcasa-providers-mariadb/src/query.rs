@@ -323,13 +323,22 @@ impl MariaDbSource {
             ssl_mode
         );
 
-        let opts = MySqlConnectOptions::new()
+        let mut opts = MySqlConnectOptions::new()
             .host(host)
             .port(port)
             .username(username)
             .password(password)
             .database(database)
             .ssl_mode(ssl_mode);
+        if dialect == MySqlFamilyDialect::WodenBase {
+            // WodenBase 1.1.3 rejects sqlx-mysql 0.8.6's compound SET
+            // sql_mode/time_zone/NAMES handshake statement with error 1064.
+            opts = opts
+                .pipes_as_concat(false)
+                .no_engine_substitution(false)
+                .timezone(None::<String>)
+                .set_names(false);
+        }
 
         let pool = MySqlPoolOptions::new()
             .max_connections(5)
@@ -833,7 +842,7 @@ impl Queryable for MariaDbSource {
         let limit = options.limit.unwrap_or(100);
         let offset = options.offset.unwrap_or(0);
         sql.push_str(" LIMIT ? OFFSET ?");
-        let sql = with_wire_row_budget(&sql, &columns, options.budget)?;
+        let sql = with_wire_row_budget(&sql, &columns, options.budget, self.dialect)?;
 
         debug!(
             entity = entity_name,
@@ -899,8 +908,7 @@ impl Queryable for MariaDbSource {
                     entity: entity_name.to_string(),
                 }
             })?;
-            let payload = row
-                .try_get::<Option<String>, _>("__temps_row")
+            let payload = decode_bounded_row_payload(&row)
                 .map_err(|_error| {
                     error!(
                         entity = entity_name,
@@ -1185,7 +1193,7 @@ fn mariadb_binary_json_type(data_type: &str) -> bool {
     )
 }
 
-fn mariadb_json_projection(columns: &[MariaQueryColumn]) -> String {
+fn mariadb_json_projection(columns: &[MariaQueryColumn], dialect: MySqlFamilyDialect) -> String {
     let entries = columns.iter().flat_map(|column| {
         let key_hex = column
             .name
@@ -1198,12 +1206,14 @@ fn mariadb_json_projection(columns: &[MariaQueryColumn]) -> String {
         let value = if mariadb_binary_json_type(&column.data_type) {
             format!("TO_BASE64({column_ref})")
         } else if column.data_type == "vector" {
-            // Portable bounded preview across MySQL 9.x/26.10 and MariaDB 11.8+/12.3
-            // without relying on engine-version-specific vector text functions.
+            let vector_to_text = match dialect {
+                MySqlFamilyDialect::MySql | MySqlFamilyDialect::WodenBase => "VECTOR_TO_STRING",
+                MySqlFamilyDialect::MariaDb => "VEC_ToText",
+            };
             format!(
                 "CASE WHEN {column_ref} IS NULL THEN NULL \
                  WHEN OCTET_LENGTH({column_ref}) > 16384 THEN CONCAT('<vector ', OCTET_LENGTH({column_ref}), ' bytes, truncated>') \
-                 ELSE CONCAT('<vector ', OCTET_LENGTH({column_ref}), ' bytes: ', LEFT(TO_BASE64({column_ref}), 128), CASE WHEN LENGTH(TO_BASE64({column_ref})) > 128 THEN '...' ELSE '' END, '>') END"
+                 ELSE LEFT({vector_to_text}({column_ref}), 256) END"
             )
         } else if column.data_type == "bit" {
             format!("CAST({column_ref} AS UNSIGNED)")
@@ -1213,7 +1223,28 @@ fn mariadb_json_projection(columns: &[MariaQueryColumn]) -> String {
         [key, value]
     });
 
-    format!("JSON_OBJECT({})", entries.collect::<Vec<_>>().join(", "))
+    format!("CAST(JSON_OBJECT({}) AS CHAR)", entries.collect::<Vec<_>>().join(", "))
+}
+
+/// Decode `__temps_row` across MariaDB (`LONGTEXT`), MySQL (`VARCHAR`/`JSON`),
+/// and WodenBase (`VARCHAR`/`JSON`). `CAST(JSON_OBJECT(...) AS CHAR)` ensures
+/// wire `VARCHAR` across all three engines; the `JSON` fallback protects
+/// callers even if a server still advertises `ColumnType::Json`.
+fn decode_bounded_row_payload(row: &sqlx::mysql::MySqlRow) -> std::result::Result<Option<String>, sqlx::Error> {
+    use sqlx::{TypeInfo, ValueRef};
+    match row.try_get::<Option<String>, _>("__temps_row") {
+        Ok(value) => Ok(value),
+        Err(err) => {
+            let raw = row.try_get_raw("__temps_row")?;
+            if raw.is_null() {
+                return Ok(None);
+            }
+            if raw.type_info().name().eq_ignore_ascii_case("JSON") {
+                return row.try_get_unchecked::<Option<String>, _>("__temps_row");
+            }
+            Err(err)
+        }
+    }
 }
 
 fn mariadb_column_admission(column: &MariaQueryColumn) -> Result<String> {
@@ -1226,7 +1257,7 @@ fn mariadb_column_admission(column: &MariaQueryColumn) -> Result<String> {
             format!("OCTET_LENGTH({value}) * 6 + 8")
         }
         "json" => format!("JSON_STORAGE_SIZE({value}) * 6 + 8"),
-        "vector" => format!("LEAST(OCTET_LENGTH({value}), 256) + 64"),
+        "vector" => "256 * 6 + 32".to_string(),
         "bool" | "boolean" | "tinyint" | "smallint" | "mediumint" | "int" | "integer"
         | "bigint" | "float" | "double" | "real" | "decimal" | "numeric" | "date" | "datetime"
         | "timestamp" | "time" | "year" | "bit" => "128".to_string(),
@@ -1246,6 +1277,7 @@ fn with_wire_row_budget(
     sql: &str,
     columns: &[MariaQueryColumn],
     budget: QueryBudget,
+    dialect: MySqlFamilyDialect,
 ) -> Result<String> {
     let estimates = columns
         .iter()
@@ -1264,7 +1296,7 @@ fn with_wire_row_budget(
     } else {
         format!("{key_overhead} + {}", estimates.join(" + "))
     };
-    let projection = mariadb_json_projection(columns);
+    let projection = mariadb_json_projection(columns, dialect);
 
     Ok(format!(
         "SELECT CASE WHEN {max_cell} <= {} AND {row_size} <= {} \
@@ -1888,6 +1920,7 @@ mod tests {
             "SELECT * FROM `app`.`users` LIMIT ? OFFSET ?",
             &columns,
             budget,
+            MySqlFamilyDialect::MariaDb,
         )
         .expect("supported schema should build a bounded query");
 
@@ -1896,8 +1929,8 @@ mod tests {
         assert!(sql.contains("JSON_STORAGE_SIZE(__temps_source.`settings`) * 6"));
         assert!(sql.contains("<= 65536"));
         assert!(sql.contains("<= 262144"));
-        assert!(sql.contains("THEN JSON_OBJECT("));
-        assert!(sql.contains("JSON_OBJECT("));
+        assert!(sql.contains("THEN CAST(JSON_OBJECT("));
+        assert!(sql.contains("CAST(JSON_OBJECT("));
         assert_eq!(sql.matches("JSON_OBJECT(").count(), 1);
         assert!(sql.contains("TO_BASE64(__temps_source.`avatar`)"));
         assert!(sql.contains("FROM `app`.`users` LIMIT ? OFFSET ?"));
@@ -1918,6 +1951,7 @@ mod tests {
                 },
             ],
             QueryBudget::default(),
+            MySqlFamilyDialect::MariaDb,
         )
         .expect("spatial and bit columns should remain browsable through bounded encodings");
         assert!(sql.contains("TO_BASE64(__temps_source.`shape`)"));
@@ -1926,21 +1960,80 @@ mod tests {
 
     #[test]
     fn vector_columns_use_bounded_portable_preview_and_dialect_sql() {
-        let sql = with_wire_row_budget(
+        let mariadb_sql = with_wire_row_budget(
             "SELECT * FROM `app`.`embeddings`",
             &[MariaQueryColumn {
                 name: "embedding".to_string(),
                 data_type: "vector".to_string(),
             }],
             QueryBudget::default(),
+            MySqlFamilyDialect::MariaDb,
         )
-        .expect("vector column must be safely browsable");
-        assert!(sql.contains("OCTET_LENGTH(__temps_source.`embedding`) > 16384"), "{sql}");
-        assert!(sql.contains("LEAST(OCTET_LENGTH(__temps_source.`embedding`), 256) + 64"), "{sql}");
+        .expect("vector column must be safely browsable on MariaDB");
         assert!(
-            !sql.contains("GREATEST("),
-            "single-column query must not emit GREATEST(<1 arg>): {sql}"
+            mariadb_sql.contains("OCTET_LENGTH(__temps_source.`embedding`) > 16384"),
+            "{mariadb_sql}"
         );
+        assert!(
+            mariadb_sql.contains("ELSE LEFT(VEC_ToText(__temps_source.`embedding`), 256) END"),
+            "{mariadb_sql}"
+        );
+        assert_eq!(
+            mariadb_sql.matches("VEC_ToText(").count(),
+            1,
+            "MariaDB vector preview must invoke VEC_ToText only once: {mariadb_sql}"
+        );
+        assert!(
+            !mariadb_sql.contains("CHAR_LENGTH("),
+            "vector preview must not repeat conversion for CHAR_LENGTH: {mariadb_sql}"
+        );
+        assert!(
+            !mariadb_sql.contains("VECTOR_TO_STRING"),
+            "MariaDB must use VEC_ToText: {mariadb_sql}"
+        );
+        assert!(
+            mariadb_sql.contains("COALESCE(256 * 6 + 32, 4)"),
+            "{mariadb_sql}"
+        );
+        assert!(
+            !mariadb_sql.contains("GREATEST("),
+            "single-column query must not emit GREATEST(<1 arg>): {mariadb_sql}"
+        );
+
+        for dialect in [MySqlFamilyDialect::MySql, MySqlFamilyDialect::WodenBase] {
+            let sql = with_wire_row_budget(
+                "SELECT * FROM `app`.`embeddings`",
+                &[MariaQueryColumn {
+                    name: "embedding".to_string(),
+                    data_type: "vector".to_string(),
+                }],
+                QueryBudget::default(),
+                dialect,
+            )
+            .expect("vector column must be safely browsable");
+            assert!(
+                sql.contains("OCTET_LENGTH(__temps_source.`embedding`) > 16384"),
+                "{dialect:?}: {sql}"
+            );
+            assert!(
+                sql.contains("ELSE LEFT(VECTOR_TO_STRING(__temps_source.`embedding`), 256) END"),
+                "{dialect:?}: {sql}"
+            );
+            assert_eq!(
+                sql.matches("VECTOR_TO_STRING(").count(),
+                1,
+                "{dialect:?} vector preview must invoke VECTOR_TO_STRING only once: {sql}"
+            );
+            assert!(
+                !sql.contains("CHAR_LENGTH("),
+                "{dialect:?} vector preview must not repeat conversion for CHAR_LENGTH: {sql}"
+            );
+            assert!(
+                !sql.contains("VEC_ToText"),
+                "{dialect:?} must use VECTOR_TO_STRING: {sql}"
+            );
+        }
+
         let multi = with_wire_row_budget(
             "SELECT * FROM `app`.`embeddings`",
             &[
@@ -1954,6 +2047,7 @@ mod tests {
                 },
             ],
             QueryBudget::default(),
+            MySqlFamilyDialect::MariaDb,
         )
         .expect("multi-column query must succeed");
         assert!(
@@ -1987,6 +2081,7 @@ mod tests {
                 data_type: "unregistered_extension_type".to_string(),
             }],
             QueryBudget::default(),
+            MySqlFamilyDialect::MariaDb,
         )
         .expect_err("unknown encodings cannot be safely admitted");
         assert!(matches!(error, DataError::OperationNotSupported(_)));

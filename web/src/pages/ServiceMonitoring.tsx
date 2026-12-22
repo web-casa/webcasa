@@ -121,6 +121,21 @@ import {
   getMariadbPerDatabaseGroups,
   type MetricGroup,
 } from '@/lib/mariadb-metrics'
+import {
+  MYSQL_FLAG_METRICS,
+  MYSQL_METRIC_GROUPS,
+  MYSQL_PER_DATABASE_GROUPS,
+  getMysqlMetricGroups,
+  getMysqlMetricLabel,
+  getMysqlPerDatabaseGroups,
+} from '@/lib/mysql-metrics'
+import {
+  WODENBASE_METRIC_GROUPS,
+  WODENBASE_PER_DATABASE_GROUPS,
+  getWodenbaseMetricGroups,
+  getWodenbaseMetricLabel,
+  getWodenbasePerDatabaseGroups,
+} from '@/lib/wodenbase-metrics'
 
 // ---------------------------------------------------------------------------
 // View-model types (derived from the generated SDK responses)
@@ -526,6 +541,8 @@ function getResourcesGroup(t: TranslateFn): MetricGroup {
 
 function getEngineGroups(engine: EngineKind, t: TranslateFn): MetricGroup[] {
   if (engine === 'mariadb') return getMariadbMetricGroups(t)
+  if (engine === 'mysql') return getMysqlMetricGroups(t)
+  if (engine === 'wodenbase') return getWodenbaseMetricGroups(t)
   return materializeGroups(ENGINE_GROUP_DEFS[engine] ?? [], t)
 }
 
@@ -536,6 +553,8 @@ function getPerDatabaseGroups(
   if (engine === 'postgres')
     return materializeGroups(PG_PER_DATABASE_GROUP_DEFS, t)
   if (engine === 'mariadb') return getMariadbPerDatabaseGroups(t)
+  if (engine === 'mysql') return getMysqlPerDatabaseGroups(t)
+  if (engine === 'wodenbase') return getWodenbasePerDatabaseGroups(t)
   return undefined
 }
 
@@ -553,6 +572,14 @@ const ENGINE_METRICS: Record<EngineKind, string[]> = {
   mariadb: [
     ...MARIADB_METRIC_GROUPS.flatMap((g) => g.metrics),
     ...MARIADB_PER_DATABASE_GROUPS.flatMap((g) => g.metrics),
+  ],
+  mysql: [
+    ...MYSQL_METRIC_GROUPS.flatMap((g) => g.metrics),
+    ...MYSQL_PER_DATABASE_GROUPS.flatMap((g) => g.metrics),
+  ],
+  wodenbase: [
+    ...WODENBASE_METRIC_GROUPS.flatMap((g) => g.metrics),
+    ...WODENBASE_PER_DATABASE_GROUPS.flatMap((g) => g.metrics),
   ],
   s3: (ENGINE_GROUP_DEFS.s3 ?? []).flatMap((g) => g.metrics),
   rustfs: (ENGINE_GROUP_DEFS.rustfs ?? []).flatMap((g) => g.metrics),
@@ -598,6 +625,18 @@ const HERO_METRICS: Record<EngineKind, string[]> = {
     'mariadb.buffer_pool_hit_ratio',
     'mariadb.database_size_bytes',
   ],
+  mysql: [
+    'mysql.connections',
+    'mysql.queries_total',
+    'mysql.buffer_pool_hit_ratio',
+    'mysql.database_size_bytes',
+  ],
+  wodenbase: [
+    'wodenbase.connections',
+    'wodenbase.queries_total',
+    'wodenbase.buffer_pool_hit_ratio',
+    'wodenbase.controlled_memory_bytes',
+  ],
   s3: [
     's3.bucket_count',
     's3.total_size_bytes',
@@ -630,7 +669,7 @@ function formatMetricValue(
   if (name === PG_CACHE_HIT_RATIO_METRIC) return formatPgCacheHitRatio(value)
   const cpu = formatContainerCpuMetric(name, value, t)
   if (cpu !== null) return cpu
-  if (MARIADB_FLAG_METRICS.has(name)) {
+  if (MARIADB_FLAG_METRICS.has(name) || MYSQL_FLAG_METRICS.has(name)) {
     const flag = formatFlagValue(value, t)
     if (flag !== null) return flag
   }
@@ -824,6 +863,10 @@ function labelForMetric(name: string, t: TranslateFn): string {
   if (name === PG_CACHE_HIT_RATIO_METRIC) return pgCacheHitRatioLabel(t)
   const mariadbLabel = getMariadbMetricLabel(name, t)
   if (mariadbLabel) return mariadbLabel
+  const mysqlLabel = getMysqlMetricLabel(name, t)
+  if (mysqlLabel) return mysqlLabel
+  const wodenbaseLabel = getWodenbaseMetricLabel(name, t)
+  if (wodenbaseLabel) return wodenbaseLabel
   const key = METRIC_LABEL_KEYS[name]
   if (key) return t(key)
   const bare = name.replace(/^[a-z0-9]+[._]/, '')

@@ -34,6 +34,11 @@ use tracing::{debug, info};
 ///   connections, buffer pool hit ratio, replication lag and stopped
 ///   replication threads, deadlocks, long-running transactions, redo log waits
 ///   and open file exhaustion.
+/// - `"mysql"` — 10 default rules mirroring MariaDB under the `mysql.*`
+///   namespace.
+/// - `"wodenbase"` — 7 default rules covering connection capacity and refused
+///   connections, controlled memory usage, buffer pool hit ratio, access denied
+///   errors, aborted connects and slow queries under `wodenbase.*`.
 /// - `"mongodb"` — 6 default rules covering connections, queued operations,
 ///   WiredTiger cache pressure, replication buffer pressure, and asserts.
 /// - `"rustfs"` — 3 default rules covering offline nodes and free-capacity
@@ -68,6 +73,8 @@ pub async fn seed_default_rules(
         "redis" => redis_default_seeds(),
         "mongodb" => mongodb_default_seeds(),
         "mariadb" => mariadb_default_seeds(),
+        "mysql" => mysql_default_seeds(),
+        "wodenbase" => wodenbase_default_seeds(),
         "rustfs" => rustfs_default_seeds(),
         _ => {
             debug!(
@@ -705,6 +712,156 @@ pub fn mariadb_default_seeds() -> Vec<RuleSeed> {
     ]
 }
 
+pub fn mysql_default_seeds() -> Vec<RuleSeed> {
+    // Mirrors `mariadb_default_seeds` under the independent `mysql.*`
+    // namespace. One rule per metric: `(service_id, metric_name)` is unique.
+    vec![
+        RuleSeed {
+            name: "Connections near max_connections",
+            metric_name: "mysql.connections_used_ratio",
+            threshold: 0.80,
+            comparator: ">",
+            severity: "warning",
+            for_duration_secs: 120,
+        },
+        RuleSeed {
+            name: "Connections refused at max_connections",
+            metric_name: "mysql.connections_refused_total",
+            threshold: 0.0,
+            comparator: ">",
+            severity: "critical",
+            for_duration_secs: 0,
+        },
+        RuleSeed {
+            name: "Low buffer pool hit ratio",
+            metric_name: "mysql.buffer_pool_hit_ratio",
+            threshold: 0.90,
+            comparator: "<",
+            severity: "warning",
+            for_duration_secs: 300,
+        },
+        RuleSeed {
+            name: "Replication lag",
+            metric_name: "mysql.replication_lag_seconds",
+            threshold: 60.0,
+            comparator: ">",
+            severity: "warning",
+            for_duration_secs: 60,
+        },
+        RuleSeed {
+            name: "Replication stopped (SQL thread)",
+            metric_name: "mysql.replica_sql_running",
+            threshold: 1.0,
+            comparator: "<",
+            severity: "critical",
+            for_duration_secs: 60,
+        },
+        RuleSeed {
+            name: "Replica disconnected from primary (I/O thread)",
+            metric_name: "mysql.replica_io_running",
+            threshold: 1.0,
+            comparator: "<",
+            severity: "critical",
+            for_duration_secs: 120,
+        },
+        RuleSeed {
+            name: "Deadlocks detected",
+            metric_name: "mysql.deadlocks_total",
+            threshold: 0.0,
+            comparator: ">",
+            severity: "warning",
+            for_duration_secs: 0,
+        },
+        RuleSeed {
+            name: "Long-running transaction",
+            metric_name: "mysql.oldest_transaction_seconds",
+            threshold: 600.0,
+            comparator: ">",
+            severity: "warning",
+            for_duration_secs: 60,
+        },
+        RuleSeed {
+            name: "Redo log waits (log buffer too small)",
+            metric_name: "mysql.redo_log_waits_total",
+            threshold: 0.0,
+            comparator: ">",
+            severity: "warning",
+            for_duration_secs: 0,
+        },
+        RuleSeed {
+            name: "Open files near open_files_limit",
+            metric_name: "mysql.open_files_usage_ratio",
+            threshold: 0.85,
+            comparator: ">",
+            severity: "warning",
+            for_duration_secs: 300,
+        },
+    ]
+}
+
+pub fn wodenbase_default_seeds() -> Vec<RuleSeed> {
+    // Targets the metrics emitted by `webcasa_metrics::collector::wodenbase`.
+    // One rule per metric: `(service_id, metric_name)` is unique.
+    vec![
+        RuleSeed {
+            name: "Connections near max_connections",
+            metric_name: "wodenbase.connections_used_ratio",
+            threshold: 0.80,
+            comparator: ">",
+            severity: "warning",
+            for_duration_secs: 120,
+        },
+        RuleSeed {
+            name: "Connections refused at max_connections",
+            metric_name: "wodenbase.connections_refused_total",
+            threshold: 0.0,
+            comparator: ">",
+            severity: "critical",
+            for_duration_secs: 0,
+        },
+        RuleSeed {
+            name: "Controlled memory usage high",
+            metric_name: "wodenbase.controlled_memory_usage_ratio",
+            threshold: 0.85,
+            comparator: ">",
+            severity: "warning",
+            for_duration_secs: 120,
+        },
+        RuleSeed {
+            name: "Low buffer pool hit ratio",
+            metric_name: "wodenbase.buffer_pool_hit_ratio",
+            threshold: 0.90,
+            comparator: "<",
+            severity: "warning",
+            for_duration_secs: 300,
+        },
+        RuleSeed {
+            name: "Access denied errors",
+            metric_name: "wodenbase.access_denied_errors_total",
+            threshold: 10.0,
+            comparator: ">",
+            severity: "warning",
+            for_duration_secs: 60,
+        },
+        RuleSeed {
+            name: "Aborted client connections",
+            metric_name: "wodenbase.aborted_connects_total",
+            threshold: 10.0,
+            comparator: ">",
+            severity: "warning",
+            for_duration_secs: 60,
+        },
+        RuleSeed {
+            name: "Slow queries spike",
+            metric_name: "wodenbase.slow_queries_total",
+            threshold: 5.0,
+            comparator: ">",
+            severity: "warning",
+            for_duration_secs: 60,
+        },
+    ]
+}
+
 fn rustfs_default_seeds() -> Vec<RuleSeed> {
     // The pinned RustFS image exports these exact names through OTLP. Do not use the
     // legacy `s3.*` Prometheus aliases here: RustFS has no functional MinIO
@@ -1051,6 +1208,30 @@ mod tests {
             .map(|s| s.metric_name)
             .collect();
         assert!(seeds.iter().all(|s| !fd.contains(&s.metric_name)));
+    }
+
+    #[test]
+    fn mysql_and_wodenbase_default_seeds_use_independent_unique_namespaces() {
+        let mariadb = mariadb_default_seeds();
+        let mysql = mysql_default_seeds();
+        assert_eq!(mysql.len(), mariadb.len());
+        let mut mysql_names = std::collections::HashSet::new();
+        for (m, b) in mysql.iter().zip(&mariadb) {
+            assert!(m.metric_name.starts_with("mysql."), "{}", m.metric_name);
+            assert_eq!(
+                m.metric_name.strip_prefix("mysql."),
+                b.metric_name.strip_prefix("mariadb.")
+            );
+            assert!(mysql_names.insert(m.metric_name));
+        }
+
+        let wb = wodenbase_default_seeds();
+        assert_eq!(wb.len(), 7);
+        let mut wb_names = std::collections::HashSet::new();
+        for s in &wb {
+            assert!(s.metric_name.starts_with("wodenbase."), "{}", s.metric_name);
+            assert!(wb_names.insert(s.metric_name));
+        }
     }
 
     #[test]

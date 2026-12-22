@@ -76,6 +76,8 @@ pub const WODENBASE_REST_KEY_NAME: &str = "webcasa-rest";
 pub const WODENBASE_MCP_KEY_NAME: &str = "webcasa-mcp";
 pub const WODENBASE_RO_USER: &str = "wc_ro";
 pub const WODENBASE_MCP_RO_USER: &str = "wc_mcp";
+pub const WODENBASE_METRICS_USER: &str = "wc_metrics";
+pub const WODENBASE_DEFAULT_AUTH_PLUGIN: &str = "mysql_native_password";
 
 const DEFAULT_MEMORY_TARGET_MB: i64 = 256;
 const DEFAULT_MEMORY_LIMIT_MB: i64 = 512;
@@ -389,6 +391,7 @@ pub(crate) fn build_wodenbase_container_env(
     let mut env = vec![
         format!("WB_ROOT_PASSWORD={}", parsed.root_password),
         format!("WB_REST_ENCRYPT_KEY={}", parsed.rest_encrypt_key),
+        format!("WB_DEFAULT_AUTH_PLUGIN={WODENBASE_DEFAULT_AUTH_PLUGIN}"),
         format!("WB_TOKIO_WORKERS={workers}"),
         format!("WB_MEMORY_TARGET={mem_target}"),
         format!("WB_MEMORY_LIMIT={mem_limit}"),
@@ -400,6 +403,7 @@ pub(crate) fn build_wodenbase_container_env(
             "WB_MCP_ENABLED={}",
             if parsed.enable_mcp { "ON" } else { "OFF" }
         ),
+        "WB_HTTP_ENABLED=OFF".to_string(),
     ];
 
     if parsed.http_surface_enabled() {
@@ -448,6 +452,11 @@ pub(crate) fn build_wodenbase_container_env(
         ) || upper.starts_with("WB_SSL_")
             || upper.starts_with("WB_REST_")
             || upper.starts_with("WB_MCP_")
+            || upper.starts_with("WB_HTTP_")
+            || upper.starts_with("WB_AI_")
+            || upper.starts_with("WB_BACKUP_")
+            || upper == "WB_AUTH_RSA_PRIVATE_KEY"
+            || upper == "WB_DEFAULT_AUTH_PLUGIN"
     };
     for (k, v) in &parsed.env {
         let upper = k.to_ascii_uppercase();
@@ -766,6 +775,17 @@ fn derive_mcp_readonly_password(service_name: &str, root_password: &str) -> Stri
     hex::encode(&hasher.finalize()[..16])
 }
 
+/// Derive the deterministic password for the least-privilege WodenBase metrics
+/// account (`wc_metrics`). Matches the metrics scraper derivation byte-for-byte.
+pub fn derive_wodenbase_metrics_password(service_name: &str, root_password: &str) -> String {
+    let mut hasher = Sha256::new();
+    hasher.update(b"webcasa-wodenbase-metrics-v1:");
+    hasher.update(service_name.as_bytes());
+    hasher.update(b":");
+    hasher.update(root_password.as_bytes());
+    hex::encode(&hasher.finalize()[..16])
+}
+
 /// Run a single SQL statement inside `container_name` against `127.0.0.1:8738`
 /// as `root` with `MYSQL_PWD` passed via exec env (never on argv).
 pub(crate) async fn exec_wodenbase_root_sql(
@@ -886,7 +906,7 @@ pub(crate) async fn exec_wodenbase_root_sql(
 
 fn is_api_key_missing_error(stderr: &str) -> bool {
     let lower = stderr.to_ascii_lowercase();
-    lower.contains("api key does not exist") || (lower.contains("1105") && lower.contains("api key"))
+    lower.contains("api key does not exist") || lower.contains("unknown api key")
 }
 
 pub(crate) async fn wait_for_wodenbase_sql(
@@ -940,8 +960,39 @@ pub(crate) async fn wait_for_wodenbase_sql(
     }
 }
 
-/// Converge database, app read/write user, `wc_mcp` SELECT-only MCP user, and
-/// (when enabled) `webcasa-rest` / `webcasa-mcp` API keys over loopback TLS.
+fn build_wodenbase_init_sql(
+    database: &str,
+    username: &str,
+    password: &str,
+    mcp_pass: &str,
+    metrics_pass: &str,
+) -> String {
+    let db_ident = escape_sql_ident(database);
+    let user_lit = escape_sql_literal(username);
+    let pass_lit = escape_sql_literal(password);
+    let mcp_pass_lit = escape_sql_literal(mcp_pass);
+    let metrics_pass_lit = escape_sql_literal(metrics_pass);
+
+    format!(
+        "CREATE DATABASE IF NOT EXISTS `{db_ident}`;\n\
+         CREATE USER IF NOT EXISTS '{user_lit}'@'%' IDENTIFIED WITH {WODENBASE_DEFAULT_AUTH_PLUGIN} BY '{pass_lit}';\n\
+         ALTER USER '{user_lit}'@'%' IDENTIFIED WITH {WODENBASE_DEFAULT_AUTH_PLUGIN} BY '{pass_lit}';\n\
+         GRANT ALL PRIVILEGES ON `{db_ident}`.* TO '{user_lit}'@'%';\n\
+         CREATE USER IF NOT EXISTS '{WODENBASE_MCP_RO_USER}'@'%' IDENTIFIED WITH {WODENBASE_DEFAULT_AUTH_PLUGIN} BY '{mcp_pass_lit}';\n\
+         ALTER USER '{WODENBASE_MCP_RO_USER}'@'%' IDENTIFIED WITH {WODENBASE_DEFAULT_AUTH_PLUGIN} BY '{mcp_pass_lit}';\n\
+         REVOKE ALL PRIVILEGES, GRANT OPTION FROM '{WODENBASE_MCP_RO_USER}'@'%';\n\
+         GRANT SELECT ON `{db_ident}`.* TO '{WODENBASE_MCP_RO_USER}'@'%';\n\
+         CREATE USER IF NOT EXISTS '{WODENBASE_METRICS_USER}'@'%' IDENTIFIED WITH {WODENBASE_DEFAULT_AUTH_PLUGIN} BY '{metrics_pass_lit}';\n\
+         ALTER USER '{WODENBASE_METRICS_USER}'@'%' IDENTIFIED WITH {WODENBASE_DEFAULT_AUTH_PLUGIN} BY '{metrics_pass_lit}';\n\
+         REVOKE ALL PRIVILEGES, GRANT OPTION FROM '{WODENBASE_METRICS_USER}'@'%';\n\
+         GRANT PROCESS, SHOW DATABASES, SHOW VIEW ON *.* TO '{WODENBASE_METRICS_USER}'@'%';\n\
+         FLUSH PRIVILEGES;\n"
+    )
+}
+
+/// Converge database, app read/write user, `wc_mcp` SELECT-only MCP user,
+/// `wc_metrics` least-privilege monitoring user, and (when enabled)
+/// `webcasa-rest` / `webcasa-mcp` API keys over loopback TLS.
 /// Leaves `'wc_ro'@'%'` exclusively owned by `ReadonlyQueryService` so the
 /// two subsystems never clobber each other's password.
 ///
@@ -959,23 +1010,9 @@ pub(crate) async fn converge_wodenbase_accounts_and_keys(
     enable_mcp: bool,
     use_ssl: bool,
 ) -> Result<(Option<String>, Option<String>)> {
-    let db_ident = escape_sql_ident(database);
-    let user_lit = escape_sql_literal(username);
-    let pass_lit = escape_sql_literal(password);
     let mcp_pass = derive_mcp_readonly_password(service_name, root_password);
-    let mcp_pass_lit = escape_sql_literal(&mcp_pass);
-
-    let init_sql = format!(
-        "CREATE DATABASE IF NOT EXISTS `{db_ident}`;\n\
-         CREATE USER IF NOT EXISTS '{user_lit}'@'%' IDENTIFIED BY '{pass_lit}';\n\
-         ALTER USER '{user_lit}'@'%' IDENTIFIED BY '{pass_lit}';\n\
-         GRANT ALL PRIVILEGES ON `{db_ident}`.* TO '{user_lit}'@'%';\n\
-         CREATE USER IF NOT EXISTS '{WODENBASE_MCP_RO_USER}'@'%' IDENTIFIED BY '{mcp_pass_lit}';\n\
-         ALTER USER '{WODENBASE_MCP_RO_USER}'@'%' IDENTIFIED BY '{mcp_pass_lit}';\n\
-         REVOKE ALL PRIVILEGES, GRANT OPTION FROM '{WODENBASE_MCP_RO_USER}'@'%';\n\
-         GRANT SELECT ON `{db_ident}`.* TO '{WODENBASE_MCP_RO_USER}'@'%';\n\
-         FLUSH PRIVILEGES;\n"
-    );
+    let metrics_pass = derive_wodenbase_metrics_password(service_name, root_password);
+    let init_sql = build_wodenbase_init_sql(database, username, password, &mcp_pass, &metrics_pass);
 
     let (code, _, stderr) = exec_wodenbase_root_sql(
         docker,
@@ -990,7 +1027,8 @@ pub(crate) async fn converge_wodenbase_accounts_and_keys(
     if code != 0 {
         let redacted = stderr
             .replace(password, "[REDACTED]")
-            .replace(&mcp_pass, "[REDACTED]");
+            .replace(&mcp_pass, "[REDACTED]")
+            .replace(&metrics_pass, "[REDACTED]");
         return Err(EngineError::failed(
             service_name,
             format!("Failed converging WodenBase database/users in '{container_name}' (exit {code}): {}", redacted.trim()),
@@ -1011,6 +1049,16 @@ pub(crate) async fn converge_wodenbase_accounts_and_keys(
             .await?,
         )
     } else {
+        drop_api_key_if_exists(
+            docker,
+            service_name,
+            container_name,
+            root_password,
+            use_ssl,
+            WODENBASE_REST_KEY_NAME,
+            username,
+        )
+        .await?;
         None
     };
 
@@ -1028,10 +1076,58 @@ pub(crate) async fn converge_wodenbase_accounts_and_keys(
             .await?,
         )
     } else {
+        drop_api_key_if_exists(
+            docker,
+            service_name,
+            container_name,
+            root_password,
+            use_ssl,
+            WODENBASE_MCP_KEY_NAME,
+            WODENBASE_MCP_RO_USER,
+        )
+        .await?;
         None
     };
 
     Ok((rest_api_key, mcp_api_key))
+}
+
+fn build_drop_api_key_sql(key_name: &str, owner_user: &str) -> String {
+    let key_lit = escape_sql_literal(key_name);
+    let owner_lit = escape_sql_literal(owner_user);
+    format!("DROP API KEY '{key_lit}' FOR '{owner_lit}'@'%';\n")
+}
+
+async fn drop_api_key_if_exists(
+    docker: &Docker,
+    service_name: &str,
+    container_name: &str,
+    root_password: &str,
+    use_ssl: bool,
+    key_name: &str,
+    owner_user: &str,
+) -> Result<()> {
+    let drop_sql = build_drop_api_key_sql(key_name, owner_user);
+    let (code, _, stderr) = exec_wodenbase_root_sql(
+        docker,
+        service_name,
+        container_name,
+        root_password,
+        use_ssl,
+        false,
+        &drop_sql,
+    )
+    .await?;
+    if code == 0 || is_api_key_missing_error(&stderr) {
+        return Ok(());
+    }
+    Err(EngineError::failed(
+        service_name,
+        format!(
+            "Failed dropping WodenBase API key '{key_name}' for '{owner_user}'@'%' (exit {code}): {}",
+            stderr.trim()
+        ),
+    ))
 }
 
 async fn ensure_api_key(
@@ -1348,6 +1444,12 @@ impl WodenbaseService {
         if find_env_value(env, "WB_ROOT_PASSWORD") != Some(parsed.root_password.as_str()) {
             return false;
         }
+        // Check default auth plugin drift (sqlx-mysql 0.8.6 requires mysql_native_password).
+        if !find_env_value(env, "WB_DEFAULT_AUTH_PLUGIN")
+            .is_some_and(|v| v.trim().eq_ignore_ascii_case(WODENBASE_DEFAULT_AUTH_PLUGIN))
+        {
+            return false;
+        }
 
         // Check REST/MCP toggle drift.
         let desired_rest = if parsed.enable_rest { "ON" } else { "OFF" };
@@ -1357,6 +1459,11 @@ impl WodenbaseService {
         if !live_rest.eq_ignore_ascii_case(desired_rest)
             || !live_mcp.eq_ignore_ascii_case(desired_mcp)
         {
+            return false;
+        }
+        // Treat missing WB_HTTP_ENABLED as ON so legacy containers converge to OFF.
+        let live_http = find_env_value(env, "WB_HTTP_ENABLED").unwrap_or("ON");
+        if !live_http.eq_ignore_ascii_case("OFF") {
             return false;
         }
 
@@ -2341,6 +2448,10 @@ impl ExternalService for WodenbaseService {
         }
     }
 
+    fn defers_target_writes(&self, _backup_location: &str) -> bool {
+        true
+    }
+
     async fn restore_capabilities(
         &self,
         _service_config: ServiceConfig,
@@ -2401,6 +2512,7 @@ impl ExternalService for WodenbaseService {
                     enable_mcp: parsed.enable_mcp,
                     use_ssl,
                     cancel: &cancel,
+                    gate: Some(ctx.gate),
                 },
             )
             .await;
@@ -2670,6 +2782,7 @@ mod tests {
                 .unwrap();
         assert!(off_env.contains(&"WB_REST_ENABLED=OFF".to_string()));
         assert!(off_env.contains(&"WB_MCP_ENABLED=OFF".to_string()));
+        assert!(off_env.contains(&"WB_HTTP_ENABLED=OFF".to_string()));
         assert!(off_env.contains(&"WB_SSL_MODE=on".to_string()));
         assert!(off_env.contains(&"WB_SSL_CERT=/etc/wodenbase/tls/current/server.crt".to_string()));
         assert!(off_env.contains(&"WB_SSL_KEY=/etc/wodenbase/tls/current/server.key".to_string()));
@@ -2684,6 +2797,7 @@ mod tests {
                 .unwrap();
         assert!(on_env.contains(&"WB_REST_ENABLED=ON".to_string()));
         assert!(on_env.contains(&"WB_MCP_ENABLED=ON".to_string()));
+        assert!(on_env.contains(&"WB_HTTP_ENABLED=OFF".to_string()));
         assert!(on_env.contains(&"WB_REST_HOST=0.0.0.0".to_string()));
         assert!(on_env.contains(&"WB_REST_PORT=8739".to_string()));
         assert!(on_env.contains(&"WB_REST_TLS_MODE=required".to_string()));
@@ -2842,9 +2956,9 @@ mod tests {
         ));
 
         // Lowercase + whitespace tuning override normalizes identically to live env.
-        let mut case_cfg = cfg;
+        let mut case_cfg = cfg.clone();
         case_cfg.env = BTreeMap::from([("wb_memory_target".to_string(), " 256 ".to_string())]);
-        let mut case_info = info;
+        let mut case_info = info.clone();
         case_info
             .config
             .as_mut()
@@ -2858,5 +2972,169 @@ mod tests {
         assert!(WodenbaseService::container_matches_desired(
             &case_info, &case_cfg
         ));
+
+        // Legacy containers missing WB_HTTP_ENABLED or setting it to ON must drift.
+        let mut missing_http_info = info.clone();
+        missing_http_info
+            .config
+            .as_mut()
+            .unwrap()
+            .env
+            .as_mut()
+            .unwrap()
+            .retain(|entry| !entry.starts_with("WB_HTTP_ENABLED="));
+        assert!(!WodenbaseService::container_matches_desired(
+            &missing_http_info,
+            &cfg
+        ));
+
+        let mut http_on_info = missing_http_info;
+        http_on_info
+            .config
+            .as_mut()
+            .unwrap()
+            .env
+            .as_mut()
+            .unwrap()
+            .push("WB_HTTP_ENABLED=ON".to_string());
+        assert!(!WodenbaseService::container_matches_desired(
+            &http_on_info,
+            &cfg
+        ));
+    }
+
+    #[test]
+    fn drop_api_key_sql_escapes_literals_and_detects_1105_missing_error() {
+        assert_eq!(
+            build_drop_api_key_sql(WODENBASE_REST_KEY_NAME, "app"),
+            "DROP API KEY 'webcasa-rest' FOR 'app'@'%';\n"
+        );
+        assert_eq!(
+            build_drop_api_key_sql("key'with\\chars", "user'name"),
+            "DROP API KEY 'key''with\\\\chars' FOR 'user''name'@'%';\n"
+        );
+        assert!(is_api_key_missing_error(
+            "ERROR 1105 (HY000): API key does not exist"
+        ));
+        assert!(is_api_key_missing_error(
+            "ERROR 1105: unknown api key 'webcasa-rest'"
+        ));
+        assert!(!is_api_key_missing_error(
+            "ERROR 1105 (HY000): API key store locked"
+        ));
+        assert!(!is_api_key_missing_error(
+            "ERROR 1045 (28000): Access denied for user 'root'@'localhost'"
+        ));
+        assert!(!is_api_key_missing_error(
+            "ERROR 1064 (42000): You have an error in your SQL syntax"
+        ));
+    }
+
+    #[test]
+    fn wodenbase_auth_plugin_metrics_password_and_init_sql() {
+        let master = generate_rest_encrypt_key();
+        let cfg = WodenbaseConfig {
+            host: "localhost".to_string(),
+            port: "8738".to_string(),
+            rest_port: None,
+            database: "app".to_string(),
+            username: "app".to_string(),
+            password: "pw".to_string(),
+            root_password: "root".to_string(),
+            rest_encrypt_key: master,
+            enable_rest: false,
+            enable_mcp: false,
+            docker_image: DEFAULT_WODENBASE_IMAGE.to_string(),
+            container_name: None,
+            resources: None,
+            env: BTreeMap::from([(
+                "WB_DEFAULT_AUTH_PLUGIN".to_string(),
+                "caching_sha2_password".to_string(),
+            )]),
+            server_tls_mode: None,
+            server_tls_material: None,
+        };
+        let env = build_wodenbase_container_env(&cfg, "orders").unwrap();
+        assert_eq!(
+            find_env_value(&env, "WB_DEFAULT_AUTH_PLUGIN"),
+            Some("mysql_native_password")
+        );
+        assert!(env.iter().all(|e| !e.contains("caching_sha2_password")));
+
+        // Verify drift detection flags missing/wrong WB_DEFAULT_AUTH_PLUGIN.
+        let mut info = bollard::models::ContainerInspectResponse {
+            config: Some(bollard::models::ContainerConfig {
+                image: Some(DEFAULT_WODENBASE_IMAGE.to_string()),
+                env: Some(vec![
+                    "WB_ROOT_PASSWORD=root".to_string(),
+                    "WB_REST_ENABLED=OFF".to_string(),
+                    "WB_MCP_ENABLED=OFF".to_string(),
+                    "WB_HTTP_ENABLED=OFF".to_string(),
+                ]),
+                ..Default::default()
+            }),
+            host_config: Some(HostConfig {
+                port_bindings: Some(HashMap::from([(
+                    "8738/tcp".to_string(),
+                    Some(vec![PortBinding {
+                        host_ip: Some("127.0.0.1".to_string()),
+                        host_port: Some("8738".to_string()),
+                    }]),
+                )])),
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let mut clean_cfg = cfg.clone();
+        clean_cfg.env.clear();
+        assert!(!WodenbaseService::container_matches_desired(
+            &info, &clean_cfg
+        ));
+        info.config
+            .as_mut()
+            .unwrap()
+            .env
+            .as_mut()
+            .unwrap()
+            .push("WB_DEFAULT_AUTH_PLUGIN=mysql_native_password".to_string());
+        assert!(WodenbaseService::container_matches_desired(
+            &info, &clean_cfg
+        ));
+
+        // Verify exact SHA-256 derivation formula for wc_metrics.
+        let mut expected = Sha256::new();
+        expected.update(b"webcasa-wodenbase-metrics-v1:orders:root-pw");
+        let expected_hex = hex::encode(&expected.finalize()[..16]);
+        assert_eq!(
+            derive_wodenbase_metrics_password("orders", "root-pw"),
+            expected_hex
+        );
+
+        let sql = build_wodenbase_init_sql("shop", "app", "app-pw", "mcp-pw", "metrics-pw");
+        assert!(sql.contains(
+            "CREATE USER IF NOT EXISTS 'app'@'%' IDENTIFIED WITH mysql_native_password BY 'app-pw';"
+        ));
+        assert!(sql.contains(
+            "ALTER USER 'app'@'%' IDENTIFIED WITH mysql_native_password BY 'app-pw';"
+        ));
+        assert!(sql.contains(
+            "CREATE USER IF NOT EXISTS 'wc_mcp'@'%' IDENTIFIED WITH mysql_native_password BY 'mcp-pw';"
+        ));
+        assert!(sql.contains(
+            "ALTER USER 'wc_mcp'@'%' IDENTIFIED WITH mysql_native_password BY 'mcp-pw';"
+        ));
+        assert!(sql.contains(
+            "CREATE USER IF NOT EXISTS 'wc_metrics'@'%' IDENTIFIED WITH mysql_native_password BY 'metrics-pw';"
+        ));
+        assert!(sql.contains(
+            "ALTER USER 'wc_metrics'@'%' IDENTIFIED WITH mysql_native_password BY 'metrics-pw';"
+        ));
+        assert!(sql.contains("REVOKE ALL PRIVILEGES, GRANT OPTION FROM 'wc_metrics'@'%';"));
+        assert!(sql.contains("GRANT PROCESS, SHOW DATABASES, SHOW VIEW ON *.* TO 'wc_metrics'@'%';"));
+        assert!(!sql.contains("GRANT SELECT ON `shop`.* TO 'wc_metrics'"));
+
+        // Verify defers_target_writes is true so restore stays cancellable before stop.
+        let svc = WodenbaseService::new("orders".to_string(), test_docker());
+        assert!(svc.defers_target_writes("external_services/wodenbase/orders/u/backup.wodenbase.bundle.gz"));
     }
 }

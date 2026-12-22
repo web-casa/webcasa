@@ -3199,3 +3199,52 @@ async fn list_services_skips_legacy_tursodb_rows_without_failing_page() {
         "{err}"
     );
 }
+
+#[test]
+fn validate_service_image_change_blocks_downgrades_across_engines() {
+    let mysql_old = HashMap::from([(
+        "docker_image".to_string(),
+        serde_json::json!("mysql:9.7"),
+    )]);
+    assert!(validate_service_image_change(ServiceType::Mysql, &mysql_old, "mysql:8.4").is_err());
+    assert!(validate_service_image_change(ServiceType::Mysql, &mysql_old, "mysql:26.10").is_ok());
+
+    let valkey_old = HashMap::from([(
+        "docker_image".to_string(),
+        serde_json::json!("valkey/valkey:9.2"),
+    )]);
+    assert!(
+        validate_service_image_change(ServiceType::Valkey, &valkey_old, "valkey/valkey:8.1")
+            .is_err()
+    );
+    assert!(
+        validate_service_image_change(ServiceType::Valkey, &valkey_old, "valkey/valkey:latest")
+            .is_err()
+    );
+    let valkey_latest = HashMap::from([(
+        "docker_image".to_string(),
+        serde_json::json!("valkey/valkey:latest"),
+    )]);
+    assert!(
+        validate_service_image_change(ServiceType::Valkey, &valkey_latest, "valkey/valkey:latest")
+            .is_err()
+    );
+    assert!(
+        validate_service_image_change(ServiceType::Valkey, &valkey_latest, "valkey/valkey:8.1")
+            .is_err()
+    );
+
+    let mariadb_old = HashMap::from([(
+        "docker_image".to_string(),
+        serde_json::json!("mariadb:12.3"),
+    )]);
+    assert!(
+        validate_service_image_change(ServiceType::Mariadb, &mariadb_old, "mariadb:11.8").is_err()
+    );
+    assert!(
+        validate_service_image_change(ServiceType::Mariadb, &mariadb_old, "mariadb:lts").is_err()
+    );
+    assert!(
+        validate_service_image_change(ServiceType::Mariadb, &mariadb_old, "mariadb:12.3").is_ok()
+    );
+}

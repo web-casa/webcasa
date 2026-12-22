@@ -117,6 +117,15 @@ import {
   formatFlagValue,
   getMariadbMetricLabel,
 } from '@/lib/mariadb-metrics'
+import {
+  MYSQL_FLAG_METRICS,
+  MYSQL_METRICS,
+  getMysqlMetricLabel,
+} from '@/lib/mysql-metrics'
+import {
+  WODENBASE_METRICS,
+  getWodenbaseMetricLabel,
+} from '@/lib/wodenbase-metrics'
 
 // ---------------------------------------------------------------------------
 // View-model types (derived from the generated SDK responses)
@@ -215,6 +224,18 @@ const ENGINE_STAT_METRICS: Record<EngineKind, string[]> = {
     'mariadb.queries_total',
     'mariadb.database_size_bytes',
   ],
+  mysql: [
+    'mysql.connections_used_ratio',
+    'mysql.buffer_pool_hit_ratio',
+    'mysql.queries_total',
+    'mysql.database_size_bytes',
+  ],
+  wodenbase: [
+    'wodenbase.controlled_memory_usage_ratio',
+    'wodenbase.buffer_pool_hit_ratio',
+    'wodenbase.queries_total',
+    'wodenbase.database_size_bytes',
+  ],
   s3: [
     's3.bucket_count',
     's3.total_size_bytes',
@@ -254,6 +275,8 @@ const DEFAULT_CHART_METRIC: Record<EngineKind, string> = {
   valkey: 'redis.connected_clients',
   mongodb: 'mongo.connections_current',
   mariadb: 'mariadb.connections',
+  mysql: 'mysql.connections',
+  wodenbase: 'wodenbase.connections',
   s3: 's3.bucket_count',
   rustfs: 'rustfs_cluster_capacity_used_bytes',
   unsupported: CONTAINER_CPU_METRIC,
@@ -356,6 +379,8 @@ const KNOWN_METRICS: Record<EngineKind, string[]> = {
     'mongo.replication_buffer_ratio',
   ],
   mariadb: MARIADB_METRICS,
+  mysql: MYSQL_METRICS,
+  wodenbase: WODENBASE_METRICS,
   s3: [
     's3.bucket_count',
     's3.total_size_bytes',
@@ -400,7 +425,7 @@ function formatMetricValue(
   if (name === PG_CACHE_HIT_RATIO_METRIC) return formatPgCacheHitRatio(value)
   const cpu = formatContainerCpuMetric(name, value, t)
   if (cpu !== null) return cpu
-  if (MARIADB_FLAG_METRICS.has(name)) {
+  if (MARIADB_FLAG_METRICS.has(name) || MYSQL_FLAG_METRICS.has(name)) {
     const flag = formatFlagValue(value, t)
     if (flag !== null) return flag
   }
@@ -610,6 +635,10 @@ function labelForMetric(name: string, t: TranslateFn): string {
   if (name === PG_CACHE_HIT_RATIO_METRIC) return pgCacheHitRatioLabel(t)
   const mariadbLabel = getMariadbMetricLabel(name, t)
   if (mariadbLabel) return mariadbLabel
+  const mysqlLabel = getMysqlMetricLabel(name, t)
+  if (mysqlLabel) return mysqlLabel
+  const wodenbaseLabel = getWodenbaseMetricLabel(name, t)
+  if (wodenbaseLabel) return wodenbaseLabel
   const key = METRIC_LABEL_KEYS[name]
   if (key) return t(key)
   // Strip engine prefix (e.g. "pg.", "redis.", "mongo.", "s3.")
@@ -1315,7 +1344,8 @@ function LiveMetrics({
                     (chartMetric.endsWith('_ratio') ||
                     chartMetric.endsWith('_percent')
                       ? 56
-                      : chartMetric.endsWith('_bytes')
+                      : chartMetric.endsWith('_bytes') ||
+                          chartMetric.endsWith('_bytes_total')
                         ? 60
                         : 44)
                   }

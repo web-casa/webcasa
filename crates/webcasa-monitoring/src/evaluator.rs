@@ -1378,6 +1378,14 @@ pub fn volume_gate(metric_name: &str) -> Option<VolumeGate> {
             "mariadb.buffer_pool_read_requests",
             MARIADB_BUFFER_POOL_MIN_READ_REQUESTS,
         ),
+        "mysql.buffer_pool_hit_ratio" => (
+            "mysql.buffer_pool_read_requests",
+            MARIADB_BUFFER_POOL_MIN_READ_REQUESTS,
+        ),
+        "wodenbase.buffer_pool_hit_ratio" => (
+            "wodenbase.buffer_pool_read_requests",
+            MARIADB_BUFFER_POOL_MIN_READ_REQUESTS,
+        ),
         "proxy.error_rate_percent" | "proxy.request_duration_p99_ms" => {
             ("proxy.requests", PROXY_MIN_REQUESTS_PER_SAMPLE)
         }
@@ -1398,6 +1406,8 @@ fn default_volume_gate(rule: &monitoring_alert_rules::Model) -> Option<VolumeGat
         .into_iter()
         .chain(redis_default_seeds())
         .chain(mariadb_default_seeds())
+        .chain(mysql_default_seeds())
+        .chain(wodenbase_default_seeds())
         .chain(proxy_default_seeds())
         .any(|seed| {
             seed.name == rule.name
@@ -1503,8 +1513,9 @@ fn alarm_type_for_rule(rule: &monitoring_alert_rules::Model) -> AlarmType {
 pub use webcasa_metrics::MetricsError;
 
 use webcasa_alarms::default_rules::{
-    mariadb_default_seeds, node_disk_health_default_seeds, postgres_default_seeds,
-    proxy_default_seeds, redis_default_seeds, seed_node_rules,
+    mariadb_default_seeds, mysql_default_seeds, node_disk_health_default_seeds,
+    postgres_default_seeds, proxy_default_seeds, redis_default_seeds, seed_node_rules,
+    wodenbase_default_seeds,
 };
 pub use webcasa_alarms::default_rules::{
     seed_default_container_rules, seed_default_node_resource_rules,
@@ -1737,6 +1748,43 @@ mod tests {
             MARIADB_BUFFER_POOL_MIN_READ_REQUESTS,
         );
         assert!(meets_volume_gate("mariadb.buffer_pool_hit_ratio", &values));
+    }
+
+    #[test]
+    fn mysql_and_wodenbase_default_seeds_are_unique_and_volume_gated() {
+        let mysql = mysql_default_seeds();
+        assert_eq!(mysql.len(), 10);
+        let mut mysql_names = std::collections::HashSet::new();
+        for s in &mysql {
+            assert!(s.metric_name.starts_with("mysql."), "{}", s.metric_name);
+            assert!(is_known_comparator(s.comparator), "{}", s.metric_name);
+            assert!(mysql_names.insert(s.metric_name), "{}", s.metric_name);
+        }
+
+        let wb = wodenbase_default_seeds();
+        assert_eq!(wb.len(), 7);
+        let mut wb_names = std::collections::HashSet::new();
+        for s in &wb {
+            assert!(s.metric_name.starts_with("wodenbase."), "{}", s.metric_name);
+            assert!(is_known_comparator(s.comparator), "{}", s.metric_name);
+            assert!(wb_names.insert(s.metric_name), "{}", s.metric_name);
+        }
+
+        for (ratio, requests) in [
+            ("mysql.buffer_pool_hit_ratio", "mysql.buffer_pool_read_requests"),
+            (
+                "wodenbase.buffer_pool_hit_ratio",
+                "wodenbase.buffer_pool_read_requests",
+            ),
+        ] {
+            let mut values = HashMap::new();
+            values.insert(ratio.to_string(), 0.2);
+            assert!(!meets_volume_gate(ratio, &values), "{ratio}");
+            values.insert(requests.to_string(), 99.0);
+            assert!(!meets_volume_gate(ratio, &values), "{ratio}");
+            values.insert(requests.to_string(), MARIADB_BUFFER_POOL_MIN_READ_REQUESTS);
+            assert!(meets_volume_gate(ratio, &values), "{ratio}");
+        }
     }
 
     // ── resolve_alarm_context() ─────────────────────────────────────────────────
@@ -2666,6 +2714,8 @@ mod tests {
             .iter()
             .chain(redis_default_seeds().iter())
             .chain(mariadb_default_seeds().iter())
+            .chain(mysql_default_seeds().iter())
+            .chain(wodenbase_default_seeds().iter())
             .chain(proxy_default_seeds().iter())
             .map(|s| s.metric_name)
             .collect();
@@ -2674,6 +2724,8 @@ mod tests {
             "redis.keyspace_hit_ratio",
             "pg.cache_hit_ratio",
             "mariadb.buffer_pool_hit_ratio",
+            "mysql.buffer_pool_hit_ratio",
+            "wodenbase.buffer_pool_hit_ratio",
             "proxy.error_rate_percent",
             "proxy.request_duration_p99_ms",
         ] {

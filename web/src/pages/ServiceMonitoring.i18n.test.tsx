@@ -40,6 +40,11 @@ import {
   getMariadbMetricGroups,
   getMariadbMetricLabel,
 } from '@/lib/mariadb-metrics'
+import { getMysqlMetricGroups, getMysqlMetricLabel } from '@/lib/mysql-metrics'
+import {
+  getWodenbaseMetricGroups,
+  getWodenbaseMetricLabel,
+} from '@/lib/wodenbase-metrics'
 import {
   pgCacheHitRatioDescription,
   pgCacheHitRatioLabel,
@@ -453,6 +458,24 @@ describe('ServiceMonitoring i18n live switching', () => {
       '缓冲池命中率'
     )
 
+    // mysql-metrics helpers
+    expect(getMysqlMetricGroups(zhT)[0]?.title).toBe('连接')
+    expect(getMysqlMetricLabel('mysql.buffer_pool_hit_ratio', zhT)).toBe(
+      '缓冲池命中率'
+    )
+
+    // wodenbase-metrics helpers
+    expect(getWodenbaseMetricGroups(zhT)[3]?.title).toBe('受控内存与缓冲池')
+    expect(
+      getWodenbaseMetricLabel('wodenbase.controlled_memory_usage_ratio', zhT)
+    ).toBe('受控内存使用率')
+    expect(
+      getWodenbaseMetricLabel('wodenbase.buffer_pool_vector_bytes', zhT)
+    ).toBe('缓冲池向量页')
+    expect(
+      getWodenbaseMetricLabel('wodenbase.buffer_pool_zone_map_bytes', zhT)
+    ).toBe('缓冲池 Zone Map 页')
+
     // telemetry-freshness helper
     expect(
       telemetryFreshnessSummary('postgres', ['pg.connections'], '5秒前', zhT)
@@ -475,5 +498,166 @@ describe('ServiceMonitoring i18n live switching', () => {
       '< 小于',
       '≤ 小于或等于',
     ])
+  })
+
+  test('renders independent mysql.* and wodenbase.* views with proper byte, ratio, and flag formatting', async () => {
+    const recentIso = new Date(Date.now() - 8_000).toISOString()
+    mockApi({
+      'GET /external-services/7': () =>
+        jsonResponse({
+          service: {
+            id: 7,
+            name: 'wb-primary',
+            service_type: 'wodenbase',
+            topology: 'standalone',
+          },
+          current_parameters: {},
+        }),
+      'GET /external-services/7/metrics/latest': () =>
+        jsonResponse({
+          'wodenbase.connections': 9,
+          'wodenbase.queries_total': 1234,
+          'wodenbase.buffer_pool_hit_ratio': 0.964,
+          'wodenbase.controlled_memory_bytes': 2 * 1024 * 1024 * 1024,
+          'wodenbase.controlled_memory_usage_ratio': 0.625,
+          'wodenbase.buffer_pool_vector_bytes': 128 * 1024 * 1024,
+          'wodenbase.buffer_pool_zone_map_bytes': 16 * 1024 * 1024,
+          'wodenbase.database_size_bytes': 512 * 1024 * 1024,
+        }),
+      'GET /external-services/7/metrics/status': () =>
+        jsonResponse({ last_received_at: recentIso }),
+      'GET /external-services/7/metrics': () =>
+        jsonResponse([
+          { time: '2026-09-17T15:00:00Z', value: 7 },
+          { time: '2026-09-17T15:05:00Z', value: 9 },
+        ]),
+      'GET /external-services/7/metrics/by-database': () =>
+        jsonResponse({
+          databases: [
+            {
+              database: 'app_wb',
+              metrics: {
+                'wodenbase.database_size_bytes': 512 * 1024 * 1024,
+                'wodenbase.tables': 12,
+              },
+            },
+          ],
+        }),
+      'GET /external-services/7/metrics/alert-rules': () => jsonResponse([]),
+    })
+
+    const wbView = render(
+      <I18nProvider initialPreference="zh-CN">
+        <QueryClientProvider
+          client={
+            new QueryClient({ defaultOptions: { queries: { retry: false } } })
+          }
+        >
+          <BreadcrumbProvider>
+            <MemoryRouter initialEntries={['/storage/7/monitoring']}>
+              <Routes>
+                <Route
+                  path="/storage/:id/monitoring"
+                  element={<ServiceMonitoring />}
+                />
+              </Routes>
+            </MemoryRouter>
+          </BreadcrumbProvider>
+        </QueryClientProvider>
+      </I18nProvider>
+    )
+
+    expect(await screen.findByText('受控内存与缓冲池')).toBeTruthy()
+    expect(screen.getByText('wodenbase.connections')).toBeTruthy()
+    expect(screen.getByText('62.5%')).toBeTruthy()
+    expect(screen.getAllByText('96.4%').length).toBeGreaterThanOrEqual(2)
+    expect(screen.getByText('缓冲池向量页')).toBeTruthy()
+    expect(screen.getByText('缓冲池 Zone Map 页')).toBeTruthy()
+    expect(wbView.container.textContent).toContain('2 GB')
+    expect(wbView.container.textContent).toContain('128 MB')
+    expect(wbView.container.textContent).toContain('16 MB')
+
+    cleanup()
+
+    mockApi({
+      'GET /external-services/8': () =>
+        jsonResponse({
+          service: {
+            id: 8,
+            name: 'mysql-primary',
+            service_type: 'mysql',
+            topology: 'standalone',
+          },
+          current_parameters: {},
+        }),
+      'GET /external-services/8/metrics/latest': () =>
+        jsonResponse({
+          'mysql.connections': 11,
+          'mysql.connections_used_ratio': 0.25,
+          'mysql.buffer_pool_hit_ratio': 0.992,
+          'mysql.queries_total': 450,
+          'mysql.database_size_bytes': 64 * 1024 * 1024,
+          'mysql.replica_io_running': 1,
+          'mysql.replica_sql_running': 0,
+        }),
+      'GET /external-services/8/metrics/status': () =>
+        jsonResponse({ last_received_at: recentIso }),
+      'GET /external-services/8/metrics': () =>
+        jsonResponse([
+          { time: '2026-09-17T15:00:00Z', value: 4 },
+          { time: '2026-09-17T15:05:00Z', value: 5 },
+        ]),
+      'GET /external-services/8/metrics/by-database': () =>
+        jsonResponse({ databases: [] }),
+      'GET /external-services/8/metrics/alert-rules': () => jsonResponse([]),
+    })
+
+    const mysqlCard = render(
+      <I18nProvider initialPreference="zh-CN">
+        <QueryClientProvider
+          client={
+            new QueryClient({ defaultOptions: { queries: { retry: false } } })
+          }
+        >
+          <MemoryRouter>
+            <MonitoringCard serviceId={8} engine="mysql" metricsEnabled />
+          </MemoryRouter>
+        </QueryClientProvider>
+      </I18nProvider>
+    )
+
+    expect(await screen.findByText('25.0%')).toBeTruthy()
+    expect(screen.getByText('99.2%')).toBeTruthy()
+    expect(screen.getByText('450')).toBeTruthy()
+    expect(mysqlCard.container.textContent).toContain('64 MB')
+
+    cleanup()
+
+    render(
+      <I18nProvider initialPreference="zh-CN">
+        <QueryClientProvider
+          client={
+            new QueryClient({ defaultOptions: { queries: { retry: false } } })
+          }
+        >
+          <BreadcrumbProvider>
+            <MemoryRouter initialEntries={['/storage/8/monitoring']}>
+              <Routes>
+                <Route
+                  path="/storage/:id/monitoring"
+                  element={<ServiceMonitoring />}
+                />
+              </Routes>
+            </MemoryRouter>
+          </BreadcrumbProvider>
+        </QueryClientProvider>
+      </I18nProvider>
+    )
+
+    expect(await screen.findByText('mysql.connections')).toBeTruthy()
+    expect(screen.getByText('副本 I/O 线程')).toBeTruthy()
+    expect(screen.getByText('是')).toBeTruthy()
+    expect(screen.getByText('副本 SQL 线程')).toBeTruthy()
+    expect(screen.getByText('否')).toBeTruthy()
   })
 })

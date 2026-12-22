@@ -969,7 +969,18 @@ impl ParameterStrategy for ValkeyParameterStrategy {
                 ));
             }
         }
-        validate_optional_managed_image("valkey", updates)?;
+        if let Some(val) = updates.get("docker_image") {
+            let img = val
+                .as_str()
+                .ok_or_else(|| "Valkey docker_image must be a string".to_string())?;
+            validate_managed_service_image("valkey", img)?;
+            if parse_image_major_minor(img.trim()).is_none() {
+                return Err(format!(
+                    "Valkey docker_image '{img}' must specify an explicit numeric version tag \
+                     (for example 'valkey/valkey:7.2', 'valkey/valkey:8.1', or 'valkey/valkey:9.2')."
+                ));
+            }
+        }
         Ok(())
     }
 
@@ -1164,6 +1175,7 @@ const WODENBASE_RESERVED_USERNAMES: &[&str] = &[
     "root",
     "wc_ro",
     "wc_mcp",
+    "wc_metrics",
     "mysql",
     "mysql.sys",
     "mysql.session",
@@ -1448,6 +1460,7 @@ pub(crate) fn validate_managed_service_image(engine: &str, raw_image: &str) -> R
     }
 
     let allowed_repos: &[&str] = match engine {
+        "mariadb" => return validate_mariadb_image(image),
         "postgres" => &[
             "postgres",
             "docker.io/library/postgres",
@@ -1478,10 +1491,11 @@ pub(crate) fn validate_managed_service_image(engine: &str, raw_image: &str) -> R
     Ok(())
 }
 
-/// Parse the `(major, minor)` numeric pair from a MySQL Docker image tag
-/// (e.g. `mysql:8.4`, `docker.io/library/mysql:9.7.1`, `mysql:26.10@sha256:...`).
+/// Parse the `(major, minor)` numeric pair from an OCI Docker image tag
+/// (e.g. `mysql:8.4`, `docker.io/library/mysql:9.7.1`, `valkey/valkey:9.2-alpine`,
+/// `mysql:26.10@sha256:...`).
 /// Returns `None` for non-numeric tags such as `latest` or `lts`.
-fn parse_mysql_image_version(image: &str) -> Option<(u32, u32)> {
+fn parse_image_major_minor(image: &str) -> Option<(u32, u32)> {
     let without_digest = image.split_once('@').map(|(before, _)| before).unwrap_or(image);
     let (_, tag) = without_digest.rsplit_once(':')?;
     if tag.contains('/') {
@@ -1509,14 +1523,14 @@ pub(crate) fn validate_mysql_upgrade_image(old_image: &str, new_image: &str) -> 
     if old_trimmed == new_trimmed {
         return Ok(());
     }
-    let Some((new_major, new_minor)) = parse_mysql_image_version(new_trimmed) else {
+    let Some((new_major, new_minor)) = parse_image_major_minor(new_trimmed) else {
         return Err(format!(
             "MySQL upgrade target '{new_trimmed}' does not specify an explicit numeric version tag \
              (for example 'mysql:8.4', 'mysql:9.7', or 'mysql:26.10'). Non-numeric tags such as \
              'latest'/'lts' and digest-only references cannot be verified for safe major upgrade ordering."
         ));
     };
-    let Some((old_major, old_minor)) = parse_mysql_image_version(old_trimmed) else {
+    let Some((old_major, old_minor)) = parse_image_major_minor(old_trimmed) else {
         return Err(format!(
             "Current MySQL image '{old_trimmed}' does not specify an explicit numeric version tag; \
              cannot verify upgrade safety to '{new_trimmed}'."
@@ -1536,6 +1550,62 @@ pub(crate) fn validate_mysql_upgrade_image(old_image: &str, new_image: &str) -> 
         ));
     }
     Ok(())
+}
+
+/// Return whether a Valkey image tag parses to `(major, minor) >= (9, 2)`,
+/// indicating support for forkless background snapshots.
+pub fn valkey_supports_forkless(image: &str) -> bool {
+    parse_image_major_minor(image.trim()).is_some_and(|version| version >= (9, 2))
+}
+
+/// Guard Valkey image upgrades:
+/// - `new_image` must pass the Valkey managed image allowlist.
+/// - `new_image` must specify an explicit numeric version tag (rejects
+///   `latest`, `alpine`, and digest-only references even when unchanged).
+/// - Mixed `tag@sha256:...` targets are allowed only as an identical no-op,
+///   because a digest could point to a different version than its tag claims.
+/// - When `old_image != new_image`, `old_image` must also parse to a numeric
+///   `(major, minor)` pair (fail-closed otherwise) and `(major, minor)`
+///   downgrades are rejected.
+pub fn validate_valkey_upgrade_image(old_image: &str, new_image: &str) -> Result<(), String> {
+    let old_trimmed = old_image.trim();
+    let new_trimmed = new_image.trim();
+    validate_managed_service_image("valkey", new_trimmed)?;
+    let Some((new_major, new_minor)) = parse_image_major_minor(new_trimmed) else {
+        return Err(format!(
+            "Valkey upgrade target '{new_trimmed}' does not specify an explicit numeric version \
+             tag (for example 'valkey/valkey:7.2', 'valkey/valkey:8.1', or 'valkey/valkey:9.2'). \
+             Non-numeric tags such as 'latest'/'alpine' and digest-only references cannot be \
+             verified against silent downgrades or major jumps."
+        ));
+    };
+    if old_trimmed == new_trimmed {
+        return Ok(());
+    }
+    if new_trimmed.contains('@') {
+        return Err(format!(
+            "Valkey upgrade target '{new_trimmed}' mixes a tag with an @sha256 digest; \
+             only an identical no-op image reference is allowed when a digest is present."
+        ));
+    }
+    let Some((old_major, old_minor)) = parse_image_major_minor(old_trimmed) else {
+        return Err(format!(
+            "Current Valkey image '{old_trimmed}' does not specify an explicit numeric version \
+             tag; refusing automatic in-place switch to '{new_trimmed}'."
+        ));
+    };
+    if (new_major, new_minor) < (old_major, old_minor) {
+        return Err(format!(
+            "Valkey cannot downgrade from {old_major}.{old_minor} ('{old_trimmed}') to \
+             {new_major}.{new_minor} ('{new_trimmed}')."
+        ));
+    }
+    Ok(())
+}
+
+/// Guard MariaDB image upgrades using the shared MariaDB engine validator.
+pub fn validate_mariadb_upgrade_image(old_image: &str, new_image: &str) -> Result<(), String> {
+    crate::externalsvc::mariadb::validate_mariadb_upgrade_image(old_image, new_image)
 }
 
 fn validate_optional_managed_image(
@@ -1637,6 +1707,120 @@ mod tests {
         // Cross-major downgrades fail closed.
         assert!(validate_mysql_upgrade_image("mysql:9.7", "mysql:8.4").is_err());
         assert!(validate_mysql_upgrade_image("mysql:26.10", "mysql:9.7").is_err());
+    }
+
+    #[test]
+    fn test_valkey_forkless_detection_and_upgrade_guard() {
+        for supported in [
+            "valkey/valkey:9.2",
+            "valkey/valkey:9.2.2",
+            "valkey/valkey:9.2-alpine",
+            "docker.io/valkey/valkey:9.3",
+            "valkey/valkey:10.0",
+            "valkey/valkey:9.2.0@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+        ] {
+            assert!(
+                valkey_supports_forkless(supported),
+                "expected forkless support for {supported}"
+            );
+        }
+        for unsupported in [
+            "valkey/valkey:7.2",
+            "valkey/valkey:8.1",
+            "valkey/valkey:9.0",
+            "valkey/valkey:9.1",
+            "valkey/valkey:9-alpine",
+            "valkey/valkey:latest",
+            "valkey/valkey:alpine",
+            "valkey/valkey@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+        ] {
+            assert!(
+                !valkey_supports_forkless(unsupported),
+                "did not expect forkless support for {unsupported}"
+            );
+        }
+
+        // Valid upgrades and same-(major, minor) refreshes.
+        assert!(validate_valkey_upgrade_image("valkey/valkey:7.2", "valkey/valkey:8.1").is_ok());
+        assert!(validate_valkey_upgrade_image("valkey/valkey:8.1", "valkey/valkey:9.2").is_ok());
+        assert!(validate_valkey_upgrade_image("valkey/valkey:9.2", "valkey/valkey:9.2").is_ok());
+        assert!(validate_valkey_upgrade_image("valkey/valkey:9.2.1", "valkey/valkey:9.2.2").is_ok());
+        let pinned_92 = "valkey/valkey:9.2.0@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+        assert!(validate_valkey_upgrade_image(pinned_92, pinned_92).is_ok());
+
+        // Downgrades, ambiguous old/new images, mixed tag+digest switches, and unlisted targets are rejected.
+        for (old, new) in [
+            ("valkey/valkey:9.2", "valkey/valkey:8.1"),
+            ("valkey/valkey:9.2", "valkey/valkey:7.2"),
+            ("valkey/valkey:8.1", "valkey/valkey:7.2"),
+            ("valkey/valkey:8.1", "valkey/valkey:latest"),
+            ("valkey/valkey:8.1", "valkey/valkey:alpine"),
+            (
+                "valkey/valkey:8.1",
+                "valkey/valkey@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+            ),
+            ("valkey/valkey:8.1", pinned_92),
+            ("valkey/valkey:latest", "valkey/valkey:latest"),
+            ("valkey/valkey:latest", "valkey/valkey:8.1"),
+            ("valkey/valkey:unknown", "valkey/valkey:8.1"),
+            ("valkey/valkey:8.1", "evil/valkey:9.2"),
+        ] {
+            assert!(
+                validate_valkey_upgrade_image(old, new).is_err(),
+                "expected {old} -> {new} to be rejected"
+            );
+        }
+
+        // validate_for_update must reject non-numeric docker_image tags.
+        let latest_update = HashMap::from([(
+            "docker_image".to_string(),
+            JsonValue::String("valkey/valkey:latest".to_string()),
+        )]);
+        assert!(ValkeyParameterStrategy
+            .validate_for_update(&latest_update)
+            .is_err());
+        let numeric_update = HashMap::from([(
+            "docker_image".to_string(),
+            JsonValue::String("valkey/valkey:9.2".to_string()),
+        )]);
+        assert!(ValkeyParameterStrategy
+            .validate_for_update(&numeric_update)
+            .is_ok());
+    }
+
+    #[test]
+    fn test_mariadb_upgrade_guard_and_managed_allowlist() {
+        assert!(validate_managed_service_image("mariadb", "mariadb:11.8").is_ok());
+        assert!(validate_managed_service_image("mariadb", "mariadb:12.3").is_ok());
+        assert!(validate_managed_service_image("mariadb", "mariadb:lts").is_ok());
+        assert!(validate_managed_service_image("mariadb", "mariadb:10.6").is_err());
+
+        assert!(validate_mariadb_upgrade_image("mariadb:11.4", "mariadb:11.8").is_ok());
+        assert!(validate_mariadb_upgrade_image("mariadb:11.8", "mariadb:12.3").is_ok());
+        assert!(validate_mariadb_upgrade_image("mariadb:11.8", "mariadb:11.8").is_ok());
+        assert!(validate_mariadb_upgrade_image("mariadb:lts", "mariadb:lts").is_ok());
+        assert!(validate_mariadb_upgrade_image("mariadb:lts", "mariadb:11.8").is_ok());
+        assert!(validate_mariadb_upgrade_image("mariadb:lts", MARIADB_DEFAULT_IMAGE).is_ok());
+        assert!(validate_mariadb_upgrade_image(MARIADB_DEFAULT_IMAGE, "mariadb:12.3").is_ok());
+
+        for (old, new) in [
+            ("mariadb:12.3", "mariadb:lts"),
+            ("mariadb:11.4", "mariadb:lts"),
+            ("mariadb:12.3", "mariadb:11.8"),
+            ("mariadb:12.3", "mariadb:11.4"),
+            ("mariadb:12.3", MARIADB_DEFAULT_IMAGE),
+            ("mariadb:11.8", "mariadb:11.4"),
+            ("mariadb:11.4", "mariadb:10.6"),
+            (
+                "ghcr.io/gotempsh/mariadb-walg@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+                "mariadb:11.4",
+            ),
+        ] {
+            assert!(
+                validate_mariadb_upgrade_image(old, new).is_err(),
+                "expected MariaDB {old} -> {new} to be rejected"
+            );
+        }
     }
 
     #[test]
@@ -2417,6 +2601,8 @@ mod tests {
             "WC_RO",
             "wc_mcp",
             "Wc_Mcp",
+            "wc_metrics",
+            "Wc_Metrics",
             "mysql",
             "MYSQL",
             "mysql.sys",

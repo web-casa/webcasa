@@ -17,7 +17,7 @@ Web.Casa 2.0 ships as **one stripped Rust binary (`webcasa`)** with an embedded 
 - **Single Binary, Zero External Control-Plane DB** — Runs on an embedded Turso database (`<data_dir>/data/webcasa.db`) with WAL persistence, designed to fit comfortably on a 1–2 vCPU / 2–4 GB VPS.
 - **Pingora Reverse Proxy & Automatic HTTPS** — High-performance Rust edge proxy with zero-downtime route reloads, custom & wildcard domains, and automated Let's Encrypt TLS.
 - **Full Bilingual Console (`en` / `zh-CN`) & Atelier Isometric UI** — Complete English and Simplified Chinese console experience (`Edition 01: Atelier Isometric` warm drafting-paper & cobalt-ink design system) with live switching, 100% self-hosted offline fonts & design tokens, an **Action Center** for cross-project approvals/incidents, deployment **Restore Plan & Pinning**, direct SSH deploy target selection, and offline `webcasa.json` auto-detection.
-- **Git, Dockerfile & Docker Compose Deployments** — Deploy apps locally or across remote hosts, with preview environments, scoped `/run/secrets`, and one-click managed databases (PostgreSQL, Redis, MongoDB, MariaDB).
+- **Git, Dockerfile & Docker Compose Deployments** — Deploy apps locally or across remote hosts, with preview environments, scoped `/run/secrets`, and one-click managed databases (PostgreSQL, MariaDB, MySQL, Redis, Valkey, MongoDB, WodenBase).
 - **Agentless SSH Multi-Host Deployments** — Connect any Linux Docker host over standard SSH (zero remote agent installed):
   - Two-stage TOFU host-key pinning, SSRF protection, and AES-256-GCM encrypted credentials;
   - First-class single-container and pure-`image:` Docker Compose stack deployments with per-service `/run/secrets` isolation and control-plane instance namespacing;

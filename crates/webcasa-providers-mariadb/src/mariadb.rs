@@ -762,6 +762,86 @@ pub fn validate_mariadb_image(image: &str) -> std::result::Result<(), String> {
     validate_immutable_mariadb_image(trimmed)
 }
 
+/// Parse the `(major, minor)` numeric pair from a MariaDB Docker image tag.
+/// Returns `None` for non-numeric tags such as `lts` or digest-only refs.
+fn parse_mariadb_image_version(image: &str) -> Option<(u32, u32)> {
+    let without_digest = image
+        .split_once('@')
+        .map(|(before, _)| before)
+        .unwrap_or(image);
+    let (_, tag) = without_digest.rsplit_once(':')?;
+    if tag.contains('/') {
+        return None;
+    }
+    let mut parts = tag.split(['.', '-', '_']);
+    let major = parts.next()?.parse::<u32>().ok()?;
+    let minor = parts
+        .next()
+        .and_then(|p| p.parse::<u32>().ok())
+        .unwrap_or(0);
+    Some((major, minor))
+}
+
+/// Validate a MariaDB image upgrade target against the current image.
+/// - Identical references are allowed as a no-op after `validate_mariadb_image`.
+/// - Switching to the mutable non-numeric `mariadb:lts` tag is rejected.
+/// - Numeric `(major, minor)` downgrades are rejected (e.g. `12.3 -> 11.8/11.4`).
+/// - Unverifiable digest-only current images (other than the known pinned
+///   `MARIADB_DEFAULT_IMAGE` = 11.4) fail closed when switching images.
+pub fn validate_mariadb_upgrade_image(
+    old_image: &str,
+    new_image: &str,
+) -> std::result::Result<(), String> {
+    let old_trimmed = old_image.trim();
+    let new_trimmed = new_image.trim();
+    validate_mariadb_image(new_trimmed)?;
+    if old_trimmed == new_trimmed {
+        return Ok(());
+    }
+    if new_trimmed == LEGACY_MARIADB_DEFAULT_IMAGE {
+        return Err(format!(
+            "MariaDB cannot switch from '{old_trimmed}' to mutable tag '{LEGACY_MARIADB_DEFAULT_IMAGE}' because its version cannot be verified against a downgrade."
+        ));
+    }
+    if old_trimmed == LEGACY_MARIADB_DEFAULT_IMAGE {
+        if CURATED_MARIADB_OFFICIAL_IMAGES.contains(&new_trimmed)
+            || new_trimmed == MARIADB_DEFAULT_IMAGE
+        {
+            return Ok(());
+        }
+        return Err(format!(
+            "Cannot verify safe MariaDB migration from '{old_trimmed}' to '{new_trimmed}'."
+        ));
+    }
+    let old_version = if old_trimmed == MARIADB_DEFAULT_IMAGE {
+        Some((11, 4))
+    } else {
+        parse_mariadb_image_version(old_trimmed)
+    };
+    let Some((old_major, old_minor)) = old_version else {
+        return Err(format!(
+            "Current MariaDB image '{old_trimmed}' does not specify a verifiable version; refusing automatic switch to '{new_trimmed}'."
+        ));
+    };
+    let new_version = if new_trimmed == MARIADB_DEFAULT_IMAGE {
+        Some((11, 4))
+    } else {
+        parse_mariadb_image_version(new_trimmed)
+    };
+    let Some((new_major, new_minor)) = new_version else {
+        return Err(format!(
+            "MariaDB upgrade target '{new_trimmed}' does not specify a verifiable version; refusing automatic switch from '{old_trimmed}'."
+        ));
+    };
+    if (new_major, new_minor) < (old_major, old_minor) {
+        return Err(format!(
+            "MariaDB cannot downgrade from {old_major}.{old_minor} ('{old_trimmed}') to \
+             {new_major}.{new_minor} ('{new_trimmed}')."
+        ));
+    }
+    Ok(())
+}
+
 fn example_host() -> &'static str {
     "localhost"
 }
@@ -4674,6 +4754,66 @@ impl ExternalService for MariaDbService {
         MARIADB_INTERNAL_PORT.to_string()
     }
 
+    async fn upgrade(&self, old_config: ServiceConfig, new_config: ServiceConfig) -> Result<()> {
+        let reject = |reason: String| {
+            EngineError::UpgradeRejected(
+                webcasa_providers_core::externalsvc::error::PostgresUpgradeRejected::Rejected {
+                    reason,
+                },
+            )
+        };
+        let is_imported = |cfg: &ServiceConfig| {
+            cfg.parameters
+                .get("container_name")
+                .and_then(serde_json::Value::as_str)
+                .is_some_and(|name| !name.trim().is_empty())
+        };
+        let loaded_imported = self
+            .config
+            .read()
+            .await
+            .as_ref()
+            .and_then(|c| c.container_name.as_deref())
+            .is_some_and(|name| !name.trim().is_empty());
+        if loaded_imported || is_imported(&old_config) || is_imported(&new_config) {
+            return Err(reject(format!(
+                "Cannot upgrade imported MariaDB service '{}': imported containers are managed outside Temps",
+                self.name
+            )));
+        }
+
+        let old_image = old_config
+            .parameters
+            .get("docker_image")
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or(MARIADB_DEFAULT_IMAGE);
+        let new_image = new_config
+            .parameters
+            .get("docker_image")
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or(MARIADB_DEFAULT_IMAGE);
+        validate_mariadb_upgrade_image(old_image, new_image).map_err(reject)?;
+
+        let resource_limits = ServiceResourceLimits::from_parameters(&new_config.parameters);
+        if let Err(e) = resource_limits.validate() {
+            return Err(EngineError::invalid_input(
+                &self.name,
+                format!("Invalid resource limits: {}", e),
+            ));
+        }
+        let mariadb_config = self.get_mariadb_config(new_config)?;
+        // `create_container` pulls the target image first and replaces an
+        // existing container through `recreate_preserving_data` (rename-before-
+        // replace, storage/fingerprint verification, automatic rollback on
+        // failure), while keeping `MARIADB_AUTO_UPGRADE=1`, TLS, volumes, and
+        // resource limits intact.
+        self.create_container(&self.docker, &mariadb_config, &resource_limits)
+            .await?;
+        *self.config.write().await = Some(mariadb_config);
+        *self.resource_limits.write().await = resource_limits;
+        Ok(())
+    }
+
     async fn backup_to_s3(
         &self,
         s3_client: &aws_sdk_s3::Client,
@@ -6790,33 +6930,16 @@ mod tests {
 
     // ── Upgrade decision ────────────────────────────────────────────────────
     //
-    // MariaDB does NOT override the ExternalService::upgrade method. The
-    // container runs with MARIADB_AUTO_UPGRADE=1, which performs the
-    // datadir/system-table upgrade automatically on startup after an image
-    // bump (the MariaDB analog of mysql_upgrade). There is therefore no
-    // pg_upgrade-style explicit upgrade orchestration here, and calling
-    // upgrade() returns the trait's default "unsupported" error. A major
-    // version change happens via a container recreate on the new image, not
-    // through this method.
+    // MariaDB implements ExternalService::upgrade using safe recreate_preserving_data
+    // (rename-before-replace + automatic rollback + MARIADB_AUTO_UPGRADE=1),
+    // while refusing imported containers and (major, minor) downgrades.
 
     #[tokio::test]
-    async fn test_upgrade_returns_not_implemented() {
+    async fn test_upgrade_rejects_imported_and_downgrades() {
         let service = mariadb_service_for_tests();
-        let old = ServiceConfig {
+        let imported_old = ServiceConfig {
             name: "pitr-test".to_string(),
             service_type: ServiceType::Mariadb,
-            version: Some("10.11".to_string()),
-            parameters: serde_json::json!({
-                "host": "localhost",
-                "port": "3306",
-                "database": "app",
-                "username": "app",
-                "password": "secretpass",
-                "root_password": "rootpass1",
-                "docker_image": "mariadb:10.11",
-            }),
-        };
-        let new = ServiceConfig {
             version: Some("11.4".to_string()),
             parameters: serde_json::json!({
                 "host": "localhost",
@@ -6826,37 +6949,85 @@ mod tests {
                 "password": "secretpass",
                 "root_password": "rootpass1",
                 "docker_image": "mariadb:11.4",
+                "container_name": "external-mariadb",
             }),
-            ..old.clone()
+        };
+        let target_118 = ServiceConfig {
+            version: Some("11.8".to_string()),
+            parameters: serde_json::json!({
+                "host": "localhost",
+                "port": "3306",
+                "database": "app",
+                "username": "app",
+                "password": "secretpass",
+                "root_password": "rootpass1",
+                "docker_image": "mariadb:11.8",
+            }),
+            ..imported_old.clone()
         };
 
-        // MariaDB relies on MARIADB_AUTO_UPGRADE on recreate, so the explicit
-        // upgrade entrypoint is intentionally the trait default (errors).
-        let result = service.upgrade(old, new).await;
-        assert!(
-            result.is_err(),
-            "MariaDB should not implement explicit in-place upgrade"
-        );
-        let error = result.unwrap_err();
-        assert!(
-            matches!(
-                &error,
-                EngineError::Unsupported {
-                    service,
-                    service_type: ServiceType::Mariadb,
-                    operation: "Upgrade",
-                } if service == "pitr-test"
-            ),
-            "unexpected upgrade error: {error:?}"
-        );
+        let err = service
+            .upgrade(imported_old, target_118)
+            .await
+            .expect_err("imported MariaDB must reject upgrade");
+        assert!(matches!(err, EngineError::UpgradeRejected(_)), "{err:?}");
+
+        let old_123 = ServiceConfig {
+            name: "pitr-test".to_string(),
+            service_type: ServiceType::Mariadb,
+            version: Some("12.3".to_string()),
+            parameters: serde_json::json!({
+                "host": "localhost",
+                "port": "3306",
+                "database": "app",
+                "username": "app",
+                "password": "secretpass",
+                "root_password": "rootpass1",
+                "docker_image": "mariadb:12.3",
+            }),
+        };
+        for bad_target in ["mariadb:11.8", "mariadb:11.4", "mariadb:10.6"] {
+            let new_cfg = ServiceConfig {
+                parameters: serde_json::json!({
+                    "host": "localhost",
+                    "port": "3306",
+                    "database": "app",
+                    "username": "app",
+                    "password": "secretpass",
+                    "root_password": "rootpass1",
+                    "docker_image": bad_target,
+                }),
+                ..old_123.clone()
+            };
+            let err = service
+                .upgrade(old_123.clone(), new_cfg)
+                .await
+                .expect_err("downgrade or uncurated target must be rejected");
+            assert!(
+                matches!(err, EngineError::UpgradeRejected(_)),
+                "{bad_target}: {err:?}"
+            );
+        }
     }
 
     #[test]
     fn test_create_container_env_enables_auto_upgrade() {
-        // Document the upgrade mechanism: MARIADB_AUTO_UPGRADE=1 is the env the
-        // container is created with (see create_container). This is the path by
-        // which version upgrades actually happen.
-        let env_vars = ["MARIADB_AUTO_UPGRADE=1".to_string()];
+        let cfg = MariaDbConfig {
+            host: "localhost".to_string(),
+            port: "3306".to_string(),
+            database: "app".to_string(),
+            username: "app".to_string(),
+            password: "secretpass".to_string(),
+            root_password: "rootpass1".to_string(),
+            docker_image: "mariadb:11.8".to_string(),
+            size_profile: MariaDbSizeProfile::Small,
+            binlog_archive_interval: BinlogArchiveInterval::default(),
+            container_name: None,
+            env_overrides: BTreeMap::new(),
+            server_tls_mode: None,
+            server_tls_material: None,
+        };
+        let env_vars = mariadb_container_env(&cfg);
         assert!(env_vars.contains(&"MARIADB_AUTO_UPGRADE=1".to_string()));
     }
 
@@ -6890,6 +7061,22 @@ mod tests {
         assert!(validate_mariadb_image("mariadb:11.8").is_ok());
         assert!(validate_mariadb_image("mariadb:12.3").is_ok());
         assert!(validate_mariadb_image("mariadb:10.6").is_err());
+
+        // Upgrade guard assertions: no-op allowed, mutable lts target and downgrades rejected.
+        assert!(validate_mariadb_upgrade_image("mariadb:12.3", "mariadb:12.3").is_ok());
+        assert!(validate_mariadb_upgrade_image("mariadb:lts", "mariadb:lts").is_ok());
+        assert!(validate_mariadb_upgrade_image("mariadb:lts", "mariadb:11.8").is_ok());
+        assert!(validate_mariadb_upgrade_image("mariadb:lts", MARIADB_DEFAULT_IMAGE).is_ok());
+        assert!(validate_mariadb_upgrade_image(MARIADB_DEFAULT_IMAGE, "mariadb:11.8").is_ok());
+        assert!(validate_mariadb_upgrade_image("mariadb:11.4", MARIADB_DEFAULT_IMAGE).is_ok());
+        assert!(validate_mariadb_upgrade_image("mariadb:12.3", "mariadb:lts").is_err());
+        assert!(validate_mariadb_upgrade_image("mariadb:12.3", "mariadb:11.8").is_err());
+        assert!(validate_mariadb_upgrade_image("mariadb:12.3", MARIADB_DEFAULT_IMAGE).is_err());
+        assert!(validate_mariadb_upgrade_image(
+            "ghcr.io/gotempsh/mariadb-walg@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+            "mariadb:11.4"
+        )
+        .is_err());
     }
 
     /// Regression guard: `docker_image` was schema-required with no default,

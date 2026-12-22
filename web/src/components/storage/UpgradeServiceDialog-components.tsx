@@ -37,11 +37,15 @@ import { useForm, useWatch } from 'react-hook-form'
 import { toast } from 'sonner'
 import {
   createUpgradeFormSchema,
+  formatMariadbUpgradeError,
   formatMysqlUpgradeError,
+  formatValkeyUpgradeError,
   type UpgradeFormValues,
   getSupportedImages,
   isWalgImage,
+  validateMariadbUpgradeImage,
   validateMysqlUpgradeImage,
+  validateValkeyUpgradeImage,
   type UpgradeServiceDialogProps,
 } from './UpgradeServiceDialog-shared'
 
@@ -100,10 +104,21 @@ export function UpgradeServiceDialog({
     control: form.control,
     name: 'docker_image',
   })
-  const mysqlValidation =
-    serviceType === 'mysql'
-      ? validateMysqlUpgradeImage(currentImage, selectedImage)
-      : ({ ok: true } as const)
+  const imageValidationError = (() => {
+    if (serviceType === 'mysql') {
+      const check = validateMysqlUpgradeImage(currentImage, selectedImage)
+      return check.ok ? null : formatMysqlUpgradeError(check, locale)
+    }
+    if (serviceType === 'valkey') {
+      const check = validateValkeyUpgradeImage(currentImage, selectedImage)
+      return check.ok ? null : formatValkeyUpgradeError(check, locale)
+    }
+    if (serviceType === 'mariadb') {
+      const check = validateMariadbUpgradeImage(currentImage, selectedImage)
+      return check.ok ? null : formatMariadbUpgradeError(check, locale)
+    }
+    return null
+  })()
 
   // Track whether the user picked "Custom" from the select
   const isCustom =
@@ -138,6 +153,24 @@ export function UpgradeServiceDialog({
       const check = validateMysqlUpgradeImage(currentImage, values.docker_image)
       if (!check.ok) {
         toast.error(formatMysqlUpgradeError(check, locale))
+        return
+      }
+    } else if (serviceType === 'valkey') {
+      const check = validateValkeyUpgradeImage(
+        currentImage,
+        values.docker_image
+      )
+      if (!check.ok) {
+        toast.error(formatValkeyUpgradeError(check, locale))
+        return
+      }
+    } else if (serviceType === 'mariadb') {
+      const check = validateMariadbUpgradeImage(
+        currentImage,
+        values.docker_image
+      )
+      if (!check.ok) {
+        toast.error(formatMariadbUpgradeError(check, locale))
         return
       }
     }
@@ -271,14 +304,14 @@ export function UpgradeServiceDialog({
               />
             )}
 
-            {!mysqlValidation.ok && (
+            {imageValidationError && (
               <div
                 role="alert"
                 className="rounded-lg border border-destructive/30 bg-destructive/10 p-3 flex gap-2"
               >
                 <AlertCircle className="h-4 w-4 text-destructive mt-0.5 flex-shrink-0" />
                 <p className="text-xs text-destructive">
-                  {formatMysqlUpgradeError(mysqlValidation, locale)}
+                  {imageValidationError}
                 </p>
               </div>
             )}
@@ -318,7 +351,7 @@ export function UpgradeServiceDialog({
                 disabled={
                   upgradeService.isPending ||
                   !selectedImage ||
-                  !mysqlValidation.ok
+                  imageValidationError !== null
                 }
               >
                 {upgradeService.isPending && (

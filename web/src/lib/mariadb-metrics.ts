@@ -97,6 +97,7 @@ const MARIADB_METRIC_GROUP_DEFS: MetricGroupDefinition[] = [
       'mariadb.buffer_pool_dirty_bytes',
       'mariadb.buffer_pool_dirty_ratio',
       'mariadb.buffer_pool_wait_free_total',
+      'mariadb.buffer_pool_read_requests',
     ],
   },
   {
@@ -289,6 +290,8 @@ const MARIADB_METRIC_LABEL_KEYS: Record<string, TranslationKey> = {
     'mariadbMetrics.label.bufferPoolDirtyRatio',
   'mariadb.buffer_pool_wait_free_total':
     'mariadbMetrics.label.bufferPoolWaitFreeTotal',
+  'mariadb.buffer_pool_read_requests':
+    'mariadbMetrics.label.bufferPoolReadRequests',
   'mariadb.innodb_data_read_bytes_total':
     'mariadbMetrics.label.innodbDataReadBytesTotal',
   'mariadb.innodb_data_written_bytes_total':

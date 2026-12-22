@@ -13,12 +13,13 @@ pub mod store;
 pub mod worker_report;
 
 // Re-exports for convenient use by downstream crates.
-pub use collector::mariadb::MariaDbCollector;
+pub use collector::mariadb::{MariaDbCollector, MySqlCollector};
 pub use collector::mongodb::MongoCollector;
 pub use collector::node::{NodeMetricsCollector, NodeMetricsScope, HOST_METRIC_NAMES};
 pub use collector::postgres::PostgresCollector;
 pub use collector::redis::RedisCollector;
 pub use collector::s3::S3Collector;
+pub use collector::wodenbase::WodenBaseCollector;
 pub use collector::{Collector, CollectorConfig};
 pub use error::MetricsError;
 pub use node_sampler::NodeMetricsSampler;

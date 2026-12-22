@@ -3806,6 +3806,7 @@ async fn run_restore_inner(
                     &s3_credentials.bucket_name,
                     &backup_model.s3_location,
                     &cancel,
+                    &gate,
                 )
                 .await
                 .map_err(|reason| RestoreError::ExternalService { reason })
@@ -5726,6 +5727,7 @@ async fn run_wodenbase_in_place_restore(
     bucket: &str,
     backup_location: &str,
     cancel: &tokio_util::sync::CancellationToken,
+    gate: &dyn webcasa_providers::externalsvc::RestoreGate,
 ) -> Result<(), String> {
     use webcasa_providers::externalsvc::wodenbase::{
         container_env_has_wodenbase_tls, sync_container_root_password_env,
@@ -5817,6 +5819,7 @@ async fn run_wodenbase_in_place_restore(
             enable_mcp: input.enable_mcp,
             use_ssl,
             cancel,
+            gate: Some(gate),
         },
     )
     .await
@@ -10437,5 +10440,22 @@ mod tests {
         let meta_key = crate::engines::v2_common::derive_metadata_key(&s3_key);
         assert!(meta_key.ends_with("/uuid-1/metadata.json"), "{meta_key}");
         assert!(!meta_key.contains(BUNDLE_FILE_SUFFIX));
+
+        let docker = Arc::new(
+            bollard::Docker::connect_with_http(
+                "http://127.0.0.1:1",
+                1,
+                bollard::API_DEFAULT_VERSION,
+            )
+            .expect("http docker client"),
+        );
+        let svc = webcasa_providers::externalsvc::wodenbase::WodenbaseService::new(
+            "orders".to_string(),
+            docker,
+        );
+        assert!(webcasa_providers::externalsvc::ExternalService::defers_target_writes(
+            &svc,
+            &full_uri
+        ));
     }
 }

@@ -4,12 +4,16 @@
 import { describe, expect, test } from 'bun:test'
 import {
   createUpgradeFormSchema,
+  formatMariadbUpgradeError,
   formatMysqlUpgradeError,
+  formatValkeyUpgradeError,
   getSupportedImages,
   isSkippedMysqlMajorUpgrade,
   isWalgImage,
   parseMysqlImageVersion,
+  validateMariadbUpgradeImage,
   validateMysqlUpgradeImage,
+  validateValkeyUpgradeImage,
 } from './UpgradeServiceDialog-shared'
 
 describe('getSupportedImages', () => {
@@ -82,6 +86,216 @@ describe('getSupportedImages', () => {
     expect(getSupportedImages('mysql', 'mysql:9.7').map((i) => i.image)).toEqual(
       ['mysql:26.10', 'mysql:9.7', 'mysql:8.4']
     )
+  })
+
+  test('filters downgrade candidates for Valkey and MariaDB when currentImage has a numeric version', () => {
+    expect(
+      getSupportedImages('valkey', 'valkey/valkey:9.2').map((i) => i.image)
+    ).toEqual(['valkey/valkey:9.2'])
+    expect(
+      getSupportedImages('valkey', 'valkey/valkey:8.1').map((i) => i.image)
+    ).toEqual(['valkey/valkey:9.2', 'valkey/valkey:8.1'])
+    expect(
+      getSupportedImages('valkey', 'valkey/valkey:latest').map((i) => i.image)
+    ).toEqual(['valkey/valkey:9.2', 'valkey/valkey:8.1', 'valkey/valkey:7.2'])
+
+    expect(
+      getSupportedImages('mariadb', 'mariadb:12.3').map((i) => i.image)
+    ).toEqual(['mariadb:12.3'])
+    expect(
+      getSupportedImages('mariadb', 'mariadb:11.8').map((i) => i.image)
+    ).toEqual(['mariadb:12.3', 'mariadb:11.8'])
+    expect(
+      getSupportedImages('mariadb', 'mariadb:lts').map((i) => i.image)
+    ).toEqual(['mariadb:12.3', 'mariadb:11.8', 'mariadb:11.4'])
+  })
+})
+
+describe('validateValkeyUpgradeImage', () => {
+  test('allows identical pinned images, empty target, and forward upgrades', () => {
+    expect(
+      validateValkeyUpgradeImage('valkey/valkey:8.1', 'valkey/valkey:8.1')
+    ).toEqual({ ok: true })
+    expect(
+      validateValkeyUpgradeImage('valkey/valkey:8.1', '  valkey/valkey:8.1  ')
+    ).toEqual({ ok: true })
+    expect(validateValkeyUpgradeImage('valkey/valkey:8.1', '')).toEqual({
+      ok: true,
+    })
+    expect(
+      validateValkeyUpgradeImage('valkey/valkey:7.2', 'valkey/valkey:8.1')
+    ).toEqual({ ok: true })
+    expect(
+      validateValkeyUpgradeImage('valkey/valkey:8.1', 'valkey/valkey:9.2')
+    ).toEqual({ ok: true })
+    expect(
+      validateValkeyUpgradeImage(
+        'valkey/valkey:8.1',
+        'docker.io/valkey/valkey:9.2'
+      )
+    ).toEqual({ ok: true })
+    expect(
+      validateValkeyUpgradeImage(
+        'valkey/valkey:8.1',
+        'valkey/valkey:9.2-alpine'
+      )
+    ).toEqual({ ok: true })
+    expect(validateValkeyUpgradeImage('', 'valkey/valkey:8.1')).toEqual({
+      ok: true,
+    })
+  })
+
+  test('rejects disallowed repositories', () => {
+    for (const target of [
+      'evil.example/valkey/valkey:9.2',
+      'evil/valkey:9.2',
+      'redis:7.4',
+      'localhost:5000/valkey/valkey:8.1',
+    ]) {
+      const result = validateValkeyUpgradeImage('valkey/valkey:8.1', target)
+      expect(result.ok).toBe(false)
+      if (!result.ok) {
+        expect(result.code).toBe('disallowed_repo')
+        expect(formatValkeyUpgradeError(result, 'en')).toContain('allowlist')
+        expect(formatValkeyUpgradeError(result, 'zh-CN')).toContain('白名单')
+      }
+    }
+  })
+
+  test('rejects unversioned tags even when currentImage equals targetImage', () => {
+    for (const target of [
+      'valkey/valkey:latest',
+      'valkey/valkey:alpine',
+      'valkey/valkey@sha256:abcdef0123456789',
+      'valkey/valkey',
+    ]) {
+      for (const current of ['valkey/valkey:8.1', target]) {
+        const result = validateValkeyUpgradeImage(current, target)
+        expect(result.ok).toBe(false)
+        if (!result.ok) {
+          expect(result.code).toBe('unversioned')
+          expect(formatValkeyUpgradeError(result, 'en')).toContain('numeric')
+          expect(formatValkeyUpgradeError(result, 'zh-CN')).toContain(
+            '数字版本标签'
+          )
+        }
+      }
+    }
+  })
+
+  test('fails closed when currentImage is unparseable and target differs', () => {
+    for (const current of [
+      'valkey/valkey:latest',
+      'valkey/valkey:alpine',
+      'valkey/valkey@sha256:abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789',
+    ]) {
+      const result = validateValkeyUpgradeImage(current, 'valkey/valkey:8.1')
+      expect(result.ok).toBe(false)
+      if (!result.ok) {
+        expect(result.code).toBe('unknown_current_version')
+        expect(formatValkeyUpgradeError(result, 'en')).toContain('downgrades')
+        expect(formatValkeyUpgradeError(result, 'zh-CN')).toContain('降级风险')
+      }
+    }
+  })
+
+  test('rejects downgrades (9.2 -> 8.1/7.2, 8.1 -> 7.2)', () => {
+    for (const [from, to] of [
+      ['valkey/valkey:9.2', 'valkey/valkey:8.1'],
+      ['valkey/valkey:9.2', 'valkey/valkey:7.2'],
+      ['valkey/valkey:8.1', 'valkey/valkey:7.2'],
+      ['valkey/valkey:8.1.3', 'valkey/valkey:7.2.9'],
+    ]) {
+      const result = validateValkeyUpgradeImage(from, to)
+      expect(result.ok).toBe(false)
+      if (!result.ok) {
+        expect(result.code).toBe('downgrade')
+        expect(formatValkeyUpgradeError(result, 'en')).toContain('downgrade')
+        expect(formatValkeyUpgradeError(result, 'zh-CN')).toContain('降级')
+      }
+    }
+  })
+})
+
+describe('validateMariadbUpgradeImage', () => {
+  const validWalgDigest =
+    'ghcr.io/gotempsh/mariadb-walg@sha256:fa4c9247f82c47ace7c1aa9b77010870f4905bbae57c4f0aa24ae6ba3b6cdbf3'
+
+  test('allows identical allowed images, empty target, immutable digests, and forward upgrades', () => {
+    expect(validateMariadbUpgradeImage('mariadb:11.8', 'mariadb:11.8')).toEqual(
+      { ok: true }
+    )
+    expect(validateMariadbUpgradeImage('mariadb:lts', 'mariadb:lts')).toEqual({
+      ok: true,
+    })
+    expect(validateMariadbUpgradeImage('mariadb:11.8', '')).toEqual({
+      ok: true,
+    })
+    expect(validateMariadbUpgradeImage('mariadb:11.4', 'mariadb:11.8')).toEqual(
+      { ok: true }
+    )
+    expect(validateMariadbUpgradeImage('mariadb:11.8', 'mariadb:12.3')).toEqual(
+      { ok: true }
+    )
+    expect(validateMariadbUpgradeImage('mariadb:lts', 'mariadb:11.4')).toEqual({
+      ok: true,
+    })
+    expect(
+      validateMariadbUpgradeImage('mariadb:12.3', validWalgDigest)
+    ).toEqual({ ok: true })
+  })
+
+  test('rejects mutable mariadb:lts target when switching from a numeric version', () => {
+    for (const current of ['mariadb:12.3', 'mariadb:11.8', 'mariadb:11.4']) {
+      const result = validateMariadbUpgradeImage(current, 'mariadb:lts')
+      expect(result.ok).toBe(false)
+      if (!result.ok) {
+        expect(result.code).toBe('mutable_target')
+        expect(formatMariadbUpgradeError(result, 'en')).toContain('mutable')
+        expect(formatMariadbUpgradeError(result, 'zh-CN')).toContain('可变标签')
+      }
+    }
+  })
+
+  test('rejects targets outside the managed MariaDB allowlist', () => {
+    for (const target of [
+      'mariadb:10.6',
+      'mariadb:latest',
+      'mariadb:11.4.5',
+      'ghcr.io/gotempsh/mariadb-walg:11.4',
+      'ghcr.io/gotempsh/mariadb-walg@sha256:short',
+      '@sha256:fa4c9247f82c47ace7c1aa9b77010870f4905bbae57c4f0aa24ae6ba3b6cdbf3',
+    ]) {
+      const result = validateMariadbUpgradeImage('mariadb:11.8', target)
+      expect(result.ok).toBe(false)
+      if (!result.ok) {
+        expect(result.code).toBe('invalid_image')
+        expect(formatMariadbUpgradeError(result, 'en')).toContain(
+          'mariadb:11.4'
+        )
+        expect(formatMariadbUpgradeError(result, 'zh-CN')).toContain('白名单')
+      }
+    }
+  })
+
+  test('rejects downgrades when both images are allowed and have numeric versions (12.3 -> 11.8/11.4, 11.8 -> 11.4)', () => {
+    for (const [from, to] of [
+      ['mariadb:12.3', 'mariadb:11.8'],
+      ['mariadb:12.3', 'mariadb:11.4'],
+      ['mariadb:11.8', 'mariadb:11.4'],
+      [
+        'mariadb:12.3',
+        'mariadb:11.4@sha256:fa4c9247f82c47ace7c1aa9b77010870f4905bbae57c4f0aa24ae6ba3b6cdbf3',
+      ],
+    ]) {
+      const result = validateMariadbUpgradeImage(from, to)
+      expect(result.ok).toBe(false)
+      if (!result.ok) {
+        expect(result.code).toBe('downgrade')
+        expect(formatMariadbUpgradeError(result, 'en')).toContain('downgrade')
+        expect(formatMariadbUpgradeError(result, 'zh-CN')).toContain('降级')
+      }
+    }
   })
 })
 

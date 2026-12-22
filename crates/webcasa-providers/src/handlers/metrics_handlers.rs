@@ -608,6 +608,26 @@ const MARIADB_PER_DATABASE_METRICS: &[&str] = &[
     "mariadb.rows_estimated",
 ];
 
+// Per-schema series of the MySQL collector (`webcasa_metrics::collector::mysql`).
+const MYSQL_PER_DATABASE_METRICS: &[&str] = &[
+    "mysql.database_size_bytes",
+    "mysql.data_size_bytes",
+    "mysql.index_size_bytes",
+    "mysql.data_free_bytes",
+    "mysql.tables",
+    "mysql.rows_estimated",
+];
+
+// Per-schema series of the WodenBase collector (`webcasa_metrics::collector::wodenbase`).
+const WODENBASE_PER_DATABASE_METRICS: &[&str] = &[
+    "wodenbase.database_size_bytes",
+    "wodenbase.data_size_bytes",
+    "wodenbase.index_size_bytes",
+    "wodenbase.data_free_bytes",
+    "wodenbase.tables",
+    "wodenbase.rows_estimated",
+];
+
 /// Where an engine's collector records per-database series.
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct PerDatabaseLayout {
@@ -627,11 +647,21 @@ fn per_database_layout(service_type: &str) -> Option<PerDatabaseLayout> {
             metrics: PG_PER_DATABASE_METRICS,
             size_metric: "pg.database_size_bytes",
         }),
-        // MariaDB calls databases schemas; one series per schema.
+        // MariaDB, MySQL and WodenBase call databases schemas; one series per schema.
         "mariadb" => Some(PerDatabaseLayout {
             label_key: "schema",
             metrics: MARIADB_PER_DATABASE_METRICS,
             size_metric: "mariadb.database_size_bytes",
+        }),
+        "mysql" => Some(PerDatabaseLayout {
+            label_key: "schema",
+            metrics: MYSQL_PER_DATABASE_METRICS,
+            size_metric: "mysql.database_size_bytes",
+        }),
+        "wodenbase" => Some(PerDatabaseLayout {
+            label_key: "schema",
+            metrics: WODENBASE_PER_DATABASE_METRICS,
+            size_metric: "wodenbase.database_size_bytes",
         }),
         _ => None,
     }
@@ -2929,6 +2959,27 @@ mod tests {
         assert!(layout.metrics.contains(&layout.size_metric));
         assert!(layout.metrics.iter().all(|m| m.starts_with("mariadb.")));
         assert_eq!(per_database_layout(" MariaDB "), Some(layout));
+    }
+
+    #[test]
+    fn mysql_and_wodenbase_breakdowns_use_isolated_per_schema_namespaces() {
+        let mariadb = per_database_layout("mariadb").expect("mariadb has a breakdown");
+        let mysql = per_database_layout("mysql").expect("mysql has a breakdown");
+        assert_eq!(mysql.label_key, "schema");
+        assert_eq!(mysql.size_metric, "mysql.database_size_bytes");
+        assert!(mysql.metrics.contains(&mysql.size_metric));
+        assert!(mysql.metrics.iter().all(|m| m.starts_with("mysql.")));
+        assert!(mysql.metrics.iter().all(|m| !mariadb.metrics.contains(m)));
+        assert_eq!(per_database_layout(" MySQL "), Some(mysql));
+
+        let wb = per_database_layout("wodenbase").expect("wodenbase has a breakdown");
+        assert_eq!(wb.label_key, "schema");
+        assert_eq!(wb.size_metric, "wodenbase.database_size_bytes");
+        assert!(wb.metrics.contains(&wb.size_metric));
+        assert!(wb.metrics.iter().all(|m| m.starts_with("wodenbase.")));
+        assert!(wb.metrics.iter().all(|m| !mariadb.metrics.contains(m)));
+        assert!(wb.metrics.iter().all(|m| !mysql.metrics.contains(m)));
+        assert_eq!(per_database_layout(" WodenBase "), Some(wb));
     }
 
     #[test]

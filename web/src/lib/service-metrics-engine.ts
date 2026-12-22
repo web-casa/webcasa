@@ -5,7 +5,15 @@
  *  `crates/temps-metrics/src/scraper.rs`). Each has its own metric layout in
  *  the monitoring views. */
 export type CollectedMetricsEngine =
-  'postgres' | 'redis' | 'valkey' | 'mongodb' | 'mariadb' | 's3' | 'rustfs'
+  | 'postgres'
+  | 'redis'
+  | 'valkey'
+  | 'mongodb'
+  | 'mariadb'
+  | 'mysql'
+  | 'wodenbase'
+  | 's3'
+  | 'rustfs'
 
 /** `unsupported`: no engine metrics are collected for this service type; only
  *  the container CPU/memory the health monitor samples for every service. */
@@ -17,6 +25,8 @@ const COLLECTED_ENGINES: readonly CollectedMetricsEngine[] = [
   'valkey',
   'mongodb',
   'mariadb',
+  'mysql',
+  'wodenbase',
   's3',
   'rustfs',
 ]

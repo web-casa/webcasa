@@ -1,6 +1,6 @@
 export const metadata = {
   title: 'Managed Services',
-  description: 'Provision and manage PostgreSQL, MariaDB, Redis, and S3 storage directly within Temps—no third-party services required.',
+  description: 'Provision and manage PostgreSQL, MariaDB, MySQL, Redis, Valkey, MongoDB, WodenBase, and S3 storage directly within Temps—no third-party services required.',
   alternates: {
     canonical: '/docs/managed-services',
   },
@@ -10,8 +10,13 @@ export const sections = [
   { title: 'Available Services', id: 'available-services' },
   { title: 'PostgreSQL Database', id: 'postgresql-database' },
   { title: 'MariaDB Database', id: 'mariadb-database' },
+  { title: 'MySQL Database', id: 'mysql-database' },
   { title: 'Redis Caching', id: 'redis-caching' },
+  { title: 'Valkey Caching', id: 'valkey-caching' },
+  { title: 'MongoDB Database', id: 'mongodb-database' },
+  { title: 'WodenBase Database', id: 'wodenbase-database' },
   { title: 'S3 Object Storage', id: 's3-object-storage' },
+  { title: 'Capability Matrix', id: 'capability-matrix' },
   { title: 'Service Management', id: 'service-management' },
   { title: 'Security Best Practices', id: 'security-best-practices' },
   { title: 'Pricing & Resource Limits', id: 'pricing-resource-limits' },
@@ -36,7 +41,11 @@ Temps provides fully managed database and storage services that you can provisio
 
     - **PostgreSQL** — Production-ready relational database
     - **MariaDB** — MySQL-compatible relational database
+    - **MySQL** — Oracle MySQL (8.4 LTS / 9.7 LTS / 26.10) with explicit version upgrade guards
     - **Redis** — High-performance caching and pub/sub
+    - **Valkey** — Open-source Redis-compatible store (7.2 / 8.1 / 9.2)
+    - **MongoDB** — Document database
+    - **WodenBase** — MySQL-compatible AI-native database with vector, full-text, and graph search
     - **S3 Storage** — Object storage compatible with AWS S3 SDKs
 
     All services are provisioned on your infrastructure, giving you complete control over your data.
@@ -51,10 +60,19 @@ Temps provides fully managed database and storage services that you can provisio
     temps services create --type postgres --name my-db --yes
 
     # Create a MariaDB database
-    temps services create --type mariadb --name my-mysql-db --yes
+    temps services create --type mariadb --name my-mariadb --yes
+
+    # Create a MySQL database (default 8.4 LTS)
+    temps services create --type mysql --name my-mysql --yes
 
     # Create a Redis instance
     temps services create --type redis --name my-cache --yes
+
+    # Create a Valkey instance (default 8.1)
+    temps services create --type valkey --name my-valkey --yes
+
+    # Create a WodenBase instance (default 1.1.3)
+    temps services create --type wodenbase --name my-wodenbase --yes
 
     # Create S3-compatible storage
     temps services create --type s3 --name my-storage --yes
@@ -226,6 +244,43 @@ Temps injects `DATABASE_URL`, `MYSQL_URL`, `MYSQL_*`, `MARIADB_URL`, and `MARIAD
 
 ---
 
+## MySQL Database {{ anchor: true, id: 'mysql-database' }}
+
+Provision official **MySQL** instances (`mysql:8.4` LTS, `mysql:9.7` LTS, or `mysql:26.10`) with an independent `mysql.*` monitoring namespace and streaming `mysqldump` backups.
+
+<Row>
+  <Col>
+    **Via Dashboard:**
+    1. Navigate to **Services** -> **Create Service**
+    2. Select **MySQL**
+    3. Choose an explicit numeric version (`8.4`, `9.7`, or `26.10`)
+    4. Click **Create Database**
+
+    **Via CLI:**
+    ```bash
+    temps services create --type mysql --name prod-mysql \
+      --set docker_image=mysql:8.4 --yes
+    ```
+  </Col>
+  <Col>
+    **Configuration Options:**
+
+    | Option | Description | Default |
+    |--------|-------------|---------|
+    | `docker_image` | Explicit numeric MySQL image tag (`8.4`, `9.7`, `26.10`) | `mysql:8.4` |
+    | `port` | Host port binding | Auto-assigned from 3306 |
+    | `database` | Initial database | `app` |
+    | `username` | Application user | `app` |
+    | `password` / `root_password` | Generated credentials | Auto-generated |
+  </Col>
+</Row>
+
+<Note>
+**Safe Version Upgrade Guards**: MySQL requires an explicit numeric version tag (unversioned tags such as `latest` or `lts` and digest-only targets are rejected). Major downgrades are blocked, and upgrading from `8.x` directly to `26.x` is rejected—upgrade to **`mysql:9.7` LTS** first, verify health, and then move to `mysql:26.10`.
+</Note>
+
+---
+
 ## Redis Caching {{ anchor: true, id: 'redis-caching' }}
 
 ### Creating a Redis Instance
@@ -330,6 +385,118 @@ When linked to a project, Redis connection details are available as `REDIS_URL`,
     ```
   </Property>
 </Properties>
+
+---
+
+## Valkey Caching {{ anchor: true, id: 'valkey-caching' }}
+
+Provision **Valkey** (`7.2`, `8.1`, or `9.2`) as a drop-in Redis-compatible key-value cache and store with Redis protocol compatibility.
+
+<Row>
+  <Col>
+    **Via Dashboard:**
+    1. Navigate to **Services** -> **Create Service**
+    2. Select **Valkey**
+    3. Choose an explicit numeric version (`7.2`, `8.1`, or `9.2`)
+    4. Click **Create Cache**
+
+    **Via CLI:**
+    ```bash
+    temps services create --type valkey --name app-valkey \
+      --set docker_image=valkey/valkey:8.1 --yes
+    ```
+  </Col>
+  <Col>
+    **Configuration Options:**
+
+    | Option | Description | Default |
+    |--------|-------------|---------|
+    | `docker_image` | Explicit numeric Valkey image tag (`7.2`, `8.1`, `9.2`) | `valkey/valkey:8.1` |
+    | `port` | Host port binding | Auto-assigned from 6379 |
+    | `password` | Auth password | Generated |
+  </Col>
+</Row>
+
+- **Valkey 9.2 forkless snapshots**: Valkey 9+ uses native `BGSAVE` + mounted volume reads during backup to preserve native RDB magic bytes and `HEXPIRE` field-expiration metadata, and Valkey 9.2 supports forkless snapshots to avoid copy-on-write memory spikes on small VPS hosts.
+- **Upgrade protection**: Unversioned tags (`latest`, `alpine`, digest-only) and downgrades (for example `9.2 → 8.1/7.2` or `8.1 → 7.2`) are blocked in both the console and API.
+
+---
+
+## MongoDB Database {{ anchor: true, id: 'mongodb-database' }}
+
+Provision **MongoDB** (`gotempsh/mongodb-walg:8.0` by default, or `mongo:8` / `mongo:9`) as a managed document database with a dedicated persistent data volume, authentication enabled, and automated backups.
+
+<Row>
+  <Col>
+    **Via Dashboard:**
+    1. Navigate to **Services** -> **Create Service**
+    2. Select **MongoDB**
+    3. Choose an image (defaults to `gotempsh/mongodb-walg:8.0`)
+    4. Configure authentication settings or leave them to auto-generate
+    5. Click **Create Database**
+
+    **Via CLI:**
+    ```bash
+    temps services create --type mongodb --name app-mongo --yes
+    ```
+  </Col>
+  <Col>
+    **Configuration Options:**
+
+    | Option | Description | Default |
+    |--------|-------------|---------|
+    | `docker_image` | MongoDB image | `gotempsh/mongodb-walg:8.0` |
+    | `port` | Host port binding | Auto-assigned from 27017 |
+    | `database` | Authentication database | `admin` |
+    | `username` | Root username | `admin` |
+    | `password` | Auth password | Auto-generated |
+  </Col>
+</Row>
+
+- **Dedicated data volume & authentication**: Each MongoDB service runs on its own persistent Docker volume with authentication enabled using the configured or auto-generated credentials.
+- **Backups & safe cancellation**: Backups use WAL-G / `mongodump` archive dumps. In-place restores download the archive in a separate staging phase before writing, so they can be cancelled safely during preparation or download.
+
+---
+
+## WodenBase Database {{ anchor: true, id: 'wodenbase-database' }}
+
+**WodenBase** (`ghcr.io/web-casa/wodenbase:1.1.3`) is a MySQL 8.0-compatible database with built-in **vector search**, **full-text search**, **graph retrieval**, and Server TLS. It ships with its own independent `wodenbase.*` metrics namespace including native `SHOW WB MEMORY` readings (controlled memory usage, RSS, query execution memory, and buffer pool data/index/vector/zone-map breakdown).
+
+<Row>
+  <Col>
+    **Via Dashboard:**
+    1. Navigate to **Services** -> **Create Service**
+    2. Select **WodenBase**
+    3. Configure MySQL credentials and optionally enable REST / MCP access
+    4. Click **Create Database**
+
+    **Via CLI:**
+    ```bash
+    # New local standalone WodenBase services enable managed Server TLS
+    # ('available' mode) by default, which satisfies enable_rest / enable_mcp.
+    temps services create --type wodenbase --name ai-wb \
+      --set enable_rest=true --set enable_mcp=true --yes
+    ```
+
+    If you later disable Server TLS on a WodenBase service, you must re-enable
+    managed Server TLS before turning `enable_rest` or `enable_mcp` back on.
+  </Col>
+  <Col>
+    **Configuration Options:**
+
+    | Option | Description | Default |
+    |--------|-------------|---------|
+    | `docker_image` | WodenBase image | `ghcr.io/web-casa/wodenbase:1.1.3` |
+    | `port` | MySQL 8.0 wire-protocol port (container `8738`) | Auto-assigned from 8738 |
+    | `rest_port` | HTTPS REST/MCP listener port (container `8739`, internal/loopback only) | Auto-assigned |
+    | `enable_rest` / `enable_mcp` | Enable dual role-isolated REST and MCP endpoints | `false` |
+    | `database` / `username` | Initial database & user (reserved system names rejected) | `app` / `app` |
+  </Col>
+</Row>
+
+- **Dual-port isolation (`8738` / `8739`)**: Port `8738` serves the MySQL 8.0-compatible SQL wire protocol (with Server TLS) for application connections. Port `8739` serves the optional HTTPS REST SQL and MCP endpoints and is **bound exclusively to internal/loopback (`127.0.0.1`)** by default with separate, role-isolated `rest_api_key` and `mcp_api_key` credentials.
+- **Internal key protection**: `rest_encrypt_key` is generated and managed strictly as an internal secret and is never exposed in API responses or the UI.
+- **Disk recovery reserve**: WodenBase maintains a **1 GiB `disk-recovery.reserve`** headroom file on its data volume so administrators can safely recover when disk usage hits 100%.
 
 ---
 
@@ -510,6 +677,21 @@ const command = new GetObjectCommand({
 // URL expires in 1 hour
 const url = await getSignedUrl(s3, command, { expiresIn: 3600 });
 ```
+
+---
+
+## Capability Matrix {{ anchor: true, id: 'capability-matrix' }}
+
+| Engine | Supported Versions / Image | Metrics Namespace | Backup Method | Restore Cancellation | Upgrade Guard |
+|--------|---------------------------|-------------------|---------------|----------------------|---------------|
+| **PostgreSQL** | PG 17 / 18 + WAL-G (incl. pgvector, TimescaleDB) | `pg.*` | WAL-G / `pg_dump` (PITR with WAL) | Separate download stage (single-node) | Allowlisted WAL-G images |
+| **MariaDB** | `11.4` / `11.8` / `12.3` | `mariadb.*` | Physical tools or SQL dump | Preparing only | Numeric downgrade blocked |
+| **MySQL** | `8.4` LTS / `9.7` LTS / `26.10` | `mysql.*` | Streaming `mysqldump` + lexical SQL restore | Preparing only | Major downgrades & `8.x→26.x` skip blocked |
+| **Redis** | `7.4` / `8.2` / `8.12` / WAL-G 8 | `redis.*` | RDB snapshot | Preparing only | Standard image checks |
+| **Valkey** | `7.2` / `8.1` / `9.2` (9.2 forkless snapshots) | `redis.*` | RDB (`9+` `BGSAVE` keeps `HEXPIRE`) | Separate download stage before swap | Explicit numeric tag, no downgrade |
+| **MongoDB** | `8.0` + WAL-G / `8` / `9` | `mongo.*` | Archive dump | Separate download stage | Standard image checks |
+| **WodenBase** | `1.1.3` (MySQL 8.0 + vector/full-text/graph + TLS) | `wodenbase.*` | Native `wodenbase-backup` + SHA-256 | Separate download & verify stage before swap | Allowlisted image |
+| **S3 Storage** | RustFS / Garage | `s3.*` / `rustfs_*` | Object copy | Preparing only | Read-only backend after create |
 
 ---
 

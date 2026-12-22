@@ -76,7 +76,7 @@ pub const DUMP_SHELL: &str = "if command -v mariadb-dump >/dev/null 2>&1; then d
      if [ -z \"$dbs\" ]; then echo '-- No user databases to dump' | gzip; exit $?; fi; \
      set -f; IFS='\n'; set -- $dbs; unset IFS; \
      exec 4>&1; \
-     status=$({ { $dump --single-transaction --quick -uroot --databases -- \"$@\" 3>&- 4>&-; echo $? >&3; } \
+     status=$({ { $dump --single-transaction --quick --hex-blob -uroot --databases -- \"$@\" 3>&- 4>&-; echo $? >&3; } \
      | gzip >&4 3>&- 4>&-; } 3>&1); \
      gzip_status=$?; \
      [ \"$status\" = 0 ] && status=$gzip_status; \
@@ -1049,6 +1049,7 @@ mod tests {
                 "{command}"
             );
         }
+        assert!(DUMP_SHELL.contains("--hex-blob"));
         assert!(DUMP_SHELL.contains("--databases -- \"$@\""));
         assert!(DUMP_SHELL.contains("set -f"));
         let s3 = S3Credentials {
