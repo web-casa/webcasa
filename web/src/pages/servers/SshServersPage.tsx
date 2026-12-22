@@ -291,17 +291,25 @@ async function readProblemDetail(res: Response): Promise<string> {
 
 export function SshServersPage({ apiBase = '/api' }: SshServersPageProps) {
   const { setBreadcrumbs } = useBreadcrumbs()
-  const { t, locale, formatDate } = useI18n()
+  const { t, formatDate } = useI18n()
+  const tRef = useRef(t)
+  useEffect(() => {
+    tRef.current = t
+  }, [t])
   const [searchParams] = useSearchParams()
   const highlightedApprovalId = searchParams.get('approval')
 
   usePageTitle(t('ssh.title'))
   useEffect(() => {
     setBreadcrumbs([
-      { label: 'Server', href: '/settings/nodes', kind: 'static' },
-      { label: 'SSH Servers', href: '/servers/ssh', kind: 'static' },
+      {
+        label: t('sshOps.breadcrumbServer'),
+        href: '/settings/nodes',
+        kind: 'static',
+      },
+      { label: t('ssh.title'), href: '/servers/ssh', kind: 'static' },
     ])
-  }, [setBreadcrumbs])
+  }, [setBreadcrumbs, t])
 
   const [servers, setServers] = useState<SshServerView[]>([])
   const [approvals, setApprovals] = useState<SshActionApprovalView[]>([])
@@ -719,7 +727,7 @@ export function SshServersPage({ apiBase = '/api' }: SshServersPageProps) {
         if (err instanceof DOMException && err.name === 'AbortError') return false
         if (options?.signal?.aborted) return false
         setError(
-          err instanceof Error ? err.message : 'Failed to load SSH servers'
+          err instanceof Error ? err.message : tRef.current('sshOps.loadError')
         )
         return undefined
       } finally {
@@ -876,7 +884,7 @@ export function SshServersPage({ apiBase = '/api' }: SshServersPageProps) {
         if (err instanceof DOMException && err.name === 'AbortError') return
         if (controller.signal.aborted) return
         setError(
-          err instanceof Error ? err.message : 'Failed to load SSH servers'
+          err instanceof Error ? err.message : tRef.current('sshOps.loadError')
         )
       } finally {
         if (!controller.signal.aborted) {
@@ -987,7 +995,7 @@ export function SshServersPage({ apiBase = '/api' }: SshServersPageProps) {
     const targetHost = host.trim()
     const targetPort = Number(port) || 22
     if (!targetHost) {
-      toast.error('Enter a hostname or IP address first')
+      toast.error(t('sshOps.probeHostRequired'))
       return
     }
     invalidatePendingProbe()
@@ -1010,13 +1018,11 @@ export function SshServersPage({ apiBase = '/api' }: SshServersPageProps) {
       if (probeSeqRef.current !== seq) return
       setProbedKey(key)
       setProbedTarget({ host: targetHost, port: targetPort })
-      toast.success('Fetched SSH host key fingerprint')
+      toast.success(t('sshOps.probeSuccessToast'))
     } catch (err) {
       if (err instanceof DOMException && err.name === 'AbortError') return
       if (probeSeqRef.current !== seq) return
-      toast.error(
-        err instanceof Error ? err.message : 'Failed to fetch SSH host key'
-      )
+      toast.error(err instanceof Error ? err.message : t('sshOps.probeError'))
     } finally {
       if (probeSeqRef.current === seq) {
         probeAbortRef.current = null
@@ -1077,7 +1083,7 @@ export function SshServersPage({ apiBase = '/api' }: SshServersPageProps) {
 
   const handleCreateServer = async () => {
     if (!probedKey || !keyConfirmed) {
-      toast.error('Fetch and confirm the SSH host key fingerprint first')
+      toast.error(t('sshOps.createHostKeyRequired'))
       return
     }
     if (!probedTargetMatches || !probedTarget) {
@@ -1113,7 +1119,7 @@ export function SshServersPage({ apiBase = '/api' }: SshServersPageProps) {
       const created = (await res.json().catch(() => null)) as
         | Partial<SshServerView>
         | null
-      toast.success('SSH server added with pinned host key')
+      toast.success(t('sshOps.createSuccessToast'))
       setAddOpen(false)
       resetAddForm()
       if (created?.status === 'unknown') {
@@ -1126,9 +1132,7 @@ export function SshServersPage({ apiBase = '/api' }: SshServersPageProps) {
         console.warn('SSH server list refresh failed after create:', refreshErr)
       }
     } catch (err) {
-      toast.error(
-        err instanceof Error ? err.message : 'Failed to add SSH server'
-      )
+      toast.error(err instanceof Error ? err.message : t('sshOps.createError'))
     } finally {
       setSaving(false)
     }
@@ -1149,9 +1153,9 @@ export function SshServersPage({ apiBase = '/api' }: SshServersPageProps) {
         prev.map((item) => (item.id === updated.id ? updated : item))
       )
       setSelectedServer(updated)
-      toast.success(`Inspected ${updated.name}`)
+      toast.success(t('sshOps.inspectSuccessToast', { name: updated.name }))
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'SSH inspection failed')
+      toast.error(err instanceof Error ? err.message : t('sshOps.inspectError'))
       await loadAll()
     } finally {
       setInspectingId(null)
@@ -1174,12 +1178,10 @@ export function SshServersPage({ apiBase = '/api' }: SshServersPageProps) {
       }
       setDeletingServer(null)
       setDeletePreviewState(null)
-      toast.success(`Removed ${server.name}`)
+      toast.success(t('sshOps.deleteSuccessToast', { name: server.name }))
       await loadAll()
     } catch (err) {
-      toast.error(
-        err instanceof Error ? err.message : 'Failed to delete SSH server'
-      )
+      toast.error(err instanceof Error ? err.message : t('sshOps.deleteError'))
     } finally {
       setDeletingId(null)
     }
@@ -1259,7 +1261,11 @@ export function SshServersPage({ apiBase = '/api' }: SshServersPageProps) {
         return
       }
       toast.error(
-        err instanceof Error ? err.message : `Failed to ${decision} action`
+        err instanceof Error
+          ? err.message
+          : decision === 'approve'
+            ? t('sshOps.approvalApproveError')
+            : t('sshOps.approvalRejectError')
       )
     } finally {
       setProcessingApprovalId(null)
@@ -1441,10 +1447,15 @@ export function SshServersPage({ apiBase = '/api' }: SshServersPageProps) {
                           </Badge>
                           <Badge variant="outline">{item.action_type}</Badge>
                           <span className="font-medium text-sm">
-                            {item.server_name ?? `Server #${item.server_id}`}
+                            {item.server_name ??
+                              t('ssh.approval.serverFallback', {
+                                id: item.server_id,
+                              })}
                           </span>
                           <Badge variant="secondary">
-                            via {item.requested_via}
+                            {t('sshOps.requestedVia', {
+                              source: item.requested_via,
+                            })}
                           </Badge>
                         </div>
                         <span className="text-xs text-muted-foreground">
@@ -1637,14 +1648,14 @@ export function SshServersPage({ apiBase = '/api' }: SshServersPageProps) {
                           variant="outline"
                           className="font-mono text-[11px]"
                         >
-                          bind: {server.published_bind_ip}
+                          {t('sshOps.badgeBind', {
+                            ip: server.published_bind_ip,
+                          })}
                         </Badge>
                       )}
                       {server.allow_public_port_bind && (
                         <Badge variant="secondary" className="text-[11px]">
-                          {locale === 'zh-CN'
-                            ? '已允许公网端口绑定'
-                            : 'public port bind enabled'}
+                          {t('sshOps.badgePublicPortBind')}
                         </Badge>
                       )}
                       {server.compose_root_dir && (
@@ -1652,7 +1663,9 @@ export function SshServersPage({ apiBase = '/api' }: SshServersPageProps) {
                           variant="outline"
                           className="font-mono text-[11px]"
                         >
-                          compose: {server.compose_root_dir}
+                          {t('sshOps.badgeCompose', {
+                            dir: server.compose_root_dir,
+                          })}
                         </Badge>
                       )}
                     </div>
@@ -1662,26 +1675,26 @@ export function SshServersPage({ apiBase = '/api' }: SshServersPageProps) {
                     <div className="grid grid-cols-2 gap-2 rounded-md bg-muted/50 p-3 text-xs">
                       <div>
                         <span className="text-muted-foreground">
-                          {locale === 'zh-CN' ? '系统：' : 'OS: '}
+                          {t('sshOps.inspect.osLabel')}
                         </span>
                         <span>
-                          {server.inspection.os ||
-                            (locale === 'zh-CN' ? '未知' : 'Unknown')}
+                          {server.inspection.os || t('common.unknown')}
                         </span>
                       </div>
                       <div>
                         <span className="text-muted-foreground">
-                          {locale === 'zh-CN' ? 'CPU：' : 'CPU: '}
+                          {t('sshOps.inspect.cpuLabel')}
                         </span>
                         <span>
-                          {locale === 'zh-CN'
-                            ? `${server.inspection.cpu_cores} 核 (${server.inspection.arch})`
-                            : `${server.inspection.cpu_cores} cores (${server.inspection.arch})`}
+                          {t('sshOps.inspect.cpuValue', {
+                            cores: server.inspection.cpu_cores,
+                            arch: server.inspection.arch,
+                          })}
                         </span>
                       </div>
                       <div>
                         <span className="text-muted-foreground">
-                          {locale === 'zh-CN' ? '内存：' : 'Memory: '}
+                          {t('sshOps.inspect.memoryLabel')}
                         </span>
                         <span>
                           {formatBytes(server.inspection.memory_used_bytes)} /{' '}
@@ -1690,7 +1703,7 @@ export function SshServersPage({ apiBase = '/api' }: SshServersPageProps) {
                       </div>
                       <div>
                         <span className="text-muted-foreground">
-                          {locale === 'zh-CN' ? '磁盘：' : 'Disk: '}
+                          {t('sshOps.inspect.diskLabel')}
                         </span>
                         <span>
                           {formatBytes(server.inspection.disk_used_bytes)} /{' '}
@@ -1699,16 +1712,15 @@ export function SshServersPage({ apiBase = '/api' }: SshServersPageProps) {
                       </div>
                       <div className="col-span-2">
                         <span className="text-muted-foreground">
-                          {locale === 'zh-CN' ? 'Docker：' : 'Docker: '}
+                          {t('sshOps.inspect.dockerLabel')}
                         </span>
                         <span>
                           {server.inspection.docker_version
-                            ? locale === 'zh-CN'
-                              ? `v${server.inspection.docker_version}（${server.inspection.containers.length} 个容器）`
-                              : `v${server.inspection.docker_version} (${server.inspection.containers.length} containers)`
-                            : locale === 'zh-CN'
-                              ? '未安装'
-                              : 'Not installed'}
+                            ? t('sshOps.inspect.dockerValue', {
+                                version: server.inspection.docker_version,
+                                count: server.inspection.containers.length,
+                              })
+                            : t('sshOps.inspect.dockerNotInstalled')}
                         </span>
                       </div>
                       <div className="col-span-2 flex flex-wrap items-center gap-1.5">
@@ -2063,7 +2075,7 @@ export function SshServersPage({ apiBase = '/api' }: SshServersPageProps) {
             {authType === 'private_key' && (
               <div className="space-y-1.5">
                 <Label htmlFor="ssh-passphrase">
-                  Key passphrase (optional)
+                  {t('sshOps.field.passphraseLabel')}
                 </Label>
                 <Input
                   id="ssh-passphrase"
@@ -2160,7 +2172,7 @@ export function SshServersPage({ apiBase = '/api' }: SshServersPageProps) {
                   </Label>
                   <Input
                     id="ssh-published-bind-ip"
-                    placeholder="10.0.1.10 or 100.64.0.12"
+                    placeholder={t('sshOps.placeholder.publishedBindIp')}
                     value={publishedBindIp}
                     onChange={(e) => setPublishedBindIp(e.target.value)}
                   />

@@ -53,7 +53,7 @@ export const zhCNProjectBuild = {
   // ProjectPageNotFound
   'projectSettings.notFound.title': '页面未找到',
   'projectSettings.notFound.description':
-    '此项目在此地址下没有对应页面，页面可能已移动或链接已过期。请使用导航栏，或按 ⌘K 搜索 {{name}}。',
+    '此项目在此地址下没有对应页面，页面可能已移动或链接已过期。请使用导航栏，或按 {{shortcut}} 搜索 {{name}}。',
   'projectSettings.notFound.goToOverview': '返回项目概览',
 
   // DeploymentTokensSettings

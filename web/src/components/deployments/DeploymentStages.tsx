@@ -454,11 +454,9 @@ export function DeploymentStages({
       context: {
         contextType: 'deployment',
         contextId: deployment.id,
-        title: `Debug deployment #${deployment.id}`,
-        description:
-          "AI reads this deployment's failed stages and build logs to explain what went wrong. Ask follow-up questions to dig deeper.",
-        startPrompt:
-          'Diagnose this deployment failure and suggest concrete fixes.',
+        title: t('stages.debugContextTitle', { id: deployment.id }),
+        description: t('stages.debugContextDescription'),
+        startPrompt: t('stages.debugStartPrompt'),
         projectSlug: project.slug,
         projectName: project.name,
       },

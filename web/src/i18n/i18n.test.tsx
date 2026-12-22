@@ -2,7 +2,13 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 import { afterEach, describe, expect, test } from 'bun:test'
-import { act, cleanup, fireEvent, render } from '@testing-library/react'
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  waitFor,
+} from '@testing-library/react'
 import { ResponsivePagination, SaveRow } from '@webcasa/ds'
 import { settingsNavigationGroups } from '@/components/settings/settings-navigation'
 import { AdminOnlyNote } from '@/components/ui/admin-only-note'
@@ -105,20 +111,24 @@ import { zhCNTemplatesMultiAndGlobal } from './locales/zh-CN/templatesMultiAndGl
 import {
   I18nProvider,
   LOCALE_STORAGE_KEY,
-  en,
   formatLocalizedDate,
   formatLocalizedNumber,
   formatLocalizedRelativeTime,
   formatMessage,
   loadLocalePreference,
+  registerLocaleDictionary,
+  resetLocaleDictionariesForTest,
   resolveLocale,
   saveLocalePreference,
   selectPluralKey,
+  setLocaleLoaderForTest,
   translate,
   translateDisplayLabel,
+  type TranslationDictionary,
   useI18n,
-  zhCN,
 } from './index'
+import { en } from './locales/en'
+import { zhCN } from './locales/zh-CN'
 
 installBrowserWindow()
 
@@ -673,5 +683,168 @@ describe('Intl formatting & plural helpers', () => {
         }
       }
     }
+  })
+})
+
+function deferred<T>() {
+  let resolve!: (value: T) => void
+  let reject!: (reason?: unknown) => void
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res
+    reject = rej
+  })
+  return { promise, resolve, reject }
+}
+
+describe('lazy locale dictionary loading', () => {
+  afterEach(() => {
+    cleanup()
+    resetLocaleDictionariesForTest()
+    registerLocaleDictionary('en', en)
+    registerLocaleDictionary('zh-CN', zhCN)
+    document.documentElement.lang = 'en'
+  })
+
+  function LazyProbe() {
+    const { locale, setPreference, t } = useI18n()
+    return (
+      <div>
+        <span data-testid="locale">{locale}</span>
+        <span data-testid="title">{t('ssh.title')}</span>
+        <SaveRow dirty={false} />
+        <button type="button" onClick={() => setPreference('zh-CN')}>
+          to-zh
+        </button>
+        <button type="button" onClick={() => setPreference('en')}>
+          to-en
+        </button>
+      </div>
+    )
+  }
+
+  test('translate("en", ...) never returns Chinese when only zh-CN is loaded', () => {
+    resetLocaleDictionariesForTest()
+    registerLocaleDictionary('zh-CN', zhCN)
+
+    expect(translate('en', 'ssh.title')).toBe('ssh.title')
+    expect(translate('zh-CN', 'ssh.title')).toBe('SSH 服务器')
+  })
+
+  test('switching en -> zh-CN loads asynchronously and updates t() and DsLocaleProvider only after resolve', async () => {
+    resetLocaleDictionariesForTest()
+    registerLocaleDictionary('en', en)
+
+    const zhLoad = deferred<TranslationDictionary>()
+    setLocaleLoaderForTest((target) =>
+      target === 'zh-CN' ? zhLoad.promise : Promise.resolve(en)
+    )
+
+    const view = render(
+      <I18nProvider initialPreference="en">
+        <LazyProbe />
+      </I18nProvider>
+    )
+
+    expect(view.getByTestId('locale').textContent).toBe('en')
+    expect(view.getByTestId('title').textContent).toBe('SSH Servers')
+    expect(view.container.textContent).toContain('All changes saved')
+    expect(document.documentElement.lang).toBe('en')
+
+    fireEvent.click(view.getByText('to-zh'))
+
+    // While in flight, keep the loaded English UI atomically across t(), DS, and <html lang>.
+    expect(view.getByTestId('locale').textContent).toBe('en')
+    expect(view.getByTestId('title').textContent).toBe('SSH Servers')
+    expect(view.container.textContent).toContain('All changes saved')
+    expect(document.documentElement.lang).toBe('en')
+
+    await act(async () => {
+      zhLoad.resolve(zhCN)
+      await zhLoad.promise
+    })
+
+    await waitFor(() => {
+      expect(view.getByTestId('locale').textContent).toBe('zh-CN')
+      expect(view.getByTestId('title').textContent).toBe('SSH 服务器')
+      expect(view.container.textContent).toContain('所有更改已保存')
+      expect(document.documentElement.lang).toBe('zh-CN')
+    })
+  })
+
+  test('rapid en -> zh-CN -> en switch ignores stale out-of-order zh-CN resolution', async () => {
+    resetLocaleDictionariesForTest()
+    registerLocaleDictionary('en', en)
+
+    const zhLoad = deferred<TranslationDictionary>()
+    setLocaleLoaderForTest((target) =>
+      target === 'zh-CN' ? zhLoad.promise : Promise.resolve(en)
+    )
+
+    const view = render(
+      <I18nProvider initialPreference="en">
+        <LazyProbe />
+      </I18nProvider>
+    )
+
+    fireEvent.click(view.getByText('to-zh'))
+    fireEvent.click(view.getByText('to-en'))
+
+    await act(async () => {
+      zhLoad.resolve(zhCN)
+      await zhLoad.promise
+    })
+
+    expect(view.getByTestId('locale').textContent).toBe('en')
+    expect(view.getByTestId('title').textContent).toBe('SSH Servers')
+    expect(view.container.textContent).toContain('All changes saved')
+    expect(document.documentElement.lang).toBe('en')
+  })
+
+  test('failed chunk load keeps DsLocaleProvider and <html lang> on loaded locale and retries on online event', async () => {
+    resetLocaleDictionariesForTest()
+    registerLocaleDictionary('en', en)
+
+    let attempts = 0
+    setLocaleLoaderForTest(async (target) => {
+      if (target === 'zh-CN') {
+        attempts += 1
+        if (attempts === 1) {
+          throw new Error('network offline')
+        }
+        return zhCN
+      }
+      return en
+    })
+
+    const view = render(
+      <I18nProvider initialPreference="en">
+        <LazyProbe />
+      </I18nProvider>
+    )
+
+    fireEvent.click(view.getByText('to-zh'))
+
+    await waitFor(() => {
+      expect(attempts).toBe(1)
+    })
+
+    // Failure keeps English across t(), DsLocaleProvider, and <html lang>.
+    expect(view.getByTestId('locale').textContent).toBe('en')
+    expect(view.getByTestId('title').textContent).toBe('SSH Servers')
+    expect(view.container.textContent).toContain('All changes saved')
+    expect(document.documentElement.lang).toBe('en')
+
+    // Reconnecting retries automatically and switches atomically once loaded.
+    await act(async () => {
+      window.dispatchEvent(new Event('online'))
+    })
+
+    await waitFor(() => {
+      expect(attempts).toBe(2)
+      expect(view.getByTestId('locale').textContent).toBe('zh-CN')
+      expect(view.getByTestId('title').textContent).toBe('SSH 服务器')
+      expect(view.container.textContent).toContain('所有更改已保存')
+      expect(document.documentElement.lang).toBe('zh-CN')
+    })
   })
 })

@@ -15,12 +15,16 @@ import { resolveServerLocation } from '@/lib/server-navigation'
 import { orderProjectList, type Deployed } from '@/lib/project-order'
 
 /**
- * Where a page sits: under Projects, or one of the Server page's tabs
- * (databases, domains, servers), which the Server row stands for.
+ * Where a page sits in the top-level sidebar.
  */
-export type TreeBranchId = 'projects' | 'databases' | 'domains' | 'servers'
+export type TreeBranchId =
+  | 'projects'
+  | 'databases'
+  | 'domains'
+  | 'alerts'
+  | 'servers'
 
-/** The branches the Server row stands for. */
+/** The infrastructure branches historically grouped under the Server row. */
 export const SERVER_BRANCHES: readonly TreeBranchId[] = [
   'databases',
   'domains',
@@ -30,7 +34,7 @@ export const SERVER_BRANCHES: readonly TreeBranchId[] = [
 /** The server areas each branch stands for, by area id. */
 const BRANCH_OF_AREA: Record<string, TreeBranchId> = {
   projects: 'projects',
-  alerts: 'projects',
+  alerts: 'alerts',
   databases: 'databases',
   domains: 'domains',
   servers: 'servers',

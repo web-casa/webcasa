@@ -98,8 +98,8 @@ pub enum EnrollmentFailure {
         source: DbErr,
     },
     #[error(
-        "`temps join --pair` finished on the server, but no node registered with pairing \
-         {pairing_id}. Run `temps doctor mesh` on the server."
+        "`webcasa join --pair` finished on the server, but no node registered with pairing \
+         {pairing_id}. Run `webcasa doctor mesh` on the server."
     )]
     NoNodeRegistered { pairing_id: i32 },
     #[error("could not read node {node_id}: {source}")]
@@ -1161,7 +1161,7 @@ mod tests {
         assert_eq!(failure.to_string(), "no");
         assert!(EnrollmentFailure::NoNodeRegistered { pairing_id: 4 }
             .to_string()
-            .contains("temps doctor mesh"));
+            .contains("webcasa doctor mesh"));
         assert!(EnrollmentFailure::NoHeartbeat {
             node_id: 9,
             waited_secs: 120

@@ -57,6 +57,14 @@ pub const OUTPUT_TRUNCATED: &str = "[output truncated]";
 const LINE_TRUNCATED: &str = "[line truncated]";
 /// Where the official installer puts the binary for root (`sudo -H`).
 const ROOT_INSTALL_PATH: &str = "/usr/local/bin/webcasa";
+/// Legacy install path checked when `webcasa` is absent.
+const LEGACY_ROOT_INSTALL_PATH: &str = "/usr/local/bin/temps";
+
+fn locate_binary_command(root_install_path: &str, legacy_root_install_path: &str) -> String {
+    format!(
+        "sh -c 'command -v webcasa || {{ test -x {root_install_path} && echo {root_install_path}; }} || command -v temps || {{ test -x {legacy_root_install_path} && echo {legacy_root_install_path}; }}'"
+    )
+}
 pub const INSTALL_COMMAND: &str =
     "curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/v2/scripts/install.sh | bash";
 /// The longest a whole enrollment may run, every step included, before it is
@@ -400,7 +408,7 @@ pub async fn enroll(request: Enrollment, progress: &dyn Progress) -> Result<Agen
         .await?;
     if joined.code != 0 {
         return Err(SshError::Remote(format!(
-            "`temps join --pair` failed on the server (exit {}):\n{}",
+            "`webcasa join --pair` failed on the server (exit {}):\n{}",
             joined.code,
             joined.tail()
         )));
@@ -1072,13 +1080,11 @@ impl Remote<'_> {
     /// The absolute path of a `temps` that can pair, installing it if the
     /// server has none.
     async fn temps_binary(&self, privilege: &Privilege) -> Result<String, SshError> {
-        let locate = format!(
-            "sh -c 'command -v temps || {{ test -x {ROOT_INSTALL_PATH} && echo {ROOT_INSTALL_PATH}; }}'"
-        );
+        let locate = locate_binary_command(ROOT_INSTALL_PATH, LEGACY_ROOT_INSTALL_PATH);
         let mut found = self.run_quiet(privilege, &locate, CHECK_TIMEOUT).await?;
         if found.code != 0 {
             self.progress
-                .log("temps is not installed; running the official installer.");
+                .log("webcasa is not installed; running the official installer.");
             let installed = self
                 .run(
                     privilege,
@@ -1384,6 +1390,18 @@ mod tests {
             );
             assert_eq!(seen, "{{.ServerVersion}}|a b|", "{fake_sudo}");
         }
+    }
+
+    #[test]
+    fn locate_binary_prefers_webcasa_then_falls_back_to_temps() {
+        let cmd = locate_binary_command(ROOT_INSTALL_PATH, LEGACY_ROOT_INSTALL_PATH);
+        let v_webcasa = cmd.find("command -v webcasa").unwrap();
+        let path_webcasa = cmd.find(ROOT_INSTALL_PATH).unwrap();
+        let v_temps = cmd.find("command -v temps").unwrap();
+        let path_temps = cmd.find(LEGACY_ROOT_INSTALL_PATH).unwrap();
+        assert!(v_webcasa < path_webcasa);
+        assert!(path_webcasa < v_temps);
+        assert!(v_temps < path_temps);
     }
 
     #[test]

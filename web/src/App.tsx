@@ -76,13 +76,37 @@ import { AuthProvider } from './contexts/AuthContext'
 import { BreadcrumbProvider } from './contexts/BreadcrumbContext'
 import { PlatformAccessProvider } from './contexts/PlatformAccessContext'
 import './globals.css'
-import { MonitoringSettings } from './components/monitoring/MonitoringSettings'
-import { AddNotificationProvider } from './pages/AddNotificationProvider'
-import { EditNotificationProvider } from './pages/EditNotificationProvider'
-import { NotificationRouteForm } from './pages/NotificationRouteForm'
-import { Monitoring } from './pages/Monitoring'
-import { Server } from './pages/Server'
 // Lazy load all pages
+const MonitoringSettings = lazy(() =>
+  import('./components/monitoring/MonitoringSettings').then((m) => ({
+    default: m.MonitoringSettings,
+  }))
+)
+const AddNotificationProvider = lazy(() =>
+  import('./pages/AddNotificationProvider').then((m) => ({
+    default: m.AddNotificationProvider,
+  }))
+)
+const EditNotificationProvider = lazy(() =>
+  import('./pages/EditNotificationProvider').then((m) => ({
+    default: m.EditNotificationProvider,
+  }))
+)
+const NotificationRouteForm = lazy(() =>
+  import('./pages/NotificationRouteForm').then((m) => ({
+    default: m.NotificationRouteForm,
+  }))
+)
+const Monitoring = lazy(() =>
+  import('./pages/Monitoring').then((m) => ({
+    default: m.Monitoring,
+  }))
+)
+const Server = lazy(() =>
+  import('./pages/Server').then((m) => ({
+    default: m.Server,
+  }))
+)
 const SshServersPage = lazy(() =>
   import('./pages/servers/SshServersPage').then((m) => ({
     default: m.SshServersPage,

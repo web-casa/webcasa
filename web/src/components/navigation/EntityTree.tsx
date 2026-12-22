@@ -40,7 +40,6 @@ import {
   useSidebar,
 } from '@/components/ui/sidebar'
 import {
-  SERVER_BRANCHES,
   capRows,
   databaseState,
   locateInTree,
@@ -60,7 +59,14 @@ import { ROUTE_FAILURE_IGNORE } from '@/lib/route-query-failures'
 import { serverDatabasesQuery } from '@/lib/server-databases'
 import { DEFAULT_PROJECT_PAGE_SIZE } from '@/lib/project-list-pagination'
 import { projectRoot } from '@/lib/project-navigation'
-import { SERVER_HOME, SERVER_PAGE } from '@/lib/server-navigation'
+import {
+  ALERTS_AREA,
+  DATABASES_AREA,
+  DOMAINS_AREA,
+  SERVER_HOME,
+  SERVER_NODES,
+  areaOwnsPath,
+} from '@/lib/server-navigation'
 import { groupHref } from '@/lib/terminology'
 import { useI18n } from '@/i18n'
 import { cn } from '@/lib/utils'
@@ -412,8 +418,8 @@ export function EntityTree() {
       entry.databases.some((database) => database.id === location.recordId)
     )
 
-  // The Server row says how the machines and databases are doing, so
-  // trouble shows without opening it.
+  // The Databases and Server rows surface their own health dots so trouble
+  // shows without opening either page.
   const serverNodes = useQuery({
     ...adminListNodesOptions(),
     ...TREE_QUERY,
@@ -424,37 +430,76 @@ export function EntityTree() {
     ...TREE_QUERY,
     enabled: !compact,
   })
-  const onServer =
-    location.branch !== undefined &&
-    SERVER_BRANCHES.includes(location.branch) &&
-    !listsCurrentDatabase
-  const serverExact = pathname === SERVER_PAGE.url
+  const databasesHealth = countedState(
+    (serverDatabases.data ?? []).map((database) =>
+      databaseState(database.status)
+    )
+  )
+  const nodesHealth = countedState(
+    (serverNodes.data?.nodes ?? []).map((node) => serverState(node.status))
+  )
+
+  const onDatabases =
+    areaOwnsPath(DATABASES_AREA, pathname) && !listsCurrentDatabase
+  const onDomains = areaOwnsPath(DOMAINS_AREA, pathname)
+  const onAlerts = areaOwnsPath(ALERTS_AREA, pathname)
+  const onServer = areaOwnsPath(SERVER_NODES, pathname)
+
+  const projectsExact = pathname === SERVER_HOME.url
+  // Folded, the branch itself marks where the user is.
+  const projectsMarked =
+    projectsExact || (location.branch === 'projects' && !projectsOpen)
+
+  const promotedRows = [
+    {
+      area: DATABASES_AREA,
+      branch: 'databases',
+      marked: onDatabases,
+      state: databasesHealth,
+    },
+    {
+      area: DOMAINS_AREA,
+      branch: 'domains',
+      marked: onDomains,
+      state: undefined,
+    },
+    {
+      area: ALERTS_AREA,
+      branch: 'alerts',
+      marked: onAlerts,
+      state: undefined,
+    },
+    {
+      area: SERVER_NODES,
+      branch: 'server',
+      marked: onServer,
+      state: nodesHealth,
+    },
+  ]
 
   if (compact)
     return (
       <SidebarGroup className="py-2">
         <SidebarMenu aria-label={t('tree.yourServer')}>
           {[
-            {
-              ...SERVER_HOME,
-              marked: location.branch === 'projects',
-            },
-            { ...SERVER_PAGE, marked: onServer },
-          ].map((row) => {
-            const title = tLabel(row.title)
+            { area: SERVER_HOME, marked: projectsMarked },
+            ...promotedRows.map(({ area, marked }) => ({ area, marked })),
+          ].map(({ area, marked }) => {
+            const title = tLabel(area.title)
+            const exact = pathname === area.url
             return (
-              <SidebarMenuItem key={row.url}>
+              <SidebarMenuItem key={area.url}>
                 <SidebarMenuButton
                   asChild
                   tooltip={title}
-                  className={cn('justify-center', row.marked && ACTIVE)}
+                  className={cn('justify-center', marked && ACTIVE)}
                 >
                   <Link
-                    to={row.url}
+                    to={area.url}
                     aria-label={title}
-                    aria-current={pathname === row.url ? 'page' : undefined}
+                    aria-current={exact ? 'page' : marked ? 'true' : undefined}
                   >
-                    <row.icon />
+                    <area.icon />
                   </Link>
                 </SidebarMenuButton>
               </SidebarMenuItem>
@@ -476,11 +521,6 @@ export function EntityTree() {
     inside: service.slug === location.serviceSlug,
     views: service,
   })
-
-  const projectsExact = pathname === SERVER_HOME.url
-  // Folded, the branch itself marks where the user is.
-  const projectsMarked =
-    projectsExact || (location.branch === 'projects' && !projectsOpen)
 
   return (
     <SidebarGroup className="py-2">
@@ -536,34 +576,28 @@ export function EntityTree() {
             </SidebarMenuSub>
           )}
         </SidebarMenuItem>
-        <SidebarMenuItem data-branch="server">
-          <SidebarMenuButton
-            asChild
-            isActive={onServer}
-            className={cn('justify-start', onServer && ACTIVE)}
-          >
-            <Link
-              to={SERVER_PAGE.url}
-              aria-current={
-                serverExact ? 'page' : onServer ? 'true' : undefined
-              }
-              onClick={closeOnMobile}
-            >
-              <SERVER_PAGE.icon />
-              <span>{tLabel(SERVER_PAGE.title)}</span>
-              <RowState
-                state={countedState([
-                  ...(serverNodes.data?.nodes ?? []).map((node) =>
-                    serverState(node.status)
-                  ),
-                  ...(serverDatabases.data ?? []).map((database) =>
-                    databaseState(database.status)
-                  ),
-                ])}
-              />
-            </Link>
-          </SidebarMenuButton>
-        </SidebarMenuItem>
+        {promotedRows.map(({ area, branch, marked, state }) => {
+          const exact = pathname === area.url
+          return (
+            <SidebarMenuItem key={area.id} data-branch={branch}>
+              <SidebarMenuButton
+                asChild
+                isActive={marked}
+                className={cn('justify-start', marked && ACTIVE)}
+              >
+                <Link
+                  to={area.url}
+                  aria-current={exact ? 'page' : marked ? 'true' : undefined}
+                  onClick={closeOnMobile}
+                >
+                  <area.icon />
+                  <span>{tLabel(area.title)}</span>
+                  {state !== undefined && <RowState state={state} />}
+                </Link>
+              </SidebarMenuButton>
+            </SidebarMenuItem>
+          )
+        })}
       </SidebarMenu>
     </SidebarGroup>
   )

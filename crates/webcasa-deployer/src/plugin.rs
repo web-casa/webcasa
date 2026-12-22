@@ -490,7 +490,7 @@ impl TempsPlugin for DeployerPlugin {
                     "local workloads are disabled for this process; the deployer registers its \
                      services for the deployment API but performs no daemon setup (no BuildKit \
                      probe, no app network, no overlay or cluster-DNS reconciliation). \
-                     Applications run on worker nodes joined with `temps join`"
+                     Applications run on worker nodes joined with `webcasa join`"
                 );
             }
 

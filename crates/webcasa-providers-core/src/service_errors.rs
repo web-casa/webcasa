@@ -358,7 +358,7 @@ pub enum ExternalServiceError {
     #[error(
         "Managed service '{name}' cannot run on this control plane: it was started with serve \
          profile 'control-plane', which runs no local containers. Create the service on a \
-         worker node (set `node_id`) — join one with `temps join` — or run the control \
+         worker node (set `node_id`) — join one with `webcasa join` — or run the control \
          plane with `--profile full`"
     )]
     LocalWorkloadsDisabled { name: String },
@@ -370,7 +370,7 @@ pub enum ExternalServiceError {
     #[error(
         "Cluster '{name}' has members on both the control plane and worker nodes, but the \
          control plane has no address the workers can reach: {reason}. Start the control plane \
-         with `temps serve --private-address <IP>` using its address on the network the workers \
+         with `webcasa serve --private-address <IP>` using its address on the network the workers \
          share, or place every member on worker nodes"
     )]
     ControlPlaneAddressRequired { name: String, reason: String },

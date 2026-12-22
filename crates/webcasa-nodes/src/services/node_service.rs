@@ -477,7 +477,7 @@ pub enum NodeError {
         "This control plane does not run application containers (serve profile \
          'control-plane'), and no eligible worker node is available for the \
          {requested_replicas} requested replica(s). Join a worker node with \
-         `temps join` — or run the control plane with `--profile full` if it \
+         `webcasa join` — or run the control plane with `--profile full` if it \
          should host workloads itself"
     )]
     LocalWorkloadsDisabled {
@@ -524,7 +524,7 @@ pub enum NodeError {
         "Node '{node_name}' presented the enrollment token {token_id} of pairing \
          '{pairing_name}' (id {pairing_id}) from {arrived}; a pairing's token is only accepted \
          over the WireGuard mesh from the address the pairing reserved ({reserved_address}). \
-         Run `temps join --pair` with the pairing code on the machine being paired"
+         Run `webcasa join --pair` with the pairing code on the machine being paired"
     )]
     PairingSourceRefused {
         node_name: String,

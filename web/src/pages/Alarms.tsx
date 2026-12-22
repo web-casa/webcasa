@@ -74,7 +74,6 @@ import type { RecoveryAction } from '@/lib/recovery-actions'
 import { cn } from '@/lib/utils'
 import { getErrorMessage } from '@/utils/errorHandling'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { format, formatDistanceToNow } from 'date-fns'
 import {
   AlarmClock,
   BellOff,
@@ -104,12 +103,15 @@ import {
 } from './alarmBulkSelection'
 import { scrollElementIntoView } from '@/lib/scroll-to-element'
 
-const SILENCE_OPTIONS = [
-  { label: '1 hour', hours: 1 },
-  { label: '4 hours', hours: 4 },
-  { label: '24 hours', hours: 24 },
-  { label: '7 days', hours: 24 * 7 },
-] as const
+const SILENCE_OPTIONS: ReadonlyArray<{
+  labelKey: TranslationKey
+  hours: number
+}> = [
+  { labelKey: 'alarms.silenceOption.1h', hours: 1 },
+  { labelKey: 'alarms.silenceOption.4h', hours: 4 },
+  { labelKey: 'alarms.silenceOption.24h', hours: 24 },
+  { labelKey: 'alarms.silenceOption.7d', hours: 24 * 7 },
+]
 
 const PAGE_SIZE = 20
 const ALL = '__all__'
@@ -324,12 +326,13 @@ function QuickActionButton({
   disabled: boolean
   onRun: (action: Exclude<AlarmQuickAction, { kind: 'autofix' }>) => void
 }) {
+  const { t } = useI18n()
   if (action.kind === 'autofix') {
     return (
       <Button variant="outline" size="sm" asChild>
         <Link to={action.href}>
           <Sparkles className="mr-1 h-3.5 w-3.5" />
-          Autofix
+          {t('alarms.quickAction.autofix')}
         </Link>
       </Button>
     )
@@ -342,7 +345,9 @@ function QuickActionButton({
       onClick={() => onRun(action)}
     >
       <RotateCw className="mr-1 h-3.5 w-3.5" />
-      {action.kind === 'restart_container' ? 'Restart' : 'Redeploy'}
+      {action.kind === 'restart_container'
+        ? t('alarms.quickAction.restart')
+        : t('alarms.quickAction.redeploy')}
     </Button>
   )
 }
@@ -351,16 +356,13 @@ function QuickActionButton({
 
 export function Alarms({ embedded = false }: { embedded?: boolean } = {}) {
   const { setBreadcrumbs } = useBreadcrumbs()
-  const { t, locale } = useI18n()
+  const { t, tPlural, locale, formatDate, formatRelativeTime } = useI18n()
   const queryClient = useQueryClient()
   usePageTitle(t('alarms.title'))
 
   useEffect(() => {
-    setBreadcrumbs([
-      { label: 'Alerts', href: '/monitoring/alarms', kind: 'static' },
-      { label: 'Alarms', kind: 'static' },
-    ])
-  }, [setBreadcrumbs])
+    setBreadcrumbs([{ label: t('nav.alarms'), kind: 'static' }])
+  }, [setBreadcrumbs, t])
 
   // Deep-link support (e.g. from an alert rule's per-series "View" link):
   // `?project_id=` seeds the project selector so the target alarm is in scope,
@@ -489,42 +491,54 @@ export function Alarms({ embedded = false }: { embedded?: boolean } = {}) {
   const acknowledge = useMutation({
     ...acknowledgeAlarmMutation(),
     onSuccess: () => {
-      toast.success('Alarm acknowledged')
+      toast.success(t('alarms.toast.acknowledged'))
       invalidate()
     },
     onError: (err) =>
-      toast.error(`Failed to acknowledge: ${getErrorMessage(err)}`),
+      toast.error(
+        t('alarms.toast.acknowledgeError', { reason: getErrorMessage(err) })
+      ),
   })
 
   const resolve = useMutation({
     ...resolveAlarmMutation(),
     onSuccess: () => {
-      toast.success('Alarm resolved')
+      toast.success(t('alarms.toast.resolved'))
       invalidate()
     },
-    onError: (err) => toast.error(`Failed to resolve: ${getErrorMessage(err)}`),
+    onError: (err) =>
+      toast.error(
+        t('alarms.toast.resolveError', { reason: getErrorMessage(err) })
+      ),
   })
 
   const silence = useMutation({
     ...silenceAlarmMutation(),
     onSuccess: (_data, variables) => {
       const hours = variables.body?.duration_hours ?? 0
-      const label =
-        SILENCE_OPTIONS.find((o) => o.hours === hours)?.label ?? `${hours}h`
-      toast.success(`Alarm silenced for ${label}`)
+      const option = SILENCE_OPTIONS.find((o) => o.hours === hours)
+      const label = option
+        ? t(option.labelKey)
+        : t('alarms.silenceOption.hoursFallback', { hours })
+      toast.success(t('alarms.toast.silenced', { duration: label }))
       invalidate()
     },
-    onError: (err) => toast.error(`Failed to silence: ${getErrorMessage(err)}`),
+    onError: (err) =>
+      toast.error(
+        t('alarms.toast.silenceError', { reason: getErrorMessage(err) })
+      ),
   })
 
   const unsilence = useMutation({
     ...unsilenceAlarmMutation(),
     onSuccess: () => {
-      toast.success('Alarm silence lifted')
+      toast.success(t('alarms.toast.unsilenced'))
       invalidate()
     },
     onError: (err) =>
-      toast.error(`Failed to unsilence: ${getErrorMessage(err)}`),
+      toast.error(
+        t('alarms.toast.unsilenceError', { reason: getErrorMessage(err) })
+      ),
   })
 
   const bulk = useMutation({
@@ -553,7 +567,10 @@ export function Alarms({ embedded = false }: { embedded?: boolean } = {}) {
           // Earlier rounds already committed; say how far it got.
           if (totals.updated === 0) throw error
           throw new Error(
-            `${bulkSuccessMessage(body.action, totals, t)}, then failed: ${getErrorMessage(error)}`,
+            t('alarms.bulk.partialError', {
+              summary: bulkSuccessMessage(body.action, totals, t),
+              reason: getErrorMessage(error),
+            }),
             { cause: error }
           )
         }
@@ -564,7 +581,7 @@ export function Alarms({ embedded = false }: { embedded?: boolean } = {}) {
       toast.success(bulkSuccessMessage(body.action, totals, t), {
         description:
           totals.remaining > 0
-            ? `${totals.remaining} more matching alarm(s) remain — run it again to continue.`
+            ? t('alarms.bulk.remaining', { count: totals.remaining })
             : undefined,
       })
       // Keep a filter-wide selection while work remains, so "run it again"
@@ -576,7 +593,14 @@ export function Alarms({ embedded = false }: { embedded?: boolean } = {}) {
       )
     },
     onError: (error: unknown, { body }) =>
-      toast.error(getErrorMessage(error, `Failed to ${body.action} alarms`)),
+      toast.error(
+        getErrorMessage(
+          error,
+          body.action === 'acknowledge'
+            ? t('alarms.bulk.acknowledgeError')
+            : t('alarms.bulk.resolveError')
+        )
+      ),
     onSettled: (_data, _error, { path }) => invalidate(path),
   })
 
@@ -655,20 +679,28 @@ export function Alarms({ embedded = false }: { embedded?: boolean } = {}) {
   }
 
   const summaryCards = [
-    { label: 'Active', value: summary?.total_active ?? 0, tone: '' },
-    { label: 'Firing', value: summary?.firing ?? 0, tone: 'text-destructive' },
     {
-      label: 'Acknowledged',
+      label: t('alarms.summary.active'),
+      value: summary?.total_active ?? 0,
+      tone: '',
+    },
+    {
+      label: t('alarms.status.firing'),
+      value: summary?.firing ?? 0,
+      tone: 'text-destructive',
+    },
+    {
+      label: t('alarms.status.acknowledged'),
       value: summary?.acknowledged ?? 0,
       tone: 'text-muted-foreground',
     },
     {
-      label: 'Critical',
+      label: t('alarms.severity.critical'),
       value: summary?.critical ?? 0,
       tone: 'text-destructive',
     },
     {
-      label: 'Warning',
+      label: t('alarms.severity.warning'),
       value: summary?.warning ?? 0,
       tone: 'text-amber-700 dark:text-amber-400',
     },
@@ -683,7 +715,7 @@ export function Alarms({ embedded = false }: { embedded?: boolean } = {}) {
       disabled={projectsLoading || projects.length === 0 || bulk.isPending}
     >
       <SelectTrigger className="w-full sm:w-[240px]">
-        <SelectValue placeholder="Select a service…" />
+        <SelectValue placeholder={t('alarms.selectServicePlaceholder')} />
       </SelectTrigger>
       <SelectContent>
         {projects.map((p) => (
@@ -853,7 +885,7 @@ export function Alarms({ embedded = false }: { embedded?: boolean } = {}) {
                   className="h-auto p-0"
                   onClick={() => setSelection({ kind: 'all-matching' })}
                 >
-                  Select all alarms matching these filters
+                  {t('alarms.bulk.selectAllMatching')}
                 </Button>
               )}
             </div>
@@ -873,7 +905,7 @@ export function Alarms({ embedded = false }: { embedded?: boolean } = {}) {
                 onClick={() => runBulk('acknowledge')}
               >
                 <Check className="mr-1 h-3.5 w-3.5" />
-                Acknowledge
+                {t('alarms.action.acknowledge')}
               </Button>
               <Button
                 variant="outline"
@@ -890,7 +922,7 @@ export function Alarms({ embedded = false }: { embedded?: boolean } = {}) {
                 onClick={() => runBulk('resolve')}
               >
                 <CheckCircle2 className="mr-1 h-3.5 w-3.5" />
-                Resolve
+                {t('alarms.action.resolve')}
               </Button>
               <Button
                 variant="ghost"
@@ -899,7 +931,7 @@ export function Alarms({ embedded = false }: { embedded?: boolean } = {}) {
                 onClick={() => setSelection(EMPTY_SELECTION)}
               >
                 <X className="mr-1 h-3.5 w-3.5" />
-                Clear
+                {t('alarms.bulk.clearSelection')}
               </Button>
             </div>
           </div>
@@ -910,7 +942,7 @@ export function Alarms({ embedded = false }: { embedded?: boolean } = {}) {
               <TableRow>
                 <TableHead className="w-[40px]">
                   <Checkbox
-                    aria-label="Select all active alarms on this page"
+                    aria-label={t('alarms.table.selectAllPageAria')}
                     checked={pageCheckState(selection, items)}
                     disabled={!pageSelectable || isMutating}
                     onCheckedChange={() =>
@@ -943,7 +975,7 @@ export function Alarms({ embedded = false }: { embedded?: boolean } = {}) {
                     {projectsError ? (
                       <div className="p-4">
                         <ReadFailure
-                          resource="Services"
+                          resource={t('alarms.resource.services')}
                           error={projectsError}
                           onRetry={() => void refetchProjects()}
                           retrying={projectsFetching}
@@ -953,11 +985,13 @@ export function Alarms({ embedded = false }: { embedded?: boolean } = {}) {
                       <EmptyState
                         size="compact"
                         icon={AlarmClock}
-                        title="No services yet"
-                        description="Alarms are raised per service. Deploy a service and its alarm history appears here."
+                        title={t('alarms.emptyServices.title')}
+                        description={t('alarms.emptyServices.description')}
                         action={
                           <Button asChild>
-                            <Link to="/projects/new">Deploy a service</Link>
+                            <Link to="/projects/new">
+                              {t('alarms.emptyServices.action')}
+                            </Link>
                           </Button>
                         }
                       />
@@ -996,11 +1030,11 @@ export function Alarms({ embedded = false }: { embedded?: boolean } = {}) {
                     <EmptyState
                       size="compact"
                       icon={AlarmClock}
-                      title="No alarms found"
+                      title={t('alarms.empty.title')}
                       description={
                         hasFilters
-                          ? 'Try adjusting your filters to see more results.'
-                          : 'Nothing has fired for this service yet.'
+                          ? t('alarms.empty.descriptionFiltered')
+                          : t('alarms.empty.descriptionUnfiltered')
                       }
                     />
                   </TableCell>
@@ -1020,7 +1054,9 @@ export function Alarms({ embedded = false }: { embedded?: boolean } = {}) {
                   >
                     <TableCell>
                       <Checkbox
-                        aria-label={`Select alarm ${alarm.title}`}
+                        aria-label={t('alarms.table.selectRowAria', {
+                          title: alarm.title,
+                        })}
                         checked={isRowSelected(selection, alarm)}
                         disabled={!isSelectable(alarm) || isMutating}
                         onCheckedChange={() =>
@@ -1052,28 +1088,26 @@ export function Alarms({ embedded = false }: { embedded?: boolean } = {}) {
                         {isSilenced(alarm) && (
                           <span
                             className="flex items-center gap-1 text-[11px] text-muted-foreground"
-                            title={format(
-                              new Date(alarm.silenced_until as string),
-                              'PPpp'
+                            title={formatDate(
+                              alarm.silenced_until as string,
+                              'dateTime'
                             )}
                           >
                             <BellOff className="h-3 w-3" />
-                            Silenced{' '}
-                            {formatDistanceToNow(
-                              new Date(alarm.silenced_until as string),
-                              { addSuffix: true }
-                            )}
+                            {t('alarms.silencedRelative', {
+                              time: formatRelativeTime(
+                                alarm.silenced_until as string
+                              ),
+                            })}
                           </span>
                         )}
                       </div>
                     </TableCell>
                     <TableCell
                       className="hidden text-right text-xs text-muted-foreground md:table-cell"
-                      title={format(new Date(alarm.fired_at), 'PPpp')}
+                      title={formatDate(alarm.fired_at, 'dateTime')}
                     >
-                      {formatDistanceToNow(new Date(alarm.fired_at), {
-                        addSuffix: true,
-                      })}
+                      {formatRelativeTime(alarm.fired_at)}
                     </TableCell>
                     <TableCell className="text-right">
                       <div className="flex justify-end gap-1">
@@ -1098,7 +1132,7 @@ export function Alarms({ embedded = false }: { embedded?: boolean } = {}) {
                             }
                           >
                             <Check className="mr-1 h-3.5 w-3.5" />
-                            Ack
+                            {t('alarms.action.ack')}
                           </Button>
                         )}
                         {alarm.status !== 'resolved' && (
@@ -1116,7 +1150,7 @@ export function Alarms({ embedded = false }: { embedded?: boolean } = {}) {
                             }
                           >
                             <CheckCircle2 className="mr-1 h-3.5 w-3.5" />
-                            Resolve
+                            {t('alarms.action.resolve')}
                           </Button>
                         )}
                         {alarm.status !== 'resolved' && (
@@ -1128,7 +1162,7 @@ export function Alarms({ embedded = false }: { embedded?: boolean } = {}) {
                                 disabled={isMutating}
                               >
                                 <BellOff className="mr-1 h-3.5 w-3.5" />
-                                Silence
+                                {t('alarms.action.silence')}
                               </Button>
                             </DropdownMenuTrigger>
                             <DropdownMenuContent align="end">
@@ -1145,7 +1179,7 @@ export function Alarms({ embedded = false }: { embedded?: boolean } = {}) {
                                     })
                                   }
                                 >
-                                  {opt.label}
+                                  {t(opt.labelKey)}
                                 </DropdownMenuItem>
                               ))}
                               {isSilenced(alarm) && (
@@ -1161,7 +1195,7 @@ export function Alarms({ embedded = false }: { embedded?: boolean } = {}) {
                                       })
                                     }
                                   >
-                                    Unsilence now
+                                    {t('alarms.action.unsilenceNow')}
                                   </DropdownMenuItem>
                                 </>
                               )}
@@ -1183,9 +1217,13 @@ export function Alarms({ embedded = false }: { embedded?: boolean } = {}) {
         <div className="flex items-center justify-between">
           <p className="text-sm text-muted-foreground">
             <span className="hidden sm:inline">
-              {total} alarm{total === 1 ? '' : 's'} ·{' '}
+              {tPlural(
+                total,
+                'alarms.pagination.totalOne',
+                'alarms.pagination.totalOther'
+              )}
             </span>
-            Page {page} / {totalPages}
+            {t('alarms.pagination.page', { page, totalPages })}
           </p>
           <div className="flex gap-2">
             <Button
@@ -1194,7 +1232,7 @@ export function Alarms({ embedded = false }: { embedded?: boolean } = {}) {
               onClick={() => setPage((p) => Math.max(1, p - 1))}
               disabled={page === 1 || alarmsLoading || bulk.isPending}
             >
-              Previous
+              {t('alarms.pagination.previous')}
             </Button>
             <Button
               variant="outline"
@@ -1202,7 +1240,7 @@ export function Alarms({ embedded = false }: { embedded?: boolean } = {}) {
               onClick={() => setPage((p) => p + 1)}
               disabled={page >= totalPages || alarmsLoading || bulk.isPending}
             >
-              Next
+              {t('alarms.pagination.next')}
             </Button>
           </div>
         </div>
@@ -1223,21 +1261,21 @@ export function Alarms({ embedded = false }: { embedded?: boolean } = {}) {
           <AlertDialogHeader>
             <AlertDialogTitle>
               {confirmAction === 'acknowledge'
-                ? 'Acknowledge all matching alarms?'
-                : 'Resolve all matching alarms?'}
+                ? t('alarms.bulkConfirm.acknowledgeTitle')
+                : t('alarms.bulkConfirm.resolveTitle')}
             </AlertDialogTitle>
             <AlertDialogDescription>
               {confirmAction === 'acknowledge'
-                ? 'Every firing alarm in this service that matches the current filters — including ones on other pages — will be marked acknowledged.'
-                : 'Every firing or acknowledged alarm in this service that matches the current filters — including ones on other pages — will be marked resolved. An alarm fires again if its condition recurs.'}
+                ? t('alarms.bulkConfirm.acknowledgeDescription')
+                : t('alarms.bulkConfirm.resolveDescription')}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogCancel>{t('common.cancel')}</AlertDialogCancel>
             <AlertDialogAction onClick={confirmBulk}>
               {confirmAction === 'acknowledge'
-                ? 'Acknowledge all'
-                : 'Resolve all'}
+                ? t('alarms.bulkConfirm.acknowledgeAction')
+                : t('alarms.bulkConfirm.resolveAction')}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

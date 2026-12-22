@@ -3,13 +3,18 @@
 
 import { describe, expect, test } from 'bun:test'
 import {
+  ALERTS_AREA,
   ALERTS_URL,
+  DATABASES_AREA,
+  DOMAINS_AREA,
   SERVER_AREAS,
   SERVER_ENTITIES,
   SERVER_HOME,
+  SERVER_NODES,
   SERVER_PAGE,
   SERVER_VIEWS,
   SETTINGS_AREA_GROUPS,
+  SIDEBAR_TOP_LEVEL_AREAS,
   areaOwnsPath,
   isProjectsView,
   isServerPage,
@@ -28,28 +33,37 @@ const urlsOf = (id: string) => [
 ]
 
 describe('the server-wide pages', () => {
-  test('every record of the server is a tab of the Server page, which opens on SSH servers', () => {
+  test('promotes Projects, Databases, Domains, Alerts, and Server in top-level sidebar order', () => {
+    expect(SIDEBAR_TOP_LEVEL_AREAS.map((item) => [item.title, item.url])).toEqual(
+      [
+        ['Projects', '/projects'],
+        ['Databases', '/storage'],
+        ['Domains', '/domains'],
+        ['Alerts', '/monitoring/alarms'],
+        ['Server', '/servers/ssh'],
+      ]
+    )
     expect(SERVER_HOME.url).toBe('/projects')
     expect(SERVER_ENTITIES.map((item) => [item.title, item.url])).toEqual([
-      ['Servers', '/servers/ssh'],
       ['Databases', '/storage'],
       ['Domains', '/domains'],
+      ['Server', '/servers/ssh'],
     ])
     expect(SERVER_PAGE.url).toBe('/servers/ssh')
-    for (const entity of SERVER_ENTITIES)
-      expect(isServerPage(entity)).toBe(true)
+    expect(isServerPage(SERVER_NODES)).toBe(true)
+    expect(isServerPage(DATABASES_AREA)).toBe(false)
+    expect(isServerPage(DOMAINS_AREA)).toBe(false)
     expect(isServerPage(SERVER_HOME)).toBe(false)
     expect(isServerPage(undefined)).toBe(false)
   })
 
-  test('data is not an entry: it is a tab of the Projects page', () => {
+  test('Alerts is its own top-level area, not a tab of Projects', () => {
     expect(SERVER_VIEWS.map((item) => item.title)).toEqual(['Alerts'])
-    for (const view of SERVER_VIEWS) {
-      expect(isProjectsView(view)).toBe(true)
-      expect(SERVER_ENTITIES).not.toContain(view)
-    }
+    expect(SERVER_VIEWS).toEqual([ALERTS_AREA])
+    expect(SERVER_ENTITIES).not.toContain(ALERTS_AREA)
     expect(isProjectsView(SERVER_HOME)).toBe(true)
-    expect(isProjectsView(SERVER_ENTITIES[0])).toBe(false)
+    expect(isProjectsView(ALERTS_AREA)).toBe(false)
+    expect(isProjectsView(SERVER_NODES)).toBe(false)
     expect(isProjectsView(undefined)).toBe(false)
   })
 

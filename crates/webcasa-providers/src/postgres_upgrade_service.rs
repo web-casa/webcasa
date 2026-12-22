@@ -1120,7 +1120,7 @@ mod tests {
         assert!(matches!(error, PostgresUpgradeError::DockerUnavailable(_)));
         let rendered = error.to_string();
         assert!(rendered.contains("control-plane"), "{rendered}");
-        assert!(rendered.contains("temps join"), "{rendered}");
+        assert!(rendered.contains("webcasa join"), "{rendered}");
 
         drop(service);
         let statements = Arc::try_unwrap(db)

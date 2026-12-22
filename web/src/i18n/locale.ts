@@ -1,12 +1,7 @@
 // SPDX-FileCopyrightText: 2024-2026 Temps Contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-import {
-  en,
-  type TranslationDictionary,
-  type TranslationKey,
-} from './locales/en'
-import { zhCN } from './locales/zh-CN'
+import type { TranslationDictionary, TranslationKey } from './locales/en'
 
 export type Locale = 'en' | 'zh-CN'
 export type LocalePreference = 'auto' | Locale
@@ -14,9 +9,74 @@ export type InterpolationValues = Record<string, string | number>
 
 export const LOCALE_STORAGE_KEY = 'webcasa.locale'
 
-const DICTIONARIES: Record<Locale, TranslationDictionary> = {
-  en,
-  'zh-CN': zhCN,
+export type LocaleLoader = (locale: Locale) => Promise<TranslationDictionary>
+
+const LOADED_DICTIONARIES: Partial<Record<Locale, TranslationDictionary>> = {}
+const LOADING_DICTIONARIES: Partial<
+  Record<Locale, Promise<TranslationDictionary>>
+> = {}
+let customLocaleLoader: LocaleLoader | null = null
+
+export function registerLocaleDictionary(
+  locale: Locale,
+  dict: TranslationDictionary
+): void {
+  LOADED_DICTIONARIES[locale] = dict
+}
+
+export function setLocaleLoaderForTest(loader: LocaleLoader | null): void {
+  customLocaleLoader = loader
+}
+
+export function resetLocaleDictionariesForTest(): void {
+  delete LOADED_DICTIONARIES.en
+  delete LOADED_DICTIONARIES['zh-CN']
+  delete LOADING_DICTIONARIES.en
+  delete LOADING_DICTIONARIES['zh-CN']
+  customLocaleLoader = null
+}
+
+/**
+ * Retained for compatibility with entry points; `translate()` intentionally
+ * avoids cross-language runtime fallbacks so requesting `'en'` never yields
+ * `'zh-CN'` strings.
+ */
+export function setActiveRuntimeLocale(_locale: Locale): void {
+  // No-op by design.
+}
+
+export function isLocaleLoaded(locale: Locale): boolean {
+  return LOADED_DICTIONARIES[locale] !== undefined
+}
+
+export function loadLocaleDictionary(
+  locale: Locale
+): Promise<TranslationDictionary> {
+  const loaded = LOADED_DICTIONARIES[locale]
+  if (loaded) return Promise.resolve(loaded)
+  const inflight = LOADING_DICTIONARIES[locale]
+  if (inflight) return inflight
+
+  const loader: LocaleLoader =
+    customLocaleLoader ??
+    ((target) =>
+      target === 'zh-CN'
+        ? import('./locales/zh-CN').then((m) => m.zhCN)
+        : import('./locales/en').then((m) => m.en))
+
+  const promise = loader(locale)
+    .then((dict) => {
+      LOADED_DICTIONARIES[locale] = dict
+      delete LOADING_DICTIONARIES[locale]
+      return dict
+    })
+    .catch((err) => {
+      delete LOADING_DICTIONARIES[locale]
+      throw err
+    })
+
+  LOADING_DICTIONARIES[locale] = promise
+  return promise
 }
 
 /**
@@ -102,8 +162,8 @@ export function translate(
   key: TranslationKey,
   values?: InterpolationValues
 ): string {
-  const dict = DICTIONARIES[locale] ?? en
-  const template = dict[key] ?? en[key] ?? key
+  const template =
+    LOADED_DICTIONARIES[locale]?.[key] ?? LOADED_DICTIONARIES.en?.[key] ?? key
   return formatMessage(template, values)
 }
 
@@ -130,7 +190,7 @@ const ZH_REGISTRY_LABEL_ENTRIES: ReadonlyArray<readonly [string, string]> = [
   ['Domains', '域名'],
   ['Certificates', '证书'],
   ['Backups', '备份'],
-  ['Alerts', '提醒'],
+  ['Alerts', '告警'],
   ['Alarms', '告警'],
   ['Monitors', '监控'],
   ['Audit Log', '审计日志'],
@@ -366,5 +426,4 @@ export function translateDisplayLabel(locale: Locale, label: string): string {
   return ZH_REGISTRY_LABELS_NORMALIZED.get(label.trim().toLowerCase()) ?? label
 }
 
-export { en, zhCN }
 export type { TranslationDictionary, TranslationKey }

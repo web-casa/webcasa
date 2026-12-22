@@ -173,9 +173,9 @@ pub(crate) fn problem(error: MeshError) -> Problem {
 /// publishes no WireGuard endpoint, and what to do.
 pub(crate) const CONTROL_PLANE_NOT_DIALABLE: &str =
     "This control plane publishes no WireGuard endpoint, so a worker cannot dial it. Restart \
-     `temps serve` with `--wg-endpoint <public-ip>:<mesh-port>` and open that UDP port to the \
-     internet, or join this worker with `temps join --pair` (the control plane dials the \
-     worker) or `temps join <url> <token> --private-address <worker-ip>`.";
+     `webcasa serve` with `--wg-endpoint <public-ip>:<mesh-port>` and open that UDP port to the \
+     internet, or join this worker with `webcasa join --pair` (the control plane dials the \
+     worker) or `webcasa join <url> <token> --private-address <worker-ip>`.";
 
 fn internal(what: &str, error: &NodePairingAdminError) -> Problem {
     error!("node pairing: {error}");
@@ -205,7 +205,7 @@ pub(crate) fn pairing_problem(error: NodePairingAdminError) -> Problem {
                 .with_title("Invalid Node Name")
                 .with_detail(format!(
                     "Node name '{name}' is invalid: use at most 63 letters, digits, '-', '.' or \
-                     '_'. Re-run `temps join` with `--name <name>`."
+                     '_'. Re-run `webcasa join` with `--name <name>`."
                 ))
         }
         NodePairingAdminError::NotFound { pairing_id } => {

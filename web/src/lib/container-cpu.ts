@@ -28,12 +28,10 @@ export const CONTAINER_CPU_LIMIT_METRIC = 'container.cpu_limit_cores'
  *  `cpu_limit_cores` / `cpu_utilization_percent`). Clusters only. */
 export const CONTAINER_CLUSTER_CPU_METRIC = 'container.cluster_cpu_percent'
 
-export const CONTAINER_CPU_TILE_LABEL = translate(
-  'en',
-  'containerCpu.tileLabel'
-)
+export const CONTAINER_CPU_TILE_LABEL = 'CPU (cores, last scrape)'
 
-export const CONTAINER_CPU_TILE_HINT = translate('en', 'containerCpu.tileHint')
+export const CONTAINER_CPU_TILE_HINT =
+  "Cores used, averaged since the previous health check (about every 30 seconds), against the container's CPU limit (for a cluster, its busiest member's). The resources card samples one second every few seconds, so its reading moves more."
 
 /** Localized label for the container CPU stat tile. */
 export function containerCpuTileLabel(t: TranslateFn = defaultT): string {
@@ -47,17 +45,11 @@ export function containerCpuTileHint(t: TranslateFn = defaultT): string {
 
 /** Chart and alert-picker labels for the container CPU metrics. */
 export const CONTAINER_CPU_METRIC_LABELS: Record<string, string> = {
-  [CONTAINER_CPU_METRIC]: translate('en', 'containerCpu.label.cores'),
+  [CONTAINER_CPU_METRIC]: 'CPU (cores)',
   // Uncapped containers are measured against the host's cores, not a limit.
-  [CONTAINER_CPU_UTILIZATION_METRIC]: translate(
-    'en',
-    'containerCpu.label.utilization'
-  ),
-  [CONTAINER_CPU_LIMIT_METRIC]: translate('en', 'containerCpu.label.limit'),
-  [CONTAINER_CLUSTER_CPU_METRIC]: translate(
-    'en',
-    'containerCpu.label.busiestMember'
-  ),
+  [CONTAINER_CPU_UTILIZATION_METRIC]: 'CPU (% of limit or host)',
+  [CONTAINER_CPU_LIMIT_METRIC]: 'CPU limit',
+  [CONTAINER_CLUSTER_CPU_METRIC]: 'CPU (cores, busiest member)',
 }
 
 /** Localized chart and alert-picker label for a container CPU metric. */

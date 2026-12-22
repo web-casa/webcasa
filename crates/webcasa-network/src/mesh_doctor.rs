@@ -379,7 +379,7 @@ pub fn diagnose(expected: &Expected, observed: &Observed, now: SystemTime) -> Ve
             )
             .fix(
                 "Something on the path carries smaller packets (a VPN, PPPoE, a tunnel). Set the \
-                 underlay MTU (`temps join --underlay-mtu`, or `temps agent --underlay-mtu`) to \
+                 underlay MTU (`webcasa join --underlay-mtu`, or `webcasa agent --underlay-mtu`) to \
                  what the path carries; the mesh subtracts WireGuard's overhead.",
             ),
             None => MeshCheck::new(

@@ -888,7 +888,7 @@ impl NodeScheduler {
                 // architecture yet. Say so — a silent empty vec here becomes
                 // a native build producing an image no target can run.
                 tracing::warn!(
-                    "No eligible worker node reported an architecture, and this process runs no local workloads, so no build platform could be derived. The build will run for the builder's own architecture, which may not match any node. Check that a node is active and has completed a heartbeat (`temps join`)."
+                    "No eligible worker node reported an architecture, and this process runs no local workloads, so no build platform could be derived. The build will run for the builder's own architecture, which may not match any node. Check that a node is active and has completed a heartbeat (`webcasa join`)."
                 );
             }
             return Ok(Vec::new());
@@ -2793,7 +2793,7 @@ mod tests {
             .expect_err("no node can take this deployment")
             .to_string();
 
-        assert!(message.contains("temps join"), "{message}");
+        assert!(message.contains("webcasa join"), "{message}");
         assert!(message.contains("control-plane"), "{message}");
     }
 

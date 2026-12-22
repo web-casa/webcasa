@@ -40,7 +40,7 @@ use crate::problemdetails::Problem;
 #[error(
     "This process has no local Docker daemon (serve profile '{profile}'): {reason}. \
      Operations that run containers, build images or manage local services are \
-     unavailable here; they run on worker nodes joined with `temps join`"
+     unavailable here; they run on worker nodes joined with `webcasa join`"
 )]
 pub struct DockerUnavailable {
     /// `"full"` or `"control-plane"` — see [`crate::serve_profile`].
@@ -215,7 +215,7 @@ mod tests {
         // operator this text is the only place the answer appears.
         let rendered = error.to_string();
         assert!(rendered.contains("control-plane"), "{rendered}");
-        assert!(rendered.contains("temps join"), "{rendered}");
+        assert!(rendered.contains("webcasa join"), "{rendered}");
     }
 
     #[test]

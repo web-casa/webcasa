@@ -228,6 +228,11 @@ export const enDeployments = {
   'stages.statusCancelled': 'Cancelled',
   'stages.debugWithAiTitle': 'Debug this failure with AI',
   'stages.debugWithAi': 'Debug with AI',
+  'stages.debugContextTitle': 'Debug deployment #{{id}}',
+  'stages.debugContextDescription':
+    "AI reads this deployment's failed stages and build logs to explain what went wrong. Ask follow-up questions to dig deeper.",
+  'stages.debugStartPrompt':
+    'Diagnose this deployment failure and suggest concrete fixes.',
   'stages.viewDetailsTitle': 'View stage details',
   'stages.hideLogsAria': 'Hide logs for {{name}}',
   'stages.showLogsAria': 'Show logs for {{name}}',

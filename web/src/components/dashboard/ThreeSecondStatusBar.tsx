@@ -7,7 +7,10 @@ import { Link } from 'react-router'
 import { fetchDomainCertificateAudits } from '@/api/pqc'
 import { Badge } from '@/components/ui/badge'
 import { useIsInstanceAdmin } from '@/hooks/useIsInstanceAdmin'
+import { useNodeCapability } from '@/hooks/useNodeCapability'
 import { useI18n } from '@/i18n'
+import { databaseState } from '@/lib/entity-tree'
+import { serverDatabasesQuery } from '@/lib/server-databases'
 
 interface BaselineSummary {
   score: number
@@ -83,7 +86,44 @@ export function ThreeSecondStatusBar() {
     retry: false,
   })
 
+  const servicesQuery = useQuery({
+    ...serverDatabasesQuery(),
+    staleTime: 60_000,
+    retry: false,
+  })
+
+  const capabilityQuery = useNodeCapability()
+
   const score = baselineQuery.data?.score
+  const schedulable = capabilityQuery.data?.schedulable
+  const servicesLoaded =
+    !servicesQuery.isPending &&
+    !servicesQuery.isError &&
+    servicesQuery.data !== undefined
+  const services = servicesLoaded ? servicesQuery.data : []
+  const servicesCount = services.length
+  const runningCount = services.filter(
+    (s) => databaseState(s.status)?.tone === 'ok'
+  ).length
+
+  let databasesText = '—'
+  if (servicesLoaded) {
+    if (servicesCount > 0) {
+      databasesText =
+        runningCount === servicesCount
+          ? t('dashboard.statusBar.databasesActive', {
+              count: String(servicesCount),
+            })
+          : t('dashboard.statusBar.databasesPartialActive', {
+              running: String(runningCount),
+              total: String(servicesCount),
+            })
+    } else if (schedulable === false) {
+      databasesText = t('dashboard.statusBar.databasesRequiresWorker')
+    } else if (schedulable === true) {
+      databasesText = t('dashboard.statusBar.databasesReadyToProvision')
+    }
+  }
   const pendingAi = aiApprovalsQuery.data?.pending_count
   const pendingSsh = sshApprovalsQuery.data?.total
   const aiFailed = aiApprovalsQuery.isError || aiApprovalsQuery.data === null
@@ -138,7 +178,17 @@ export function ThreeSecondStatusBar() {
             {score !== undefined ? `${score} / 100` : '—'}
           </div>
         </div>
-        <ShieldCheck className="h-4 w-4 text-emerald-500 shrink-0" />
+        <ShieldCheck
+          className={
+            score === undefined
+              ? 'h-4 w-4 text-muted-foreground shrink-0'
+              : score >= 80
+                ? 'h-4 w-4 text-emerald-500 shrink-0'
+                : score >= 60
+                  ? 'h-4 w-4 text-amber-500 shrink-0'
+                  : 'h-4 w-4 text-destructive shrink-0'
+          }
+        />
       </Link>
 
       <Link
@@ -203,11 +253,25 @@ export function ThreeSecondStatusBar() {
           <div className="text-xs text-muted-foreground">
             {t('dashboard.statusBar.databases')}
           </div>
-          <div className="text-sm font-semibold">
-            {t('dashboard.statusBar.databasesSub')}
-          </div>
+          <div className="text-sm font-semibold">{databasesText}</div>
         </div>
-        <Database className="h-4 w-4 text-indigo-500 shrink-0" />
+        <Database
+          className={
+            !servicesLoaded
+              ? 'h-4 w-4 text-muted-foreground shrink-0'
+              : servicesCount > 0
+                ? runningCount === servicesCount
+                  ? 'h-4 w-4 text-indigo-500 shrink-0'
+                  : runningCount === 0
+                    ? 'h-4 w-4 text-destructive shrink-0'
+                    : 'h-4 w-4 text-amber-500 shrink-0'
+                : schedulable === false
+                  ? 'h-4 w-4 text-amber-500 shrink-0'
+                  : schedulable === true
+                    ? 'h-4 w-4 text-indigo-500 shrink-0'
+                    : 'h-4 w-4 text-muted-foreground shrink-0'
+          }
+        />
       </Link>
     </div>
   )

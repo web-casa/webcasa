@@ -319,7 +319,7 @@ mod tests {
             WorkflowError::LocalWorkloadsDisabled(message) => {
                 assert!(message.contains("control-plane"), "{message}");
                 assert!(
-                    message.contains("temps join"),
+                    message.contains("webcasa join"),
                     "the refusal must name the remedy: {message}",
                 );
             }

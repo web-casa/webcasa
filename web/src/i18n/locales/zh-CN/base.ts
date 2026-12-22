@@ -42,7 +42,7 @@ export const zhCNBase = {
 
   // Shell & Sidebar navigation
   'nav.findPlaceholder': '搜索…',
-  'nav.findTooltip': '搜索 (⌘K)',
+  'nav.findTooltip': '搜索 ({{shortcut}})',
   'nav.projects': '项目',
   'nav.server': '服务器',
   'nav.settings': '设置',
@@ -250,9 +250,10 @@ export const zhCNBase = {
 
   // Projects list & cards
   'projects.title': '项目',
-  'projects.subtitle': '部署并管理你的应用与服务。',
+  'projects.subtitle':
+    '项目用于归组协同发布的多项服务；服务是可独立构建与部署的单个应用。',
   'projects.newProject': '新建项目',
-  'projects.searchPlaceholder': '搜索项目…',
+  'projects.searchPlaceholder': '筛选项目与服务…',
   'projects.emptyTitle': '还没有项目',
   'projects.emptyDescription':
     '通过 Git 仓库、Docker Compose 或容器镜像创建你的第一个项目。',

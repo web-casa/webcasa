@@ -580,7 +580,7 @@ mod tests {
         );
         let rendered = err.to_string();
         assert!(rendered.contains("control-plane"), "{rendered}");
-        assert!(rendered.contains("temps join"), "{rendered}");
+        assert!(rendered.contains("webcasa join"), "{rendered}");
     }
 
     #[test]

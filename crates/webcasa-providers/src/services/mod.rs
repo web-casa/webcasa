@@ -941,7 +941,7 @@ mod tests {
             "error must mention the profile: {err}"
         );
         assert!(
-            err.to_string().contains("temps join"),
+            err.to_string().contains("webcasa join"),
             "error must mention the remedy: {err}"
         );
     }

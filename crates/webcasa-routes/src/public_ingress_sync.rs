@@ -73,7 +73,7 @@ fn replace_refused(node_id: i32) -> String {
     format!(
         "Node {node_id} already has an ingress key, and a node cannot replace it on its own. \
          If this worker lost its key (its data directory was wiped), re-enroll it: create a join \
-         command in Settings → Worker Nodes and run `temps join` on the worker, which registers \
+         command in Settings → Worker Nodes and run `webcasa join` on the worker, which registers \
          a new key."
     )
 }
@@ -98,6 +98,6 @@ mod tests {
 
     #[test]
     fn a_refused_key_says_how_to_recover() {
-        assert!(replace_refused(7).contains("temps join"));
+        assert!(replace_refused(7).contains("webcasa join"));
     }
 }

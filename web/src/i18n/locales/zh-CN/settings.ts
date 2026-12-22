@@ -776,5 +776,8 @@ export const zhCNSettings = {
   'dashboard.statusBar.pqcReady': '已就绪',
   'dashboard.statusBar.pqcAlerts': '{{count}} 项提醒',
   'dashboard.statusBar.databases': '托管数据库',
-  'dashboard.statusBar.databasesSub': '7 大引擎就绪',
+  'dashboard.statusBar.databasesActive': '{{count}} 个运行中',
+  'dashboard.statusBar.databasesPartialActive': '{{running}} / {{total}} 运行中',
+  'dashboard.statusBar.databasesRequiresWorker': '需工作节点',
+  'dashboard.statusBar.databasesReadyToProvision': '就绪 · 可创建托管库',
 } satisfies Record<keyof typeof enSettings, string>

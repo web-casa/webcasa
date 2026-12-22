@@ -30,15 +30,15 @@ describe('locateInTree', () => {
     })
   })
 
-  test('the data of every service belongs to Projects, not to a branch of its own', () => {
+  test('alerts belong to their own top-level branch', () => {
+    expect(locateInTree('/projects').branch).toBe('projects')
     for (const path of [
-      '/projects',
       '/monitoring/alarms',
       '/monitoring/rules',
       '/monitoring/alerts',
       '/settings/notifications',
     ])
-      expect(locateInTree(path).branch).toBe('projects')
+      expect(locateInTree(path).branch).toBe('alerts')
   })
 
   test('a record names its branch and its id', () => {

@@ -7,43 +7,11 @@ import { useLocation } from 'react-router'
 import { PageContainer } from '@/components/layout/PageContainer'
 import { useI18n } from '@/i18n'
 import {
-  SERVER_ENTITIES,
-  SERVER_HOME,
-  SERVER_VIEWS,
-  isProjectsView,
-  isServerPage,
   resolveServerLocation,
   type ServerNavArea,
   type ServerNavTab,
 } from '@/lib/server-navigation'
 import { PageTabStrip, type PageTab } from './PageTabStrip'
-
-/**
- * A page's views as one row of tabs; a view with several pages is a tab
- * that opens a menu of them.
- */
-function viewTabs(
-  views: readonly ServerNavArea[],
-  area: ServerNavArea,
-  tab: ServerNavTab | undefined,
-  tLabel: (label: string) => string
-): PageTab[] {
-  return views.map((view) => ({
-    key: view.id,
-    title: tLabel(view.title),
-    icon: view.icon,
-    to: view.url,
-    active: view.id === area.id,
-    featureKey: view.featureKey,
-    pages: view.tabs?.map((page) => ({
-      key: page.url,
-      title: tLabel(page.title),
-      icon: page.icon,
-      to: page.url,
-      active: view.id === area.id && page.url === tab?.url,
-    })),
-  }))
-}
 
 const tabsOf = (
   area: ServerNavArea,
@@ -83,46 +51,20 @@ function Chrome({
 }
 
 /**
- * The tabs above a server-wide page.
+ * The tabs above a server-wide area page.
  *
- * The Projects page carries what is seen across every project (logs,
- * errors, traces, analytics, alerts) as its one row of tabs. The Server
- * page carries every record of the server (nodes, databases, domains) the
- * same way. A view with several pages (Alerts, Databases and its backups)
- * is a tab that opens a menu of them. An area of Settings with several
- * pages has those as its tabs.
- *
- * Only a list page gets a strip: a record or a form below it (a database,
- * "Add domain") is one task and stands alone. The strip owns the gutters
- * here, so the page inside lines up with it and adds none of its own.
+ * Each promoted top-level area (Databases, Domains, Alerts, Server) and each
+ * multi-page Settings area (Proxy, Connect) renders its own flat row of
+ * sub-tabs on its tab pages. Only a list page gets a strip: a record or a
+ * form below it (a database, "Add domain") is one task and stands alone.
+ * The strip owns the gutters here, so the page inside lines up with it and
+ * adds none of its own.
  */
 export function ServerAreaChrome({ children }: { children: ReactNode }) {
   const { pathname } = useLocation()
   const { t, tLabel } = useI18n()
   const { area, tab } = resolveServerLocation(pathname)
-  if (!area) return <>{children}</>
-  const ownPage = pathname === area.url || tab !== undefined
-  if (isProjectsView(area) && ownPage)
-    return (
-      <Chrome
-        width={tab?.width ?? 'full'}
-        label={t('server.viewsAria', { name: t('nav.projects') })}
-        tabs={viewTabs([SERVER_HOME, ...SERVER_VIEWS], area, tab, tLabel)}
-      >
-        {children}
-      </Chrome>
-    )
-  if (isServerPage(area) && ownPage)
-    return (
-      <Chrome
-        width={tab?.width ?? 'full'}
-        label={t('server.viewsAria', { name: t('nav.server') })}
-        tabs={viewTabs(SERVER_ENTITIES, area, tab, tLabel)}
-      >
-        {children}
-      </Chrome>
-    )
-  if (!area.tabs || !tab) return <>{children}</>
+  if (!area || !area.tabs || !tab) return <>{children}</>
   return (
     <Chrome
       width={tab.width ?? 'full'}

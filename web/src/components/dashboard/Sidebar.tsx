@@ -35,6 +35,7 @@ import { LanguageMenuSub } from '@/components/i18n/LanguageSwitcher'
 import { useAuth } from '@/contexts/AuthContext'
 import { useI18n } from '@/i18n'
 import { useGettingStarted } from '@/hooks/useGettingStarted'
+import { commandPaletteShortcut } from '@/lib/platform-shortcut'
 import { SIDEBAR_HELP_LINKS } from '@/lib/support'
 import {
   SETTINGS_OVERVIEW_URL,
@@ -73,6 +74,7 @@ function NavCommandTrigger() {
   const { isMinimal, isMobile } = useSidebar()
   const { t } = useI18n()
   const compact = isMinimal && !isMobile
+  const shortcut = commandPaletteShortcut()
   const triggerCommand = () => {
     document.dispatchEvent(
       new KeyboardEvent('keydown', { key: 'k', metaKey: true })
@@ -84,7 +86,7 @@ function NavCommandTrigger() {
         <SidebarMenu>
           <SidebarMenuItem>
             <SidebarMenuButton
-              tooltip={t('nav.findTooltip')}
+              tooltip={t('nav.findTooltip', { shortcut })}
               onClick={triggerCommand}
               className="justify-center text-muted-foreground hover:text-foreground"
             >
@@ -107,7 +109,7 @@ function NavCommandTrigger() {
           {t('nav.findPlaceholder')}
         </span>
         <kbd className="shrink-0 rounded-[5px] border border-sidebar-border bg-muted px-1.5 py-0.5 font-mono text-[10px] tabular-nums text-muted-foreground">
-          ⌘K
+          {shortcut}
         </kbd>
       </button>
     </SidebarGroup>

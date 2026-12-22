@@ -264,8 +264,8 @@ export function Projects() {
     (groupsQuery.isError || (groupsLoaded && visibleAllGroups.length === 0))
 
   useEffect(() => {
-    setBreadcrumbs([{ label: 'Projects', kind: 'static' }])
-  }, [setBreadcrumbs])
+    setBreadcrumbs([{ label: t('projects.title'), kind: 'static' }])
+  }, [setBreadcrumbs, t])
 
   usePageTitle(t('projects.title'))
 
@@ -383,7 +383,7 @@ export function Projects() {
             )}
             <CreateActionButton
               to="/projects/new"
-              label="Create service"
+              label={t('projects.createService')}
               className="max-sm:flex-1"
             />
             {serviceTotal > 0 && <PlatformMenuLink />}
@@ -406,10 +406,7 @@ export function Projects() {
           className="flex flex-col gap-2 rounded-lg border border-destructive/40 px-4 py-3 text-sm sm:flex-row sm:items-center"
         >
           <AlertTriangle className="size-4 shrink-0 text-destructive" />
-          <p className="flex-1">
-            Projects could not be loaded, so every service is listed on its own
-            below.
-          </p>
+          <p className="flex-1">{t('projects.groupsLoadError')}</p>
           <Button
             variant="outline"
             size="sm"
@@ -421,15 +418,15 @@ export function Projects() {
                 groupsQuery.isFetching ? 'size-4 animate-spin' : 'size-4'
               }
             />
-            Retry
+            {t('common.retry')}
           </Button>
         </div>
       )}
 
       {(serviceTotal > 0 || visibleAllGroups.length > 0 || projectSearch) && (
         <ListToolbar
-          searchLabel="Filter projects and services by name or slug"
-          placeholder="Filter projects and services…"
+          searchLabel={t('projects.searchAria')}
+          placeholder={t('projects.searchPlaceholder')}
           value={projectSearch}
           onChange={setProjectSearch}
           summary={summary}
@@ -438,19 +435,21 @@ export function Projects() {
 
       {groupsQuery.truncated && (
         <p className="text-xs text-muted-foreground">
-          Showing the first {groups.length} of {groupsQuery.data?.total}{' '}
-          projects.
+          {t('projects.groupsTruncated', {
+            shown: groups.length,
+            total: groupsQuery.data?.total ?? 0,
+          })}
         </p>
       )}
 
       {isError && (
         <Alert variant="destructive">
-          <AlertTitle>Services could not be loaded</AlertTitle>
+          <AlertTitle>{t('projects.servicesLoadErrorTitle')}</AlertTitle>
           <AlertDescription>
             <p>
               {projectsData
-                ? 'Showing previously loaded services. Refresh to get the latest status.'
-                : 'Check your connection and retry loading your services.'}
+                ? t('projects.servicesLoadErrorStale')
+                : t('projects.servicesLoadErrorFresh')}
             </p>
             <Button
               variant="outline"
@@ -462,7 +461,9 @@ export function Projects() {
               <RefreshCw
                 className={isFetching ? 'size-4 animate-spin' : 'size-4'}
               />
-              {isFetching ? 'Retrying…' : 'Retry loading services'}
+              {isFetching
+                ? t('projects.retrying')
+                : t('projects.retryLoadingServices')}
             </Button>
           </AlertDescription>
         </Alert>
@@ -472,7 +473,7 @@ export function Projects() {
         <div
           role="status"
           className={PROJECT_GRID_CLASS}
-          aria-label="Loading projects and services"
+          aria-label={t('projects.loadingAria')}
           aria-busy="true"
         >
           {Array.from({ length: pageSize }).map((_, i) => (
@@ -487,9 +488,11 @@ export function Projects() {
       ) : listItems.length === 0 ? (
         normalizedProjectSearch ? (
           <div className="rounded-xl border border-dashed px-6 py-12 text-center">
-            <p className="font-medium">No matching projects or services</p>
+            <p className="font-medium">{t('projects.noMatchingTitle')}</p>
             <p className="mt-1 text-sm text-muted-foreground">
-              No project or service name contains “{projectSearch.trim()}”.
+              {t('projects.noMatchingDescription', {
+                query: projectSearch.trim(),
+              })}
             </p>
             <Button
               variant="outline"
@@ -497,7 +500,7 @@ export function Projects() {
               className="mt-4"
               onClick={() => setProjectSearch('')}
             >
-              Clear filter
+              {t('projects.clearFilter')}
             </Button>
           </div>
         ) : null
@@ -529,8 +532,8 @@ export function Projects() {
             total={itemTotal}
             totalPages={totalPages}
             pageSizeOptions={PROJECT_PAGE_SIZE_OPTIONS}
-            ariaLabel="Projects and services pagination"
-            pageSizeAriaLabel="Projects and services per page"
+            ariaLabel={t('projects.paginationAria')}
+            pageSizeAriaLabel={t('projects.pageSizeAria')}
             className="pt-2"
             onPageChange={(nextPage) => setPagination(nextPage)}
             onPageSizeChange={(nextPageSize) => setPagination(1, nextPageSize)}

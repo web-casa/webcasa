@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 import { WebCasaMark } from '@/components/brand/WebCasaMark'
-import { useI18n } from '@/i18n'
+import { isLocaleLoaded, resolveLocale, useI18n } from '@/i18n'
 
 /**
  * The very first paint, shown while the console's code is still downloading.
@@ -13,11 +13,18 @@ import { useI18n } from '@/i18n'
  * because a static bar looks identical to a hung load.
  */
 export function InitialLoadScreen() {
-  const { t } = useI18n()
+  const { locale, preference, t } = useI18n()
+  const targetLocale = resolveLocale(preference)
+  const ariaLabel =
+    isLocaleLoaded(locale) || isLocaleLoaded('en')
+      ? t('layoutShell.initialLoad.ariaLabel')
+      : targetLocale === 'zh-CN'
+        ? '正在加载应用'
+        : 'Loading application'
   return (
     <div
       role="status"
-      aria-label={t('layoutShell.initialLoad.ariaLabel')}
+      aria-label={ariaLabel}
       className="flex min-h-dvh items-center justify-center bg-background text-foreground"
     >
       <div className="flex flex-col items-center gap-6">

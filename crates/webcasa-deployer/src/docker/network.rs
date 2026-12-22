@@ -329,7 +329,7 @@ impl DockerRuntime {
 
         let docker = self.docker.cloned().ok_or_else(|| {
             "Docker daemon unavailable in this process; overlay peer routes are only \
-             installed on worker nodes joined with `temps join`"
+             installed on worker nodes joined with `webcasa join`"
                 .to_string()
         })?;
         let inspect = docker

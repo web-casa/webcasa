@@ -290,6 +290,26 @@ export const enProject = {
   'projects.summary.groupOther': '{{count}} projects',
   'projects.summary.serviceOne': '1 service',
   'projects.summary.serviceOther': '{{count}} services',
+  'projects.createService': 'Create service',
+  'projects.groupsLoadError':
+    'Projects could not be loaded, so every service is listed on its own below.',
+  'projects.searchAria': 'Filter projects and services by name or slug',
+  'projects.groupsTruncated':
+    'Showing the first {{shown}} of {{total}} projects.',
+  'projects.servicesLoadErrorTitle': 'Services could not be loaded',
+  'projects.servicesLoadErrorStale':
+    'Showing previously loaded services. Refresh to get the latest status.',
+  'projects.servicesLoadErrorFresh':
+    'Check your connection and retry loading your services.',
+  'projects.retrying': 'Retrying…',
+  'projects.retryLoadingServices': 'Retry loading services',
+  'projects.loadingAria': 'Loading projects and services',
+  'projects.noMatchingTitle': 'No matching projects or services',
+  'projects.noMatchingDescription':
+    'No project or service name contains “{{query}}”.',
+  'projects.clearFilter': 'Clear filter',
+  'projects.paginationAria': 'Projects and services pagination',
+  'projects.pageSizeAria': 'Projects and services per page',
   'deploySource.dockerImage': 'Docker image',
   'deploySource.staticFiles': 'Static files',
   'deploySource.uploadedSource': 'Uploaded source',

@@ -41,7 +41,7 @@ export const enBase = {
 
   // Shell & Sidebar navigation
   'nav.findPlaceholder': 'Find…',
-  'nav.findTooltip': 'Find (⌘K)',
+  'nav.findTooltip': 'Find ({{shortcut}})',
   'nav.projects': 'Projects',
   'nav.server': 'Server',
   'nav.settings': 'Settings',
@@ -263,9 +263,10 @@ export const enBase = {
 
   // Projects list & cards
   'projects.title': 'Projects',
-  'projects.subtitle': 'Deploy and manage your applications and services.',
+  'projects.subtitle':
+    'Projects group services that ship together; each service is an independently built and deployed app.',
   'projects.newProject': 'New Project',
-  'projects.searchPlaceholder': 'Search projects…',
+  'projects.searchPlaceholder': 'Filter projects and services…',
   'projects.emptyTitle': 'No projects yet',
   'projects.emptyDescription':
     'Create your first project from Git, Docker Compose, or a container image.',

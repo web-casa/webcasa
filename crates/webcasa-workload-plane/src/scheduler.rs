@@ -668,7 +668,7 @@ pub struct Placement {
 pub enum ScheduleError {
     #[error(
         "the control plane does not run workloads (local workloads are disabled) and no \
-         worker node can take the {replicas} replica(s); join a worker with `temps join`"
+         worker node can take the {replicas} replica(s); join a worker with `webcasa join`"
     )]
     LocalWorkloadsDisabled { replicas: u32 },
     #[error(

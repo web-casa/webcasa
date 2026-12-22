@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 import { describe, expect, test } from 'bun:test'
-import { en, translate } from '@/i18n'
+import { translate } from '@/i18n'
+import { en } from '@/i18n/locales/en'
 import {
   PASSWORD_REQUIREMENTS,
   createPasswordSchema,

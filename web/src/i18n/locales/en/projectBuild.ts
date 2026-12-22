@@ -54,7 +54,7 @@ export const enProjectBuild = {
   // ProjectPageNotFound
   'projectSettings.notFound.title': 'Page not found',
   'projectSettings.notFound.description':
-    'This project has no page at this address. It may have moved, or the link may be out of date. Use the navigation, or press ⌘K to search {{name}}.',
+    'This project has no page at this address. It may have moved, or the link may be out of date. Use the navigation, or press {{shortcut}} to search {{name}}.',
   'projectSettings.notFound.goToOverview': 'Go to project overview',
 
   // DeploymentTokensSettings

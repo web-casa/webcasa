@@ -213,6 +213,10 @@ export const zhCNDeployments = {
   'stages.statusCancelled': '已取消',
   'stages.debugWithAiTitle': '使用 AI 排查此失败',
   'stages.debugWithAi': 'AI 排查',
+  'stages.debugContextTitle': '排查部署 #{{id}}',
+  'stages.debugContextDescription':
+    'AI 会读取此次部署的失败阶段和构建日志来分析原因，你也可以继续追问以深入排查。',
+  'stages.debugStartPrompt': '诊断此次部署失败的原因，并给出具体的修复建议。',
   'stages.viewDetailsTitle': '查看阶段详情',
   'stages.hideLogsAria': '隐藏 {{name}} 的日志',
   'stages.showLogsAria': '展开 {{name}} 的日志',

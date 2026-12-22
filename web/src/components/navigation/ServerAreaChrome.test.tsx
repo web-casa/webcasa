@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 import { afterEach, describe, expect, test } from 'bun:test'
-import { cleanup, fireEvent, render } from '@testing-library/react'
+import { cleanup, render } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router'
 import { PageHeader } from '@/components/layout/PageContainer'
@@ -30,124 +30,71 @@ function renderAt(path: string) {
   )
 }
 
-// A view with several pages is a button that opens a menu of them.
 const titles = (nav: HTMLElement) =>
   [...nav.querySelectorAll('[data-tab]')].map((tab) => tab.textContent)
 
 const current = (nav: HTMLElement) =>
   nav.querySelector('[aria-current]')?.textContent
 
-describe('the Projects page carries what is seen across every project', () => {
-  const VIEWS = ['Projects', 'Alerts']
-
-  test('its views are its tabs, on the list and on each view', () => {
-    const projectsView = renderAt('/projects')
-    const projectsNav = projectsView.getByRole('navigation', {
-      name: 'Projects views',
-    })
-    expect(titles(projectsNav)).toEqual(VIEWS)
-    expect(
-      projectsNav.querySelector('[aria-current="page"]')?.textContent
-    ).toBe('Projects')
-    expect(projectsView.getAllByRole('navigation')).toHaveLength(1)
-    cleanup()
-
-    const alertsView = renderAt('/monitoring/alarms')
-    const alertsNav = alertsView.getByRole('navigation', {
-      name: 'Projects views',
-    })
-    expect(titles(alertsNav)).toEqual(['Projects', 'AlertsAlarms'])
-    expect(alertsNav.querySelector('[aria-current]')?.textContent).toBe(
-      'AlertsAlarms'
+describe('Projects stands alone without Alerts tucked under it', () => {
+  test('Projects renders no tab strip and keeps its heading visible', () => {
+    const view = renderAt('/projects')
+    expect(view.container.querySelector('nav')).toBeNull()
+    expect(view.getByRole('heading', { level: 1 }).className).not.toContain(
+      'sr-only'
     )
-    expect(alertsView.getAllByRole('navigation')).toHaveLength(1)
+  })
+})
+
+describe('each promoted top-level area renders its own sub-tabs', () => {
+  test('Databases renders Databases and Backups tabs', () => {
+    const view = renderAt('/backups')
+    const nav = view.getByRole('navigation', { name: 'Databases pages' })
+    expect(titles(nav)).toEqual(['Databases', 'Backups'])
+    expect(current(nav)).toBe('Backups')
+    expect(view.getAllByRole('navigation')).toHaveLength(1)
   })
 
-  test('a view with several pages is a tab that opens a menu, not a second row', async () => {
-    const view = renderAt('/monitoring/rules')
+  test('Domains renders Domains, Certificates, DNS providers, and Delivery tabs', () => {
+    const view = renderAt('/certificates')
+    const nav = view.getByRole('navigation', { name: 'Domains pages' })
+    expect(titles(nav)).toEqual([
+      'Domains',
+      'Certificates',
+      'DNS providers',
+      'Delivery',
+    ])
+    expect(current(nav)).toBe('Certificates')
     expect(view.getAllByRole('navigation')).toHaveLength(1)
-    const alerts = view.getByRole('button', { name: /^Alerts/ })
-    expect(alerts.getAttribute('aria-current')).toBe('true')
-    // It says which of its pages is shown.
-    expect(alerts.textContent).toBe('AlertsRules')
-    fireEvent.pointerDown(alerts, { button: 0, ctrlKey: false })
-    const menu = await view.findByRole('menu')
-    expect([...menu.querySelectorAll('a')].map((a) => a.textContent)).toEqual([
+  })
+
+  test('Alerts renders Alarms, Rules, Events, Channels, and Preferences tabs', () => {
+    const view = renderAt('/monitoring/rules')
+    const nav = view.getByRole('navigation', { name: 'Alerts pages' })
+    expect(titles(nav)).toEqual([
       'Alarms',
       'Rules',
       'Events',
       'Channels',
       'Preferences',
     ])
-    expect(menu.querySelector('[aria-current="page"]')?.textContent).toBe(
-      'Rules'
-    )
-  })
+    expect(current(nav)).toBe('Rules')
+    expect(view.getAllByRole('navigation')).toHaveLength(1)
+    cleanup()
 
-  test('gathers a page that lives at an unrelated URL', () => {
-    const view = renderAt('/settings/notifications')
+    // Gathers a page that lives at an unrelated URL.
+    const channels = renderAt('/settings/notifications')
     expect(
-      current(view.getByRole('navigation', { name: 'Projects views' }))
-    ).toBe('AlertsChannels')
+      current(channels.getByRole('navigation', { name: 'Alerts pages' }))
+    ).toBe('Channels')
   })
 
-  test('a form or a project below it stands alone, without the strip', () => {
-    for (const path of ['/projects/new', '/p/shop', '/monitoring/rules/new']) {
-      const view = renderAt(path)
-      expect(view.container.querySelector('nav')).toBeNull()
-      cleanup()
-    }
-  })
-
-  test('the selected tab names the page, so its title is not shown twice', () => {
-    const view = renderAt('/projects')
-    // Kept for assistive technology, not printed.
-    expect(view.getByRole('heading', { level: 1 }).className).toContain(
-      'sr-only'
-    )
-  })
-})
-
-describe('the Server page carries every record of the server', () => {
-  const VIEWS = ['Servers', 'Databases', 'Domains']
-
-  test('its views are its tabs, each a menu of its pages', async () => {
-    for (const [path, current] of [
-      ['/servers/ssh', 'ServersSSH Servers'],
-      ['/monitoring/server', 'ServersThis server'],
-      ['/storage', 'Databases'],
-      ['/backups', 'DatabasesBackups'],
-      ['/domains', 'Domains'],
-      ['/certificates', 'DomainsCertificates'],
-    ]) {
-      const view = renderAt(path)
-      const nav = view.getByRole('navigation', { name: 'Server views' })
-      // A tab with several pages also names the one shown.
-      expect(titles(nav)).toEqual(
-        VIEWS.map((title) => (current.startsWith(title) ? current : title))
-      )
-      expect(nav.querySelector('[aria-current]')?.textContent).toBe(current)
-      // One row, and no Logs or Errors beside a database.
-      expect(view.getAllByRole('navigation')).toHaveLength(1)
-      cleanup()
-    }
-    const view = renderAt('/storage')
-    fireEvent.pointerDown(view.getByRole('button', { name: /^Domains/ }), {
-      button: 0,
-      ctrlKey: false,
-    })
-    const menu = await view.findByRole('menu')
-    expect(
-      [...menu.querySelectorAll('a')].map((a) => [
-        a.textContent,
-        a.getAttribute('href'),
-      ])
-    ).toEqual([
-      ['Domains', '/domains'],
-      ['Certificates', '/certificates'],
-      ['DNS providers', '/dns-providers'],
-      ['Delivery', '/delivery-profiles'],
-    ])
+  test('Server renders SSH Servers and This server tabs', () => {
+    const view = renderAt('/monitoring/server')
+    const nav = view.getByRole('navigation', { name: 'Server pages' })
+    expect(titles(nav)).toEqual(['SSH Servers', 'This server'])
+    expect(current(nav)).toBe('This server')
+    expect(view.getAllByRole('navigation')).toHaveLength(1)
   })
 
   test('the selected tab names the page, so its title is not shown twice', () => {
@@ -163,7 +110,14 @@ describe('the Server page carries every record of the server', () => {
   })
 
   test('a record or a form stands alone, without the strip', () => {
-    for (const path of ['/storage/create', '/domains/12', '/email']) {
+    for (const path of [
+      '/projects/new',
+      '/p/shop',
+      '/monitoring/rules/new',
+      '/storage/create',
+      '/domains/12',
+      '/email',
+    ]) {
       const view = renderAt(path)
       expect(view.container.querySelector('nav')).toBeNull()
       cleanup()
@@ -172,12 +126,11 @@ describe('the Server page carries every record of the server', () => {
 
   test('every tab leads with its icon, on a phone too', () => {
     const view = renderAt('/storage')
-    const nav = view.getByRole('navigation', { name: 'Server views' })
+    const nav = view.getByRole('navigation', { name: 'Databases pages' })
     for (const tab of nav.querySelectorAll('[data-tab]')) {
       const icon = tab.firstElementChild
       expect(icon?.tagName.toLowerCase()).toBe('svg')
       expect(icon?.getAttribute('aria-hidden')).toBe('true')
-      // No width at which it is dropped.
       expect(icon?.getAttribute('class')).not.toContain('hidden')
     }
   })

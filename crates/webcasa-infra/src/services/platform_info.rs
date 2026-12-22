@@ -28,7 +28,7 @@ pub enum PlatformInfoError {
     #[error(
         "The container platform is unknown: this process has no local Docker daemon \
          (serve profile '{profile}'): {reason}. Worker nodes report their own \
-         architecture; join one with `temps join`"
+         architecture; join one with `webcasa join`"
     )]
     DockerUnavailable { profile: String, reason: String },
 
@@ -555,7 +555,7 @@ mod tests {
             "message must include profile: {rendered}"
         );
         assert!(
-            rendered.contains("temps join"),
+            rendered.contains("webcasa join"),
             "message must include the remedy: {rendered}"
         );
     }
@@ -660,7 +660,7 @@ mod tests {
 
         let rendered = err.to_string();
         assert!(rendered.contains("control-plane"), "{rendered}");
-        assert!(rendered.contains("temps join"), "{rendered}");
+        assert!(rendered.contains("webcasa join"), "{rendered}");
     }
 
     // ------------------------------------------------------------------

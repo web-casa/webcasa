@@ -824,5 +824,8 @@ export const enSettings = {
   'dashboard.statusBar.pqcReady': 'Ready',
   'dashboard.statusBar.pqcAlerts': '{{count}} alert(s)',
   'dashboard.statusBar.databases': 'Managed Databases',
-  'dashboard.statusBar.databasesSub': '7 engines ready',
+  'dashboard.statusBar.databasesActive': '{{count}} active',
+  'dashboard.statusBar.databasesPartialActive': '{{running}} / {{total}} active',
+  'dashboard.statusBar.databasesRequiresWorker': 'Requires worker node',
+  'dashboard.statusBar.databasesReadyToProvision': 'Ready to provision',
 } as const

@@ -21,9 +21,12 @@ import {
 } from './format'
 import {
   LOCALE_STORAGE_KEY,
+  isLocaleLoaded,
+  loadLocaleDictionary,
   loadLocalePreference,
   resolveLocale,
   saveLocalePreference,
+  setActiveRuntimeLocale,
   translate,
   translateDisplayLabel,
   type InterpolationValues,
@@ -94,11 +97,50 @@ export function I18nProvider({
     () => initialPreference ?? loadLocalePreference()
   )
   const [browserRevision, setBrowserRevision] = useState(0)
+  const [dictRevision, setDictRevision] = useState(0)
+  const [retryTick, setRetryTick] = useState(0)
 
   const locale = useMemo<Locale>(() => {
     void browserRevision
     return resolveLocale(preference)
   }, [preference, browserRevision])
+
+  const [renderedLocale, setRenderedLocale] = useState<Locale>(() =>
+    isLocaleLoaded(locale) ? locale : 'en'
+  )
+
+  useEffect(() => {
+    if (isLocaleLoaded(locale)) {
+      setActiveRuntimeLocale(locale)
+      return
+    }
+    let cancelled = false
+    void loadLocaleDictionary(locale)
+      .then(() => {
+        if (cancelled) return
+        setActiveRuntimeLocale(locale)
+        setRenderedLocale(locale)
+        setDictRevision((n) => n + 1)
+      })
+      .catch(() => {
+        // Keep renderedLocale on the already-loaded dictionary instead of
+        // switching to a mixed-language UI.
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [locale, retryTick])
+
+  const activeLocale: Locale = isLocaleLoaded(locale) ? locale : renderedLocale
+
+  // Retry loading a pending/failed locale chunk once connectivity returns.
+  useEffect(() => {
+    if (typeof window === 'undefined') return
+    if (isLocaleLoaded(locale)) return
+    const onOnline = () => setRetryTick((n) => n + 1)
+    window.addEventListener('online', onOnline)
+    return () => window.removeEventListener('online', onOnline)
+  }, [locale, renderedLocale, dictRevision])
 
   const setPreference = useCallback((next: LocalePreference) => {
     setPreferenceState(next)
@@ -109,11 +151,11 @@ export function I18nProvider({
   useEffect(() => {
     if (typeof document === 'undefined') return
     const previousLang = document.documentElement.lang
-    document.documentElement.lang = locale
+    document.documentElement.lang = activeLocale
     return () => {
       document.documentElement.lang = previousLang
     }
-  }, [locale])
+  }, [activeLocale])
 
   // Follow live browser language changes when preference is set to `auto`.
   useEffect(() => {
@@ -135,12 +177,15 @@ export function I18nProvider({
     return () => window.removeEventListener('storage', onStorage)
   }, [])
 
-  // Stabilize formatter & translator identities on `locale` alone so switching
-  // between `auto` and `en` (same resolved locale) never rebuilds memos/indexes.
+  // Stabilize formatter & translator identities on `activeLocale` alone so
+  // switching between `auto` and `en` (same resolved locale) never rebuilds
+  // memos/indexes, and everything switches atomically once a chunk loads.
   const t = useCallback(
-    (key: TranslationKey, values?: InterpolationValues) =>
-      translate(locale, key, values),
-    [locale]
+    (key: TranslationKey, values?: InterpolationValues) => {
+      void dictRevision
+      return translate(activeLocale, key, values)
+    },
+    [activeLocale, dictRevision]
   )
   const tPlural = useCallback(
     (
@@ -148,40 +193,46 @@ export function I18nProvider({
       oneKey: TranslationKey,
       otherKey: TranslationKey,
       values?: InterpolationValues
-    ) =>
-      translate(locale, selectPluralKey(locale, count, oneKey, otherKey), {
-        count,
-        ...values,
-      }),
-    [locale]
+    ) => {
+      void dictRevision
+      return translate(
+        activeLocale,
+        selectPluralKey(activeLocale, count, oneKey, otherKey),
+        {
+          count,
+          ...values,
+        }
+      )
+    },
+    [activeLocale, dictRevision]
   )
   const tLabel = useCallback(
-    (label: string) => translateDisplayLabel(locale, label),
-    [locale]
+    (label: string) => translateDisplayLabel(activeLocale, label),
+    [activeLocale]
   )
   const formatDate = useCallback(
     (
       value: Date | string | number | null | undefined,
       style?: DateFormatStyle
-    ) => formatLocalizedDate(locale, value, style),
-    [locale]
+    ) => formatLocalizedDate(activeLocale, value, style),
+    [activeLocale]
   )
   const formatNumber = useCallback(
     (value: number, style?: NumberFormatStyle) =>
-      formatLocalizedNumber(locale, value, style),
-    [locale]
+      formatLocalizedNumber(activeLocale, value, style),
+    [activeLocale]
   )
   const formatRelativeTime = useCallback(
     (
       value: Date | string | number | null | undefined,
       now?: Date | number
-    ) => formatLocalizedRelativeTime(locale, value, now),
-    [locale]
+    ) => formatLocalizedRelativeTime(activeLocale, value, now),
+    [activeLocale]
   )
 
   const value = useMemo<I18nContextValue>(
     () => ({
-      locale,
+      locale: activeLocale,
       preference,
       setPreference,
       t,
@@ -192,7 +243,7 @@ export function I18nProvider({
       formatRelativeTime,
     }),
     [
-      locale,
+      activeLocale,
       preference,
       setPreference,
       t,
@@ -206,7 +257,7 @@ export function I18nProvider({
 
   return (
     <I18nContext.Provider value={value}>
-      <DsLocaleProvider locale={locale}>{children}</DsLocaleProvider>
+      <DsLocaleProvider locale={activeLocale}>{children}</DsLocaleProvider>
     </I18nContext.Provider>
   )
 }

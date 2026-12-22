@@ -61,14 +61,14 @@ pub enum SealRequestError {
     #[error(
         "Node '{node}' has no encryption key on record, so its environment variables and secrets \
          cannot be sent to it. Upgrade its worker agent, which registers a key on start, or \
-         re-run `temps join` on it"
+         re-run `webcasa join` on it"
     )]
     NoNodeKey { node: String },
 
     #[error(
         "Node '{node}' is reachable only over a plain http:// address, where anyone on the path \
          can read its token and use it to read a container's environment, so its environment \
-         variables and secrets are not sent to it. Re-run `temps join` on it to give it an https \
+         variables and secrets are not sent to it. Re-run `webcasa join` on it to give it an https \
          (mTLS) address"
     )]
     PlainHttp { node: String },
@@ -103,7 +103,7 @@ pub enum OpenRequestError {
     #[error(
         "The sealed request to {path} cannot be opened with this node's key. It was sealed for \
          another key or route, or was altered. If this worker lost or changed its key, re-run \
-         `temps join` on it: {source}"
+         `webcasa join` on it: {source}"
     )]
     Decrypt {
         path: String,
@@ -344,7 +344,7 @@ mod tests {
             .unwrap_err();
         assert!(matches!(error, SealRequestError::NoNodeKey { .. }));
         assert!(error.to_string().contains("worker-b"), "{error}");
-        assert!(error.to_string().contains("temps join"), "{error}");
+        assert!(error.to_string().contains("webcasa join"), "{error}");
     }
 
     #[test]

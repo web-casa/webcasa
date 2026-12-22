@@ -4,13 +4,10 @@
 /**
  * Every server-wide page, and where it lives.
  *
- * The sidebar is a tree of what the user owns (`lib/entity-tree.ts`): its
- * projects, each with its services and the databases they use, then one
- * Server row. Data is not an entry of it. What is seen across every project
- * (logs, errors, traces, analytics, alerts) is a tab of the Projects page;
- * every record of the server (its nodes, databases and domains) is a tab of
- * the Server page; what is set up once and then used from those things
- * (Git, email, model providers) is a page of Settings.
+ * The sidebar promotes the primary resources directly at the top level:
+ * Projects (expandable tree of projects, services and linked databases),
+ * Databases, Domains, Alerts, and Server. What is set up once and then used
+ * from those things (Git, Proxy, Connect) is a page of Settings.
  *
  * Every page has exactly one home here. The tree, the tab strips, the
  * Settings menu and the command palette all read this one list, so they
@@ -101,36 +98,76 @@ export const SERVER_HOME: ServerNavArea = {
 }
 
 /**
- * What is seen across every project: the tabs of the Projects page.
+ * Alerts: promoted to a top-level sidebar area alongside Projects, Databases,
+ * Domains, and Server.
  */
-export const SERVER_VIEWS: ServerNavArea[] = [
-  {
-    id: 'alerts',
-    title: 'Alerts',
-    icon: BellSolarIcon,
-    url: ALERTS_URL,
-    description: 'What is firing, the rules behind it and where it is sent.',
-    keywords: ['monitoring', 'alarms', 'health', 'notifications'],
-    featureKey: 'alerts-metric-alerts',
-    prefixes: ['/monitoring', NOTIFICATION_CHANNELS_URL],
-    except: ['/monitoring/server'],
-    tabs: [
-      { title: 'Alarms', icon: BellSolarIcon, url: ALERTS_URL },
-      { title: 'Rules', icon: ListChecks, url: '/monitoring/rules' },
-      { title: 'Events', icon: ToggleRight, url: '/monitoring/alerts' },
-      { title: 'Channels', icon: Send, url: NOTIFICATION_CHANNELS_URL },
-      {
-        title: 'Preferences',
-        icon: SlidersHorizontal,
-        url: '/monitoring/notifications',
-      },
-    ],
-  },
-]
+export const ALERTS_AREA: ServerNavArea = {
+  id: 'alerts',
+  title: 'Alerts',
+  icon: BellSolarIcon,
+  url: ALERTS_URL,
+  description: 'What is firing, the rules behind it and where it is sent.',
+  keywords: ['monitoring', 'alarms', 'health', 'notifications'],
+  featureKey: 'alerts-metric-alerts',
+  prefixes: ['/monitoring', NOTIFICATION_CHANNELS_URL],
+  except: ['/monitoring/server'],
+  tabs: [
+    { title: 'Alarms', icon: BellSolarIcon, url: ALERTS_URL },
+    { title: 'Rules', icon: ListChecks, url: '/monitoring/rules' },
+    { title: 'Events', icon: ToggleRight, url: '/monitoring/alerts' },
+    { title: 'Channels', icon: Send, url: NOTIFICATION_CHANNELS_URL },
+    {
+      title: 'Preferences',
+      icon: SlidersHorizontal,
+      url: '/monitoring/notifications',
+    },
+  ],
+}
 
-const SERVER_NODES: ServerNavArea = {
+export const SERVER_VIEWS: ServerNavArea[] = [ALERTS_AREA]
+
+export const DATABASES_AREA: ServerNavArea = {
+  id: 'databases',
+  title: 'Databases',
+  icon: DatabaseSolarIcon,
+  url: '/storage',
+  description:
+    'Managed databases (Postgres, MariaDB, MongoDB, Redis) and backups.',
+  keywords: ['postgres', 'mariadb', 'mongodb', 'redis', 'storage', 'restore'],
+  add: { label: 'Add database', href: '/storage/create' },
+  tabs: [
+    { title: 'Databases', icon: DatabaseSolarIcon, url: '/storage' },
+    { title: 'Backups', icon: BackupsSolarIcon, url: '/backups' },
+  ],
+}
+
+export const DOMAINS_AREA: ServerNavArea = {
+  id: 'domains',
+  title: 'Domains',
+  icon: GlobeSolarIcon,
+  url: '/domains',
+  description: 'Hostnames, their certificates and how they are served.',
+  keywords: ['hostname', 'dns', 'tls', 'ssl', 'https', 'cdn'],
+  add: { label: 'Add domain', href: '/domains/add' },
+  tabs: [
+    { title: 'Domains', icon: GlobeSolarIcon, url: '/domains' },
+    {
+      title: 'Certificates',
+      icon: ShieldCheckSolarIcon,
+      url: '/certificates',
+    },
+    {
+      title: 'DNS providers',
+      icon: CloudUploadSolarIcon,
+      url: '/dns-providers',
+    },
+    { title: 'Delivery', icon: RouteSolarIcon, url: '/delivery-profiles' },
+  ],
+}
+
+export const SERVER_NODES: ServerNavArea = {
   id: 'servers',
-  title: 'Servers',
+  title: 'Server',
   icon: ServersSolarIcon,
   url: '/servers/ssh',
   description: 'The machines that build and run your services.',
@@ -153,55 +190,27 @@ const SERVER_NODES: ServerNavArea = {
 }
 
 /**
- * Every record of the server, whichever project uses it: the tabs of the
- * Server page. A project lists the databases its services use, and a
- * service its custom domains; these lists are for the admin who needs all
- * of them, and are where a record no project uses is found.
+ * Top-level resource areas indexed for search and command navigation.
  */
 export const SERVER_ENTITIES: ServerNavArea[] = [
+  DATABASES_AREA,
+  DOMAINS_AREA,
   SERVER_NODES,
-  {
-    id: 'databases',
-    title: 'Databases',
-    icon: DatabaseSolarIcon,
-    url: '/storage',
-    description:
-      'Managed databases (Postgres, MariaDB, MongoDB, Redis) and backups.',
-    keywords: ['postgres', 'mariadb', 'mongodb', 'redis', 'storage', 'restore'],
-    add: { label: 'Add database', href: '/storage/create' },
-    tabs: [
-      { title: 'Databases', icon: DatabaseSolarIcon, url: '/storage' },
-      { title: 'Backups', icon: BackupsSolarIcon, url: '/backups' },
-    ],
-  },
-  {
-    id: 'domains',
-    title: 'Domains',
-    icon: GlobeSolarIcon,
-    url: '/domains',
-    description: 'Hostnames, their certificates and how they are served.',
-    keywords: ['hostname', 'dns', 'tls', 'ssl', 'https', 'cdn'],
-    add: { label: 'Add domain', href: '/domains/add' },
-    tabs: [
-      { title: 'Domains', icon: GlobeSolarIcon, url: '/domains' },
-      {
-        title: 'Certificates',
-        icon: ShieldCheckSolarIcon,
-        url: '/certificates',
-      },
-      {
-        title: 'DNS providers',
-        icon: CloudUploadSolarIcon,
-        url: '/dns-providers',
-      },
-      { title: 'Delivery', icon: RouteSolarIcon, url: '/delivery-profiles' },
-    ],
-  },
 ]
 
 /**
- * The Server row of the tree, below the projects. It opens on the nodes,
- * the machines everything else runs on.
+ * Exact top-level sidebar menu order.
+ */
+export const SIDEBAR_TOP_LEVEL_AREAS: ServerNavArea[] = [
+  SERVER_HOME,
+  DATABASES_AREA,
+  DOMAINS_AREA,
+  ALERTS_AREA,
+  SERVER_NODES,
+]
+
+/**
+ * The Server row of the sidebar. It opens on the SSH servers list.
  */
 export const SERVER_PAGE = {
   title: 'Server',
@@ -284,9 +293,7 @@ export const SETTINGS_AREAS: ServerNavArea[] = SETTINGS_AREA_GROUPS.flatMap(
 )
 
 export const SERVER_AREAS: ServerNavArea[] = [
-  SERVER_HOME,
-  ...SERVER_VIEWS,
-  ...SERVER_ENTITIES,
+  ...SIDEBAR_TOP_LEVEL_AREAS,
   ...SETTINGS_AREAS,
 ]
 
@@ -338,11 +345,9 @@ export function resolveServerLocation(pathname: string): ServerNavLocation {
   return { area, tab: area.tabs?.find((tab) => tab.url === pathname) }
 }
 
-/** Whether `area` is the Projects page or one of its tabs. */
+/** Whether `area` is the Projects home area. */
 export function isProjectsView(area: ServerNavArea | undefined): boolean {
-  return (
-    area !== undefined && (area === SERVER_HOME || SERVER_VIEWS.includes(area))
-  )
+  return area === SERVER_HOME
 }
 
 /** Whether `pathname` is one of the pages listed in Settings. */
@@ -351,7 +356,7 @@ export function isSettingsArea(pathname: string): boolean {
   return area !== undefined && SETTINGS_AREAS.includes(area)
 }
 
-/** Whether `area` is a tab of the Server page. */
+/** Whether `area` is the Server (nodes/host) area. */
 export function isServerPage(area: ServerNavArea | undefined): boolean {
-  return area !== undefined && SERVER_ENTITIES.includes(area)
+  return area === SERVER_NODES
 }

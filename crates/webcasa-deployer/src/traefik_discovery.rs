@@ -998,7 +998,7 @@ impl TraefikDiscoveryService {
                 profile = ?self.docker.unavailable_error().map(|e| e.profile),
                 "Docker is not available in this process; \
                  Traefik discovery events loop will not run. \
-                 Applications run on worker nodes joined with `temps join`"
+                 Applications run on worker nodes joined with `webcasa join`"
             );
             return;
         };
@@ -2246,7 +2246,7 @@ mod tests {
         );
         let rendered = err.to_string();
         assert!(rendered.contains("control-plane"), "{rendered}");
-        assert!(rendered.contains("temps join"), "{rendered}");
+        assert!(rendered.contains("webcasa join"), "{rendered}");
     }
 
     #[tokio::test]

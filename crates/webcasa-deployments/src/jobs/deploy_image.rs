@@ -3885,7 +3885,7 @@ impl DeployImageJob {
                     let msg = format!(
                         "Cannot schedule this deployment: {}. This control plane does not run \
                          application containers, so there is no local fallback — join a worker \
-                         node with `temps join`",
+                         node with `webcasa join`",
                         e
                     );
                     self.log(context, format!("ERROR: {}", msg)).await?;

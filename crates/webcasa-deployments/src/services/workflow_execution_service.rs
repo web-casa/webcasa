@@ -191,7 +191,7 @@ fn validate_worker_build_scope(
         0 => Err(WorkflowExecutionError::InvalidJobConfig(format!(
             "Deployment {deployment_id}: no target worker has reported a buildable \
              architecture, so there is no platform to build for. Check that a worker is active \
-             and has completed a heartbeat (`temps join`), and that the target nodes/labels \
+             and has completed a heartbeat (`webcasa join`), and that the target nodes/labels \
              select it"
         ))),
         1 => Ok(WorkerBuildScope::SingleArchitecture),
@@ -1326,7 +1326,7 @@ impl WorkflowExecutionService {
                 .map(|platform| format!(" runs {platform}"))
                 .unwrap_or_default();
             format!(
-                "no active worker node{needed} for this deployment. Join one with `temps join`, \
+                "no active worker node{needed} for this deployment. Join one with `webcasa join`, \
                  or label a node `{}={}` to dedicate it to builds",
                 crate::services::node_scheduler::NODE_ROLE_LABEL,
                 crate::services::node_scheduler::BUILDER_NODE_ROLE,
@@ -4852,7 +4852,7 @@ mod tests {
             format!(
                 "Invalid job config: Deployment {}: no target worker has reported a buildable \
                  architecture, so there is no platform to build for. Check that a worker is \
-                 active and has completed a heartbeat (`temps join`), and that the target \
+                 active and has completed a heartbeat (`webcasa join`), and that the target \
                  nodes/labels select it",
                 deployment.id
             )

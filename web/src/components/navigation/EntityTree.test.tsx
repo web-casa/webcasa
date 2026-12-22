@@ -110,8 +110,11 @@ describe('the tree', () => {
         a.getAttribute('href'),
       ])
     ).toEqual([
-      // What a user comes to work on, then one row for the server.
+      // Top-level promoted sidebar items in exact order.
       ['Projects', '/projects'],
+      ['Databases', '/storage'],
+      ['Domains', '/domains'],
+      ['Alerts', '/monitoring/alarms'],
       ['Server', '/servers/ssh'],
     ])
     for (const data of ['/logs', '/errors', '/traces', '/analytics'])
@@ -300,19 +303,22 @@ describe('where the user is', () => {
     ).toBe('true')
   })
 
-  test('data of every project is under Projects, which stays the place marked', async () => {
+  test('Alerts highlights its own top-level row instead of Projects', async () => {
     window.localStorage.setItem(
       TREE_FOLD_KEY,
       JSON.stringify({ 'tree:projects': false })
     )
     const { view } = renderAt('/monitoring/alarms', {})
-    const row = view.getByRole('link', { name: 'Projects' })
-    expect(row.className).toContain('bg-sidebar-accent')
-    expect(row.getAttribute('aria-current')).toBeNull()
+    const projectsRow = view.getByRole('link', { name: 'Projects' })
+    expect(projectsRow.className).not.toContain('wc-nav-active')
+    expect(projectsRow.getAttribute('aria-current')).toBeNull()
+    const alertsRow = view.getByRole('link', { name: 'Alerts' })
+    expect(alertsRow.className).toContain('wc-nav-active')
+    expect(alertsRow.getAttribute('aria-current')).toBe('page')
   })
 })
 
-describe('the Server row', () => {
+describe('the promoted top-level rows', () => {
   const server = {
     ...projects,
     'GET /external-services': () => jsonResponse([mainDb, cache]),
@@ -325,13 +331,22 @@ describe('the Server row', () => {
         total: 2,
       }),
   }
+  const databasesRow = (view: ReturnType<typeof renderAt>['view']) =>
+    view.getByRole('link', { name: /^Databases/ })
+  const domainsRow = (view: ReturnType<typeof renderAt>['view']) =>
+    view.getByRole('link', { name: /^Domains/ })
+  const alertsRow = (view: ReturnType<typeof renderAt>['view']) =>
+    view.getByRole('link', { name: /^Alerts/ })
   const serverRow = (view: ReturnType<typeof renderAt>['view']) =>
     view.getByRole('link', { name: /^Server/ })
 
-  test('says the worst of the machines and databases, counted', async () => {
+  test('Databases shows database health and Server shows node health independently', async () => {
     const { view } = renderAt('/projects', server)
     await waitFor(() =>
       expect(serverRow(view).textContent).toBe('Server1 offline')
+    )
+    await waitFor(() =>
+      expect(databasesRow(view).textContent).toBe('Databases1 failed')
     )
     cleanup()
     const healthy = renderAt('/projects', {
@@ -346,9 +361,14 @@ describe('the Server row', () => {
         within(serverRow(healthy.view)).getByText('Healthy').className
       ).toBe('sr-only')
     )
+    await waitFor(() =>
+      expect(
+        within(databasesRow(healthy.view)).getByText('Healthy').className
+      ).toBe('sr-only')
+    )
   })
 
-  test('counts every database, not the first page of them', async () => {
+  test('Databases counts every database, not just the first page of them', async () => {
     // A full first page of running databases, and a failed one after it.
     const running = Array.from({ length: 100 }, (_, index) => ({
       ...mainDb,
@@ -367,44 +387,68 @@ describe('the Server row', () => {
         jsonResponse({ nodes: [{ id: 1, name: 'a', status: 'active' }] }),
     })
     await waitFor(() =>
-      expect(serverRow(view).textContent).toBe('Server1 failed')
+      expect(databasesRow(view).textContent).toBe('Databases1 failed')
     )
   })
 
-  test('says nothing when it cannot be asked', async () => {
+  test('shows no health label when it cannot be asked', async () => {
     const { view } = renderAt('/projects', projects)
     await view.findByRole('link', { name: /web/ })
     expect(serverRow(view).textContent).toBe('Server')
+    expect(databasesRow(view).textContent).toBe('Databases')
   })
 
-  test("is marked on any of the server's pages", async () => {
-    for (const [path, current] of [
-      ['/servers/ssh', 'page'],
-      ['/settings/nodes', 'true'],
-      ['/monitoring/server', 'true'],
-      ['/storage', 'true'],
-      ['/backups', 'true'],
-      ['/domains/4', 'true'],
-      ['/certificates', 'true'],
-    ]) {
+  test('highlights the exact promoted top-level item across sub-tabs and child routes', async () => {
+    const cases: Array<
+      [string, 'databases' | 'domains' | 'alerts' | 'server', string]
+    > = [
+      ['/storage', 'databases', 'page'],
+      ['/backups', 'databases', 'true'],
+      ['/storage/7', 'databases', 'true'],
+      ['/domains', 'domains', 'page'],
+      ['/domains/4', 'domains', 'true'],
+      ['/certificates', 'domains', 'true'],
+      ['/dns-providers', 'domains', 'true'],
+      ['/delivery-profiles', 'domains', 'true'],
+      ['/monitoring/alarms', 'alerts', 'page'],
+      ['/monitoring/rules', 'alerts', 'true'],
+      ['/settings/notifications', 'alerts', 'true'],
+      ['/servers/ssh', 'server', 'page'],
+      ['/settings/nodes', 'server', 'true'],
+      ['/monitoring/server', 'server', 'true'],
+    ]
+    for (const [path, owner, current] of cases) {
       const { view } = renderAt(path, server)
-      expect(serverRow(view).getAttribute('aria-current')).toBe(current)
-      expect(serverRow(view).getAttribute('data-active')).toBe('true')
+      const rows = {
+        databases: databasesRow(view),
+        domains: domainsRow(view),
+        alerts: alertsRow(view),
+        server: serverRow(view),
+      }
+      for (const [key, row] of Object.entries(rows)) {
+        if (key === owner) {
+          expect(row.getAttribute('aria-current')).toBe(current)
+          expect(row.getAttribute('data-active')).toBe('true')
+        } else {
+          expect(row.getAttribute('aria-current')).toBeNull()
+          expect(row.getAttribute('data-active')).toBe('false')
+        }
+      }
       cleanup()
     }
   })
 
-  test('a database a project lists is marked there, not on the server', async () => {
+  test('a database a project lists is marked there, not on Databases', async () => {
     const { view } = renderAt('/storage/2/backups', server)
     const list = await view.findByRole('list', { name: 'Shop contents' })
     const row = await within(list).findByRole('link', { name: /cache/ })
     expect(row.getAttribute('aria-current')).toBe('true')
-    expect(serverRow(view).getAttribute('aria-current')).toBeNull()
+    expect(databasesRow(view).getAttribute('aria-current')).toBeNull()
     cleanup()
-    // One no project uses is the server's.
+    // One no project uses is highlighted on top-level Databases.
     const unused = renderAt('/storage/7', server)
     await unused.view.findByRole('link', { name: /cache/ })
-    expect(serverRow(unused.view).getAttribute('aria-current')).toBe('true')
+    expect(databasesRow(unused.view).getAttribute('aria-current')).toBe('true')
   })
 })
 
