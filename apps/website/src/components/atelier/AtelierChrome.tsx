@@ -132,7 +132,7 @@ export function AtelierHeader({
         setMobileOpen(false);
       }
     };
-    const mq = window.matchMedia('(min-width: 768px)');
+    const mq = window.matchMedia('(min-width: 1024px)');
     const onViewportChange = (e: MediaQueryListEvent) => {
       if (e.matches) setMobileOpen(false);
     };
@@ -211,7 +211,7 @@ export function AtelierHeader({
 
         <nav
           aria-label={isZh ? '主导航' : 'Primary navigation'}
-          className="hidden items-center gap-1.5 text-[14px] font-medium md:ml-10 md:mr-auto md:flex lg:ml-14 lg:gap-2"
+          className="hidden items-center gap-1.5 text-[14px] font-medium lg:mr-auto lg:flex lg:ml-14 lg:gap-2"
         >
           {megaEntries.map((item) => {
             const isCurrent = normalized.includes(`/${item.key}/`);
@@ -270,7 +270,7 @@ export function AtelierHeader({
           </a>
         </nav>
 
-        <div className="hidden items-center gap-2.5 md:flex">
+        <div className="hidden items-center gap-2.5 lg:flex">
           <a
             href={switchLocalePath}
             className="inline-flex items-center gap-1.5 rounded-[9px] px-2.5 py-1.5 text-[13px] font-medium text-[#525866] transition-colors hover:bg-[#15171C]/[0.05] hover:text-[#15171C]"
@@ -302,7 +302,7 @@ export function AtelierHeader({
           aria-expanded={mobileOpen}
           aria-controls={mobileOpen ? 'atelier-mobile-nav' : undefined}
           aria-label={isZh ? '切换导航菜单' : 'Toggle menu'}
-          className="flex h-9 w-9 items-center justify-center rounded-[9px] border border-[#15171C]/10 bg-white text-[#15171C] md:hidden"
+          className="flex h-9 w-9 items-center justify-center rounded-[9px] border border-[#15171C]/10 bg-white text-[#15171C] lg:hidden"
         >
           <SolarIcon name={mobileOpen ? 'close' : 'menu'} size={19} />
         </button>
@@ -320,7 +320,7 @@ export function AtelierHeader({
             exit={{ opacity: 0, y: -6, scale: 0.99 }}
             transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
             onMouseEnter={cancelClose}
-            className="pointer-events-none absolute inset-x-0 top-[68px] z-40 hidden justify-center px-6 pt-2 md:flex"
+            className="pointer-events-none absolute inset-x-0 top-[68px] z-40 hidden justify-center px-6 pt-2 lg:flex"
           >
             <div className="pointer-events-auto grid w-full max-w-[1060px] grid-cols-12 overflow-hidden rounded-[20px] border border-[#15171C]/[0.1] bg-white shadow-[0_26px_64px_-16px_rgba(21,23,28,0.18)]">
               {/* Left Sidebar Rail */}
@@ -629,7 +629,7 @@ export function AtelierHeader({
             initial={{ opacity: 0, y: -8 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -8 }}
-            className="border-b border-[#15171C]/10 bg-white px-4 py-5 md:hidden"
+            className="border-b border-[#15171C]/10 bg-white px-4 py-5 lg:hidden"
           >
             <div className="flex flex-col gap-3 text-[15px] font-medium">
               {mobileNavItems.map((item) => (
@@ -663,7 +663,13 @@ export function AtelierHeader({
   );
 }
 
-export function AtelierFooter({ locale }: { locale: Locale }) {
+export function AtelierFooter({
+  locale,
+  showInstallDock = true,
+}: {
+  locale: Locale;
+  showInstallDock?: boolean;
+}) {
   const isZh = locale === 'zh';
   const [copied, setCopied] = useState(false);
   const copyTimerRef = useRef<number | null>(null);
@@ -696,45 +702,47 @@ export function AtelierFooter({ locale }: { locale: Locale }) {
   return (
     <footer className="overflow-hidden border-t border-[#15171C]/[0.08] bg-white">
       {/* Pre-Footer Terminal Install Dock (from Variant 02) */}
-      <div className="border-b border-[#15171C]/[0.07] bg-[#F7F8FA]">
-        <div className="mx-auto flex max-w-[1240px] flex-col gap-5 px-4 py-7 sm:px-8 lg:flex-row lg:items-center lg:justify-between">
-          <div className="min-w-0">
-            <h2 className="text-[16px] font-semibold tracking-[-0.02em] text-[#15171C] sm:text-[17px]">
-              {isZh
-                ? '30 秒在你的 Linux 服务器上启动 Web.Casa 2.0'
-                : 'Deploy Web.Casa 2.0 on your Linux server in 30 seconds'}
-            </h2>
-            <p className="mt-1 text-[13px] text-[#525866]">
-              {isZh
-                ? '单二进制零外部依赖 · 自动配置 OpenSSL 4.1.1 后量子 TLS'
-                : 'Single binary, zero external runtime · Built-in OpenSSL 4.1.1 PQC TLS'}
-            </p>
-          </div>
-
-          <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
-            <div className="flex min-w-0 items-center gap-2.5 rounded-[10px] bg-[#15171C] py-2 pr-2 pl-3.5 text-[#F3F5F9] shadow-xs">
-              <code className="max-w-[260px] truncate font-mono text-[11.5px] sm:max-w-[340px] xl:max-w-[420px]">
-                <span className="mr-1.5 select-none text-[#5B78FF]">$</span>
-                {ONE_LINE_INSTALL_CMD}
-              </code>
-              <button
-                type="button"
-                onClick={handleCopyInstall}
-                className="shrink-0 rounded-[6px] bg-white/10 px-2.5 py-1 text-[11px] font-medium text-white transition-colors hover:bg-white/20"
-              >
-                {copied ? (isZh ? '已复制' : 'Copied') : isZh ? '复制' : 'Copy'}
-              </button>
+      {showInstallDock && (
+        <div className="border-b border-[#15171C]/[0.07] bg-[#F7F8FA]">
+          <div className="mx-auto flex max-w-[1240px] flex-col gap-5 px-4 py-7 sm:px-8 lg:flex-row lg:items-center lg:justify-between">
+            <div className="min-w-0">
+              <h2 className="text-[16px] font-semibold tracking-[-0.02em] text-[#15171C] sm:text-[17px]">
+                {isZh
+                  ? '一行命令，在你的 Linux 服务器上启动 Web.Casa 2.0'
+                  : 'Deploy Web.Casa 2.0 on your Linux server with one command'}
+              </h2>
+              <p className="mt-1 text-[13px] text-[#525866]">
+                {isZh
+                  ? '单二进制零外部依赖 · 自动配置 OpenSSL 4.1.1 后量子 TLS'
+                  : 'Single binary, zero external runtime · Built-in OpenSSL 4.1.1 PQC TLS'}
+              </p>
             </div>
-            <a
-              href={`/${locale}/docs/getting-started/quick-start/`}
-              className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-[10px] bg-[#3B5BFD] px-4 py-2.5 text-[13px] font-medium text-white transition-opacity hover:opacity-92"
-            >
-              <span>{isZh ? '阅读快速开始' : 'Quick Start'}</span>
-              <span aria-hidden="true">→</span>
-            </a>
+
+            <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
+              <div className="flex min-w-0 items-center gap-2.5 rounded-[10px] bg-[#15171C] py-2 pr-2 pl-3.5 text-[#F3F5F9] shadow-xs">
+                <code className="max-w-[260px] truncate font-mono text-[11.5px] sm:max-w-[340px] xl:max-w-[420px]">
+                  <span className="mr-1.5 select-none text-[#5B78FF]">$</span>
+                  {ONE_LINE_INSTALL_CMD}
+                </code>
+                <button
+                  type="button"
+                  onClick={handleCopyInstall}
+                  className="shrink-0 rounded-[6px] bg-white/10 px-2.5 py-1 text-[11px] font-medium text-white transition-colors hover:bg-white/20"
+                >
+                  {copied ? (isZh ? '已复制' : 'Copied') : isZh ? '复制' : 'Copy'}
+                </button>
+              </div>
+              <a
+                href={`/${locale}/docs/getting-started/quick-start/`}
+                className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-[10px] bg-[#3B5BFD] px-4 py-2.5 text-[13px] font-medium text-white transition-opacity hover:opacity-92"
+              >
+                <span>{isZh ? '阅读快速开始' : 'Quick Start'}</span>
+                <span aria-hidden="true">→</span>
+              </a>
+            </div>
           </div>
         </div>
-      </div>
+      )}
 
       {/* Editorial Top Body (from Variant 04, refined typography & clean 3-column sitemap) */}
       <div className="mx-auto max-w-[1240px] px-4 pt-14 pb-10 sm:px-8 sm:pt-16">
@@ -946,16 +954,18 @@ export function AtelierShell({
   locale,
   currentPath,
   children,
+  showInstallDock = true,
 }: {
   locale: Locale;
   currentPath: string;
   children: ReactNode;
+  showInstallDock?: boolean;
 }) {
   return (
     <div className="min-h-[100dvh] bg-[#F7F8FA] font-geist text-[#15171C]">
       <AtelierHeader locale={locale} currentPath={currentPath} />
       <main>{children}</main>
-      <AtelierFooter locale={locale} />
+      <AtelierFooter locale={locale} showInstallDock={showInstallDock} />
     </div>
   );
 }

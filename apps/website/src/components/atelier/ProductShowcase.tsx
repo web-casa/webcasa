@@ -514,55 +514,9 @@ export function ConsolePanoramicShowcase({ locale }: { locale: Locale }) {
 
   return (
     <div className="mx-auto max-w-[1220px] px-4 sm:px-8">
-      {/* Header Row */}
-      <div className="flex flex-col justify-between gap-6 lg:flex-row lg:items-end">
-        <div className="max-w-[860px]">
-          <span className="font-mono text-[11px] font-semibold uppercase tracking-[0.18em] text-[#3B5BFD]">
-            {isZh ? 'OLIVE STUDIO 真实控制台实拍' : 'AUTHENTIC OLIVE STUDIO CONSOLE'}
-          </span>
-          <h2 className="edition-h2 mt-2.5 font-editorial text-[30px] font-normal leading-[1.12] tracking-[-0.025em] text-[#15171C] sm:text-[42px]">
-            {isZh
-              ? '所见即交付，开箱即用的双语生产工作台'
-              : 'The exact bilingual console your binary serves'}
-          </h2>
-          <p className="mt-3 text-[16px] leading-[1.65] text-[#525866]">
-            {isZh
-              ? '零外部字体请求、零第三方 CDN，全部 60+ 运维视图编译内嵌于单个 webcasa 可执行文件中。点击下方标签切换核心模块或体验浅色/深色双主题。'
-              : 'All 60+ bilingual operational screens ship compiled inside the single webcasa binary with zero external CDN requests. Switch modules or toggle Light & Dark themes below.'}
-          </p>
-        </div>
-
-        {/* Atelier Light / Dark Theme Switcher */}
-        <div className="inline-flex shrink-0 self-start rounded-full border border-[#15171C]/12 bg-white p-1 shadow-2xs lg:self-auto">
-          <button
-            type="button"
-            onClick={() => setConsoleTheme('light')}
-            className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 py-1.5 text-[12.5px] font-medium transition-all ${
-              consoleTheme === 'light'
-                ? 'bg-[#15171C] text-white shadow-xs'
-                : 'text-[#525866] hover:text-[#15171C]'
-            }`}
-          >
-            <SolarIcon name="sun" size={15} />
-            <span>{isZh ? 'Olive 浅色' : 'Olive Light'}</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setConsoleTheme('dark')}
-            className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 py-1.5 text-[12.5px] font-medium transition-all ${
-              consoleTheme === 'dark'
-                ? 'bg-[#15171C] text-white shadow-xs'
-                : 'text-[#525866] hover:text-[#15171C]'
-            }`}
-          >
-            <SolarIcon name="moon" size={15} />
-            <span>{isZh ? 'Olive 深色' : 'Olive Dark'}</span>
-          </button>
-        </div>
-      </div>
-
-      {/* 6-Tab Interactive Module Bar */}
-      <div className="mt-8 flex items-center gap-2 overflow-x-auto pb-2">
+      <h2 className="sr-only">{isZh ? '真实控制台界面' : 'The real console'}</h2>
+      <div className="flex flex-col justify-between gap-3 lg:flex-row lg:items-center">
+      <div className="flex min-w-0 items-center gap-2 overflow-x-auto py-2">
         {HOMEPAGE_SHOWCASE_TABS.map((id) => {
           const item = PRODUCT_SCREENS[id];
           const selected = activeTab === id;
@@ -588,12 +542,41 @@ export function ConsolePanoramicShowcase({ locale }: { locale: Locale }) {
         })}
       </div>
 
+        {/* Atelier Light / Dark Theme Switcher */}
+        <div className="inline-flex shrink-0 self-start rounded-full border border-[#15171C]/12 bg-white p-1 shadow-2xs lg:self-auto">
+          <button
+            type="button"
+            onClick={() => setConsoleTheme('light')}
+            className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 py-1.5 text-[12.5px] font-medium transition-all ${
+              consoleTheme === 'light'
+                ? 'bg-[#15171C] text-white shadow-xs'
+                : 'text-[#525866] hover:text-[#15171C]'
+            }`}
+          >
+            <SolarIcon name="sun" size={15} />
+            <span>{isZh ? '浅色' : 'Light'}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setConsoleTheme('dark')}
+            className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 py-1.5 text-[12.5px] font-medium transition-all ${
+              consoleTheme === 'dark'
+                ? 'bg-[#15171C] text-white shadow-xs'
+                : 'text-[#525866] hover:text-[#15171C]'
+            }`}
+          >
+            <SolarIcon name="moon" size={15} />
+            <span>{isZh ? '深色' : 'Dark'}</span>
+          </button>
+        </div>
+      </div>
+
       {/* Double-Bezel Stage */}
       <div
         className={`mt-4 rounded-[24px] border p-2.5 transition-colors duration-300 sm:rounded-[28px] sm:p-4 ${
           consoleTheme === 'dark'
             ? 'border-[#15171C]/25 bg-[#1B1E24] shadow-[0_30px_80px_rgba(21,23,28,0.18)]'
-            : 'border-[#15171C]/[0.09] bg-[#ECEFF4] shadow-[0_28px_75px_rgba(21,23,28,0.09)]'
+            : 'border-[#3B5BFD]/20 bg-[#DCE3FF] shadow-[0_40px_90px_-30px_rgba(59,91,253,0.45)]'
         }`}
       >
         <div
@@ -656,7 +639,7 @@ export function ConsolePanoramicShowcase({ locale }: { locale: Locale }) {
               width={2560}
               height={1600}
               loading="eager"
-              decoding="async"
+              fetchPriority="high"
               className="block aspect-[16/10] w-full object-cover object-top"
             />
           </button>

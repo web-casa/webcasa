@@ -66,6 +66,21 @@
   animation-play-state: paused;
 }
 
+/* Isometric drafting-paper ground behind the homepage hero */
+.wc-hero {
+  background:
+    linear-gradient(to bottom, transparent 55%, #f7f8fa),
+    repeating-linear-gradient(28.8deg, rgb(59 91 253 / 0.07) 0 1px, transparent 1px 44px),
+    repeating-linear-gradient(-28.8deg, rgb(59 91 253 / 0.07) 0 1px, transparent 1px 44px),
+    linear-gradient(to bottom, #dfe6ff, #eef1ff 60%);
+}
+
+/* Break Chinese headings at punctuation, never inside a phrase */
+html[lang="zh-CN"] .wc-phrase {
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
 @layer components {
   .wc-shiki pre.shiki {
     margin: 0;
