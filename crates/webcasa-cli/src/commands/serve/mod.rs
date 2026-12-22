@@ -159,6 +159,18 @@ pub enum ServeRole {
     Console,
 }
 
+fn normalize_optional_listener(raw: Option<&str>) -> Option<String> {
+    raw.map(str::trim)
+        .filter(|s| {
+            !s.is_empty()
+                && !matches!(
+                    s.to_ascii_lowercase().as_str(),
+                    "disabled" | "none" | "off"
+                )
+        })
+        .map(str::to_string)
+}
+
 fn effective_proxy_listeners(
     role: ServeRole,
     address: &str,
@@ -167,7 +179,10 @@ fn effective_proxy_listeners(
     proxy_tls_address: Option<&str>,
 ) -> anyhow::Result<(String, Option<String>)> {
     match role {
-        ServeRole::All => Ok((address.to_string(), tls_address.map(str::to_string))),
+        ServeRole::All => Ok((
+            address.trim().to_string(),
+            normalize_optional_listener(tls_address),
+        )),
         ServeRole::Console => {
             let proxy_address = proxy_address.ok_or_else(|| {
                 anyhow::anyhow!(
@@ -178,8 +193,8 @@ fn effective_proxy_listeners(
                 )
             })?;
             Ok((
-                proxy_address.to_string(),
-                proxy_tls_address.map(str::to_string),
+                proxy_address.trim().to_string(),
+                normalize_optional_listener(proxy_tls_address),
             ))
         }
     }
@@ -613,9 +628,9 @@ impl ServeCommand {
         )?;
 
         let serve_config = webcasa_config::ServerConfig::new(
-            effective_proxy_address,
+            effective_proxy_address.clone(),
             database_url.clone(),
-            effective_proxy_tls_address,
+            effective_proxy_tls_address.clone(),
             self.console_address.clone(),
         )?;
         // ADR-051: the in-process proxy is handed the public-only listener's
@@ -814,10 +829,10 @@ impl ServeCommand {
 
         info!(
             "Starting Web.Casa server on {} and {}",
-            self.address,
-            self.tls_address
-                .as_ref()
-                .unwrap_or(&"no tls address".to_string())
+            effective_proxy_address,
+            effective_proxy_tls_address
+                .as_deref()
+                .unwrap_or("no tls address")
         );
 
         // Services are now available for use
@@ -1531,8 +1546,8 @@ impl ServeCommand {
         let shutdown_db = db.clone();
         let result = start_proxy_server(
             db,
-            self.address.clone(),
-            self.tls_address.clone(),
+            effective_proxy_address,
+            effective_proxy_tls_address,
             cookie_crypto.clone(),
             encryption_service.clone(),
             database_url.clone(),
@@ -2117,6 +2132,72 @@ mod serve_profile_tests {
                 "127.0.0.1:8080".to_string(),
                 Some("127.0.0.1:8443".to_string())
             )
+        );
+    }
+
+    #[test]
+    fn effective_proxy_listeners_normalizes_blank_and_disabled_tls_addresses_to_none() {
+        for raw in ["   ", "disabled", "DISABLED", "NONE", " off "] {
+            assert_eq!(
+                effective_proxy_listeners(
+                    ServeRole::All,
+                    " 0.0.0.0:8080 ",
+                    Some(raw),
+                    None,
+                    None,
+                )
+                .expect("normalizes disabled or blank tls address"),
+                ("0.0.0.0:8080".to_string(), None),
+                "expected {raw:?} to normalize to None"
+            );
+            assert_eq!(
+                effective_proxy_listeners(
+                    ServeRole::Console,
+                    "127.0.0.1:8085",
+                    None,
+                    Some(" 127.0.0.1:8080 "),
+                    Some(raw),
+                )
+                .expect("normalizes disabled or blank sibling proxy tls address"),
+                ("127.0.0.1:8080".to_string(), None),
+                "expected sibling {raw:?} to normalize to None"
+            );
+        }
+        assert_eq!(
+            effective_proxy_listeners(
+                ServeRole::All,
+                "0.0.0.0:80",
+                Some(" 0.0.0.0:443 "),
+                None,
+                None,
+            )
+            .expect("preserves tls address"),
+            (
+                "0.0.0.0:80".to_string(),
+                Some("0.0.0.0:443".to_string())
+            )
+        );
+    }
+
+    #[test]
+    fn start_proxy_server_uses_normalized_effective_proxy_listeners() {
+        let source = include_str!("mod.rs");
+        let call_site = source
+            .find("let result = start_proxy_server(")
+            .expect("start_proxy_server call site should exist");
+        let call_block = &source[call_site..call_site + 220];
+        assert!(
+            call_block.contains("effective_proxy_address,"),
+            "expected effective_proxy_address at start_proxy_server call site:\n{call_block}"
+        );
+        assert!(
+            call_block.contains("effective_proxy_tls_address,"),
+            "expected effective_proxy_tls_address at start_proxy_server call site:\n{call_block}"
+        );
+        assert!(
+            !call_block.contains("self.address.clone()")
+                && !call_block.contains("self.tls_address.clone()"),
+            "start_proxy_server must not receive raw unnormalized self.address / self.tls_address:\n{call_block}"
         );
     }
 

@@ -540,7 +540,7 @@ async fn inspect_ssh_server(
     get,
     path = "/ssh-servers/approvals",
     params(
-        ("status" = Option<String>, Query, description = "Filter by status (pending|approved|rejected|executed|expired)"),
+        ("status" = Option<String>, Query, description = "Filter by status (pending|approved|rejected|executed|failed|expired)"),
         ("page" = Option<u64>, Query, description = "Page number"),
         ("page_size" = Option<u64>, Query, description = "Page size (max 100)")
     ),
@@ -626,7 +626,7 @@ async fn request_action_approval(
     path = "/ssh-servers/approvals/{approval_id}/approve",
     params(("approval_id" = String, Path, description = "Approval UUID")),
     responses(
-        (status = 200, description = "Action approved by human browser session and executed", body = SshActionApprovalView),
+        (status = 200, description = "Action approved by human browser session and executed (check status and result.exit_code for remote exit status)", body = SshActionApprovalView),
         (status = 401, description = "Unauthorized"),
         (status = 403, description = "Forbidden (requires interactive browser session + same-origin + SystemAdmin)"),
         (status = 404, description = "Approval not found"),
@@ -658,17 +658,24 @@ async fn approve_action(
         .approve_and_execute(&approval_id, user_id)
         .await?;
 
+    let audit_event = if executed.status == "executed" {
+        "SSH_ACTION_APPROVED_AND_EXECUTED"
+    } else {
+        "SSH_ACTION_APPROVED_AND_FAILED"
+    };
+    let exit_code = executed.result.as_ref().map(|r| r.exit_code);
     record_audit(
         &state.audit_service,
         &auth,
         &metadata,
-        "SSH_ACTION_APPROVED_AND_EXECUTED",
+        audit_event,
         serde_json::json!({
             "approval_id": executed.id,
             "server_id": executed.server_id,
             "action_type": executed.action_type,
             "payload_sha256": executed.payload_sha256,
             "status": executed.status,
+            "exit_code": exit_code,
         }),
     )
     .await;

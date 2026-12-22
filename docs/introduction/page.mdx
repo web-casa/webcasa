@@ -18,7 +18,7 @@ Web.Casa is your **self-hosted deployment platform** that makes it effortless to
 Get Web.Casa up and running with a single command. The installer verifies the SHA-256 checksum, installs `/usr/local/bin/webcasa`, and starts a `webcasa.service` systemd unit on Linux (`x86_64` and `aarch64`).
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/main/scripts/install.sh | sudo bash
+curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/v2/scripts/install.sh | sudo bash
 ```
 
 Or run the provisioning wizard:
@@ -62,33 +62,11 @@ If you prefer full control, you can install each component yourself.
   sh`
 </Note>
 
-### Step 1: Start TimescaleDB
+### Step 1: Download Web.Casa
 
-Temps requires PostgreSQL with TimescaleDB for analytics. Start it with Docker:
-
-```bash
-# Create a persistent volume for your database
-docker volume create temps-postgres
-
-# Start TimescaleDB (runs on port 16432 to avoid conflicts)
-docker run -d \
-  --name temps-postgres \
-  --restart unless-stopped \
-  -v temps-postgres:/home/postgres/pgdata/data \
-  -e POSTGRES_USER=postgres \
-  -e POSTGRES_PASSWORD=temps \
-  -e POSTGRES_DB=temps \
-  -p 16432:5432 \
-  timescale/timescaledb-ha:pg18
-```
-
-Wait a few seconds for the database to initialize, then verify it's running:
-
-```bash
-docker logs temps-postgres
-```
-
-### Step 2: Download Web.Casa
+Web.Casa 2.0 uses an embedded Turso database stored inside `--data-dir`
+(`<data-dir>/data/webcasa.db`). No external PostgreSQL or TimescaleDB container
+is required.
 
 <CodeGroup title="Install Web.Casa">
 
@@ -108,101 +86,66 @@ webcasa --version
 
 </CodeGroup>
 
-### Step 3: Run Setup
+### Step 2: Start Web.Casa
 
-The setup command configures Web.Casa with your credentials and generates the necessary certificates:
-
-```bash
-webcasa setup \
-  --database-url "postgresql://postgres:temps@localhost:16432/temps" \
-  --admin-email "your-email@example.com" \
-  --wildcard-domain "*.yourdomain.com" \
-  --github-token "ghp_xxxxxxxxxxxx" \
-  --dns-provider "cloudflare" \
-  --cloudflare-token "your-cloudflare-api-token"
-```
-
-<Properties>
-  <Property name="--database-url">
-    PostgreSQL connection string. Temps requires PostgreSQL 14+ with TimescaleDB
-    for analytics.
-  </Property>
-  <Property name="--admin-email">
-    Email for the admin account and Let's Encrypt certificate notifications.
-  </Property>
-  <Property name="--wildcard-domain">
-    Wildcard domain for your deployments (e.g., `*.temps.yourdomain.com`). Each
-    app gets a subdomain automatically.
-  </Property>
-  <Property name="--github-token">
-    GitHub personal access token with `repo` scope for cloning repositories.
-  </Property>
-  <Property name="--dns-provider">
-    DNS provider for automatic certificate validation. Supported: `cloudflare`,
-    `route53`, `digitalocean`, `manual`.
-  </Property>
-  <Property name="--cloudflare-token">
-    Cloudflare API token with Zone:DNS:Edit permissions (only needed if using
-    Cloudflare DNS).
-  </Property>
-</Properties>
-
-### Step 4: Start Web.Casa
-
-Start the Web.Casa server:
+Start Web.Casa with a persistent `--data-dir` so it initializes the embedded
+Turso database, encryption keys, and auth secret automatically:
 
 ```bash
+sudo mkdir -p /var/lib/webcasa
 webcasa serve \
-  --database-url "postgresql://postgres:temps@localhost:16432/temps" \
+  --data-dir /var/lib/webcasa \
   --address 0.0.0.0:80 \
   --tls-address 0.0.0.0:443 \
-  --console-address 0.0.0.0:8081
+  --console-admin-address 127.0.0.1:3000
 ```
 
 <Properties>
-  <Property name="--database-url">
-    PostgreSQL connection string. Must match the database URL used in setup.
+  <Property name="--data-dir">
+    Persistent directory for the embedded Turso database
+    (`<data-dir>/data/webcasa.db`), encryption key, and auth secret.
   </Property>
   <Property name="--address">
-    HTTP address for redirects and health checks. Default: `0.0.0.0:80`
+    HTTP address for redirects and health checks. Example: `0.0.0.0:80`
   </Property>
   <Property name="--tls-address">
-    HTTPS address for secure TLS/SSL traffic. Required for production
-    deployments.
+    HTTPS address for secure TLS/SSL traffic. Required for direct production
+    HTTPS.
   </Property>
-  <Property name="--console-address">
-    Admin console address. Access the Web.Casa dashboard at this port.
+  <Property name="--console-admin-address">
+    Dedicated admin console listener. Bind to loopback (`127.0.0.1:3000`) and
+    reach it via SSH tunnel or reverse proxy.
   </Property>
 </Properties>
 
-That's it! Open `https://webcasa.yourdomain.com` to access the Web.Casa console.
+If you also want to run non-interactive setup flags beforehand, use
+`webcasa setup --data-dir /var/lib/webcasa --admin-email "your-email@example.com"`.
+Legacy `postgresql://` values for `--database-url` are rejected in Web.Casa 2.0.
 
-### Step 5: Run as a Service (Optional)
+### Step 3: Run as a Service (Optional)
 
-To keep Web.Casa running after you log out, create a systemd service. Keep the
-database URL in a root-owned `0600` environment file rather than on
-`ExecStart`, where its password would show up in `ps` and `systemctl cat webcasa`:
+To keep Web.Casa running after you log out, create a systemd service (or let
+`scripts/install.sh` create and manage `webcasa.service` for you):
 
 ```bash
-sudo install -d -m 0755 /etc/webcasa
-sudo install -m 0600 /dev/null /etc/webcasa/webcasa.env
-echo 'TEMPS_DATABASE_URL=postgresql://postgres:temps@localhost:16432/temps' \
-  | sudo tee /etc/webcasa/webcasa.env > /dev/null
+sudo install -d -m 0750 /var/lib/webcasa /etc/webcasa
 
 sudo tee /etc/systemd/system/webcasa.service > /dev/null <<EOF
 [Unit]
 Description=Web.Casa Platform
-After=network.target
+After=network-online.target docker.service
+Wants=network-online.target docker.service
 
 [Service]
 Type=simple
-EnvironmentFile=/etc/webcasa/webcasa.env
+Environment=TEMPS_DATA_DIR=/var/lib/webcasa
 ExecStart=/usr/local/bin/webcasa serve \
+  --data-dir /var/lib/webcasa \
   --address 0.0.0.0:80 \
   --tls-address 0.0.0.0:443 \
-  --console-address 0.0.0.0:8081
-Restart=always
-RestartSec=10
+  --console-admin-address 127.0.0.1:3000
+Restart=on-failure
+RestartSec=3
 LimitNOFILE=65536
 
 [Install]
@@ -222,31 +165,24 @@ sudo systemctl enable --now webcasa
 If Temps hangs during startup, it's likely waiting for the screenshot provider to initialize. Disable it with:
 
 ```bash
-export TEMPS_DATABASE_URL="..."
-temps serve --address 0.0.0.0:80 --screenshot-provider noop
+webcasa serve --data-dir /var/lib/webcasa --address 0.0.0.0:80 --screenshot-provider noop
 ```
 
 The flag is saved into the `screenshots.provider` setting the first time it is used (while that setting is still at its default); after that, change the provider in **Settings > Screenshots**.
 
-### Database connection issues
+### Database startup errors
 
-Make sure PostgreSQL is running and accessible:
-
-```bash
-# Test connection
-psql "postgresql://postgres:temps@localhost:16432/temps" -c "SELECT 1"
-```
+Web.Casa 2.0 stores its control-plane state in `<data-dir>/data/webcasa.db`. Ensure the directory is writable by the service user, only one `webcasa serve` process opens that database file, and no legacy `TEMPS_DATABASE_URL=postgresql://...` variable is set in the environment.
 
 ### Port already in use
 
 If ports 80 or 443 are already in use (e.g., by nginx or Apache), either stop those services or use different ports:
 
 ```bash
-temps serve \
-  --database-url "..." \
+webcasa serve \
+  --data-dir /var/lib/webcasa \
   --address 0.0.0.0:8080 \
-  --tls-address 0.0.0.0:8443 \
-  --console-address 0.0.0.0:8081
+  --console-admin-address 127.0.0.1:3000
 ```
 
 ---

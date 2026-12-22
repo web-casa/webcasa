@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2024-2026 Temps Contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
+import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { useI18n } from '@/i18n'
 import {
@@ -20,7 +21,7 @@ import {
 } from '@/components/ui/form'
 import { Input } from '@/components/ui/input'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { Cloud, Loader2, Lock } from 'lucide-react'
+import { AlertCircle, Cloud, Loader2, Lock } from 'lucide-react'
 import type { ComponentType, ReactNode, SVGProps } from 'react'
 import { useForm } from 'react-hook-form'
 import { SiAuth0, SiGoogle, SiKeycloak, SiOkta } from 'react-icons/si'
@@ -123,6 +124,10 @@ interface LoginFormProps {
   captchaSlot?: ReactNode
   /** Disable submit while a required security verification challenge is pending. */
   submitDisabled?: boolean
+  /** Inline authentication error message displayed above the form fields. */
+  errorMessage?: string | null
+  /** Called when the user edits credentials so stale inline errors can be cleared. */
+  onErrorDismiss?: () => void
   /**
    * Presentation variant: `card` (default) wraps the form in a bordered Card
    * with its own title/description header; `plain` renders the form directly
@@ -139,6 +144,8 @@ export function LoginForm({
   passwordResetAvailable = false,
   captchaSlot,
   submitDisabled = false,
+  errorMessage = null,
+  onErrorDismiss,
   variant = 'card',
 }: LoginFormProps) {
   const { t } = useI18n()
@@ -208,6 +215,12 @@ export function LoginForm({
             onSubmit={form.handleSubmit(handleSubmit)}
             className="space-y-4"
           >
+            {errorMessage && (
+              <Alert variant="destructive" role="alert">
+                <AlertCircle className="h-4 w-4" />
+                <AlertDescription>{errorMessage}</AlertDescription>
+              </Alert>
+            )}
             <FormField
               control={form.control}
               name="email"
@@ -220,6 +233,10 @@ export function LoginForm({
                       placeholder={t('auth.emailPlaceholder')}
                       disabled={isLoading}
                       {...field}
+                      onChange={(e) => {
+                        onErrorDismiss?.()
+                        field.onChange(e)
+                      }}
                     />
                   </FormControl>
                   <FormMessage />
@@ -248,6 +265,10 @@ export function LoginForm({
                       placeholder={t('auth.passwordPlaceholder')}
                       disabled={isLoading}
                       {...field}
+                      onChange={(e) => {
+                        onErrorDismiss?.()
+                        field.onChange(e)
+                      }}
                     />
                   </FormControl>
                   <FormMessage />

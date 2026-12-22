@@ -730,4 +730,275 @@ describe('SshServersPage', () => {
       ).disabled
     ).toBe(true)
   })
+
+  it('opens the result dialog on approval execution and filters historical approvals via server query', async () => {
+    const failedResponse = {
+      id: 'appr-fail-1',
+      server_id: 7,
+      server_name: 'edge-1',
+      action_type: 'container_logs',
+      payload_sha256: 'cafebabe',
+      summary: { container: 'web', tail: 50 },
+      requested_by_user_id: 1,
+      requested_via: 'mcp',
+      status: 'failed',
+      approved_by_user_id: 1,
+      approved_at: new Date().toISOString(),
+      result: {
+        exit_code: 1,
+        stdout: 'booting worker...',
+        stderr: 'container web not found',
+        truncated: true,
+      },
+      error_message: 'Remote command exited with status 1',
+      expires_at: new Date(Date.now() + 600_000).toISOString(),
+      created_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+    }
+
+    const pendingItem = {
+      ...failedResponse,
+      status: 'pending',
+      result: null,
+      error_message: null,
+    }
+    const executedItem = {
+      id: 'appr-ok-2',
+      server_id: 7,
+      server_name: 'edge-1',
+      action_type: 'container_restart',
+      payload_sha256: '12345678',
+      summary: { container: 'api' },
+      requested_by_user_id: 1,
+      requested_via: 'mcp',
+      status: 'executed',
+      approved_by_user_id: 1,
+      approved_at: new Date().toISOString(),
+      result: {
+        exit_code: 0,
+        stdout: 'restarted api',
+        stderr: '',
+        truncated: false,
+      },
+      error_message: null,
+      expires_at: new Date(Date.now() + 600_000).toISOString(),
+      created_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+    }
+    const allItems = [pendingItem, executedItem]
+    const approvalRequests: string[] = []
+
+    globalThis.fetch = mock(
+      async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input)
+        if (
+          url.includes('/ssh-servers/approvals/appr-fail-1/approve') &&
+          init?.method === 'POST'
+        ) {
+          return new Response(JSON.stringify(failedResponse), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          })
+        }
+        if (url.includes('/ssh-servers/approvals')) {
+          approvalRequests.push(url)
+          const parsed = new URL(url, 'http://localhost')
+          const status = parsed.searchParams.get('status')
+          const filtered = status
+            ? allItems.filter((item) => item.status === status)
+            : allItems
+          return new Response(
+            JSON.stringify({
+              items: filtered,
+              total: filtered.length,
+              page: Number(parsed.searchParams.get('page') ?? '1'),
+              page_size: Number(parsed.searchParams.get('page_size') ?? '20'),
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } }
+          )
+        }
+        return new Response(JSON.stringify({ items: [], total: 0 }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      }
+    ) as unknown as typeof fetch
+
+    const view = render(
+      <MemoryRouter initialEntries={['/servers/ssh']}>
+        <BreadcrumbProvider>
+          <SshServersPage />
+        </BreadcrumbProvider>
+      </MemoryRouter>
+    )
+
+    // Both pending and executed approvals appear under the default "All" filter.
+    await waitFor(() => {
+      expect(
+        view.getByText(
+          'View logs for container web on edge-1 (last 50 lines)'
+        )
+      ).toBeTruthy()
+      expect(
+        view.getByText('Restart container api on edge-1')
+      ).toBeTruthy()
+    })
+    expect(approvalRequests).toContain(
+      '/api/ssh-servers/approvals?page=1&page_size=20'
+    )
+    expect(approvalRequests).toContain(
+      '/api/ssh-servers/approvals?status=pending&page=1&page_size=1'
+    )
+
+    // Status filter triggers a server-side query with status=executed.
+    fireEvent.click(view.getByRole('button', { name: 'Executed' }))
+    await waitFor(() => {
+      expect(
+        view.queryByText(
+          'View logs for container web on edge-1 (last 50 lines)'
+        )
+      ).toBeNull()
+      expect(view.getByText('Restart container api on edge-1')).toBeTruthy()
+    })
+    expect(approvalRequests).toContain(
+      '/api/ssh-servers/approvals?status=executed&page=1&page_size=20'
+    )
+
+    // Switch back to Pending and approve the failing container_logs action.
+    fireEvent.click(view.getByRole('button', { name: 'Pending' }))
+    await waitFor(() => {
+      expect(view.getByRole('button', { name: /Approve and run/i })).toBeTruthy()
+    })
+    fireEvent.click(view.getByRole('button', { name: /Approve and run/i }))
+
+    await waitFor(() => {
+      expect(view.getByText('Remote Action Result')).toBeTruthy()
+      expect(view.getByText('Exit code: 1')).toBeTruthy()
+      expect(view.getByText('booting worker...')).toBeTruthy()
+      expect(view.getByText('container web not found')).toBeTruthy()
+      expect(
+        view.getByText('Remote command exited with status 1')
+      ).toBeTruthy()
+    })
+  })
+
+  it('paginates approvals, keeps separate pending badge count, resets to page 1 on filter change, and renders approved status label', async () => {
+    const now = new Date().toISOString()
+    const makeItem = (id: string, status: string) => ({
+      id,
+      server_id: 7,
+      server_name: 'edge-1',
+      action_type: 'container_restart',
+      payload_sha256: 'deadbeef',
+      summary: { container: id },
+      requested_by_user_id: 1,
+      requested_via: 'mcp',
+      status,
+      approved_by_user_id: status === 'pending' ? null : 1,
+      approved_at: status === 'pending' ? null : now,
+      result: undefined,
+      error_message: null,
+      expires_at: new Date(Date.now() + 600_000).toISOString(),
+      created_at: now,
+      updated_at: now,
+    })
+
+    const requestedUrls: string[] = []
+    globalThis.fetch = mock(async (input: RequestInfo | URL) => {
+      const url = String(input)
+      if (url.includes('/ssh-servers/approvals')) {
+        requestedUrls.push(url)
+        const parsed = new URL(url, 'http://localhost')
+        const status = parsed.searchParams.get('status')
+        const page = Number(parsed.searchParams.get('page') ?? '1')
+        const pageSize = Number(parsed.searchParams.get('page_size') ?? '20')
+
+        if (status === 'pending' && pageSize === 1) {
+          return new Response(
+            JSON.stringify({ items: [makeItem('p-1', 'pending')], total: 12 }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } }
+          )
+        }
+        if (status === 'approved') {
+          return new Response(
+            JSON.stringify({
+              items: [makeItem('app-inflight', 'approved')],
+              total: 1,
+              page,
+              page_size: pageSize,
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } }
+          )
+        }
+        if (page === 2) {
+          return new Response(
+            JSON.stringify({
+              items: [makeItem('page2-item', 'executed')],
+              total: 25,
+              page: 2,
+              page_size: pageSize,
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } }
+          )
+        }
+        return new Response(
+          JSON.stringify({
+            items: [makeItem('page1-item', 'executed')],
+            total: 25,
+            page: 1,
+            page_size: pageSize,
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        )
+      }
+      return new Response(JSON.stringify({ items: [], total: 0 }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      })
+    }) as unknown as typeof fetch
+
+    const view = render(
+      <MemoryRouter initialEntries={['/servers/ssh']}>
+        <BreadcrumbProvider>
+          <SshServersPage />
+        </BreadcrumbProvider>
+      </MemoryRouter>
+    )
+
+    // Total comes from response.total (25) and pending badge from separate count (12).
+    await waitFor(() => {
+      expect(view.getByText('Remote Action Approvals (25)')).toBeTruthy()
+      expect(view.getByText('12 pending')).toBeTruthy()
+      expect(view.getByText('Page 1 of 2')).toBeTruthy()
+      expect(
+        view.getByText('Restart container page1-item on edge-1')
+      ).toBeTruthy()
+    })
+
+    // Go to page 2.
+    fireEvent.click(view.getByRole('button', { name: 'Next' }))
+    await waitFor(() => {
+      expect(view.getByText('Page 2 of 2')).toBeTruthy()
+      expect(
+        view.getByText('Restart container page2-item on edge-1')
+      ).toBeTruthy()
+    })
+    expect(requestedUrls).toContain(
+      '/api/ssh-servers/approvals?page=2&page_size=20'
+    )
+
+    // Changing filter to Approved resets page back to 1 and displays in-flight label.
+    fireEvent.click(view.getByRole('button', { name: 'Approved' }))
+    await waitFor(() => {
+      expect(view.getByText('Approved (executing)')).toBeTruthy()
+      expect(
+        view.getByText('Restart container app-inflight on edge-1')
+      ).toBeTruthy()
+      expect(view.getByText('Remote Action Approvals (1)')).toBeTruthy()
+      expect(view.getByText('12 pending')).toBeTruthy()
+    })
+    expect(requestedUrls).toContain(
+      '/api/ssh-servers/approvals?status=approved&page=1&page_size=20'
+    )
+  })
 })

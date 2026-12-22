@@ -94,19 +94,28 @@ mod tests {
     }
 
     fn app() -> Router {
-        let service = Arc::new(HostFactsService::new(
-            Arc::new(PlatformInfoService::without_docker()),
-            Arc::new(webcasa_core::DockerHandle::disabled(
-                "control-plane",
-                "no Docker in this test",
-            )),
-            crate::services::host_facts::TempsProxy {
-                listeners: vec![std::net::SocketAddr::from(([127, 0, 0, 1], 8080))],
-                http: None,
-                key: String::new(),
-            },
-            std::env::temp_dir(),
-        ));
+        let service = Arc::new(
+            HostFactsService::new(
+                Arc::new(PlatformInfoService::without_docker()),
+                Arc::new(webcasa_core::DockerHandle::disabled(
+                    "control-plane",
+                    "no Docker in this test",
+                )),
+                crate::services::host_facts::TempsProxy {
+                    listeners: vec![std::net::SocketAddr::from(([127, 0, 0, 1], 8080))],
+                    http: None,
+                    key: String::new(),
+                },
+                std::env::temp_dir(),
+            )
+            .with_runtime_config(
+                crate::services::host_facts::HostRuntimeConfig::from_listeners(
+                    Some("0.0.0.0:8080"),
+                    None,
+                    false,
+                ),
+            ),
+        );
         configure_host_facts_routes().with_state(service)
     }
 
@@ -159,5 +168,9 @@ mod tests {
         assert!(body["docker"]["error"].is_string());
         assert_eq!(body["inbound"]["checked"], false);
         assert_eq!(body["ports"].as_array().map(Vec::len), Some(2));
+        assert_eq!(body["tls_listener_enabled"], false);
+        assert!(body.get("tls_address").is_none());
+        assert_eq!(body["http_address"], "0.0.0.0:8080");
+        assert_eq!(body["local_workloads_enabled"], false);
     }
 }

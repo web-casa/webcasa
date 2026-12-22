@@ -48,7 +48,6 @@ build_flag=(--build)
 if [[ -n "${COMPOSE_SECURITY_PREBUILT:-}" ]]; then
   build_flag=()
 fi
-safe_postgres="0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 safe_clickhouse="23456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef01"
 old_clickhouse="3456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef012"
 workload_probe_name="${project}-workload-probe"
@@ -86,41 +85,11 @@ cleanup() {
   docker rm --force "$admin_saturation_probe_name" >/dev/null 2>&1 || true
   docker rm --force "$saturation_probe_name" >/dev/null 2>&1 || true
   docker rm --force "$workload_probe_name" >/dev/null 2>&1 || true
-  POSTGRES_PASSWORD="$safe_postgres" \
-    "${compose[@]}" down --volumes --remove-orphans >/dev/null 2>&1 || true
-  rm -f "$admin_password_file" "$admin_ingress_password_file" "$sse_response_file" \
-    "$admin_secret_dir/legacy-pgdata.yml"
-  rm -rf "$admin_secret_dir/legacy-home"
+  "${compose[@]}" down --volumes --remove-orphans >/dev/null 2>&1 || true
+  rm -f "$admin_password_file" "$admin_ingress_password_file" "$sse_response_file"
   rmdir "$admin_secret_dir" 2>/dev/null || true
 }
 trap cleanup EXIT
-
-wait_for_completed_service() {
-  local service="$1"
-  local description="$2"
-  local container_id state exit_code
-
-  container_id="$("${compose[@]}" ps --all --quiet "$service")"
-  if [[ -z "$container_id" ]]; then
-    echo "$description container was not created" >&2
-    return 1
-  fi
-  for _ in {1..150}; do
-    state="$(docker inspect --format '{{.State.Status}}' "$container_id")"
-    if [[ "$state" == "exited" ]]; then
-      exit_code="$(docker inspect --format '{{.State.ExitCode}}' "$container_id")"
-      if [[ "$exit_code" == "0" ]]; then
-        return 0
-      fi
-      break
-    fi
-    sleep 1
-  done
-
-  "${compose[@]}" logs postgres "$service" >&2 || true
-  echo "$description failed or timed out" >&2
-  return 1
-}
 
 assert_runtime_loopback_binding() {
   local container="$1"
@@ -151,8 +120,7 @@ assert_admin_ingress_secret_rejected() {
   printf '%s' "$secret_value" >"$admin_ingress_password_file"
   chmod 444 "$admin_ingress_password_file"
 
-  probe_id="$(POSTGRES_PASSWORD="$safe_postgres" \
-    "${compose[@]}" run --detach --no-deps temps-admin-ingress)"
+  probe_id="$("${compose[@]}" run --detach --no-deps temps-admin-ingress)"
   for _ in {1..20}; do
     probe_state="$(docker inspect --format '{{.State.Status}}' "$probe_id")"
     if [[ "$probe_state" == "exited" ]]; then
@@ -183,35 +151,26 @@ assert_admin_ingress_secret_rejected() {
   fi
 }
 
-if env -u POSTGRES_PASSWORD "${config_compose[@]}" config --quiet 2>/dev/null; then
-  echo "compose config unexpectedly accepted a missing PostgreSQL credential" >&2
-  exit 1
-fi
-if POSTGRES_PASSWORD="$safe_postgres" \
-  env -u CLICKHOUSE_PASSWORD "${config_compose[@]}" config --quiet 2>/dev/null; then
+if env -u CLICKHOUSE_PASSWORD "${config_compose[@]}" config --quiet 2>/dev/null; then
   echo "compose config unexpectedly accepted a missing ClickHouse credential" >&2
   exit 1
 fi
-if POSTGRES_PASSWORD="$safe_postgres" \
-  env -u TEMPS_ADMIN_EMAIL "${config_compose[@]}" config --quiet 2>/dev/null; then
+if env -u TEMPS_ADMIN_EMAIL "${config_compose[@]}" config --quiet 2>/dev/null; then
   echo "compose config unexpectedly accepted a missing initial admin email" >&2
   exit 1
 fi
-if POSTGRES_PASSWORD="$safe_postgres" \
-  env -u TEMPS_ADMIN_PASSWORD_FILE "${config_compose[@]}" config --quiet 2>/dev/null; then
+if env -u TEMPS_ADMIN_PASSWORD_FILE "${config_compose[@]}" config --quiet 2>/dev/null; then
   echo "compose config unexpectedly accepted a missing initial admin password file" >&2
   exit 1
 fi
-if POSTGRES_PASSWORD="$safe_postgres" \
-  env -u TEMPS_ADMIN_INGRESS_PASSWORD_FILE "${config_compose[@]}" config --quiet 2>/dev/null; then
+if env -u TEMPS_ADMIN_INGRESS_PASSWORD_FILE "${config_compose[@]}" config --quiet 2>/dev/null; then
   echo "compose config unexpectedly accepted a missing admin ingress password file" >&2
   exit 1
 fi
 
-config="$({ POSTGRES_PASSWORD="$safe_postgres" \
-  "${config_compose[@]}" config --format json; })"
+config="$("${config_compose[@]}" config --format json)"
 jq -e '
-  [.services.postgres.ports[], .services.clickhouse.ports[],
+  [.services.clickhouse.ports[],
    .services["temps-ingress"].ports[],
    .services["temps-admin-ingress"].ports[]]
   | all(.host_ip == "127.0.0.1")
@@ -226,17 +185,16 @@ jq -e --arg workload_network "$TEMPS_NETWORK_NAME" '
   and .services.temps.environment.TEMPS_TLS_ADDRESS == "198.18.255.10:3443"
   and .services.temps.environment.TEMPS_CONSOLE_ADDRESS == "198.18.255.10:9000"
   and .services.temps.environment.TEMPS_CONSOLE_ADMIN_ADDRESS == "198.18.255.10:9001"
-  and .services.temps.environment.TEMPS_DATABASE_URL
-    == "postgresql://temps:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef@198.18.255.11:5432/temps"
+  and (.services.temps.environment | has("TEMPS_DATABASE_URL") | not)
   and (.services.temps.environment | has("REDIS_URL") | not)
+  and (.services | has("postgres") | not)
+  and (.services | has("postgres-credential-sync") | not)
   and (.services | has("redis") | not)
 ' <<<"$config" >/dev/null
 jq -e --arg workload_network "$TEMPS_NETWORK_NAME" '
   (.services.temps.networks | has("temps-network"))
   and (.services.temps.networks | has("temps-app-network"))
   and .services.temps.networks["temps-network"].ipv4_address == "198.18.255.10"
-  and .services.postgres.networks["temps-network"].ipv4_address == "198.18.255.11"
-  and (.services.postgres.networks | has("temps-host-network"))
   and .services.clickhouse.networks["temps-network"].ipv4_address == "198.18.255.12"
   and (.services.clickhouse.networks | has("temps-host-network"))
   and .services["temps-ingress"].networks["temps-app-network"].ipv4_address == "198.20.255.10"
@@ -264,15 +222,8 @@ jq -e --arg workload_network "$TEMPS_NETWORK_NAME" '
   and .networks["temps-app-network"].ipam.config[0].subnet == "198.20.255.0/24"
 ' <<<"$config" >/dev/null
 
-POSTGRES_PASSWORD="$safe_postgres" \
-  "${compose[@]}" run --rm --no-TTY credential-check >/dev/null
-if POSTGRES_PASSWORD='unsafe@password' \
-  "${compose[@]}" run --rm --no-TTY credential-check >/dev/null 2>&1; then
-  echo "credential validator unexpectedly accepted URL delimiters" >&2
-  exit 1
-fi
-if POSTGRES_PASSWORD="$safe_postgres" \
-  CLICKHOUSE_PASSWORD='unsafe@password' \
+"${compose[@]}" run --rm --no-TTY credential-check >/dev/null
+if CLICKHOUSE_PASSWORD='unsafe@password' \
   "${compose[@]}" run --rm --no-TTY credential-check >/dev/null 2>&1; then
   echo "credential validator unexpectedly accepted ClickHouse URL delimiters" >&2
   exit 1
@@ -311,8 +262,7 @@ done
 
 # The ingress must fail closed before Nginx starts when its independent Basic
 # credential is empty or contains only whitespace.
-POSTGRES_PASSWORD="$safe_postgres" \
-  "${compose[@]}" build temps-admin-ingress >/dev/null
+"${compose[@]}" build temps-admin-ingress >/dev/null
 assert_admin_ingress_secret_rejected "empty" ""
 assert_admin_ingress_secret_rejected "whitespace-only" "                    "
 assert_admin_ingress_secret_rejected "short" "too-short"
@@ -323,130 +273,7 @@ assert_admin_ingress_secret_rejected "embedded-newline" \
 assert_admin_ingress_secret_rejected "multiple-trailing-newlines" \
   $'0123456789abcdef0123456789abcdef\n\n'
 
-# Stacks created while postgres_data was mounted at /var/lib/postgresql/data
-# keep the cluster in the temps-postgres container layer, which the upgrade's
-# container recreation deletes. Run the upgrade guide's commands on such a
-# stack whose volume also holds a leftover file from an earlier image: the copy
-# must refuse, the documented fallback must save and clear the volume, and the
-# data must survive the switch to the current mount.
-legacy_override="$admin_secret_dir/legacy-pgdata.yml"
-legacy_home="$admin_secret_dir/legacy-home"
-legacy_volume="${project}_postgres_data"
-cat >"$legacy_override" <<'EOF'
-services:
-  postgres:
-    volumes: !override
-      - postgres_data:/var/lib/postgresql/data
-      - postgres_socket:/var/run/postgresql
-EOF
-POSTGRES_PASSWORD="$safe_postgres" \
-  "${compose[@]}" --file "$legacy_override" up --detach --wait postgres >/dev/null
-docker exec temps-postgres psql -U temps -d temps -qc \
-  "CREATE TABLE upgrade_marker AS SELECT 'kept' AS note"
-docker exec --user root temps-postgres \
-  sh -c 'echo 17 > /var/lib/postgresql/data/PG_VERSION'
-upgrade_block() {
-  awk -v pattern="$1" '
-    /^### Docker Compose stack/ { section = 1; next }
-    section && /^#{2,3} / { exit }
-    section && /^```bash$/ { block = ""; inside = 1; next }
-    section && inside && /^```$/ {
-      inside = 0
-      if (index(block, pattern)) { printf "%s", block; exit }
-      next
-    }
-    section && inside { block = block $0 "\n" }
-  ' docs/upgrade/page.mdx
-}
-detect_commands="$(upgrade_block 'docker inspect')"
-copy_commands="$(upgrade_block 'docker cp temps-postgres')"
-clear_commands="$(upgrade_block 'temps-postgres-volume-old.tar')"
-if [[ -z "$detect_commands" || -z "$copy_commands" || -z "$clear_commands" ]]; then
-  echo "docs/upgrade/page.mdx no longer contains the PostgreSQL migration commands" >&2
-  exit 1
-fi
-run_upgrade_commands() {
-  # The guide also stops temps-app and temps-redis, which this stack does not run.
-  HOME="$legacy_home" bash -c "$detect_commands"$'\n'"$1" 2>&1 || true
-}
-mkdir -m 700 "$legacy_home"
-first_copy="$(run_upgrade_commands "$copy_commands")"
-if [[ "$first_copy" != *"volume is not empty"* || "$first_copy" == *"database copied into"* ||
-  "$(docker run --rm --volume "$legacy_volume":/volume alpine:3.22 cat /volume/PG_VERSION)" != "17" ]]; then
-  echo "the upgrade guide's copy did not refuse an occupied volume" >&2
-  exit 1
-fi
-run_upgrade_commands "$clear_commands" >/dev/null
-if [[ "$(tar -xOf "$legacy_home/temps-postgres-volume-old.tar" ./PG_VERSION)" != "17" ]]; then
-  echo "the upgrade guide's fallback did not save the occupied volume" >&2
-  exit 1
-fi
-if [[ "$(run_upgrade_commands "$copy_commands")" != *"database copied into $legacy_volume"* ]]; then
-  echo "the upgrade guide's copy failed after clearing the volume" >&2
-  exit 1
-fi
-if [[ -n "$(find "$legacy_home" -name '*.tar' \( -perm -g=r -o -perm -o=r \))" ]]; then
-  echo "the upgrade guide wrote a database archive that other accounts can read" >&2
-  exit 1
-fi
-POSTGRES_PASSWORD="$safe_postgres" \
-  "${compose[@]}" up --detach --wait postgres >/dev/null
-if [[ "$(docker exec temps-postgres psql -U temps -d temps -tAc \
-  'SELECT note FROM upgrade_marker' 2>/dev/null)" != "kept" ]]; then
-  echo "the upgrade guide's migration lost legacy-layout PostgreSQL data" >&2
-  exit 1
-fi
-POSTGRES_PASSWORD="$safe_postgres" \
-  "${compose[@]}" down --volumes --remove-orphans >/dev/null 2>&1
-rm -rf "$legacy_override" "$legacy_home"
-
-old_postgres="temps_password_change_me"
-POSTGRES_PASSWORD="$old_postgres" \
-  "${compose[@]}" up --detach postgres-credential-sync >/dev/null
-POSTGRES_PASSWORD="$old_postgres" \
-  wait_for_completed_service postgres-credential-sync \
-  "fresh-volume credential synchronization"
-
-for _ in {1..90}; do
-  if [[ "$(docker inspect --format '{{.State.Health.Status}}' temps-postgres)" == "healthy" ]]; then
-    break
-  fi
-  sleep 1
-done
-if [[ "$(docker inspect --format '{{.State.Health.Status}}' temps-postgres)" != "healthy" ]]; then
-  echo "PostgreSQL did not become healthy with the legacy-volume credential" >&2
-  exit 1
-fi
-
-POSTGRES_PASSWORD="$old_postgres" \
-  "${compose[@]}" stop postgres >/dev/null
-POSTGRES_PASSWORD="$safe_postgres" \
-  "${compose[@]}" up --detach postgres >/dev/null
-POSTGRES_PASSWORD="$safe_postgres" \
-  "${compose[@]}" run --rm --no-deps --no-TTY postgres-credential-sync >/dev/null
-
-for _ in {1..30}; do
-  if [[ "$(docker inspect --format '{{.State.Health.Status}}' temps-postgres)" == "healthy" ]]; then
-    break
-  fi
-  sleep 1
-done
-if [[ "$(docker inspect --format '{{.State.Health.Status}}' temps-postgres)" != "healthy" ]]; then
-  echo "PostgreSQL did not become healthy after credential rotation" >&2
-  exit 1
-fi
-docker exec --env PGPASSWORD="$safe_postgres" temps-postgres \
-  psql -h 127.0.0.1 -U temps -d temps -tAc \
-  "SELECT rolpassword LIKE 'SCRAM-SHA-256$%' FROM pg_authid WHERE rolname = 'temps'" \
-  | grep -qx t
-if docker exec --env PGPASSWORD="$old_postgres" temps-postgres \
-  psql -h 127.0.0.1 -U temps -d temps -tAc 'SELECT 1' >/dev/null 2>&1; then
-  echo "legacy PostgreSQL password still authenticates after rotation" >&2
-  exit 1
-fi
-
-POSTGRES_PASSWORD="$safe_postgres" \
-  CLICKHOUSE_PASSWORD="$old_clickhouse" \
+CLICKHOUSE_PASSWORD="$old_clickhouse" \
   "${compose[@]}" up --detach clickhouse >/dev/null
 for _ in {1..60}; do
   if [[ "$(docker inspect --format '{{.State.Health.Status}}' temps-clickhouse)" == "healthy" ]]; then
@@ -481,11 +308,9 @@ docker exec --env CLICKHOUSE_PASSWORD="$old_clickhouse" temps-clickhouse \
   clickhouse-client --user temps --database temps \
   --query 'INSERT INTO compose_security_persistence_probe VALUES (1)'
 
-POSTGRES_PASSWORD="$safe_postgres" \
-  CLICKHOUSE_PASSWORD="$old_clickhouse" \
+CLICKHOUSE_PASSWORD="$old_clickhouse" \
   "${compose[@]}" stop clickhouse >/dev/null
-POSTGRES_PASSWORD="$safe_postgres" \
-  CLICKHOUSE_PASSWORD="$safe_clickhouse" \
+CLICKHOUSE_PASSWORD="$safe_clickhouse" \
   "${compose[@]}" up --detach clickhouse >/dev/null
 for _ in {1..60}; do
   if [[ "$(docker inspect --format '{{.State.Health.Status}}' temps-clickhouse)" == "healthy" ]]; then
@@ -511,8 +336,7 @@ docker exec --env CLICKHOUSE_PASSWORD="$safe_clickhouse" temps-clickhouse \
 # Build the production image and seed its persistent data volume before the
 # first application start. This models an upgrade where an existing volume
 # masks /app/data and verifies immutable runtime assets remain available.
-POSTGRES_PASSWORD="$safe_postgres" \
-  "${compose[@]}" run --rm --no-deps ${build_flag[@]+"${build_flag[@]}"} --entrypoint /bin/sh temps \
+"${compose[@]}" run --rm --no-deps ${build_flag[@]+"${build_flag[@]}"} --entrypoint /bin/sh temps \
   -ec 'touch /app/data/.preexisting-volume' >/dev/null
 
 # Start an adversarially named workload before Temps. Docker DNS exposes these
@@ -521,15 +345,13 @@ POSTGRES_PASSWORD="$safe_postgres" \
 docker run --detach --rm \
   --name "$workload_probe_name" \
   --network "$TEMPS_NETWORK_NAME" \
-  --network-alias temps-postgres \
   --network-alias temps-clickhouse \
   alpine:3.22 \
   /bin/sh -ec \
   'while true; do printf "HTTP/1.1 200 OK\r\nContent-Length: 6\r\nConnection: close\r\n\r\nready\n" | nc -l -p 8080; done' \
   >/dev/null
 
-POSTGRES_PASSWORD="$safe_postgres" \
-  "${compose[@]}" up --detach temps-ingress temps-admin-ingress >/dev/null
+"${compose[@]}" up --detach temps-ingress temps-admin-ingress >/dev/null
 for _ in {1..180}; do
   if [[ "$(docker inspect --format '{{.State.Health.Status}}' temps-app)" == "healthy" ]]; then
     break
@@ -540,7 +362,7 @@ for _ in {1..180}; do
   sleep 1
 done
 if [[ "$(docker inspect --format '{{.State.Health.Status}}' temps-app)" != "healthy" ]]; then
-  POSTGRES_PASSWORD="$safe_postgres" "${compose[@]}" logs temps >&2 || true
+  "${compose[@]}" logs temps >&2 || true
   echo "Temps did not become ready on the console /readyz endpoint" >&2
   exit 1
 fi
@@ -551,7 +373,7 @@ for _ in {1..30}; do
   sleep 1
 done
 if [[ "$(docker inspect --format '{{.State.Health.Status}}' temps-ingress)" != "healthy" ]]; then
-  POSTGRES_PASSWORD="$safe_postgres" "${compose[@]}" logs temps-ingress >&2 || true
+  "${compose[@]}" logs temps-ingress >&2 || true
   echo "Temps loopback ingress did not become healthy" >&2
   exit 1
 fi
@@ -562,14 +384,13 @@ for _ in {1..30}; do
   sleep 1
 done
 if [[ "$(docker inspect --format '{{.State.Health.Status}}' temps-admin-ingress)" != "healthy" ]]; then
-  POSTGRES_PASSWORD="$safe_postgres" "${compose[@]}" logs temps-admin-ingress >&2 || true
+  "${compose[@]}" logs temps-admin-ingress >&2 || true
   echo "Temps admin ingress did not become healthy" >&2
   exit 1
 fi
 
 # Rendered Compose configuration is necessary but not sufficient: verify the
 # effective bindings installed in Docker after all overrides are applied.
-assert_runtime_loopback_binding temps-postgres 5432
 assert_runtime_loopback_binding temps-clickhouse 8123
 assert_runtime_loopback_binding temps-ingress 3000
 assert_runtime_loopback_binding temps-ingress 3443
@@ -592,20 +413,18 @@ docker exec temps-app wget --quiet --output-document=- \
 # the search-suffixed name first and, unlike glibc, does not fall back to the
 # bare name on NXDOMAIN. `getent hosts` resolves the alias correctly in both
 # environments, so use it instead of `nslookup` for this liveness check.
-for control_plane_alias in temps-postgres temps-clickhouse; do
-  alias_resolved=false
-  for _ in {1..10}; do
-    if docker exec "$workload_probe_name" getent hosts "$control_plane_alias" >/dev/null 2>&1; then
-      alias_resolved=true
-      break
-    fi
-    sleep 1
-  done
-  if [[ "$alias_resolved" != "true" ]]; then
-    echo "workload network alias $control_plane_alias did not become resolvable" >&2
-    exit 1
+alias_resolved=false
+for _ in {1..10}; do
+  if docker exec "$workload_probe_name" getent hosts temps-clickhouse >/dev/null 2>&1; then
+    alias_resolved=true
+    break
   fi
+  sleep 1
 done
+if [[ "$alias_resolved" != "true" ]]; then
+  echo "workload network alias temps-clickhouse did not become resolvable" >&2
+  exit 1
+fi
 for control_plane_port in 3000 3443 9000; do
   if docker exec "$workload_probe_name" nc -z -w 1 temps-app "$control_plane_port" \
     >/dev/null 2>&1; then
@@ -613,7 +432,7 @@ for control_plane_port in 3000 3443 9000; do
     exit 1
   fi
 done
-for private_endpoint in 198.18.255.10:9000 198.18.255.10:9001 198.18.255.11:5432 198.18.255.12:8123; do
+for private_endpoint in 198.18.255.10:9000 198.18.255.10:9001 198.18.255.12:8123; do
   private_host="${private_endpoint%:*}"
   private_port="${private_endpoint##*:}"
   if docker exec "$workload_probe_name" nc -z -w 1 "$private_host" "$private_port" \
@@ -758,10 +577,8 @@ docker rm --force "$admin_saturation_probe_name" >/dev/null
 # Exercise an actual HTTP/1.1 upgrade through the same admin ingress image.
 # The mock upstream records the forwarded request so the test also proves the
 # independent Basic credential is removed before application traffic.
-POSTGRES_PASSWORD="$safe_postgres" \
-  "${compose[@]}" up --detach websocket-ingress-probe >/dev/null
-websocket_binding="$(POSTGRES_PASSWORD="$safe_postgres" \
-  "${compose[@]}" port websocket-ingress-probe 9001)"
+"${compose[@]}" up --detach websocket-ingress-probe >/dev/null
+websocket_binding="$("${compose[@]}" port websocket-ingress-probe 9001)"
 websocket_upgraded=false
 for _ in {1..10}; do
   websocket_status="$(curl --http1.1 --silent --output /dev/null --write-out '%{http_code}' \
@@ -776,7 +593,7 @@ for _ in {1..10}; do
   sleep 1
 done
 if [[ "$websocket_upgraded" != "true" ]]; then
-  POSTGRES_PASSWORD="$safe_postgres" "${compose[@]}" logs websocket-ingress-probe websocket-upstream-probe >&2 || true
+  "${compose[@]}" logs websocket-ingress-probe websocket-upstream-probe >&2 || true
   echo "admin ingress did not preserve a WebSocket upgrade" >&2
   exit 1
 fi
@@ -786,8 +603,7 @@ fi
 websocket_request=""
 websocket_request_clean=""
 for _ in {1..20}; do
-  websocket_request="$(POSTGRES_PASSWORD="$safe_postgres" \
-    "${compose[@]}" exec --no-TTY websocket-upstream-probe \
+  websocket_request="$("${compose[@]}" exec --no-TTY websocket-upstream-probe \
     cat /tmp/websocket-request)"
   websocket_request_clean="$(tr -d '\r' <<<"$websocket_request")"
   if grep -Eq '^GET /socket HTTP/1\.1$' <<<"$websocket_request_clean"; then
@@ -817,13 +633,10 @@ fi
 # Verify real response-side SSE semantics through the authenticated HTTP proxy:
 # the first event must not be buffered, the stream must survive more than ten
 # quiet seconds, and a later event must reach the client on the same response.
-POSTGRES_PASSWORD="$safe_postgres" \
-  "${compose[@]}" up --detach sse-ingress-probe >/dev/null
-sse_container_id="$(POSTGRES_PASSWORD="$safe_postgres" \
-  "${compose[@]}" ps --quiet sse-ingress-probe)"
+"${compose[@]}" up --detach sse-ingress-probe >/dev/null
+sse_container_id="$("${compose[@]}" ps --quiet sse-ingress-probe)"
 assert_runtime_loopback_binding "$sse_container_id" 9001
-sse_binding="$(POSTGRES_PASSWORD="$safe_postgres" \
-  "${compose[@]}" port sse-ingress-probe 9001)"
+sse_binding="$("${compose[@]}" port sse-ingress-probe 9001)"
 sse_listener_ready=false
 for _ in {1..20}; do
   if nc -z -w 1 "${sse_binding%:*}" "${sse_binding##*:}" >/dev/null 2>&1; then
@@ -833,8 +646,7 @@ for _ in {1..20}; do
   sleep 0.5
 done
 if [[ "$sse_listener_ready" != "true" ]]; then
-  POSTGRES_PASSWORD="$safe_postgres" \
-    "${compose[@]}" logs sse-ingress-probe sse-upstream-probe >&2 || true
+  "${compose[@]}" logs sse-ingress-probe sse-upstream-probe >&2 || true
   echo "SSE ingress regression fixture did not become ready" >&2
   exit 1
 fi
@@ -916,8 +728,7 @@ fi
 # must remain connected long enough to send its request after that boundary.
 # A dedicated HTTP upstream isolates the ingress timeout from Temps' own HTTP
 # connection timeout.
-POSTGRES_PASSWORD="$safe_postgres" \
-  "${compose[@]}" up --detach idle-stream-ingress-probe >/dev/null
+"${compose[@]}" up --detach idle-stream-ingress-probe >/dev/null
 idle_stream_ready=false
 for _ in {1..10}; do
   if docker exec "$workload_probe_name" nc -z -w 1 idle-stream-ingress-probe 9000 \
@@ -928,8 +739,7 @@ for _ in {1..10}; do
   sleep 1
 done
 if [[ "$idle_stream_ready" != "true" ]]; then
-  POSTGRES_PASSWORD="$safe_postgres" \
-    "${compose[@]}" logs idle-stream-ingress-probe idle-stream-upstream-probe >&2 || true
+  "${compose[@]}" logs idle-stream-ingress-probe idle-stream-upstream-probe >&2 || true
   echo "idle-stream ingress regression fixture did not become ready" >&2
   exit 1
 fi
@@ -1006,12 +816,19 @@ docker exec temps-app sh -ec 'test -r /var/run/docker.sock && test -w /var/run/d
 docker exec temps-app sh -ec \
   'test -r /run/secrets/temps_admin_password && test ! -w /run/secrets/temps_admin_password'
 docker exec temps-app sh -ec \
-  'test -r /usr/share/temps/GeoLite2-City.mmdb && test ! -w /usr/share/temps/GeoLite2-City.mmdb'
+  'test -r /usr/share/licenses/webcasa/LICENSE && test ! -w /usr/share/licenses/webcasa/LICENSE'
 docker exec temps-app test -f /app/data/.preexisting-volume
-docker exec --env PGPASSWORD="$safe_postgres" temps-postgres \
-  psql -h 127.0.0.1 -U temps -d temps -tAc \
-  "SELECT count(*) FROM users u JOIN user_roles ur ON ur.user_id = u.id JOIN roles r ON r.id = ur.role_id WHERE u.email = 'admin@example.test' AND u.deleted_at IS NULL AND r.name = 'admin'" \
-  | grep -qx 1
+docker exec temps-app test -s /app/data/data/webcasa.db
+admin_providers_response="$(curl --silent --show-error --write-out '\n%{http_code}' \
+  --user "temps:${admin_ingress_password}" \
+  "http://${admin_binding}/api/auth/oidc/providers")"
+admin_providers_status="$(tail -n1 <<<"$admin_providers_response")"
+admin_providers_body="$(sed '$d' <<<"$admin_providers_response")"
+if [[ "$admin_providers_status" != "200" ]] || \
+  ! jq -e '.providers | type == "array"' <<<"$admin_providers_body" >/dev/null; then
+  echo "admin API Turso verification returned HTTP $admin_providers_status (expected 200 with providers array)" >&2
+  exit 1
+fi
 for _ in {1..60}; do
   if docker exec --env CLICKHOUSE_PASSWORD="$safe_clickhouse" temps-clickhouse \
     clickhouse-client --user temps --database temps \

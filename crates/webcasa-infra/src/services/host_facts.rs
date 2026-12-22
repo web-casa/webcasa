@@ -139,6 +139,51 @@ pub struct HostFacts {
     pub public_ip: Option<String>,
     pub tailscale: TailscaleFact,
     pub inbound: InboundCheck,
+    /// Whether the proxy is configured with a TLS listener (`--tls-address`).
+    #[serde(default)]
+    pub tls_listener_enabled: bool,
+    /// Configured TLS listener address, e.g. `0.0.0.0:443`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tls_address: Option<String>,
+    /// Configured HTTP listener address, e.g. `0.0.0.0:80` or `0.0.0.0:8080`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub http_address: Option<String>,
+    /// Whether this process runs local Docker workloads (`full` profile) or is control-plane only.
+    #[serde(default)]
+    pub local_workloads_enabled: bool,
+}
+
+/// Listener and workload profile configuration surfaced in [`HostFacts`].
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct HostRuntimeConfig {
+    pub http_address: Option<String>,
+    pub tls_address: Option<String>,
+    pub local_workloads_enabled: bool,
+}
+
+impl HostRuntimeConfig {
+    pub fn from_listeners(
+        http_address: Option<&str>,
+        tls_address: Option<&str>,
+        local_workloads_enabled: bool,
+    ) -> Self {
+        let normalize = |raw: Option<&str>| {
+            raw.map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(str::to_string)
+        };
+        Self {
+            http_address: normalize(http_address),
+            tls_address: normalize(tls_address),
+            local_workloads_enabled,
+        }
+    }
+
+    pub fn tls_listener_enabled(&self) -> bool {
+        self.tls_address
+            .as_deref()
+            .is_some_and(|s| !s.trim().is_empty())
+    }
 }
 
 /// Split a MagicDNS name (`box.example.ts.net.`) into the machine and the
@@ -484,6 +529,8 @@ pub struct HostFactsService {
     proxy: TempsProxy,
     /// Temps' data directory, whose disk is reported.
     data_dir: std::path::PathBuf,
+    /// Configured HTTP/TLS listeners and workload profile for this server.
+    runtime: HostRuntimeConfig,
 }
 
 impl HostFactsService {
@@ -498,7 +545,13 @@ impl HostFactsService {
             docker,
             proxy,
             data_dir,
+            runtime: HostRuntimeConfig::default(),
         }
+    }
+
+    pub fn with_runtime_config(mut self, runtime: HostRuntimeConfig) -> Self {
+        self.runtime = runtime;
+        self
     }
 
     pub async fn facts(&self) -> HostFacts {
@@ -523,6 +576,10 @@ impl HostFactsService {
             public_ip,
             tailscale,
             inbound: not_checked_inbound(),
+            tls_listener_enabled: self.runtime.tls_listener_enabled(),
+            tls_address: self.runtime.tls_address.clone(),
+            http_address: self.runtime.http_address.clone(),
+            local_workloads_enabled: self.runtime.local_workloads_enabled,
         }
     }
 
@@ -1124,5 +1181,88 @@ not-an-address 03 40 20 80 eth1
             ports.iter().map(|p| p.port).collect::<Vec<_>>(),
             vec![80, 443]
         );
+    }
+
+    #[tokio::test]
+    async fn facts_report_http_only_and_tls_enabled_runtime_configs() {
+        let platform = Arc::new(PlatformInfoService::without_docker());
+        let docker = Arc::new(DockerHandle::disabled(
+            "control-plane",
+            "this process runs without Docker",
+        ));
+
+        let http_only = HostFactsService::new(
+            platform.clone(),
+            docker.clone(),
+            TempsProxy {
+                listeners: vec![SocketAddr::from((Ipv4Addr::LOCALHOST, 8080))],
+                http: Some(SocketAddr::from((Ipv4Addr::LOCALHOST, 8080))),
+                key: "test-key".into(),
+            },
+            std::env::temp_dir(),
+        )
+        .with_runtime_config(HostRuntimeConfig::from_listeners(
+            Some("0.0.0.0:8080"),
+            None,
+            false,
+        ));
+        let facts = http_only.facts().await;
+        assert!(!facts.tls_listener_enabled);
+        assert_eq!(facts.tls_address, None);
+        assert_eq!(facts.http_address.as_deref(), Some("0.0.0.0:8080"));
+        assert!(!facts.local_workloads_enabled);
+
+        let tls_enabled = HostFactsService::new(
+            platform.clone(),
+            docker.clone(),
+            TempsProxy {
+                listeners: vec![
+                    SocketAddr::from((Ipv4Addr::LOCALHOST, 80)),
+                    SocketAddr::from((Ipv4Addr::LOCALHOST, 443)),
+                ],
+                http: Some(SocketAddr::from((Ipv4Addr::LOCALHOST, 80))),
+                key: "test-key".into(),
+            },
+            std::env::temp_dir(),
+        )
+        .with_runtime_config(HostRuntimeConfig::from_listeners(
+            Some("0.0.0.0:80"),
+            Some("0.0.0.0:443"),
+            true,
+        ));
+        let facts = tls_enabled.facts().await;
+        assert!(facts.tls_listener_enabled);
+        assert_eq!(facts.tls_address.as_deref(), Some("0.0.0.0:443"));
+        assert_eq!(facts.http_address.as_deref(), Some("0.0.0.0:80"));
+        assert!(facts.local_workloads_enabled);
+
+        let blank_tls = HostRuntimeConfig::from_listeners(
+            Some(" 0.0.0.0:8080 "),
+            Some("   "),
+            true,
+        );
+        assert!(!blank_tls.tls_listener_enabled());
+        assert_eq!(blank_tls.tls_address, None);
+        assert_eq!(blank_tls.http_address.as_deref(), Some("0.0.0.0:8080"));
+    }
+
+    #[test]
+    fn host_facts_deserializes_legacy_snapshot_without_runtime_fields() {
+        let legacy_json = serde_json::json!({
+            "hostname": "box-1",
+            "cpu_cores": 2,
+            "memory": { "total_bytes": 4096, "available_bytes": 2048 },
+            "swap_total_bytes": 0,
+            "docker": { "running": false },
+            "ports": [{ "port": 80, "holder": "free" }, { "port": 443, "holder": "free" }],
+            "tailscale": { "running": false, "magic_dns": false },
+            "inbound": { "checked": false, "note": "not checked" }
+        });
+        let facts: HostFacts = serde_json::from_value(legacy_json)
+            .expect("legacy HostFacts snapshot without runtime fields should deserialize");
+        assert!(!facts.tls_listener_enabled);
+        assert_eq!(facts.tls_address, None);
+        assert_eq!(facts.http_address, None);
+        assert!(!facts.local_workloads_enabled);
     }
 }

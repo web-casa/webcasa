@@ -47,7 +47,7 @@ Hardware sizing, ports and the database setup are in [Installation](/docs/instal
 
 | Method | What it does |
 | --- | --- |
-| `curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/main/scripts/install.sh \| sudo bash` | Installs `/usr/local/bin/webcasa` on Linux (`x86_64`/`aarch64`), verifies SHA-256 checksum (fail-closed before extraction), and configures `webcasa.service` |
+| `curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/v2/scripts/install.sh \| sudo bash` | Installs `/usr/local/bin/webcasa` on Linux (`x86_64`/`aarch64`), verifies SHA-256 checksum (fail-closed before extraction), and configures `webcasa.service` |
 | `curl -fsSL https://web.casa/deploy.sh \| bash` | Provisioning wizard: Docker, database, domain and TLS, the binary and a background service. See [Quickstart](/docs/quickstart) |
 | Manual download | Download `webcasa-linux-<arch>.tar.gz`, verify its SHA-256 checksum and `.sigstore.json` bundle manually with `cosign`. See [Verify release downloads](/docs/installation#verify-release-downloads) |
 | Docker Compose | `docker-compose.release.yml` pulls `ghcr.io/web-casa/webcasa` |

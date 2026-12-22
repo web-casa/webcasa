@@ -42,11 +42,11 @@ The installer downloads the release tarball, enforces fail-closed **SHA-256 veri
 ```bash
 # Full profile (requires local Docker running)
 curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/v2/scripts/install.sh \
-  | sudo WEBCASA_VERSION=v2.0.0-beta.1 bash
+  | sudo WEBCASA_VERSION=v2.0.0-rc.10 bash
 
 # Or Docker-free control-plane profile (agentless SSH management only)
 curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/v2/scripts/install.sh \
-  | sudo WEBCASA_PROFILE=control-plane WEBCASA_VERSION=v2.0.0-beta.1 bash
+  | sudo WEBCASA_PROFILE=control-plane WEBCASA_VERSION=v2.0.0-rc.10 bash
 ```
 
 Optional environment variables:
@@ -81,7 +81,7 @@ docker run -d --name webcasa --restart unless-stopped \
   -v /tmp/webcasa-admin-password:/run/secrets/admin-password:ro \
   -e WEBCASA_ADMIN_EMAIL=admin@example.com \
   -e WEBCASA_ADMIN_PASSWORD_FILE=/run/secrets/admin-password \
-  ghcr.io/web-casa/webcasa:v2.0.0-beta.1
+  ghcr.io/web-casa/webcasa:v2.0.0-rc.10
 ```
 
 **Full mode** (with local Docker socket for single-container local workloads; note that the slim release image does not bundle the `docker`/`docker compose` CLI, so use the Linux binary install for local host Compose or use agentless SSH Compose):
@@ -95,11 +95,11 @@ docker run -d --name webcasa --restart unless-stopped \
   -v /tmp/webcasa-admin-password:/run/secrets/admin-password:ro \
   -e WEBCASA_ADMIN_EMAIL=admin@example.com \
   -e WEBCASA_ADMIN_PASSWORD_FILE=/run/secrets/admin-password \
-  ghcr.io/web-casa/webcasa:v2.0.0-beta.1 \
+  ghcr.io/web-casa/webcasa:v2.0.0-rc.10 \
   serve --profile full --console-address 0.0.0.0:3000 --address 0.0.0.0:8080 --data-dir /app/data
 ```
 
-> To serve HTTPS directly from Pingora inside Docker, also pass `--tls-address 0.0.0.0:8443` and publish `-p 8443:8443`.
+> To serve HTTPS directly from Pingora inside Docker (automatic Let's Encrypt TLS), also pass `--tls-address 0.0.0.0:8443` and map host ports `-p 80:8080 -p 443:8443` (or `-p 8443:8443` when terminating TLS behind another proxy).
 
 ---
 

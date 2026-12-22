@@ -31,11 +31,11 @@ Before you begin, make sure you have:
 <CodeGroup>
 
 ```bash {{ title: 'Linux (install.sh)' }}
-curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/main/scripts/install.sh | sudo bash
+curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/v2/scripts/install.sh | sudo bash
 ```
 
 ```bash {{ title: 'Linux (control-plane, no local Docker)' }}
-curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/main/scripts/install.sh | sudo WEBCASA_PROFILE=control-plane bash
+curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/v2/scripts/install.sh | sudo WEBCASA_PROFILE=control-plane bash
 ```
 
 ```bash {{ title: 'Linux (wizard)' }}
@@ -69,36 +69,32 @@ Then open [http://127.0.0.1:3000](http://127.0.0.1:3000) locally and sign in wit
 
 Use this path only when running the `webcasa` binary directly **without** systemd (for example, local evaluation or your own supervisor). If you previously ran `scripts/install.sh`, stop and disable `webcasa.service` first to avoid port or database conflicts.
 
-#### 1. Start PostgreSQL with TimescaleDB
+Web.Casa 2.0 stores its control-plane state in an **embedded Turso database** at `<data-dir>/data/webcasa.db` automatically — **no external PostgreSQL, TimescaleDB, or ClickHouse is required** (and legacy `postgres://` URLs are rejected).
+
+#### 1. Start Locally (Evaluation / Loopback)
 
 ```bash
-# Create a persistent volume for your database
-docker volume create temps-postgres
-
-# Start TimescaleDB (runs on port 16432 to avoid conflicts)
-docker run -d \
-  --name temps-postgres \
-  --restart unless-stopped \
-  -v temps-postgres:/home/postgres/pgdata/data \
-  -e POSTGRES_USER=postgres \
-  -e POSTGRES_PASSWORD=temps \
-  -e POSTGRES_DB=temps \
-  -p 16432:5432 \
-  timescale/timescaledb-ha:pg18
+webcasa serve \
+  --data-dir ~/.webcasa \
+  --address 127.0.0.1:8080 \
+  --console-address 127.0.0.1:3000
 ```
 
-#### 2. Set `DATABASE_URL` and Listen Address, then Start
+Open [http://127.0.0.1:3000](http://127.0.0.1:3000) in your browser (or forward port `3000` over SSH). Add `--profile control-plane` if you do not have a local Docker daemon and only want to manage remote hosts over SSH.
 
-Set `TEMPS_DATABASE_URL` (or pass `--database-url`) and choose a listen address explicitly (prefer loopback `127.0.0.1:8080` unless behind a firewall or TLS reverse proxy):
+#### 2. Production Standalone (HTTP/HTTPS on 80/443)
+
+To serve public HTTP/HTTPS traffic with automatic Let's Encrypt TLS directly from Pingora while keeping the admin console on loopback:
 
 ```bash
-export TEMPS_DATABASE_URL=postgresql://postgres:temps@localhost:16432/temps
-export TEMPS_ADDRESS=127.0.0.1:8080
-
-webcasa serve
+webcasa serve \
+  --data-dir /var/lib/webcasa \
+  --address 0.0.0.0:80 \
+  --tls-address 0.0.0.0:443 \
+  --console-admin-address 127.0.0.1:3000
 ```
 
-Open [http://127.0.0.1:8080](http://127.0.0.1:8080) in your browser (or forward port `8080` over SSH). For separate public and admin listeners in production, see [Installation](/docs/installation#running-temps) and [Admin Listener](/docs/admin-listener).
+For separate public and admin listeners in production, see [Installation](/docs/installation#running-webcasa) and [Admin Listener](/docs/admin-listener).
 
 ---
 

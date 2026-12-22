@@ -7,6 +7,7 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronRight,
+  Eye,
   RefreshCw,
   ShieldAlert,
   Terminal,
@@ -14,6 +15,10 @@ import {
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { PageHeader } from '@/components/layout/PageContainer'
+import {
+  SshApprovalResultDialog,
+  type SshApprovalResultView,
+} from '@/components/servers/SshApprovalResultDialog'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
@@ -26,6 +31,11 @@ import {
 import { useI18n } from '@/i18n'
 import { usePageTitle } from '@/hooks/usePageTitle'
 import { useSensitiveActionVerification } from '@/hooks/useSensitiveActionVerification'
+import {
+  formatSshApprovalSummary,
+  isSshApprovalFailed,
+  normalizeSshApprovalSummary,
+} from '@/lib/ssh-approval-format'
 
 interface AiApprovalItem {
   id: string
@@ -55,36 +65,28 @@ interface AiApprovalListResponse {
 interface SshApprovalItem {
   id: string
   server_id: number
+  server_name?: string | null
   action_type: string
   summary?: Record<string, unknown> | null
   summary_json?: string
   requested_by_user_id: number
   requested_via: string
   status: string
+  result?: {
+    exit_code: number
+    stdout: string
+    stderr: string
+    truncated: boolean
+  } | null
+  error_message?: string | null
   expires_at: string
   created_at: string
-}
-
-function parseSshSummary(item: SshApprovalItem): Record<string, unknown> | null {
-  if (item.summary && typeof item.summary === 'object' && !Array.isArray(item.summary)) {
-    return Object.keys(item.summary).length > 0 ? item.summary : null
-  }
-  if (typeof item.summary_json === 'string' && item.summary_json.trim()) {
-    try {
-      const parsed = JSON.parse(item.summary_json)
-      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-        return Object.keys(parsed).length > 0 ? (parsed as Record<string, unknown>) : null
-      }
-    } catch {
-      return null
-    }
-  }
-  return null
 }
 
 interface SshApprovalListResponse {
   items?: SshApprovalItem[]
   approvals?: SshApprovalItem[]
+  total?: number
 }
 
 const STATUS_FILTERS = [
@@ -157,6 +159,8 @@ export function AiApprovalsPage() {
     useSensitiveActionVerification()
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('pending')
   const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>({})
+  const [resultApproval, setResultApproval] =
+    useState<SshApprovalResultView | null>(null)
 
   const aiApprovalsQuery = useQuery({
     queryKey: ['ai-approvals', statusFilter],
@@ -167,10 +171,24 @@ export function AiApprovalsPage() {
   })
 
   const sshApprovalsQuery = useQuery({
-    queryKey: ['ssh-approvals-pending'],
+    queryKey: ['ssh-approvals', statusFilter],
+    queryFn: () => {
+      const statusParam =
+        statusFilter === 'all'
+          ? ''
+          : `status=${encodeURIComponent(statusFilter)}&`
+      return fetchJson<SshApprovalListResponse>(
+        `/api/ssh-servers/approvals?${statusParam}page=1&page_size=50`
+      )
+    },
+    retry: false,
+  })
+
+  const sshPendingCountQuery = useQuery({
+    queryKey: ['ssh-approvals-pending-count'],
     queryFn: () =>
       fetchJson<SshApprovalListResponse>(
-        '/api/ssh-servers/approvals?status=pending&page=1&page_size=50'
+        '/api/ssh-servers/approvals?status=pending&page=1&page_size=1'
       ),
     retry: false,
   })
@@ -229,18 +247,45 @@ export function AiApprovalsPage() {
       id: string
       decision: 'approve' | 'reject'
     }) =>
-      fetchJson<unknown>(
+      fetchJson<SshApprovalItem>(
         `/api/ssh-servers/approvals/${encodeURIComponent(id)}/${decision}`,
         { method: 'POST', body: JSON.stringify({}) }
       ),
-    onSuccess: (_data, vars) => {
-      toast.success(
-        vars.decision === 'approve'
-          ? t('settings.aiApprovals.toast.approved')
-          : t('settings.aiApprovals.toast.rejected')
-      )
+    onSuccess: (data, vars) => {
+      if (vars.decision === 'approve') {
+        if (isSshApprovalFailed(data)) {
+          const reason =
+            data.error_message?.trim() ||
+            data.result?.stderr?.trim() ||
+            t('ssh.approval.defaultFailureReason')
+          const exitCode = data.result?.exit_code
+          toast.error(
+            typeof exitCode === 'number'
+              ? t('ssh.approval.toastFailedWithCode', {
+                  code: String(exitCode),
+                  reason,
+                })
+              : t('ssh.approval.toastFailed', { reason })
+          )
+        } else {
+          toast.success(t('settings.aiApprovals.toast.approved'))
+        }
+        const normalizedSummary = normalizeSshApprovalSummary(
+          data.summary,
+          data.summary_json
+        )
+        setResultApproval({
+          ...data,
+          summary: normalizedSummary,
+        })
+      } else {
+        toast.success(t('settings.aiApprovals.toast.rejected'))
+      }
       void queryClient.invalidateQueries({
-        queryKey: ['ssh-approvals-pending'],
+        queryKey: ['ssh-approvals'],
+      })
+      void queryClient.invalidateQueries({
+        queryKey: ['ssh-approvals-pending-count'],
       })
       void queryClient.invalidateQueries({
         queryKey: ['dashboard-ai-approvals-pending'],
@@ -262,7 +307,15 @@ export function AiApprovalsPage() {
   const aiPendingCount = aiApprovalsQuery.data?.pending_count ?? 0
   const sshRows =
     sshApprovalsQuery.data?.items ?? sshApprovalsQuery.data?.approvals ?? []
-  const totalPending = aiPendingCount + sshRows.length
+  const sshPendingCount =
+    statusFilter === 'pending'
+      ? (sshApprovalsQuery.data?.total ?? sshRows.length)
+      : (sshPendingCountQuery.data?.total ??
+        sshRows.filter((row) => row.status === 'pending').length)
+  const aiTotalCount = aiApprovalsQuery.data?.total ?? 0
+  const sshTotalCount = sshApprovalsQuery.data?.total ?? sshRows.length
+  const totalPending = aiPendingCount + sshPendingCount
+  const totalRecords = aiTotalCount + sshTotalCount
 
   const toggleExpand = (id: string) => {
     setExpandedIds((prev) => ({ ...prev, [id]: !prev[id] }))
@@ -320,6 +373,7 @@ export function AiApprovalsPage() {
             onClick={() => {
               void aiApprovalsQuery.refetch()
               void sshApprovalsQuery.refetch()
+              void sshPendingCountQuery.refetch()
             }}
           >
             <RefreshCw className="mr-2 h-4 w-4" />
@@ -361,7 +415,7 @@ export function AiApprovalsPage() {
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-semibold tabular-nums">
-              {sshRows.length}
+              {sshPendingCount}
             </div>
           </CardContent>
         </Card>
@@ -373,8 +427,14 @@ export function AiApprovalsPage() {
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-semibold tabular-nums">
-              {aiApprovalsQuery.data?.total ?? 0}
+              {totalRecords}
             </div>
+            <p className="mt-1 text-xs text-muted-foreground tabular-nums">
+              {t('settings.aiApprovals.stat.totalBreakdown', {
+                ai: String(aiTotalCount),
+                ssh: String(sshTotalCount),
+              })}
+            </p>
           </CardContent>
         </Card>
       </div>
@@ -545,11 +605,23 @@ export function AiApprovalsPage() {
             </div>
           ) : sshRows.length === 0 ? (
             <p className="py-4 text-center text-sm text-muted-foreground">
-              {t('settings.aiApprovals.emptySsh')}
+              {statusFilter === 'pending'
+                ? t('settings.aiApprovals.emptySsh')
+                : t('ssh.approvalsEmptyFilter')}
             </p>
           ) : (
             sshRows.map((item) => {
-              const summaryObj = parseSshSummary(item)
+              const summaryObj = normalizeSshApprovalSummary(
+                item.summary,
+                item.summary_json
+              )
+              const failed = isSshApprovalFailed(item)
+              const executedOk = !failed && item.status === 'executed'
+              const hasResult =
+                item.result != null ||
+                Boolean(item.error_message) ||
+                item.status === 'executed' ||
+                item.status === 'failed'
               return (
                 <div
                   key={item.id}
@@ -560,33 +632,58 @@ export function AiApprovalsPage() {
                       <code className="text-sm font-semibold">
                         {item.action_type}
                       </code>
+                      <Badge
+                        variant={
+                          failed
+                            ? 'destructive'
+                            : executedOk
+                              ? 'default'
+                              : statusBadgeVariant(item.status)
+                        }
+                        className={
+                          executedOk
+                            ? 'bg-emerald-600 text-white hover:bg-emerald-600'
+                            : undefined
+                        }
+                      >
+                        {translateStatus(failed ? 'failed' : item.status)}
+                      </Badge>
                       <Badge variant="secondary">
-                        {t('settings.aiApprovals.serverLabel', {
-                          id: String(item.server_id),
-                        })}
+                        {item.server_name ??
+                          t('settings.aiApprovals.serverLabel', {
+                            id: String(item.server_id),
+                          })}
                       </Badge>
                       <Badge variant="outline">{item.requested_via}</Badge>
                     </div>
                     {summaryObj ? (
-                      <div className="rounded-md bg-muted/50 px-3 py-2 text-xs">
-                        <div className="grid gap-1 sm:grid-cols-2">
-                          {Object.entries(summaryObj).map(([k, v]) => (
-                            <div key={k} className="truncate">
-                              <span className="font-medium text-muted-foreground">
-                                {k}:{' '}
-                              </span>
-                              <code className="text-foreground">
-                                {typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean'
-                                  ? String(v)
-                                  : JSON.stringify(v)}
-                              </code>
-                            </div>
-                          ))}
-                        </div>
-                      </div>
+                      <>
+                        <p className="text-sm font-medium text-foreground">
+                          {formatSshApprovalSummary(
+                            { ...item, summary: summaryObj },
+                            t
+                          )}
+                        </p>
+                        <details className="text-xs">
+                          <summary className="cursor-pointer font-medium text-muted-foreground hover:text-foreground">
+                            {t('ssh.approval.rawPayloadToggle')}
+                          </summary>
+                          <pre
+                            tabIndex={0}
+                            className="mt-1.5 max-h-48 overflow-auto rounded-md bg-muted p-2.5 font-mono text-xs whitespace-pre-wrap break-words"
+                          >
+                            {JSON.stringify(summaryObj, null, 2)}
+                          </pre>
+                        </details>
+                      </>
                     ) : (
                       <div className="rounded-md border border-destructive/40 bg-destructive/5 px-3 py-1.5 text-xs text-destructive">
-                        缺少可核验的操作目标摘要，已禁止直接批准。
+                        {t('ssh.approval.missingSummaryWarning')}
+                      </div>
+                    )}
+                    {item.error_message && (
+                      <div className="rounded-md border border-destructive/40 bg-destructive/5 px-3 py-1.5 text-xs text-destructive whitespace-pre-wrap break-words">
+                        {item.error_message}
                       </div>
                     )}
                     <div className="text-xs text-muted-foreground">
@@ -595,34 +692,53 @@ export function AiApprovalsPage() {
                       })}
                     </div>
                   </div>
-                  <div className="flex items-center gap-2 shrink-0">
-                    <Button
-                      size="sm"
-                      disabled={sshDecisionMutation.isPending || !summaryObj}
-                      onClick={() =>
-                        sshDecisionMutation.mutate({
-                          id: item.id,
-                          decision: 'approve',
-                        })
-                      }
-                    >
-                      <CheckCircle2 className="mr-1.5 h-4 w-4" />
-                      {t('settings.aiApprovals.approveBtn')}
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      disabled={sshDecisionMutation.isPending}
-                      onClick={() =>
-                        sshDecisionMutation.mutate({
-                          id: item.id,
-                          decision: 'reject',
-                        })
-                      }
-                    >
-                      <XCircle className="mr-1.5 h-4 w-4" />
-                      {t('settings.aiApprovals.rejectBtn')}
-                    </Button>
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    {item.status === 'pending' && (
+                      <>
+                        <Button
+                          size="sm"
+                          disabled={sshDecisionMutation.isPending || !summaryObj}
+                          onClick={() =>
+                            sshDecisionMutation.mutate({
+                              id: item.id,
+                              decision: 'approve',
+                            })
+                          }
+                        >
+                          <CheckCircle2 className="mr-1.5 h-4 w-4" />
+                          {t('settings.aiApprovals.approveBtn')}
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled={sshDecisionMutation.isPending}
+                          onClick={() =>
+                            sshDecisionMutation.mutate({
+                              id: item.id,
+                              decision: 'reject',
+                            })
+                          }
+                        >
+                          <XCircle className="mr-1.5 h-4 w-4" />
+                          {t('settings.aiApprovals.rejectBtn')}
+                        </Button>
+                      </>
+                    )}
+                    {hasResult && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() =>
+                          setResultApproval({
+                            ...item,
+                            summary: summaryObj,
+                          })
+                        }
+                      >
+                        <Eye className="mr-1.5 h-4 w-4" />
+                        {t('ssh.approval.viewResult')}
+                      </Button>
+                    )}
                   </div>
                 </div>
               )
@@ -630,6 +746,13 @@ export function AiApprovalsPage() {
           )}
         </CardContent>
       </Card>
+      <SshApprovalResultDialog
+        approval={resultApproval}
+        open={resultApproval !== null}
+        onOpenChange={(open) => {
+          if (!open) setResultApproval(null)
+        }}
+      />
       {verificationDialog}
     </div>
   )

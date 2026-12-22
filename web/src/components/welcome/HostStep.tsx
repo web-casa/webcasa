@@ -6,7 +6,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { problemDetail } from '@/lib/api-problem'
 import { useI18n } from '@/i18n'
 import { Button, Callout } from '@webcasa/ds'
-import { hostRows } from './host'
+import { busyPorts, hostRows } from './host'
 
 export function HostStep({
   facts,
@@ -48,6 +48,8 @@ export function HostStep({
   }
   const rows = hostRows(facts, t)
   const dockerDown = !facts.docker.running
+  const tlsDisabled = facts.tls_listener_enabled === false
+  const busy = busyPorts(facts)
   return (
     <div className="space-y-6">
       <h2 className="text-lg font-semibold [overflow-wrap:anywhere]">
@@ -55,6 +57,15 @@ export function HostStep({
           ? t('welcome.hostHeadingNamed', { hostname: facts.hostname })
           : t('welcome.hostHeadingGeneric')}
       </h2>
+      {tlsDisabled && (
+        <Callout tone="warning" title={t('welcome.host.tlsListenerDisabledTitle')}>
+          {busy.length > 0
+            ? t('welcome.host.tlsListenerDisabledWithBusyNote', {
+                ports: busy.join(t('welcome.host.portsJoiner')),
+              })
+            : t('welcome.host.tlsListenerDisabledNote')}
+        </Callout>
+      )}
       <dl className="divide-y rounded-lg border">
         {rows.map((row) => (
           <div

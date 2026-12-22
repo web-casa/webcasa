@@ -35,6 +35,9 @@ use crate::policy::{
 };
 
 const APPROVAL_TTL_MINUTES: i64 = 15;
+const MAX_APPROVAL_ERROR_CHARS: usize = 1024;
+const CONTAINER_LOGS_REDACTION_NOTICE: &str =
+    "[container_logs output not persisted at rest; returned only in approval response]";
 const PROBE_RATE_WINDOW: Duration = Duration::from_secs(60);
 const PROBE_RATE_MAX_REQUESTS: usize = 20;
 const DELETION_PREVIEW_LIMIT: usize = 50;
@@ -1857,37 +1860,9 @@ impl SshServerService {
 
         let finished_at = Utc::now().to_rfc3339();
         match step_result {
-            Ok((action, cmd_result, _redactor)) => {
-                // Avoid persisting raw arbitrary container logs at rest; return them only in the
-                // live response to the approving administrator and persist a non-sensitive notice.
-                let persisted_result = match action {
-                    RemoteDockerAction::ContainerLogs { .. } => RemoteCommandResult {
-                        exit_code: cmd_result.exit_code,
-                        stdout: "[container_logs output not persisted at rest; returned only in approval response]".to_string(),
-                        stderr: String::new(),
-                        truncated: cmd_result.truncated,
-                    },
-                    _ => cmd_result.clone(),
-                };
-                let result_json =
-                    serde_json::to_string(&persisted_result).unwrap_or_else(|_| "{}".to_string());
-                self.db
-                    .execute_raw(Statement::from_sql_and_values(
-                        DatabaseBackend::Sqlite,
-                        "UPDATE ssh_action_approvals
-                         SET status = 'executed', encrypted_payload = NULL,
-                             result_json = ?1, error_message = NULL, updated_at = ?2
-                         WHERE id = ?3",
-                        [result_json.into(), finished_at.into(), approval_id.into()],
-                    ))
+            Ok((action, cmd_result, redactor)) => {
+                self.finalize_approval_outcome(approval_id, &action, cmd_result, &redactor)
                     .await
-                    .map_err(|e| SshServerError::Database {
-                        operation: "finalize_executed_approval",
-                        source: e,
-                    })?;
-                let mut view = self.get_approval(approval_id).await?;
-                view.result = Some(cmd_result);
-                Ok(view)
             }
             Err(err) => {
                 let fallback_redactor = SecretRedactor::default();
@@ -1910,6 +1885,86 @@ impl SshServerService {
                 Err(err)
             }
         }
+    }
+
+    /// Persist the final outcome of an approved remote action.
+    ///
+    /// Exit code `0` records `'executed'` with `error_message = NULL`; any
+    /// non-zero exit code records `'failed'` with a bounded, redacted summary
+    /// derived from `stderr` (except `ContainerLogs`, which records only a
+    /// non-sensitive exit status notice so container stderr is never persisted).
+    /// Raw `ContainerLogs` output is never persisted at rest, while the live
+    /// HTTP response still returns the redacted output.
+    async fn finalize_approval_outcome(
+        &self,
+        approval_id: &str,
+        action: &RemoteDockerAction,
+        cmd_result: RemoteCommandResult,
+        redactor: &SecretRedactor,
+    ) -> Result<SshActionApprovalView, SshServerError> {
+        let finished_at = Utc::now().to_rfc3339();
+        let safe_result = RemoteCommandResult {
+            exit_code: cmd_result.exit_code,
+            stdout: redactor.redact(&cmd_result.stdout),
+            stderr: redactor.redact(&cmd_result.stderr),
+            truncated: cmd_result.truncated,
+        };
+        let (status, error_message) = if safe_result.exit_code == 0 {
+            ("executed", None)
+        } else if matches!(action, RemoteDockerAction::ContainerLogs { .. }) {
+            (
+                "failed",
+                Some(format!(
+                    "Remote container logs command exited with status {} (container logs are not stored in the database; see approval response)",
+                    safe_result.exit_code
+                )),
+            )
+        } else {
+            (
+                "failed",
+                Some(build_nonzero_exit_error_message(
+                    safe_result.exit_code,
+                    &safe_result.stderr,
+                    redactor,
+                )),
+            )
+        };
+        // Avoid persisting raw arbitrary container logs at rest; return them only in the
+        // live response to the approving administrator and persist a non-sensitive notice.
+        let persisted_result = match action {
+            RemoteDockerAction::ContainerLogs { .. } => RemoteCommandResult {
+                exit_code: safe_result.exit_code,
+                stdout: CONTAINER_LOGS_REDACTION_NOTICE.to_string(),
+                stderr: String::new(),
+                truncated: safe_result.truncated,
+            },
+            _ => safe_result.clone(),
+        };
+        let result_json =
+            serde_json::to_string(&persisted_result).unwrap_or_else(|_| "{}".to_string());
+        self.db
+            .execute_raw(Statement::from_sql_and_values(
+                DatabaseBackend::Sqlite,
+                "UPDATE ssh_action_approvals
+                 SET status = ?1, encrypted_payload = NULL,
+                     result_json = ?2, error_message = ?3, updated_at = ?4
+                 WHERE id = ?5",
+                [
+                    status.into(),
+                    result_json.into(),
+                    error_message.into(),
+                    finished_at.into(),
+                    approval_id.into(),
+                ],
+            ))
+            .await
+            .map_err(|e| SshServerError::Database {
+                operation: "finalize_ssh_action_approval",
+                source: e,
+            })?;
+        let mut view = self.get_approval(approval_id).await?;
+        view.result = Some(safe_result);
+        Ok(view)
     }
 
     /// Reject a pending approval and immediately scrub its encrypted payload.
@@ -2007,6 +2062,43 @@ impl SshServerService {
             })?;
         Ok(res.rows_affected())
     }
+}
+
+fn build_nonzero_exit_error_message(
+    exit_code: u32,
+    stderr: &str,
+    redactor: &SecretRedactor,
+) -> String {
+    let redacted = redactor.redact(stderr);
+    let trimmed = redacted.trim();
+    if trimmed.is_empty() {
+        return format!("Remote command exited with code {exit_code}");
+    }
+    let prefix = format!("Remote command exited with code {exit_code}: ");
+    let budget = MAX_APPROVAL_ERROR_CHARS.saturating_sub(prefix.chars().count());
+    if budget == 0 {
+        return prefix
+            .trim_end()
+            .chars()
+            .take(MAX_APPROVAL_ERROR_CHARS)
+            .collect();
+    }
+    let total_chars = trimmed.chars().count();
+    if total_chars <= budget {
+        return format!("{prefix}{trimmed}");
+    }
+    const ELLIPSIS: &str = "...";
+    let ellipsis_chars = ELLIPSIS.chars().count();
+    if budget <= ellipsis_chars {
+        let tail: String = trimmed
+            .chars()
+            .skip(total_chars.saturating_sub(budget))
+            .collect();
+        return format!("{prefix}{tail}");
+    }
+    let keep_chars = budget - ellipsis_chars;
+    let tail: String = trimmed.chars().skip(total_chars - keep_chars).collect();
+    format!("{prefix}{ELLIPSIS}{tail}")
 }
 
 fn build_action_summary(action: &RemoteDockerAction) -> Result<serde_json::Value, SshServerError> {
@@ -2524,5 +2616,278 @@ mod tests {
         svc.delete_server(created.id)
             .await
             .expect("delete succeeds once unreferenced");
+    }
+
+    async fn create_test_verified_server(svc: &SshServerService, name: &str) -> SshServerView {
+        svc.create_server(CreateSshServerInput {
+            name: name.to_string(),
+            host: "10.0.2.10".to_string(),
+            port: Some(22),
+            username: "deploy".to_string(),
+            auth_type: SshAuthType::Password,
+            credential: Zeroizing::new("SshSecretValue#42".to_string()),
+            passphrase: None,
+            host_key_algorithm: Some("ssh-ed25519".to_string()),
+            host_key_fingerprint: Some(
+                "SHA256:47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU".to_string(),
+            ),
+            tags: vec![],
+            published_bind_ip: None,
+            allow_public_port_bind: false,
+            compose_root_dir: None,
+        })
+        .await
+        .expect("create server")
+    }
+
+    #[tokio::test]
+    async fn finalize_approval_outcome_records_executed_for_zero_exit() {
+        let (_dir, db, svc) = setup_service().await;
+        let server = create_test_verified_server(&svc, "ok-node").await;
+        let action = RemoteDockerAction::ComposeUp {
+            project_slug: "demo-app".to_string(),
+            compose_yaml: "services:\n  web:\n    image: nginx:alpine\n".to_string(),
+        };
+        let approval = svc
+            .request_action_approval(server.id, action.clone(), 1, "api")
+            .await
+            .expect("request approval");
+        let redactor = SecretRedactor::new(["TopSecretToken123".to_string()]);
+
+        let view = svc
+            .finalize_approval_outcome(
+                &approval.id,
+                &action,
+                RemoteCommandResult {
+                    exit_code: 0,
+                    stdout: "Container demo-app started".to_string(),
+                    stderr: String::new(),
+                    truncated: false,
+                },
+                &redactor,
+            )
+            .await
+            .expect("finalize ok");
+
+        assert_eq!(view.status, "executed");
+        assert!(view.error_message.is_none());
+        let result = view.result.expect("result present");
+        assert_eq!(result.exit_code, 0);
+        assert_eq!(result.stdout, "Container demo-app started");
+        assert!(!result.truncated);
+
+        let row = db
+            .query_one_raw(Statement::from_sql_and_values(
+                DatabaseBackend::Sqlite,
+                "SELECT status, error_message, encrypted_payload, result_json FROM ssh_action_approvals WHERE id = ?1",
+                [approval.id.into()],
+            ))
+            .await
+            .expect("select row")
+            .expect("row exists");
+        assert_eq!(row.try_get::<String>("", "status").unwrap(), "executed");
+        assert!(row.try_get::<Option<String>>("", "error_message").unwrap().is_none());
+        assert!(row.try_get::<Option<String>>("", "encrypted_payload").unwrap().is_none());
+        let persisted: RemoteCommandResult =
+            serde_json::from_str(&row.try_get::<String>("", "result_json").unwrap()).unwrap();
+        assert_eq!(persisted.exit_code, 0);
+        assert_eq!(persisted.stdout, "Container demo-app started");
+    }
+
+    #[tokio::test]
+    async fn finalize_approval_outcome_records_failed_with_redacted_bounded_stderr() {
+        let (_dir, db, svc) = setup_service().await;
+        let server = create_test_verified_server(&svc, "fail-node").await;
+        let action = RemoteDockerAction::ComposeUp {
+            project_slug: "demo-app".to_string(),
+            compose_yaml: "services:\n  web:\n    image: nginx:alpine\n".to_string(),
+        };
+        let redactor = SecretRedactor::new(["UltraSecretPass#99".to_string()]);
+
+        // 1. Non-zero exit with stderr containing a secret -> failed, redacted error + full redacted result.
+        let approval = svc
+            .request_action_approval(server.id, action.clone(), 1, "api")
+            .await
+            .expect("request approval");
+        let view = svc
+            .finalize_approval_outcome(
+                &approval.id,
+                &action,
+                RemoteCommandResult {
+                    exit_code: 1,
+                    stdout: "pulling image\n".to_string(),
+                    stderr: "auth failed with UltraSecretPass#99\nError: compose up failed".to_string(),
+                    truncated: false,
+                },
+                &redactor,
+            )
+            .await
+            .expect("finalize failed");
+        assert_eq!(view.status, "failed");
+        let err = view.error_message.expect("error_message present");
+        assert!(err.contains("exited with code 1"), "{err}");
+        assert!(err.contains("compose up failed"), "{err}");
+        assert!(err.contains("[REDACTED]"), "{err}");
+        assert!(!err.contains("UltraSecretPass#99"), "{err}");
+        let result = view.result.expect("result present");
+        assert_eq!(result.exit_code, 1);
+        assert_eq!(result.stdout, "pulling image\n");
+        assert!(!result.stderr.contains("UltraSecretPass#99"));
+
+        let row = db
+            .query_one_raw(Statement::from_sql_and_values(
+                DatabaseBackend::Sqlite,
+                "SELECT status, error_message, encrypted_payload, result_json FROM ssh_action_approvals WHERE id = ?1",
+                [approval.id.into()],
+            ))
+            .await
+            .expect("select row")
+            .expect("row exists");
+        assert_eq!(row.try_get::<String>("", "status").unwrap(), "failed");
+        assert!(row.try_get::<Option<String>>("", "encrypted_payload").unwrap().is_none());
+        let db_err = row.try_get::<Option<String>>("", "error_message").unwrap().unwrap();
+        assert!(!db_err.contains("UltraSecretPass#99"));
+        let persisted: RemoteCommandResult =
+            serde_json::from_str(&row.try_get::<String>("", "result_json").unwrap()).unwrap();
+        assert_eq!(persisted.exit_code, 1);
+        assert!(!persisted.stderr.contains("UltraSecretPass#99"));
+
+        // 2. Empty stderr -> clean fallback message with exit code.
+        let empty_err_msg = build_nonzero_exit_error_message(127, "   \n  ", &redactor);
+        assert_eq!(empty_err_msg, "Remote command exited with code 127");
+
+        // 3. Oversized UTF-8 stderr -> strictly bounded to MAX_APPROVAL_ERROR_CHARS, keeping tail.
+        let long_stderr = format!("{}中文结尾错误", "x".repeat(1500));
+        let bounded = build_nonzero_exit_error_message(2, &long_stderr, &redactor);
+        assert!(bounded.chars().count() <= MAX_APPROVAL_ERROR_CHARS);
+        assert!(bounded.contains("exited with code 2: ..."));
+        assert!(bounded.ends_with("中文结尾错误"));
+    }
+
+    #[tokio::test]
+    async fn finalize_approval_outcome_returns_redacted_container_logs_without_persisting() {
+        let (_dir, db, svc) = setup_service().await;
+        let server = create_test_verified_server(&svc, "logs-node").await;
+        let action = RemoteDockerAction::ContainerLogs {
+            container: "demo-web".to_string(),
+            tail: 50,
+        };
+        let approval = svc
+            .request_action_approval(server.id, action.clone(), 1, "api")
+            .await
+            .expect("request approval");
+        let redactor = SecretRedactor::new(["LiveLogSecret#77".to_string()]);
+
+        let view = svc
+            .finalize_approval_outcome(
+                &approval.id,
+                &action,
+                RemoteCommandResult {
+                    exit_code: 0,
+                    stdout: "GET /health 200\ntoken=LiveLogSecret#77\n".to_string(),
+                    stderr: String::new(),
+                    truncated: true,
+                },
+                &redactor,
+            )
+            .await
+            .expect("finalize logs");
+
+        assert_eq!(view.status, "executed");
+        assert!(view.error_message.is_none());
+        let live_result = view.result.expect("live logs returned");
+        assert_eq!(live_result.exit_code, 0);
+        assert!(live_result.truncated);
+        assert!(live_result.stdout.contains("GET /health 200"));
+        assert!(live_result.stdout.contains("[REDACTED]"));
+        assert!(!live_result.stdout.contains("LiveLogSecret#77"));
+
+        let row = db
+            .query_one_raw(Statement::from_sql_and_values(
+                DatabaseBackend::Sqlite,
+                "SELECT result_json FROM ssh_action_approvals WHERE id = ?1",
+                [approval.id.into()],
+            ))
+            .await
+            .expect("select logs row")
+            .expect("row exists");
+        let raw_json: String = row.try_get("", "result_json").unwrap();
+        assert!(!raw_json.contains("GET /health 200"));
+        assert!(!raw_json.contains("LiveLogSecret#77"));
+        let persisted: RemoteCommandResult = serde_json::from_str(&raw_json).unwrap();
+        assert_eq!(persisted.stdout, CONTAINER_LOGS_REDACTION_NOTICE);
+        assert!(persisted.stderr.is_empty());
+        assert!(persisted.truncated);
+    }
+
+    #[tokio::test]
+    async fn finalize_approval_outcome_does_not_persist_container_logs_stderr_on_failure() {
+        let (_dir, db, svc) = setup_service().await;
+        let server = create_test_verified_server(&svc, "logs-fail-node").await;
+        let action = RemoteDockerAction::ContainerLogs {
+            container: "demo-web".to_string(),
+            tail: 50,
+        };
+        let approval = svc
+            .request_action_approval(server.id, action.clone(), 1, "api")
+            .await
+            .expect("request approval");
+        let redactor = SecretRedactor::new(["LiveStderrSecret#88".to_string()]);
+
+        let view = svc
+            .finalize_approval_outcome(
+                &approval.id,
+                &action,
+                RemoteCommandResult {
+                    exit_code: 1,
+                    stdout: "GET /health 200\n".to_string(),
+                    stderr: "FATAL container panic token=LiveStderrSecret#88 raw_container_line\n"
+                        .to_string(),
+                    truncated: false,
+                },
+                &redactor,
+            )
+            .await
+            .expect("finalize failed logs");
+
+        assert_eq!(view.status, "failed");
+        let expected_err =
+            "Remote container logs command exited with status 1 (container logs are not stored in the database; see approval response)";
+        assert_eq!(view.error_message.as_deref(), Some(expected_err));
+
+        let live_result = view.result.expect("live logs result returned");
+        assert_eq!(live_result.exit_code, 1);
+        assert!(live_result.stderr.contains("FATAL container panic"));
+        assert!(live_result.stderr.contains("[REDACTED]"));
+        assert!(!live_result.stderr.contains("LiveStderrSecret#88"));
+
+        let row = db
+            .query_one_raw(Statement::from_sql_and_values(
+                DatabaseBackend::Sqlite,
+                "SELECT status, error_message, result_json FROM ssh_action_approvals WHERE id = ?1",
+                [approval.id.into()],
+            ))
+            .await
+            .expect("select failed logs row")
+            .expect("row exists");
+        assert_eq!(row.try_get::<String>("", "status").unwrap(), "failed");
+        let db_err = row
+            .try_get::<Option<String>>("", "error_message")
+            .unwrap()
+            .unwrap();
+        assert_eq!(db_err, expected_err);
+        assert!(!db_err.contains("raw_container_line"));
+        assert!(!db_err.contains("FATAL container panic"));
+        assert!(!db_err.contains("LiveStderrSecret#88"));
+
+        let raw_json: String = row.try_get("", "result_json").unwrap();
+        assert!(!raw_json.contains("GET /health 200"));
+        assert!(!raw_json.contains("raw_container_line"));
+        assert!(!raw_json.contains("FATAL container panic"));
+        assert!(!raw_json.contains("LiveStderrSecret#88"));
+        let persisted: RemoteCommandResult = serde_json::from_str(&raw_json).unwrap();
+        assert_eq!(persisted.exit_code, 1);
+        assert_eq!(persisted.stdout, CONTAINER_LOGS_REDACTION_NOTICE);
+        assert!(persisted.stderr.is_empty());
     }
 }

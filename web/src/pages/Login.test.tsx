@@ -75,6 +75,10 @@ test('a failed sign-in does not raise an unhandled promise rejection', async () 
   })
 
   await waitFor(() => expect(api.called('POST', '/auth/login')).toBe(true))
+  await waitFor(() => {
+    const alert = view.getByRole('alert')
+    expect(alert.textContent).toContain('Invalid credentials')
+  })
   await act(async () => {
     await new Promise((resolve) => setTimeout(resolve, 50))
   })
@@ -86,6 +90,11 @@ test('a failed sign-in does not raise an unhandled promise rejection', async () 
         .disabled
     ).toBe(false)
   )
+  // Editing credentials clears the inline alert.
+  fireEvent.change(view.getByPlaceholderText('Enter your password'), {
+    target: { value: 'another-try' },
+  })
+  expect(view.queryByRole('alert')).toBeNull()
   api.restore()
 })
 
@@ -164,6 +173,65 @@ test('solves required ALTCHA challenge silently and sends captcha_payload on log
   const decoded = JSON.parse(atob(String(submitted?.captcha_payload)))
   expect(decoded.number).toBe(answer)
   expect(decoded.challenge).toBe(challenge)
+
+  api.restore()
+})
+
+test('shows a neutral connection fallback on 5xx responses without a Problem body', async () => {
+  const api = mockApi({
+    'GET /auth/email-status': () =>
+      jsonResponse({ oidc_providers: [], password_reset_available: false }),
+    'GET /auth/captcha/challenge': () => jsonResponse({ required: false }),
+    'POST /auth/login': () =>
+      new Response('Internal Server Error', {
+        status: 500,
+        headers: { 'Content-Type': 'text/plain' },
+      }),
+  })
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  })
+  const auth = {
+    user: null,
+    isLoading: false,
+    error: null,
+    logout: async () => {},
+    refetch: () => {},
+  }
+  const view = render(
+    <QueryClientProvider client={client}>
+      <AuthContext.Provider value={auth}>
+        <MemoryRouter>
+          <Login />
+        </MemoryRouter>
+      </AuthContext.Provider>
+    </QueryClientProvider>
+  )
+
+  await waitFor(() =>
+    expect(
+      (view.getByRole('button', { name: 'Sign in' }) as HTMLButtonElement)
+        .disabled
+    ).toBe(false)
+  )
+
+  fireEvent.change(view.getByPlaceholderText('you@example.com'), {
+    target: { value: 'person@example.test' },
+  })
+  fireEvent.change(view.getByPlaceholderText('Enter your password'), {
+    target: { value: 'some-password' },
+  })
+  await act(async () => {
+    fireEvent.click(view.getByRole('button', { name: 'Sign in' }))
+  })
+
+  await waitFor(() => {
+    const alert = view.getByRole('alert')
+    expect(alert.textContent).toContain(
+      'Sign in failed. Please check your connection and try again.'
+    )
+    expect(alert.textContent).not.toContain('Invalid email or password')
+  })
 
   api.restore()
 })

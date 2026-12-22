@@ -168,19 +168,27 @@ impl TempsPlugin for InfraPlugin {
                     .chain(server_config.tls_address.as_deref())
                     .filter_map(crate::services::host_facts::listener_probe_address)
                     .collect();
-            let host_facts_service = Arc::new(crate::services::HostFactsService::new(
-                platform_info_service.clone(),
-                docker_handle_for_facts,
-                crate::services::host_facts::TempsProxy {
-                    listeners: temps_listeners,
-                    // The proxy proves who it is on its HTTP listener.
-                    http: crate::services::host_facts::listener_probe_address(
-                        &server_config.address,
-                    ),
-                    key: server_config.encryption_key.clone(),
-                },
-                config_service.data_dir(),
-            ));
+            let runtime_config = crate::services::host_facts::HostRuntimeConfig::from_listeners(
+                Some(server_config.address.as_str()),
+                server_config.tls_address.as_deref(),
+                policy.local_workloads_enabled(),
+            );
+            let host_facts_service = Arc::new(
+                crate::services::HostFactsService::new(
+                    platform_info_service.clone(),
+                    docker_handle_for_facts,
+                    crate::services::host_facts::TempsProxy {
+                        listeners: temps_listeners,
+                        // The proxy proves who it is on its HTTP listener.
+                        http: crate::services::host_facts::listener_probe_address(
+                            &server_config.address,
+                        ),
+                        key: server_config.encryption_key.clone(),
+                    },
+                    config_service.data_dir(),
+                )
+                .with_runtime_config(runtime_config),
+            );
             context.register_service(host_facts_service);
             // Make it reachable asks the server for its public address
             // instead of resolving the console's hostname.
@@ -375,5 +383,13 @@ mod tests {
             !features.kv,
             "KvPlugin is gated on local_workloads_enabled and never registers in this profile"
         );
+        let host_facts = context
+            .require_service::<crate::services::HostFactsService>()
+            .facts()
+            .await;
+        assert!(!host_facts.tls_listener_enabled);
+        assert_eq!(host_facts.tls_address, None);
+        assert_eq!(host_facts.http_address.as_deref(), Some("127.0.0.1:0"));
+        assert!(!host_facts.local_workloads_enabled);
     }
 }

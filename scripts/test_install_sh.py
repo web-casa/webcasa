@@ -161,6 +161,301 @@ class InstallScriptHelperTests(unittest.TestCase):
             self.assertEqual(res_builtin.returncode, 0)
             self.assertNotIn("Reboot into the newer kernel", res_builtin.stderr)
 
+    def test_version_examples_reference_rc10_and_not_beta1(self) -> None:
+        text = INSTALL_SH.read_text(encoding="utf-8")
+        self.assertIn("v2.0.0-rc.10", text)
+        self.assertNotIn("v2.0.0-beta.1", text)
+
+    def test_proc_net_tcp_port_in_use_matches_exact_listening_port(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            tcp = Path(td) / "tcp"
+            tcp6 = Path(td) / "tcp6"
+            tcp.write_text(
+                "  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode\n"
+                "   0: 00000000:0050 00000000:0000 0A 00000000:00000000 00:00000000 00000000     0        0 1234\n"
+                "   1: 0100007F:1F90 00000000:0000 0A 00000000:00000000 00:00000000 00000000     0        0 1235\n"
+                "   2: 00000000:01BB 00000000:0000 06 00000000:00000000 00:00000000 00000000     0        0 1236\n",
+                encoding="utf-8",
+            )
+            tcp6.write_text(
+                "  sl  local_address                         remote_address                        st\n"
+                "   0: 00000000000000000000000000000000:01bb 00000000000000000000000000000000:0000 0A\n",
+                encoding="utf-8",
+            )
+            # 80 listening in tcp -> busy
+            self.assertEqual(
+                run_helper('proc_net_tcp_port_in_use 80 "$1" "$2"', [str(tcp), str(tcp6)]).returncode,
+                0,
+            )
+            # 443 in TIME_WAIT (06) in tcp, LISTEN (0A) lowercase hex in tcp6 -> busy
+            self.assertEqual(
+                run_helper('proc_net_tcp_port_in_use 443 "$1" "$2"', [str(tcp), str(tcp6)]).returncode,
+                0,
+            )
+            # 8080 listening -> busy
+            self.assertEqual(
+                run_helper('proc_net_tcp_port_in_use 8080 "$1" "$2"', [str(tcp), str(tcp6)]).returncode,
+                0,
+            )
+            # 8443 free -> returncode 1
+            self.assertEqual(
+                run_helper('proc_net_tcp_port_in_use 8443 "$1" "$2"', [str(tcp), str(tcp6)]).returncode,
+                1,
+            )
+
+    def test_port_is_in_use_fallback_order_with_mocked_ss(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            bin_dir = Path(td)
+            ss = bin_dir / "ss"
+            ss.write_text(
+                "#!/usr/bin/env bash\n"
+                "echo 'LISTEN 0 128 0.0.0.0:80 0.0.0.0:*'\n"
+                "echo 'LISTEN 0 128 [::]:8080 [::]:*'\n",
+                encoding="utf-8",
+            )
+            ss.chmod(0o755)
+            env_prefix = f'export PATH="{bin_dir}:$PATH"\n'
+            self.assertEqual(run_helper(env_prefix + "port_is_in_use 80").returncode, 0)
+            self.assertEqual(run_helper(env_prefix + "port_is_in_use 8080").returncode, 0)
+            self.assertEqual(run_helper(env_prefix + "port_is_in_use 443").returncode, 1)
+
+    def test_resolve_listeners_and_render_unit_for_free_busy_and_upgrade_scenarios(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            missing_unit = root / "missing.service"
+            missing_env = root / "missing.env"
+
+            # Scenario 1: Fresh install with ports 80 and 443 free -> auto HTTPS + CAP_NET_BIND_SERVICE
+            res_free = run_helper(
+                'resolve_proxy_listeners "$1" "$2" "" "" 0 0',
+                [str(missing_unit), str(missing_env)],
+            )
+            self.assertEqual(res_free.returncode, 0, res_free.stderr)
+            lines = res_free.stdout.splitlines()
+            self.assertEqual(lines, ["0.0.0.0:80", "0.0.0.0:443", "auto_tls", ""])
+
+            unit_tls = run_helper(
+                'render_systemd_unit "/usr/local/bin/webcasa" "full" "127.0.0.1:3000" "127.0.0.1:3001" '
+                '"/var/lib/webcasa" "/etc/webcasa/webcasa.env" "0.0.0.0:80" "0.0.0.0:443"'
+            )
+            self.assertEqual(unit_tls.returncode, 0, unit_tls.stderr)
+            self.assertIn("AmbientCapabilities=CAP_NET_BIND_SERVICE", unit_tls.stdout)
+            self.assertIn("CapabilityBoundingSet=CAP_NET_BIND_SERVICE", unit_tls.stdout)
+            self.assertIn("--address 0.0.0.0:80 --tls-address 0.0.0.0:443", unit_tls.stdout)
+
+            # Scenario 2: Fresh install with port 80 occupied -> fallback to 8080 without TLS
+            res_busy = run_helper(
+                'resolve_proxy_listeners "$1" "$2" "" "" 1 0',
+                [str(missing_unit), str(missing_env)],
+            )
+            self.assertEqual(res_busy.returncode, 0, res_busy.stderr)
+            self.assertEqual(res_busy.stdout.splitlines(), ["0.0.0.0:8080", "", "fallback", "80"])
+
+            unit_fallback = run_helper(
+                'render_systemd_unit "/usr/local/bin/webcasa" "full" "127.0.0.1:3000" "127.0.0.1:3001" '
+                '"/var/lib/webcasa" "/etc/webcasa/webcasa.env" "0.0.0.0:8080" ""'
+            )
+            self.assertEqual(unit_fallback.returncode, 0, unit_fallback.stderr)
+            self.assertIn("--address 0.0.0.0:8080 --data-dir /var/lib/webcasa", unit_fallback.stdout)
+            self.assertNotIn("--tls-address", unit_fallback.stdout)
+            self.assertNotIn("CAP_NET_BIND_SERVICE", unit_fallback.stdout)
+
+            # Explicit WEBCASA_TLS_ADDRESS=disabled
+            res_disabled = run_helper(
+                'resolve_proxy_listeners "$1" "$2" "0.0.0.0:8080" "disabled" 0 0',
+                [str(missing_unit), str(missing_env)],
+            )
+            self.assertEqual(res_disabled.returncode, 0, res_disabled.stderr)
+            self.assertEqual(res_disabled.stdout.splitlines(), ["0.0.0.0:8080", "", "explicit", ""])
+
+            # Scenario 3: Upgrade preserves existing --tls-address, --address, Environment=, and custom ExecStart flags
+            existing_unit = root / "webcasa.service"
+            existing_unit.write_text(
+                "[Unit]\n"
+                "Description=Web.Casa 2.0 Control Plane\n"
+                "After=network-online.target docker.service\n"
+                "Wants=network-online.target docker.service\n\n"
+                "[Service]\n"
+                "Type=simple\n"
+                "Environment=TEMPS_DATA_DIR=/srv/webcasa\n"
+                "EnvironmentFile=-/etc/webcasa/webcasa.env\n"
+                "Environment=RUST_LOG=info,webcasa_proxy=debug\n"
+                "ExecStart=/usr/local/bin/webcasa serve --profile=control-plane --console-admin-address 127.0.0.1:3000 "
+                "--console-address 127.0.0.1:3001 --address 0.0.0.0:80 --tls-address=0.0.0.0:443 "
+                "--data-dir /srv/webcasa --disable-https-redirect --console-ingress-address 127.0.0.1:8082\n"
+                "User=webcasa\n",
+                encoding="utf-8",
+            )
+            res_upgrade = run_helper(
+                'resolve_proxy_listeners "$1" "$2" "" "" 1 1',
+                [str(existing_unit), str(missing_env)],
+            )
+            self.assertEqual(res_upgrade.returncode, 0, res_upgrade.stderr)
+            self.assertEqual(
+                res_upgrade.stdout.splitlines(),
+                ["0.0.0.0:80", "0.0.0.0:443", "preserved", ""],
+            )
+            extra_env = run_helper('extract_extra_unit_env_lines "$1"', [str(existing_unit)])
+            self.assertEqual(extra_env.stdout.strip(), "Environment=RUST_LOG=info,webcasa_proxy=debug")
+            extra_args = run_helper('extract_extra_exec_args "$1"', [str(existing_unit)])
+            self.assertEqual(
+                extra_args.stdout.strip(),
+                "--disable-https-redirect --console-ingress-address 127.0.0.1:8082",
+            )
+            self.assertEqual(
+                run_helper('extract_unit_flag "$1" "--profile"', [str(existing_unit)]).stdout.strip(),
+                "control-plane",
+            )
+            self.assertEqual(
+                run_helper('extract_unit_flag "$1" "--data-dir"', [str(existing_unit)]).stdout.strip(),
+                "/srv/webcasa",
+            )
+            self.assertEqual(
+                run_helper('unit_has_custom_directives "$1"', [str(existing_unit)]).returncode,
+                0,
+            )
+
+            rendered_upgrade = run_helper(
+                'render_systemd_unit "/usr/local/bin/webcasa" "control-plane" "127.0.0.1:3000" "127.0.0.1:3001" '
+                '"/srv/webcasa" "/etc/webcasa/webcasa.env" "0.0.0.0:80" "0.0.0.0:443" "$1" "$2"',
+                [extra_env.stdout.rstrip("\n"), extra_args.stdout.rstrip("\n")],
+            )
+            self.assertEqual(rendered_upgrade.returncode, 0, rendered_upgrade.stderr)
+            self.assertIn("Environment=RUST_LOG=info,webcasa_proxy=debug", rendered_upgrade.stdout)
+            self.assertIn("AmbientCapabilities=CAP_NET_BIND_SERVICE", rendered_upgrade.stdout)
+            self.assertIn(
+                "--address 0.0.0.0:80 --tls-address 0.0.0.0:443 --data-dir /srv/webcasa "
+                "--disable-https-redirect --console-ingress-address 127.0.0.1:8082",
+                rendered_upgrade.stdout,
+            )
+
+    def test_persist_tls_listener_env_never_writes_disabled_value(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            scratch = root / "tmp"
+            scratch.mkdir()
+            env_file = root / "webcasa.env"
+            missing_unit = root / "missing.service"
+
+            # Legacy broken file containing WEBCASA_TLS_ADDRESS=disabled
+            env_file.write_text(
+                "WEBCASA_HTTP_ADDRESS=0.0.0.0:8080\n"
+                "WEBCASA_TLS_ADDRESS=disabled\n",
+                encoding="utf-8",
+            )
+
+            # Fallback / disabled TLS must remove WEBCASA_TLS_ADDRESS and record installer-only key
+            res_disable = run_helper(
+                'TMP_DIR="$1"\npersist_tls_listener_env "$2" ""',
+                [str(scratch), str(env_file)],
+            )
+            self.assertEqual(res_disable.returncode, 0, res_disable.stderr)
+            content = env_file.read_text(encoding="utf-8")
+            self.assertNotIn("WEBCASA_TLS_ADDRESS=disabled", content)
+            self.assertNotIn("WEBCASA_TLS_ADDRESS=", content)
+            self.assertIn("WEBCASA_INSTALL_TLS_DISABLED=1", content)
+
+            # resolve_proxy_listeners respects WEBCASA_INSTALL_TLS_DISABLED=1 (does not re-enable TLS)
+            res_resolve_disabled = run_helper(
+                'resolve_proxy_listeners "$1" "$2" "" "" 0 0',
+                [str(missing_unit), str(env_file)],
+            )
+            self.assertEqual(res_resolve_disabled.returncode, 0, res_resolve_disabled.stderr)
+            self.assertEqual(
+                res_resolve_disabled.stdout.splitlines(),
+                ["0.0.0.0:8080", "", "explicit", ""],
+            )
+
+            # Re-enabling TLS writes WEBCASA_TLS_ADDRESS and removes WEBCASA_INSTALL_TLS_DISABLED
+            scratch.mkdir(exist_ok=True)
+            res_enable = run_helper(
+                'TMP_DIR="$1"\npersist_tls_listener_env "$2" "0.0.0.0:443"',
+                [str(scratch), str(env_file)],
+            )
+            self.assertEqual(res_enable.returncode, 0, res_enable.stderr)
+            enabled_content = env_file.read_text(encoding="utf-8")
+            self.assertIn("WEBCASA_TLS_ADDRESS=0.0.0.0:443", enabled_content)
+            self.assertNotIn("WEBCASA_INSTALL_TLS_DISABLED", enabled_content)
+
+            # Also ensure install.sh never writes WEBCASA_TLS_ADDRESS=disabled
+            self.assertNotIn('"WEBCASA_TLS_ADDRESS" "disabled"', INSTALL_SH.read_text(encoding="utf-8"))
+
+    def test_plain_and_override_upgrades_preserve_custom_systemd_directives(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            scratch = root / "tmp"
+            scratch.mkdir()
+            service_file = root / "webcasa.service"
+            env_file = root / "webcasa.env"
+            original_unit = (
+                "[Unit]\n"
+                "Description=Custom Web.Casa Unit\n"
+                "After=network-online.target docker.service\n"
+                "Wants=network-online.target docker.service\n\n"
+                "[Service]\n"
+                "Type=simple\n"
+                "User=webcasa\n"
+                "Group=webcasa\n"
+                "SupplementaryGroups=docker\n"
+                "ProtectSystem=strict\n"
+                "PrivateTmp=true\n"
+                "NoNewPrivileges=true\n"
+                "ReadWritePaths=/srv/webcasa\n"
+                "Environment=TEMPS_DATA_DIR=/srv/webcasa\n"
+                f"EnvironmentFile=-{env_file}\n"
+                "EnvironmentFile=-/etc/webcasa/custom.env\n"
+                "Environment=RUST_LOG=info,webcasa_proxy=debug\n"
+                "ExecStart=/usr/local/bin/webcasa serve --profile full --console-admin-address 127.0.0.1:3000 "
+                "--console-address 127.0.0.1:3001 --address 0.0.0.0:80 --tls-address 0.0.0.0:443 "
+                "--data-dir /srv/webcasa --disable-https-redirect\n"
+                "Restart=on-failure\n"
+                "RestartSec=3\n"
+                "LimitNOFILE=65536\n\n"
+                "[Install]\n"
+                "WantedBy=multi-user.target\n"
+            )
+            service_file.write_text(original_unit, encoding="utf-8")
+
+            # 1. Plain upgrade (no explicit override, same ExecStart binary): preserved byte-for-byte
+            res_plain = run_helper(
+                'update_systemd_unit "$1" "/usr/local/bin/webcasa" "0" "full" "127.0.0.1:3000" '
+                '"127.0.0.1:3001" "/srv/webcasa" "$2" "0.0.0.0:80" "0.0.0.0:443" "$3"',
+                [str(service_file), str(env_file), str(scratch)],
+            )
+            self.assertEqual(res_plain.returncode, 0, res_plain.stderr)
+            self.assertEqual(res_plain.stdout.splitlines()[0], "preserved")
+            self.assertEqual(service_file.read_text(encoding="utf-8"), original_unit)
+            self.assertEqual(list(root.glob("webcasa.service.bak.*")), [])
+
+            # 2. Explicit override upgrade (e.g. WEBCASA_HTTP_ADDRESS=0.0.0.0:8080):
+            #    updates requested flag, backs up prior unit, AND preserves User/Group/hardening/extra env
+            res_override = run_helper(
+                'update_systemd_unit "$1" "/usr/local/bin/webcasa" "1" "full" "127.0.0.1:3000" '
+                '"127.0.0.1:3001" "/srv/webcasa" "$2" "0.0.0.0:8080" "0.0.0.0:443" "$3"',
+                [str(service_file), str(env_file), str(scratch)],
+            )
+            self.assertEqual(res_override.returncode, 0, res_override.stderr)
+            out_lines = res_override.stdout.splitlines()
+            self.assertEqual(out_lines[0], "updated")
+            backup_path = Path(out_lines[1])
+            self.assertTrue(backup_path.is_file())
+            self.assertEqual(backup_path.read_text(encoding="utf-8"), original_unit)
+
+            updated = service_file.read_text(encoding="utf-8")
+            self.assertIn("--address 0.0.0.0:8080 --tls-address 0.0.0.0:443", updated)
+            self.assertIn("User=webcasa", updated)
+            self.assertIn("Group=webcasa", updated)
+            self.assertIn("SupplementaryGroups=docker", updated)
+            self.assertIn("ProtectSystem=strict", updated)
+            self.assertIn("PrivateTmp=true", updated)
+            self.assertIn("NoNewPrivileges=true", updated)
+            self.assertIn("ReadWritePaths=/srv/webcasa", updated)
+            self.assertIn("EnvironmentFile=-/etc/webcasa/custom.env", updated)
+            self.assertIn("Environment=RUST_LOG=info,webcasa_proxy=debug", updated)
+            self.assertIn("--disable-https-redirect", updated)
+            self.assertIn("AmbientCapabilities=CAP_NET_BIND_SERVICE", updated)
+            self.assertIn("CapabilityBoundingSet=CAP_NET_BIND_SERVICE", updated)
+
 
 if __name__ == "__main__":
     unittest.main()

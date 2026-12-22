@@ -14,6 +14,11 @@ export interface FactRow {
   tone?: 'warning' | 'error'
 }
 
+/** Ports 80/443 currently held by a process other than Web.Casa. */
+export function busyPorts(facts: HostFacts): number[] {
+  return facts.ports.filter((p) => p.holder === 'other').map((p) => p.port)
+}
+
 /** Rows for what the server read about its machine; nothing to fill in. */
 export function hostRows(
   facts: HostFacts,
@@ -73,9 +78,8 @@ export function hostRows(
           tone: 'error',
         }
   )
-  const busy = facts.ports
-    .filter((p) => p.holder === 'other')
-    .map((p) => p.port)
+  const busy = busyPorts(facts)
+  const tlsDisabled = facts.tls_listener_enabled === false
   rows.push(
     busy.length
       ? {
@@ -83,15 +87,24 @@ export function hostRows(
           value: t('welcome.host.portsInUse', {
             ports: busy.join(t('welcome.host.portsJoiner')),
           }),
-          note: t('welcome.host.portsInUseNote'),
+          note: tlsDisabled
+            ? `${t('welcome.host.portsInUseNote')} ${t('welcome.host.portsRowTlsDisabledShort')}`
+            : t('welcome.host.portsInUseNote'),
           tone: 'warning',
         }
-      : {
-          label: t('welcome.host.portsLabel'),
-          value: facts.ports.every((p) => p.holder === 'temps')
-            ? t('welcome.host.portsServedByTemps')
-            : t('welcome.host.portsFree'),
-        }
+      : tlsDisabled
+        ? {
+            label: t('welcome.host.portsLabel'),
+            value: t('welcome.host.portsFreeNoTls'),
+            note: t('welcome.host.portsRowTlsDisabledShort'),
+            tone: 'warning',
+          }
+        : {
+            label: t('welcome.host.portsLabel'),
+            value: facts.ports.every((p) => p.holder === 'temps')
+              ? t('welcome.host.portsServedByTemps')
+              : t('welcome.host.portsFree'),
+          }
   )
   rows.push({
     label: t('welcome.host.internetLabel'),

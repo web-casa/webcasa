@@ -157,86 +157,19 @@ Docker at all.
 
 | Port     | Service                  | Required                |
 | -------- | ------------------------ | ----------------------- |
-| **80**   | HTTP                     | Yes (for Let's Encrypt) |
-| **443**  | HTTPS                    | Yes                     |
-| **8080** | Temps API (configurable) | Yes                     |
-| **5432** | PostgreSQL               | Internal only           |
-| **8123** | ClickHouse HTTP API      | Internal only           |
+| **80**   | HTTP                     | Yes (for Let's Encrypt)   |
+| **443**  | HTTPS                    | Yes                       |
+| **8080** | Web.Casa proxy (alt)     | Optional (when behind proxy) |
+| **3000** | Admin console (loopback) | Default `127.0.0.1:3000`  |
+| **8123** | ClickHouse HTTP API      | Optional (internal only)  |
 
 ---
 
 ## Database Setup
 
-Temps requires **PostgreSQL with TimescaleDB**. Choose one of these options:
+Web.Casa 2.0 stores its control-plane state in an **embedded pure-Rust Turso database** at `<data-dir>/data/webcasa.db` — **no external PostgreSQL, TimescaleDB, or ClickHouse installation is required** to run the control plane. Omit `--database-url` / `TEMPS_DATABASE_URL` and Web.Casa initializes and migrates the database file automatically on startup (legacy `postgres://` and `postgresql://` URLs are rejected for the control plane).
 
-### Option 1: Docker (Recommended)
-
-The easiest way to run PostgreSQL with TimescaleDB:
-
-```bash
-# Create a persistent volume
-docker volume create temps-postgres
-
-# Start TimescaleDB on port 16432 (avoids conflicts with existing PostgreSQL)
-docker run -d \
-  --name temps-postgres \
-  --restart unless-stopped \
-  -v temps-postgres:/home/postgres/pgdata/data \
-  -e POSTGRES_USER=postgres \
-  -e POSTGRES_PASSWORD=temps \
-  -e POSTGRES_DB=temps \
-  -p 16432:5432 \
-  timescale/timescaledb-ha:pg18
-
-# Verify it's running
-docker ps | grep temps-postgres
-```
-
-### Option 2: Native Installation
-
-If you need native PostgreSQL, you must install TimescaleDB separately:
-
-<CodeGroup>
-
-```bash {{ title: 'Ubuntu/Debian' }}
-# Add PostgreSQL repository
-sudo sh -c 'echo "deb http://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" > /etc/apt/sources.list.d/pgdg.list'
-wget --quiet -O - https://www.postgresql.org/media/keys/ACCC4CF8.asc | sudo apt-key add -
-
-# Add TimescaleDB repository
-sudo sh -c "echo 'deb https://packagecloud.io/timescale/timescaledb/ubuntu/ $(lsb_release -c -s) main' > /etc/apt/sources.list.d/timescaledb.list"
-wget --quiet -O - https://packagecloud.io/timescale/timescaledb/gpgkey | sudo apt-key add -
-
-# Install PostgreSQL and TimescaleDB
-sudo apt-get update
-sudo apt-get install -y postgresql-15 timescaledb-postgresql-15
-
-# Configure TimescaleDB
-sudo timescaledb-tune --quiet --yes
-sudo systemctl restart postgresql
-
-# Create database and enable extension
-sudo -u postgres createdb temps
-sudo -u postgres psql temps -c "CREATE EXTENSION IF NOT EXISTS timescaledb;"
-```
-
-```bash {{ title: 'macOS (Homebrew)' }}
-# Install PostgreSQL and TimescaleDB
-brew install postgresql@15
-brew install timescaledb
-
-# Configure TimescaleDB
-timescaledb-tune --quiet --yes
-
-# Restart PostgreSQL
-brew services restart postgresql@15
-
-# Create database and enable extension
-createdb temps
-psql temps -c "CREATE EXTENSION IF NOT EXISTS timescaledb;"
-```
-
-</CodeGroup>
+If your **applications** need PostgreSQL, MariaDB, Redis, or MongoDB, provision them after installation as [Managed services](/docs/managed-services).
 
 ---
 
@@ -247,7 +180,7 @@ psql temps -c "CREATE EXTENSION IF NOT EXISTS timescaledb;"
 Install Web.Casa on Linux (`x86_64` or `aarch64`) with a single command:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/main/scripts/install.sh | sudo bash
+curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/v2/scripts/install.sh | sudo bash
 ```
 
 The installer will:
@@ -347,14 +280,15 @@ webcasa --version
 
 ### Docker Compose from Source
 
-The repository Compose stack requires independent URL-safe PostgreSQL and
-ClickHouse passwords. Copy the template and generate 256-bit hexadecimal
-values (do not use URI punctuation, because some values are also used in
-connection URLs):
+The repository Compose stack uses the embedded Turso control-plane database
+(`/app/data/data/webcasa.db`, persisted in the `temps_data` volume) — no
+PostgreSQL container is required. `TEMPS_PROFILE` defaults to `full` (local
+Docker workloads enabled); set `TEMPS_PROFILE=control-plane` in `.env` if this
+host only manages remote nodes over SSH. Generate a URL-safe password for the
+optional ClickHouse analytics container before starting:
 
 ```bash
 install -m 600 .env.example .env
-openssl rand -hex 32  # set as POSTGRES_PASSWORD
 openssl rand -hex 32  # set as CLICKHOUSE_PASSWORD
 # Set TEMPS_ADMIN_EMAIL to the initial administrator's email address.
 # Create its password as a permission-restricted Compose secret:
@@ -370,29 +304,34 @@ chmod 444 secrets/admin_password secrets/admin_ingress_password
 docker compose up --build --detach
 ```
 
-The Docker builder compiles Temps inside Alpine, so the resulting binary
-matches the host architecture and the musl-based runtime even when Compose is
-invoked from macOS or a glibc Linux distribution.
+The Docker builder compiles Web.Casa inside Debian, so the resulting binary
+matches the host architecture even when Compose is invoked from macOS or a
+Linux host.
 
-Keep `.env` owned by the account that operates Temps and mode `0600`; it
-contains credentials that can access the loopback-published data services.
+Keep `.env` owned by the account that operates Web.Casa and mode `0600`; it
+contains credentials that can access the loopback-published ClickHouse service.
 
-Compose validates the password alphabet before starting data services. It
-starts TimescaleDB, ClickHouse, and Temps, with persistent volumes for
-each stateful service. Every published port, including Temps HTTP, HTTPS, and
-the console API, is bound to `127.0.0.1`. The public console/ingest listener is
-on port `9000`; the UI and management API are on port `9001`, protected by the
+Compose validates the password alphabet before starting services. It starts
+ClickHouse and Web.Casa (`temps`), with persistent volumes for each stateful
+service (`temps_data` stores the embedded Turso database and encryption keys).
+By default, `temps-ingress` binds host loopback ports `127.0.0.1:3000` (HTTP),
+`127.0.0.1:3443` (HTTPS), and `127.0.0.1:9000` (public console/ingest) so it
+does not collide with an existing reverse proxy or privileged ports `80`/`443`.
+To expose HTTP/HTTPS directly on the host (for example, for Let's Encrypt), set
+`TEMPS_INGRESS_BIND=0.0.0.0`, `TEMPS_HTTP_PORT=80`, and `TEMPS_HTTPS_PORT=443`.
+The UI and management API are on
+`127.0.0.1:9001`, protected by the
 independent Basic-auth password in `secrets/admin_ingress_password` and then by
 Temps' own authentication. Use username `temps` at the Basic-auth prompt. Use a
 TLS-terminating reverse proxy, mTLS, or a secure tunnel before making any port
 reachable from another host. The ingress password file must contain one
 non-blank line of 16–72 printable ASCII bytes; ingress startup fails closed for
-invalid content. Temps connects to ClickHouse automatically for
+invalid content. Web.Casa connects to ClickHouse automatically for optional
 analytics, request logs, metrics, and OpenTelemetry storage.
-Temps joins the private dependency network and the separately named
-`TEMPS_NETWORK_NAME` workload network. PostgreSQL, ClickHouse, and the Temps
-listeners use static addresses on the private network so workload-controlled
-Docker DNS aliases cannot redirect control-plane credentials or listener binds.
+Web.Casa joins the private dependency network and the separately named
+`TEMPS_NETWORK_NAME` workload network. ClickHouse and the Web.Casa listeners
+use static addresses on the private network so workload-controlled Docker DNS
+aliases cannot redirect control-plane credentials or listener binds.
 Managed workloads can reach the intentionally public HTTP/TLS/ingest surface,
 but cannot resolve the private admin service name or reach the control-plane
 data services.
@@ -422,7 +361,7 @@ and manages its own Redis service separately.
 
 If a default subnet overlaps a Docker, LAN, or VPN route, change the associated
 values together before the first `docker compose up`: `TEMPS_CONTROL_SUBNET`
-and all three `*_INTERNAL_IP` values for the private control plane;
+and both `*_INTERNAL_IP` values for the private control plane;
 `TEMPS_WORKLOAD_SUBNET` and `TEMPS_PUBLIC_INGRESS_IP` for managed workloads;
 or `TEMPS_INGRESS_SUBNET`, `TEMPS_ADMIN_INGRESS_IP`, and
 `TEMPS_INGRESS_GATEWAY_IP` for the loopback admin proxy.
@@ -441,36 +380,43 @@ host, use `docker-compose.release.yml` instead of `docker-compose.yml` — same
 
 ---
 
-## Running Temps
+## Running Web.Casa
 
 ### Basic Usage
 
+Omit `--database-url` so Web.Casa initializes and uses its embedded Turso
+database at `<data-dir>/data/webcasa.db`:
+
 ```bash
-temps serve \
-  --address 0.0.0.0:8080 \
-  --database-url postgresql://postgres:temps@localhost:16432/temps
+webcasa serve \
+  --data-dir /var/lib/webcasa \
+  --address 0.0.0.0:80 \
+  --tls-address 0.0.0.0:443 \
+  --console-admin-address 127.0.0.1:3000
 ```
 
 ### Using Environment Variables
 
 ```bash
-export TEMPS_ADDRESS=0.0.0.0:8080
-export TEMPS_DATABASE_URL=postgresql://postgres:temps@localhost:16432/temps
+export TEMPS_DATA_DIR=/var/lib/webcasa
+export TEMPS_ADDRESS=127.0.0.1:8080
+export TEMPS_CONSOLE_ADDRESS=127.0.0.1:3000
 
-temps serve
+webcasa serve
 ```
 
 ### Configuration Options
 
-| Environment Variable    | CLI Flag            | Default          | Description                                 |
-| ----------------------- | ------------------- | ---------------- | ------------------------------------------- |
-| `TEMPS_ADDRESS`         | `--address`         | `127.0.0.1:3000` | HTTP server address                         |
-| `TEMPS_DATABASE_URL`    | `--database-url`    | (required)       | PostgreSQL connection string                |
-| `TEMPS_TLS_ADDRESS`     | `--tls-address`     | (optional)       | HTTPS server address                        |
-| `TEMPS_DATA_DIR`        | `--data-dir`        | `~/.temps`       | Data directory for keys/config              |
-| `TEMPS_LOG_LEVEL`       | `--log-level`       | `info`           | Log level (trace, debug, info, warn, error) |
-| `TEMPS_CONSOLE_ADDRESS` | `--console-address` | (optional)       | Admin console address                       |
-| `TEMPS_EXECUTION_ENV`   | (none)              | `host`           | Endpoint context: `host` or `docker`        |
+| Environment Variable    | CLI Flag            | Default                           | Description                                         |
+| ----------------------- | ------------------- | --------------------------------- | --------------------------------------------------- |
+| `TEMPS_ADDRESS`         | `--address`         | `127.0.0.1:3000`                  | HTTP server address                                 |
+| `TEMPS_DATABASE_URL`    | `--database-url`    | `turso://<data_dir>/data/webcasa.db` | Optional embedded Turso path/URL (`postgres://` rejected) |
+| `TEMPS_TLS_ADDRESS`     | `--tls-address`     | (optional)                        | HTTPS server address (e.g. `0.0.0.0:443`)           |
+| `TEMPS_DATA_DIR`        | `--data-dir`        | `~/.temps`                        | Data directory for embedded DB, keys, and config    |
+| `TEMPS_LOG_LEVEL`       | `--log-level`       | `info`                            | Log level (trace, debug, info, warn, error)         |
+| `TEMPS_CONSOLE_ADDRESS` | `--console-address` | (optional)                        | Public console/ingest address                       |
+| `TEMPS_CONSOLE_ADMIN_ADDRESS` | `--console-admin-address` | (optional)                  | Dedicated admin UI/API address                      |
+| `TEMPS_EXECUTION_ENV`   | (none)              | `host`                            | Endpoint context: `host` or `docker`                |
 
 ---
 
@@ -491,31 +437,36 @@ On first run, Temps automatically:
 
 ### Systemd Service
 
-Create a systemd service for production. The database URL contains the
-database password, so keep it out of the unit file and the command line: store
-it in a root-owned `0600` environment file that only the service reads.
+Create a systemd service for production (or use `scripts/install.sh` to create
+and manage `webcasa.service` automatically). Web.Casa 2.0 stores its state in
+the embedded Turso database inside `TEMPS_DATA_DIR`, so no external PostgreSQL
+unit is required:
 
 ```bash
-sudo install -d -m 0755 /etc/temps
-sudo install -m 0600 /dev/null /etc/temps/temps.env
-echo 'TEMPS_DATABASE_URL=postgresql://temps:password@localhost/temps' \
-  | sudo tee /etc/temps/temps.env > /dev/null
+# Create a dedicated system user first (add -G docker for --profile full)
+sudo useradd --system --home-dir /var/lib/webcasa --create-home --shell /usr/sbin/nologin webcasa
 
-sudo tee /etc/systemd/system/temps.service > /dev/null <<EOF
+sudo tee /etc/systemd/system/webcasa.service > /dev/null <<EOF
 [Unit]
-Description=Temps Platform
-After=network.target postgresql.service
+Description=Web.Casa Platform
+After=network-online.target docker.service
+Wants=network-online.target docker.service
 
 [Service]
 Type=simple
-User=temps
-WorkingDirectory=/opt/temps
-EnvironmentFile=/etc/temps/temps.env
-Environment="TEMPS_ADDRESS=0.0.0.0:8080"
-Environment="TEMPS_TLS_ADDRESS=0.0.0.0:8443"
-ExecStart=/usr/local/bin/temps serve
-Restart=always
-RestartSec=10
+User=webcasa
+SupplementaryGroups=docker
+WorkingDirectory=/var/lib/webcasa
+Environment="TEMPS_DATA_DIR=/var/lib/webcasa"
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+ExecStart=/usr/local/bin/webcasa serve \
+  --address 0.0.0.0:80 \
+  --tls-address 0.0.0.0:443 \
+  --console-admin-address 127.0.0.1:3000 \
+  --data-dir /var/lib/webcasa
+Restart=on-failure
+RestartSec=3
 LimitNOFILE=65536
 
 [Install]
@@ -524,44 +475,30 @@ EOF
 
 # Enable and start
 sudo systemctl daemon-reload
-sudo systemctl enable temps
-sudo systemctl start temps
+sudo systemctl enable --now webcasa
 
 # Check status
-sudo systemctl status temps
+sudo systemctl status webcasa
 ```
 
-The `temps` user must be able to open the Docker socket, either through
-membership of the `docker` group or by adding `SupplementaryGroups=docker` to
-the `[Service]` section above (see
+`AmbientCapabilities=CAP_NET_BIND_SERVICE` and
+`CapabilityBoundingSet=CAP_NET_BIND_SERVICE` allow the non-root `webcasa` user
+to bind ports `80` and `443`. The `webcasa` user must also be able to open the
+Docker socket for `--profile full`, either through membership of the `docker`
+group or via `SupplementaryGroups=docker` above (omit it when running
+`--profile control-plane`; see
 [Docker, and access to its socket](#docker-and-access-to-its-socket)).
 
-`LimitNOFILE` sets how many files and sockets Temps may open. Every proxied
-connection uses two, and the server keeps database, Docker and monitor sockets
-open, so a few hundred deployments use around a thousand while idle. Without
-the line, systemd leaves a soft limit of 1024 and the proxy starts failing with
-`Too many open files` under load. Temps raises its soft limit to the hard limit
-at startup and logs a warning when it is still below 8192.
+`LimitNOFILE` sets how many files and sockets Web.Casa may open. Every proxied
+connection uses two, and the server keeps Docker and monitor sockets open, so a
+few hundred deployments use around a thousand while idle. Without the line,
+systemd leaves a soft limit of 1024 and the proxy starts failing with
+`Too many open files` under load. Web.Casa raises its soft limit to the hard
+limit at startup and logs a warning when it is still below 8192.
 
 By default the console answers on every hostname and on the server's bare IP
 address. To serve it only on its own hostname, set the
 [admin access gate](/docs/admin-listener#admin-gate) after the first login.
-
-Never pass `--database-url` on `ExecStart`: the flag still works, but it puts
-the password in `ps` output and in `systemctl cat temps`, and Temps logs a
-warning at startup when it is used.
-
-For stronger isolation, use a systemd credential instead of an environment
-file. Store the bare URL (no `TEMPS_DATABASE_URL=` prefix) in a `0600` file and
-replace the `EnvironmentFile=` line with:
-
-```ini
-LoadCredential=temps_database_url:/etc/temps/database-url
-```
-
-Temps reads `$CREDENTIALS_DIRECTORY/temps_database_url` when
-`TEMPS_DATABASE_URL` is not set. Outside systemd, point
-`TEMPS_DATABASE_URL_FILE` at the same file.
 
 ### Reverse Proxy (nginx)
 
@@ -622,26 +559,16 @@ Test from a machine outside the server's network. Some providers block connectio
 - A private DNS answer can work on a LAN or VPN. For a public DNS-only record, use the server's public origin address. A proxied console hostname can resolve to the CDN's address.
 - On a generated hostname, the wildcard DNS operator controls the DNS answer. If the service cannot resolve the name, restore DNS or configure your own domain. Repeated certificate requests can exhaust the certificate authority's issuance limits. [Let’s Encrypt rate limits](https://letsencrypt.org/docs/rate-limits/)
 
-### Database Connection Error
+### Database Startup Error
+
+Web.Casa 2.0 uses an embedded Turso database at `<data-dir>/data/webcasa.db`:
+
+- **`no longer accepts postgres:// URLs`** — Remove any legacy `TEMPS_DATABASE_URL` / `--database-url` pointing to PostgreSQL so Web.Casa initializes `<data-dir>/data/webcasa.db` automatically.
+- **Permission or lock errors** — Ensure the directory exists, is writable by the Web.Casa user, and that only one `webcasa serve` process is using the same `webcasa.db` file.
 
 ```bash
-# If using Docker
-docker ps | grep temps-postgres  # Ensure container is running
-docker logs temps-postgres       # Check for errors
-
-# Test connection
-psql postgresql://postgres:temps@localhost:16432/temps
+ls -la /var/lib/webcasa/data/
 ```
-
-### TimescaleDB Extension Not Found
-
-This error means TimescaleDB is not installed:
-
-```
-extension "timescaledb" is not available
-```
-
-**Solution:** Use the Docker method (easiest) or install the TimescaleDB package for your PostgreSQL version.
 
 ### Port Already in Use
 

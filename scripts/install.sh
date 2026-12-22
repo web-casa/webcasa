@@ -13,9 +13,9 @@
 #   `WEBCASA_SHA256` when provided.
 #
 # Usage:
-#   WEBCASA_VERSION=v2.0.0-beta.1 sudo ./scripts/install.sh
-#   curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/v2/scripts/install.sh | sudo WEBCASA_VERSION=v2.0.0-beta.1 bash
-#   WEBCASA_PROFILE=control-plane WEBCASA_VERSION=v2.0.0-beta.1 sudo ./scripts/install.sh
+#   WEBCASA_VERSION=v2.0.0-rc.10 sudo ./scripts/install.sh
+#   curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/v2/scripts/install.sh | sudo WEBCASA_VERSION=v2.0.0-rc.10 bash
+#   WEBCASA_PROFILE=control-plane WEBCASA_VERSION=v2.0.0-rc.10 sudo ./scripts/install.sh
 #   WEBCASA_BINARY=/path/to/webcasa sudo ./scripts/install.sh
 
 set -euo pipefail
@@ -54,13 +54,60 @@ upsert_env_value() {
   local file="$1"
   local key="$2"
   local value="$3"
+  local env_tmp_dir="${TMP_DIR:-/tmp}"
   local tmp_env
-  tmp_env="$(mktemp "${TMP_DIR}/webcasa.env.XXXXXX")"
+  tmp_env="$(mktemp "${env_tmp_dir}/webcasa.env.XXXXXX")"
   if [[ -f "${file}" ]]; then
     awk -F= -v k="${key}" '$1 != k { print }' "${file}" > "${tmp_env}"
   fi
   printf '%s=%s\n' "${key}" "${value}" >> "${tmp_env}"
   install -m 0640 "${tmp_env}" "${file}"
+  rm -f "${tmp_env}"
+}
+
+remove_env_key() {
+  local file="$1"
+  local key="$2"
+  if [[ ! -f "${file}" ]]; then
+    return 0
+  fi
+  local env_tmp_dir="${TMP_DIR:-/tmp}"
+  local tmp_env
+  tmp_env="$(mktemp "${env_tmp_dir}/webcasa.env.XXXXXX")"
+  awk -F= -v k="${key}" '$1 != k { print }' "${file}" > "${tmp_env}"
+  install -m 0640 "${tmp_env}" "${file}"
+  rm -f "${tmp_env}"
+}
+
+persist_tls_listener_env() {
+  local file="$1"
+  local tls_addr="$2"
+  if [[ -n "${tls_addr}" ]]; then
+    upsert_env_value "${file}" "WEBCASA_TLS_ADDRESS" "${tls_addr}"
+    remove_env_key "${file}" "WEBCASA_INSTALL_TLS_DISABLED"
+  else
+    remove_env_key "${file}" "WEBCASA_TLS_ADDRESS"
+    upsert_env_value "${file}" "WEBCASA_INSTALL_TLS_DISABLED" "1"
+  fi
+}
+
+extract_exec_start_binary() {
+  local unit="$1"
+  if [[ ! -f "${unit}" ]]; then
+    return 0
+  fi
+  awk '
+    /^ExecStart=/ {
+      val = substr($0, length("ExecStart=") + 1)
+      sub(/^[[:space:]]+/, "", val)
+      while (val ~ /^[-@+!:]/) {
+        val = substr(val, 2)
+      }
+      split(val, parts, /[[:space:]]+/)
+      print parts[1]
+      exit
+    }
+  ' "${unit}"
 }
 
 extract_unit_flag() {
@@ -71,11 +118,421 @@ extract_unit_flag() {
   fi
   awk -v f="${flag}" '
     /^ExecStart=/ {
-      for (i = 1; i < NF; i++) {
-        if ($i == f) { print $(i + 1); exit }
+      prefix = f "="
+      for (i = 1; i <= NF; i++) {
+        if ($i == f && i < NF) { print $(i + 1); exit }
+        if (index($i, prefix) == 1) {
+          print substr($i, length(prefix) + 1)
+          exit
+        }
       }
     }
   ' "${unit}"
+}
+
+extract_extra_unit_env_lines() {
+  local unit="$1"
+  if [[ ! -f "${unit}" ]]; then
+    return 0
+  fi
+  awk '
+    /^Environment=/ {
+      val = substr($0, length("Environment=") + 1)
+      if (val ~ /^"?TEMPS_DATA_DIR=/) next
+      print
+    }
+  ' "${unit}"
+}
+
+extract_extra_unit_service_lines() {
+  local unit="$1"
+  local env_file="${2:-/etc/webcasa/webcasa.env}"
+  if [[ ! -f "${unit}" ]]; then
+    return 0
+  fi
+  awk -v ef="${env_file}" '
+    /^\[.*\]$/ {
+      in_service = ($0 == "[Service]")
+      next
+    }
+    !in_service { next }
+    /^[[:space:]]*($|#|;)/ { next }
+    /^Type=/ { next }
+    /^Environment="?TEMPS_DATA_DIR=/ { next }
+    /^EnvironmentFile=/ {
+      val = substr($0, length("EnvironmentFile=") + 1)
+      if (val == ef || val == "-" ef) next
+      print
+      next
+    }
+    /^ExecStart=/ { next }
+    /^Restart=/ { next }
+    /^RestartSec=/ { next }
+    /^TimeoutStopSec=/ { next }
+    /^LimitNOFILE=/ { next }
+    /^AmbientCapabilities=CAP_NET_BIND_SERVICE[[:space:]]*$/ { next }
+    /^CapabilityBoundingSet=CAP_NET_BIND_SERVICE[[:space:]]*$/ { next }
+    { print }
+  ' "${unit}"
+}
+
+extract_extra_exec_args() {
+  local unit="$1"
+  if [[ ! -f "${unit}" ]]; then
+    return 0
+  fi
+  awk '
+    function is_managed(tok) {
+      return tok == "--profile" ||
+             tok == "--console-admin-address" ||
+             tok == "--console-address" ||
+             tok == "--address" ||
+             tok == "--tls-address" ||
+             tok == "--data-dir"
+    }
+    function is_managed_eq(tok) {
+      return index(tok, "--profile=") == 1 ||
+             index(tok, "--console-admin-address=") == 1 ||
+             index(tok, "--console-address=") == 1 ||
+             index(tok, "--address=") == 1 ||
+             index(tok, "--tls-address=") == 1 ||
+             index(tok, "--data-dir=") == 1
+    }
+    /^ExecStart=/ {
+      out = ""
+      start = 2
+      if (NF >= 2 && $2 == "serve") {
+        start = 3
+      }
+      for (i = start; i <= NF; i++) {
+        tok = $i
+        if (is_managed(tok)) {
+          i++
+          continue
+        }
+        if (is_managed_eq(tok)) {
+          continue
+        }
+        out = (out == "" ? tok : out " " tok)
+      }
+      print out
+      exit
+    }
+  ' "${unit}"
+}
+
+unit_has_custom_directives() {
+  local unit="$1"
+  local env_file="${2:-/etc/webcasa/webcasa.env}"
+  if [[ ! -f "${unit}" ]]; then
+    return 1
+  fi
+  local extra_service extra_args
+  extra_service="$(extract_extra_unit_service_lines "${unit}" "${env_file}")"
+  extra_args="$(extract_extra_exec_args "${unit}")"
+  if [[ -n "${extra_service}" || -n "${extra_args}" ]]; then
+    return 0
+  fi
+  awk -v ef="${env_file}" '
+    /^[[:space:]]*($|#|;)/ { next }
+    /^\[(Unit|Service|Install)\]$/ { next }
+    /^Description=/ { next }
+    /^After=/ { next }
+    /^Wants=/ { next }
+    /^Type=/ { next }
+    /^Environment="?TEMPS_DATA_DIR=/ { next }
+    /^EnvironmentFile=/ {
+      val = substr($0, length("EnvironmentFile=") + 1)
+      if (val == ef || val == "-" ef) next
+      found = 1; exit 0
+    }
+    /^ExecStart=/ { next }
+    /^Restart=/ { next }
+    /^RestartSec=/ { next }
+    /^TimeoutStopSec=/ { next }
+    /^LimitNOFILE=/ { next }
+    /^AmbientCapabilities=CAP_NET_BIND_SERVICE[[:space:]]*$/ { next }
+    /^CapabilityBoundingSet=CAP_NET_BIND_SERVICE[[:space:]]*$/ { next }
+    /^WantedBy=/ { next }
+    { found = 1; exit 0 }
+    END { exit (found ? 0 : 1) }
+  ' "${unit}"
+}
+
+should_preserve_existing_unit() {
+  local service_file="$1"
+  local install_bin="$2"
+  local has_explicit_override="$3"
+  if [[ ! -f "${service_file}" ]]; then
+    return 1
+  fi
+  if [[ "${has_explicit_override}" == "1" ]]; then
+    return 1
+  fi
+  local exec_bin
+  exec_bin="$(extract_exec_start_binary "${service_file}")"
+  if [[ "${exec_bin}" == "${install_bin}" ]]; then
+    return 0
+  fi
+  return 1
+}
+
+is_truthy_flag() {
+  local lower
+  lower="$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]')"
+  case "${lower}" in
+    1|true|yes|on) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
+is_tls_disabled_value() {
+  local lower
+  lower="$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]')"
+  case "${lower}" in
+    disabled|none|off) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
+is_privileged_port_address() {
+  local value="$1"
+  if [[ -z "${value}" || "${value}" != *:* ]]; then
+    return 1
+  fi
+  local port="${value##*:}"
+  if [[ ! "${port}" =~ ^[1-9][0-9]{0,4}$ ]]; then
+    return 1
+  fi
+  (( 10#${port} < 1024 ))
+}
+
+proc_net_tcp_port_in_use() {
+  local port="$1"
+  shift
+  if [[ ! "${port}" =~ ^[1-9][0-9]{0,4}$ ]] || (( 10#${port} > 65535 )); then
+    return 2
+  fi
+  local target_hex
+  target_hex="$(printf '%04X' "$((10#${port}))")"
+  local files=("$@")
+  if [[ "${#files[@]}" -eq 0 ]]; then
+    files=("/proc/net/tcp" "/proc/net/tcp6")
+  fi
+  local read_any=0
+  local file
+  for file in "${files[@]}"; do
+    if [[ ! -r "${file}" ]]; then
+      continue
+    fi
+    read_any=1
+    if awk -v target="${target_hex}" '
+      NR > 1 && $4 == "0A" {
+        addr = $2
+        sub(/.*:/, "", addr)
+        if (toupper(addr) == target) {
+          found = 1
+          exit 0
+        }
+      }
+      END { exit (found ? 0 : 1) }
+    ' "${file}"; then
+      return 0
+    fi
+  done
+  if [[ "${read_any}" -eq 1 ]]; then
+    return 1
+  fi
+  return 2
+}
+
+port_is_in_use() {
+  local port="$1"
+  if [[ ! "${port}" =~ ^[1-9][0-9]{0,4}$ ]] || (( 10#${port} > 65535 )); then
+    echo "Invalid port '${port}' for port_is_in_use." >&2
+    return 2
+  fi
+
+  local out
+  if command -v ss >/dev/null 2>&1; then
+    if out="$(ss -H -ltn 2>/dev/null)"; then
+      if printf '%s\n' "${out}" | awk -v p="${port}" '
+        {
+          addr = $4
+          sub(/.*:/, "", addr)
+          if (addr == p) { found = 1; exit 0 }
+        }
+        END { exit (found ? 0 : 1) }
+      '; then
+        return 0
+      fi
+      return 1
+    fi
+  fi
+
+  if command -v netstat >/dev/null 2>&1; then
+    if out="$(netstat -ltn 2>/dev/null)"; then
+      if printf '%s\n' "${out}" | awk -v p="${port}" '
+        /^tcp/ && ($6 == "LISTEN" || $NF == "LISTEN") {
+          addr = $4
+          sub(/.*:/, "", addr)
+          if (addr == p) { found = 1; exit 0 }
+        }
+        END { exit (found ? 0 : 1) }
+      '; then
+        return 0
+      fi
+      return 1
+    fi
+  fi
+
+  if command -v lsof >/dev/null 2>&1; then
+    local lsof_rc=0
+    local lsof_err_file
+    lsof_err_file="$(mktemp)"
+    out="$(lsof -nP -iTCP:"${port}" -sTCP:LISTEN 2>"${lsof_err_file}")" || lsof_rc=$?
+    local lsof_err
+    lsof_err="$(cat "${lsof_err_file}")"
+    rm -f "${lsof_err_file}"
+    if [[ "${lsof_rc}" -eq 0 && -n "${out}" ]]; then
+      return 0
+    fi
+    if [[ "${lsof_rc}" -eq 1 && -z "${lsof_err}" ]]; then
+      return 1
+    fi
+  fi
+
+  proc_net_tcp_port_in_use "${port}"
+}
+
+resolve_proxy_listeners() {
+  local service_file="$1"
+  local env_file="$2"
+  local http_override="$3"
+  local tls_override="$4"
+  local port80_busy="${5:-}"
+  local port443_busy="${6:-}"
+
+  local http_addr=""
+  local tls_addr=""
+  local has_http=0
+  local has_tls=0
+  local has_explicit=0
+
+  if [[ -n "${http_override}" ]]; then
+    http_addr="${http_override}"
+    has_http=1
+    has_explicit=1
+  else
+    local env_http unit_http
+    env_http="$(read_env_value "${env_file}" "WEBCASA_HTTP_ADDRESS")"
+    if [[ -n "${env_http}" ]]; then
+      http_addr="${env_http}"
+      has_http=1
+      has_explicit=1
+    else
+      unit_http="$(extract_unit_flag "${service_file}" "--address")"
+      if [[ -n "${unit_http}" ]]; then
+        http_addr="${unit_http}"
+        has_http=1
+      fi
+    fi
+  fi
+
+  if [[ -n "${tls_override}" ]]; then
+    has_tls=1
+    has_explicit=1
+    if is_tls_disabled_value "${tls_override}"; then
+      tls_addr=""
+    else
+      tls_addr="${tls_override}"
+    fi
+  else
+    local env_tls env_tls_disabled unit_tls
+    env_tls="$(read_env_value "${env_file}" "WEBCASA_TLS_ADDRESS")"
+    env_tls_disabled="$(read_env_value "${env_file}" "WEBCASA_INSTALL_TLS_DISABLED")"
+    if [[ -n "${env_tls}" ]]; then
+      has_tls=1
+      has_explicit=1
+      if is_tls_disabled_value "${env_tls}"; then
+        tls_addr=""
+      else
+        tls_addr="${env_tls}"
+      fi
+    elif is_truthy_flag "${env_tls_disabled}"; then
+      has_tls=1
+      has_explicit=1
+      tls_addr=""
+    else
+      unit_tls="$(extract_unit_flag "${service_file}" "--tls-address")"
+      if [[ -n "${unit_tls}" ]]; then
+        if is_tls_disabled_value "${unit_tls}"; then
+          tls_addr=""
+        else
+          tls_addr="${unit_tls}"
+        fi
+        has_tls=1
+      fi
+    fi
+  fi
+
+  local mode=""
+  local busy_ports=""
+  if [[ "${has_http}" -eq 1 || "${has_tls}" -eq 1 ]]; then
+    if [[ "${has_http}" -eq 0 ]]; then
+      http_addr="0.0.0.0:8080"
+    fi
+    if [[ "${has_explicit}" -eq 1 ]]; then
+      mode="explicit"
+    else
+      mode="preserved"
+    fi
+  elif [[ -f "${service_file}" ]]; then
+    http_addr="0.0.0.0:8080"
+    tls_addr=""
+    mode="upgrade_default"
+  else
+    local p80=0 p443=0
+    if [[ -n "${port80_busy}" ]]; then
+      p80="${port80_busy}"
+    elif port_is_in_use 80; then
+      p80=1
+    else
+      local rc=$?
+      if [[ "${rc}" -eq 2 ]]; then
+        p80=1
+      fi
+    fi
+    if [[ -n "${port443_busy}" ]]; then
+      p443="${port443_busy}"
+    elif port_is_in_use 443; then
+      p443=1
+    else
+      local rc=$?
+      if [[ "${rc}" -eq 2 ]]; then
+        p443=1
+      fi
+    fi
+
+    if [[ "${p80}" -eq 0 && "${p443}" -eq 0 ]]; then
+      http_addr="0.0.0.0:80"
+      tls_addr="0.0.0.0:443"
+      mode="auto_tls"
+    else
+      http_addr="0.0.0.0:8080"
+      tls_addr=""
+      mode="fallback"
+      if [[ "${p80}" -ne 0 && "${p443}" -ne 0 ]]; then
+        busy_ports="80, 443"
+      elif [[ "${p80}" -ne 0 ]]; then
+        busy_ports="80"
+      else
+        busy_ports="443"
+      fi
+    fi
+  fi
+
+  printf '%s\n%s\n%s\n%s\n' "${http_addr}" "${tls_addr}" "${mode}" "${busy_ports}"
 }
 
 validate_host_port() {
@@ -184,10 +641,23 @@ render_systemd_unit() {
   local public_console_address="$4"
   local data_dir="$5"
   local env_file="$6"
+  local http_address="${7:-0.0.0.0:8080}"
+  local tls_address="${8:-}"
+  local extra_service_lines="${9:-}"
+  local extra_exec_args="${10:-}"
 
   local unit_deps="network-online.target"
   if [[ "${profile}" == "full" ]]; then
     unit_deps="network-online.target docker.service"
+  fi
+
+  local exec_start="${install_bin} serve --profile ${profile} --console-admin-address ${console_address} --console-address ${public_console_address} --address ${http_address}"
+  if [[ -n "${tls_address}" ]]; then
+    exec_start="${exec_start} --tls-address ${tls_address}"
+  fi
+  exec_start="${exec_start} --data-dir ${data_dir}"
+  if [[ -n "${extra_exec_args}" ]]; then
+    exec_start="${exec_start} ${extra_exec_args}"
   fi
 
   cat <<UNIT
@@ -203,7 +673,20 @@ Wants=${unit_deps}
 Type=simple
 Environment=TEMPS_DATA_DIR=${data_dir}
 EnvironmentFile=-${env_file}
-ExecStart=${install_bin} serve --profile ${profile} --console-admin-address ${console_address} --console-address ${public_console_address} --address 0.0.0.0:8080 --data-dir ${data_dir}
+UNIT
+  if [[ -n "${extra_service_lines}" ]]; then
+    printf '%s\n' "${extra_service_lines}"
+  fi
+  if is_privileged_port_address "${http_address}" || is_privileged_port_address "${tls_address}"; then
+    if ! printf '%s\n' "${extra_service_lines}" | grep -q '^AmbientCapabilities='; then
+      echo "AmbientCapabilities=CAP_NET_BIND_SERVICE"
+    fi
+    if ! printf '%s\n' "${extra_service_lines}" | grep -q '^CapabilityBoundingSet='; then
+      echo "CapabilityBoundingSet=CAP_NET_BIND_SERVICE"
+    fi
+  fi
+  cat <<UNIT_TAIL
+ExecStart=${exec_start}
 Restart=on-failure
 RestartSec=3
 TimeoutStopSec=30
@@ -211,7 +694,64 @@ LimitNOFILE=65536
 
 [Install]
 WantedBy=multi-user.target
-UNIT
+UNIT_TAIL
+}
+
+update_systemd_unit() {
+  local service_file="$1"
+  local install_bin="$2"
+  local has_explicit_override="$3"
+  local profile="$4"
+  local console_address="$5"
+  local public_console_address="$6"
+  local data_dir="$7"
+  local env_file="$8"
+  local http_address="$9"
+  local tls_address="${10}"
+  local tmp_dir="${11}"
+
+  if should_preserve_existing_unit "${service_file}" "${install_bin}" "${has_explicit_override}"; then
+    printf 'preserved\n\n'
+    return 0
+  fi
+
+  local extra_service_lines=""
+  local extra_exec_args=""
+  if [[ -f "${service_file}" ]]; then
+    extra_service_lines="$(extract_extra_unit_service_lines "${service_file}" "${env_file}")"
+    extra_exec_args="$(extract_extra_exec_args "${service_file}")"
+  fi
+
+  local rendered_unit_file
+  rendered_unit_file="$(mktemp "${tmp_dir}/webcasa.service.XXXXXX")"
+  render_systemd_unit \
+    "${install_bin}" \
+    "${profile}" \
+    "${console_address}" \
+    "${public_console_address}" \
+    "${data_dir}" \
+    "${env_file}" \
+    "${http_address}" \
+    "${tls_address}" \
+    "${extra_service_lines}" \
+    "${extra_exec_args}" > "${rendered_unit_file}"
+
+  local unit_backup_file=""
+  if [[ -f "${service_file}" ]] && ! cmp -s "${service_file}" "${rendered_unit_file}"; then
+    unit_backup_file="${service_file}.bak.$(date +%Y%m%d%H%M%S)"
+    if [[ -e "${unit_backup_file}" ]]; then
+      unit_backup_file="${unit_backup_file}.$$"
+    fi
+    cp -a "${service_file}" "${unit_backup_file}"
+  fi
+
+  install -m 0644 "${rendered_unit_file}" "${service_file}"
+  rm -f "${rendered_unit_file}"
+  if [[ -n "${unit_backup_file}" ]]; then
+    printf 'updated\n%s\n' "${unit_backup_file}"
+  else
+    printf 'written\n\n'
+  fi
 }
 
 render_bootstrap_dropin() {
@@ -229,11 +769,21 @@ DROPIN
 
 main() {
   local INSTALL_BIN="/usr/local/bin/webcasa"
-  local DATA_DIR="${WEBCASA_DATA_DIR:-/var/lib/webcasa}"
   local CONFIG_DIR="/etc/webcasa"
   local ENV_FILE="${CONFIG_DIR}/webcasa.env"
   local SERVICE_FILE="/etc/systemd/system/webcasa.service"
   local REPO="${WEBCASA_REPO:-web-casa/webcasa}"
+
+  local DATA_DIR="${WEBCASA_DATA_DIR:-}"
+  if [[ -z "${DATA_DIR}" ]]; then
+    DATA_DIR="$(read_env_value "${ENV_FILE}" "WEBCASA_DATA_DIR")"
+  fi
+  if [[ -z "${DATA_DIR}" ]]; then
+    DATA_DIR="$(extract_unit_flag "${SERVICE_FILE}" "--data-dir")"
+  fi
+  if [[ -z "${DATA_DIR}" ]]; then
+    DATA_DIR="/var/lib/webcasa"
+  fi
 
   if [[ "${EUID}" -ne 0 ]]; then
     echo "Please run as root (e.g. via sudo)." >&2
@@ -351,6 +901,47 @@ main() {
     PUBLIC_PROBE_HOST="127.0.0.1"
   fi
 
+  local LISTENER_INFO=()
+  while IFS= read -r line; do
+    LISTENER_INFO+=("${line}")
+  done < <(resolve_proxy_listeners \
+    "${SERVICE_FILE}" \
+    "${ENV_FILE}" \
+    "${WEBCASA_HTTP_ADDRESS:-}" \
+    "${WEBCASA_TLS_ADDRESS:-}")
+  local HTTP_ADDRESS="${LISTENER_INFO[0]}"
+  local TLS_ADDRESS="${LISTENER_INFO[1]:-}"
+  local LISTENER_MODE="${LISTENER_INFO[2]}"
+  local BUSY_PORTS="${LISTENER_INFO[3]:-}"
+
+  validate_host_port "WEBCASA_HTTP_ADDRESS" "${HTTP_ADDRESS}"
+  if [[ -n "${TLS_ADDRESS}" ]]; then
+    validate_host_port "WEBCASA_TLS_ADDRESS" "${TLS_ADDRESS}"
+    if [[ "${TLS_ADDRESS}" == "${HTTP_ADDRESS}" ]]; then
+      echo "WEBCASA_TLS_ADDRESS must differ from WEBCASA_HTTP_ADDRESS (${HTTP_ADDRESS})." >&2
+      exit 1
+    fi
+  fi
+  local HTTP_PORT="$((10#${HTTP_ADDRESS##*:}))"
+
+  local HAS_EXPLICIT_UNIT_OVERRIDE=0
+  if [[ -n "${WEBCASA_PROFILE:-}" \
+    || -n "${WEBCASA_HTTP_ADDRESS:-}" \
+    || -n "${WEBCASA_TLS_ADDRESS:-}" \
+    || -n "${WEBCASA_CONSOLE_ADDRESS:-}" \
+    || -n "${WEBCASA_PUBLIC_CONSOLE_ADDRESS:-}" \
+    || -n "${WEBCASA_DATA_DIR:-}" \
+    || ( -n "${WEBCASA_REWRITE_UNIT:-}" && "${WEBCASA_REWRITE_UNIT}" != "0" && "${WEBCASA_REWRITE_UNIT}" != "false" ) ]]; then
+    HAS_EXPLICIT_UNIT_OVERRIDE=1
+  fi
+
+  local HAD_CUSTOM_UNIT=0
+  if [[ -f "${SERVICE_FILE}" ]]; then
+    if unit_has_custom_directives "${SERVICE_FILE}" "${ENV_FILE}"; then
+      HAD_CUSTOM_UNIT=1
+    fi
+  fi
+
   local ARCH ASSET_ARCH
   ARCH="$(uname -m)"
   case "${ARCH}" in
@@ -457,15 +1048,27 @@ main() {
   upsert_env_value "${ENV_FILE}" "WEBCASA_PROFILE" "${PROFILE}"
   upsert_env_value "${ENV_FILE}" "WEBCASA_CONSOLE_ADDRESS" "${CONSOLE_ADDRESS}"
   upsert_env_value "${ENV_FILE}" "WEBCASA_PUBLIC_CONSOLE_ADDRESS" "${PUBLIC_CONSOLE_ADDRESS}"
+  upsert_env_value "${ENV_FILE}" "WEBCASA_DATA_DIR" "${DATA_DIR}"
+  upsert_env_value "${ENV_FILE}" "WEBCASA_HTTP_ADDRESS" "${HTTP_ADDRESS}"
+  persist_tls_listener_env "${ENV_FILE}" "${TLS_ADDRESS}"
 
-  render_systemd_unit \
+  local UNIT_UPDATE_INFO=()
+  while IFS= read -r line; do
+    UNIT_UPDATE_INFO+=("${line}")
+  done < <(update_systemd_unit \
+    "${SERVICE_FILE}" \
     "${INSTALL_BIN}" \
+    "${HAS_EXPLICIT_UNIT_OVERRIDE}" \
     "${PROFILE}" \
     "${CONSOLE_ADDRESS}" \
     "${PUBLIC_CONSOLE_ADDRESS}" \
     "${DATA_DIR}" \
-    "${ENV_FILE}" > "${SERVICE_FILE}"
-  chmod 0644 "${SERVICE_FILE}"
+    "${ENV_FILE}" \
+    "${HTTP_ADDRESS}" \
+    "${TLS_ADDRESS}" \
+    "${TMP_DIR}")
+  local UNIT_ACTION="${UNIT_UPDATE_INFO[0]}"
+  local UNIT_BACKUP_FILE="${UNIT_UPDATE_INFO[1]:-}"
 
   if [[ -n "${BOOTSTRAP_EMAIL}" && -n "${BOOTSTRAP_PW_FILE}" ]]; then
     mkdir -p "${BOOTSTRAP_DROPIN_DIR}"
@@ -494,7 +1097,35 @@ main() {
   fi
 
   echo "Web.Casa installed to ${INSTALL_BIN} (profile: ${PROFILE}, data dir: ${DATA_DIR})."
+  if [[ -n "${TLS_ADDRESS}" ]]; then
+    echo "Proxy listeners: HTTP ${HTTP_ADDRESS}, HTTPS ${TLS_ADDRESS} (mode: ${LISTENER_MODE})."
+  else
+    echo "Proxy listener: HTTP ${HTTP_ADDRESS}, HTTPS disabled (mode: ${LISTENER_MODE})."
+  fi
   echo "Service webcasa.service is active and ready (admin: http://${PROBE_HOST}:${CONSOLE_PORT}, public health: http://${PUBLIC_PROBE_HOST}:${PUBLIC_PORT}/readyz)"
+  if [[ "${LISTENER_MODE}" == "auto_tls" ]]; then
+    echo "Direct automatic HTTPS is enabled on ${TLS_ADDRESS} (HTTP redirect on ${HTTP_ADDRESS})."
+  elif [[ "${LISTENER_MODE}" == "fallback" ]]; then
+    echo ""
+    echo "IMPORTANT: Port(s) ${BUSY_PORTS} already in use; direct HTTPS was NOT enabled."
+    echo "Web.Casa is listening on HTTP ${HTTP_ADDRESS} instead. Choose one option:"
+    echo "  1) Reverse proxy from your existing Nginx/Caddy to http://127.0.0.1:${HTTP_PORT}"
+    echo "     (and admin console via SSH tunnel or loopback reverse proxy)."
+    echo "  2) Free port(s) ${BUSY_PORTS}, then enable direct HTTPS via drop-in"
+    echo "     /etc/systemd/system/webcasa.service.d/override.conf or re-run with:"
+    echo "     WEBCASA_HTTP_ADDRESS=0.0.0.0:80 WEBCASA_TLS_ADDRESS=0.0.0.0:443"
+    echo ""
+  fi
+  if [[ "${UNIT_ACTION}" == "preserved" ]]; then
+    echo "Existing systemd unit preserved unchanged: ${SERVICE_FILE}."
+    echo "Tip: pass WEBCASA_REWRITE_UNIT=1 or manage persistent overrides in /etc/systemd/system/webcasa.service.d/override.conf."
+  elif [[ -n "${UNIT_BACKUP_FILE}" ]]; then
+    echo "Existing systemd unit backed up to ${UNIT_BACKUP_FILE}."
+    if [[ "${HAD_CUSTOM_UNIT}" -eq 1 ]]; then
+      echo "Existing [Service] directives and custom ExecStart flags were preserved."
+    fi
+    echo "Tip: manage persistent overrides in /etc/systemd/system/webcasa.service.d/override.conf (never modified by install.sh)."
+  fi
   if [[ -n "${GENERATED_PW}" ]]; then
     echo "Initial admin created (change immediately after first sign-in):"
     echo "  Email:    ${BOOTSTRAP_EMAIL}"

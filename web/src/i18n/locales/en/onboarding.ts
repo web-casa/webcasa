@@ -449,6 +449,14 @@ export const enOnboarding = {
     'Direct HTTPS on ports 80 and 443 won’t work until those ports are freed, unless an upstream reverse proxy forwards traffic to Web.Casa.',
   'welcome.host.portsServedByTemps': 'served by Web.Casa',
   'welcome.host.portsFree': 'free on this box',
+  'welcome.host.portsFreeNoTls': 'free, but TLS listener is disabled (HTTP only)',
+  'welcome.host.tlsListenerDisabledTitle': 'HTTPS / TLS listener is not enabled',
+  'welcome.host.tlsListenerDisabledNote':
+    'Ports 80 and 443 are free, but Web.Casa is currently listening on HTTP only (--tls-address is not configured). Automatic HTTPS and HTTP-01 certificate validation are unavailable until you enable --tls-address or place a reverse proxy in front.',
+  'welcome.host.tlsListenerDisabledWithBusyNote':
+    'Ports {{ports}} are in use by another program, and Web.Casa is currently listening on HTTP only (--tls-address is not configured). Automatic HTTPS and HTTP-01 certificate validation are unavailable until you free those ports and configure --tls-address, or terminate TLS at an upstream proxy.',
+  'welcome.host.portsRowTlsDisabledShort':
+    'TLS listener disabled (--tls-address not configured).',
   'welcome.host.internetLabel': 'From the internet',
   'welcome.host.noPublicAddress': 'no public address found',
   'welcome.host.tailscaleLabel': 'Tailscale',

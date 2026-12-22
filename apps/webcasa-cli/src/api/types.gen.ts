@@ -10409,8 +10409,16 @@ export type HostFacts = {
     disk?: DiskFact | null;
     docker: DockerFact;
     hostname?: string | null;
+    /**
+     * Configured HTTP listener address, e.g. `0.0.0.0:80` or `0.0.0.0:8080`.
+     */
+    http_address?: string | null;
     inbound: InboundCheck;
     lan_ip?: string | null;
+    /**
+     * Whether this process runs local Docker workloads (`full` profile) or is control-plane only.
+     */
+    local_workloads_enabled: boolean;
     memory: MemoryFact;
     /**
      * Ports 80 and 443 on this machine.
@@ -10422,6 +10430,14 @@ export type HostFacts = {
      */
     swap_total_bytes: number;
     tailscale: TailscaleFact;
+    /**
+     * Configured TLS listener address, e.g. `0.0.0.0:443`.
+     */
+    tls_address?: string | null;
+    /**
+     * Whether the proxy is configured with a TLS listener (`--tls-address`).
+     */
+    tls_listener_enabled: boolean;
 };
 
 /**
@@ -54805,7 +54821,7 @@ export type ListApprovalsData = {
     path?: never;
     query?: {
         /**
-         * Filter by status (pending|approved|rejected|executed|expired)
+         * Filter by status (pending|approved|rejected|executed|failed|expired)
          */
         status?: string;
         /**
@@ -54877,7 +54893,7 @@ export type ApproveActionErrors = {
 
 export type ApproveActionResponses = {
     /**
-     * Action approved by human browser session and executed
+     * Action approved by human browser session and executed (check status and result.exit_code for remote exit status)
      */
     200: SshActionApprovalView;
 };

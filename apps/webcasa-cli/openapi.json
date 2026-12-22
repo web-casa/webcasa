@@ -20739,6 +20739,13 @@
               "null"
             ]
           },
+          "http_address": {
+            "description": "Configured HTTP listener address, e.g. `0.0.0.0:80` or `0.0.0.0:8080`.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "inbound": {
             "$ref": "#/components/schemas/InboundCheck"
           },
@@ -20747,6 +20754,10 @@
               "string",
               "null"
             ]
+          },
+          "local_workloads_enabled": {
+            "description": "Whether this process runs local Docker workloads (`full` profile) or is control-plane only.",
+            "type": "boolean"
           },
           "memory": {
             "$ref": "#/components/schemas/MemoryFact"
@@ -20772,6 +20783,17 @@
           },
           "tailscale": {
             "$ref": "#/components/schemas/TailscaleFact"
+          },
+          "tls_address": {
+            "description": "Configured TLS listener address, e.g. `0.0.0.0:443`.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "tls_listener_enabled": {
+            "description": "Whether the proxy is configured with a TLS listener (`--tls-address`).",
+            "type": "boolean"
           }
         },
         "required": [
@@ -20781,7 +20803,9 @@
           "docker",
           "ports",
           "tailscale",
-          "inbound"
+          "inbound",
+          "tls_listener_enabled",
+          "local_workloads_enabled"
         ],
         "type": "object"
       },
@@ -96039,7 +96063,7 @@
         "operationId": "list_approvals",
         "parameters": [
           {
-            "description": "Filter by status (pending|approved|rejected|executed|expired)",
+            "description": "Filter by status (pending|approved|rejected|executed|failed|expired)",
             "in": "query",
             "name": "status",
             "required": false,
@@ -96121,7 +96145,7 @@
                 }
               }
             },
-            "description": "Action approved by human browser session and executed"
+            "description": "Action approved by human browser session and executed (check status and result.exit_code for remote exit status)"
           },
           "401": {
             "description": "Unauthorized"

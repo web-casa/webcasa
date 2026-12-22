@@ -126,6 +126,9 @@ export const enBase = {
   'auth.passwordLoginDisabled':
     'Password sign-in is disabled. Use an SSO provider above.',
   'auth.ssoFailed': 'SSO sign-in failed',
+  'auth.loginFailed': 'Login failed',
+  'auth.loginFailedFallback':
+    'Sign in failed. Please check your connection and try again.',
   'auth.loggedInSuccess': 'Logged in successfully',
   'auth.mfaVerifyPrompt': 'Enter your verification code to finish signing in.',
   'auth.mfaSetupPrompt': 'Set up multi-factor authentication to continue.',
@@ -138,6 +141,9 @@ export const enBase = {
     'Password reset by email is not available on this instance.',
   'auth.resetUnavailableHint':
     'Ask your administrator to configure an email provider in Settings, or reset your password on the server.',
+  'auth.resetRequestFailed': 'Could not send reset link',
+  'auth.resetRequestFailedFallback':
+    'Failed to send password reset link. Please try again.',
   'auth.checkEmailTitle': 'Check your email',
   'auth.backToLogin': 'Back to login',
   'auth.resetTitle': 'Set a new password',
@@ -1049,4 +1055,65 @@ export const enBase = {
     'Leave empty to auto-select /opt/webcasa-managed/compose (for root) or $HOME/.local/share/webcasa-managed/compose (for non-root SSH users).',
   'ssh.composeAdvanced.allowPublicPortBindLabel':
     'Allow publishing Compose ports on a public-only SSH host (opt-in). Only enable this if your host firewall restricts ephemeral ports to the Web.Casa control plane.',
+
+  // SSH Approval history, readable summaries & result dialog
+  'ssh.approvalsTitle': 'Remote Action Approvals ({{count}})',
+  'ssh.approvalsPendingBadge': '{{count}} pending',
+  'ssh.approvalsEmptyFilter': 'No remote SSH approvals match this status filter.',
+  'ssh.approvalsPageIndicator': 'Page {{page}} of {{total}}',
+  'ssh.approvalsPrevPage': 'Previous',
+  'ssh.approvalsNextPage': 'Next',
+  'ssh.approval.filter.all': 'All',
+  'ssh.approval.filter.pending': 'Pending',
+  'ssh.approval.filter.approved': 'Approved',
+  'ssh.approval.filter.executed': 'Executed',
+  'ssh.approval.filter.failed': 'Failed',
+  'ssh.approval.filter.rejected': 'Rejected',
+  'ssh.approval.filter.expired': 'Expired',
+  'ssh.approval.status.pending': 'Pending',
+  'ssh.approval.status.approved': 'Approved (executing)',
+  'ssh.approval.status.executed': 'Executed',
+  'ssh.approval.status.failed': 'Failed',
+  'ssh.approval.status.rejected': 'Rejected',
+  'ssh.approval.status.expired': 'Expired',
+  'ssh.approval.serverFallback': 'Server #{{id}}',
+  'ssh.approval.summaryComposeUp': 'Start Compose stack on {{server}} ({{target}})',
+  'ssh.approval.summaryComposeUpWithServices':
+    'Start Compose stack on {{server}} ({{target}}: {{services}})',
+  'ssh.approval.summaryComposeDown': 'Stop Compose stack on {{server}} ({{target}})',
+  'ssh.approval.summaryComposePull': 'Pull Compose images on {{server}} ({{target}})',
+  'ssh.approval.summaryContainerRestart':
+    'Restart container {{container}} on {{server}}',
+  'ssh.approval.summaryContainerLogs':
+    'View logs for container {{container}} on {{server}}',
+  'ssh.approval.summaryContainerLogsTail':
+    'View logs for container {{container}} on {{server}} (last {{tail}} lines)',
+  'ssh.approval.summaryGeneric': 'Run {{action}} on {{server}}',
+  'ssh.approval.rawPayloadToggle': 'View raw payload JSON',
+  'ssh.approval.missingSummaryWarning':
+    'Verifiable target summary is missing; direct approval is disabled.',
+  'ssh.approval.viewResult': 'View result',
+  'ssh.approval.resultDialogTitle': 'Remote Action Result',
+  'ssh.approval.resultDialogDesc':
+    'Execution outcome and captured output for approval {{id}}.',
+  'ssh.approval.exitCode': 'Exit code: {{code}}',
+  'ssh.approval.truncatedNotice':
+    'Output was truncated because it exceeded the maximum capture limit.',
+  'ssh.approval.errorLabel': 'Execution error',
+  'ssh.approval.stdoutLabel': 'Standard output (stdout)',
+  'ssh.approval.containerLogsLabel':
+    'Container log output (visible for this approval only — copy if needed)',
+  'ssh.approval.stderrLabel': 'Standard error (stderr)',
+  'ssh.approval.outputEmpty': 'No output was captured.',
+  'ssh.approval.copyOutput': 'Copy',
+  'ssh.approval.copied': 'Copied',
+  'ssh.approval.toastCopied': 'Copied output to clipboard.',
+  'ssh.approval.toastCopyFailed': 'Failed to copy output to clipboard.',
+  'ssh.approval.toastExecuted': 'Approved and executed remote action.',
+  'ssh.approval.toastFailedWithCode':
+    'Remote action failed (exit code {{code}}): {{reason}}',
+  'ssh.approval.toastFailed': 'Remote action failed: {{reason}}',
+  'ssh.approval.toastRejected': 'Rejected remote action.',
+  'ssh.approval.noResultRecorded': 'No command output was recorded for this approval.',
+  'ssh.approval.defaultFailureReason': 'Command exited with an error.',
 } as const

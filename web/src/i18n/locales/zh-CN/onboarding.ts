@@ -423,6 +423,14 @@ export const zhCNOnboarding = {
     '在释放端口占用前无法直接使用内置 80/443 端口直连，请先释放对应端口或由前置反向代理转发流量。',
   'welcome.host.portsServedByTemps': '正由 Web.Casa 监听',
   'welcome.host.portsFree': '本机空闲可用',
+  'welcome.host.portsFreeNoTls': '端口空闲，但未启用 TLS 监听（仅 HTTP）',
+  'welcome.host.tlsListenerDisabledTitle': '未启用 HTTPS / TLS 监听',
+  'welcome.host.tlsListenerDisabledNote':
+    '80/443 端口空闲，但 Web.Casa 当前仅监听 HTTP（未配置 --tls-address），自动 HTTPS 与 HTTP-01 证书验证暂不可用；请在服务配置中启用 --tls-address 或前置反向代理。',
+  'welcome.host.tlsListenerDisabledWithBusyNote':
+    '端口 {{ports}} 正被其他程序占用，且 Web.Casa 当前仅监听 HTTP（未配置 --tls-address）。在释放端口并启用 --tls-address 或由前置反向代理终结 TLS 前，自动 HTTPS 与 HTTP-01 证书验证暂不可用。',
+  'welcome.host.portsRowTlsDisabledShort':
+    '未启用 TLS 监听（未配置 --tls-address）。',
   'welcome.host.internetLabel': '公网入口',
   'welcome.host.noPublicAddress': '未检测到公网 IP',
   'welcome.host.tailscaleLabel': 'Tailscale',

@@ -8,6 +8,7 @@ import { listDomainsOptions } from '@/api/client/@tanstack/react-query.gen'
 import type { DomainSort } from '@/components/domains/domain-sort'
 import { DomainsManagement } from '@/components/domains/DomainsManagement'
 import { DomainsPqcShieldBanner } from '@/components/domains/DomainsPqcShieldBanner'
+import { DomainsTlsListenerBanner } from '@/components/domains/DomainsTlsListenerBanner'
 import { useBreadcrumbs } from '@/contexts/BreadcrumbContext'
 import { useI18n } from '@/i18n'
 import { useKeyboardShortcut } from '@/hooks/useKeyboardShortcut'
@@ -83,6 +84,7 @@ export function Domains() {
   return (
     <PageContainer innerClassName="space-y-6">
       <div className="space-y-6">
+        <DomainsTlsListenerBanner />
         <DomainsPqcShieldBanner />
         <DomainsManagement
           domains={data?.domains ?? []}

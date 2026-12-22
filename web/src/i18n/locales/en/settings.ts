@@ -702,7 +702,8 @@ export const enSettings = {
   'settings.aiApprovals.stat.pending': 'Pending review',
   'settings.aiApprovals.stat.aiPending': 'AI guarded writes',
   'settings.aiApprovals.stat.sshPending': 'SSH remote actions',
-  'settings.aiApprovals.stat.total': 'Total AI records',
+  'settings.aiApprovals.stat.total': 'Matching approval records',
+  'settings.aiApprovals.stat.totalBreakdown': 'AI: {{ai}} · SSH: {{ssh}}',
   'settings.aiApprovals.filter.all': 'All',
   'settings.aiApprovals.filter.pending': 'Pending',
   'settings.aiApprovals.filter.executed': 'Executed',
@@ -808,6 +809,11 @@ export const enSettings = {
   'domains.pqcShield.allReady': '{{count}} domain(s) compliant',
   'domains.pqcShield.needsAction': '{{count}} domain(s) > 47d',
   'domains.pqcShield.openBtn': 'Open PQC Overview',
+  'domains.tlsListenerDisabled.title': 'Control plane TLS listener is disabled',
+  'domains.tlsListenerDisabled.description':
+    'Web.Casa is currently running in HTTP-only mode (--tls-address is not configured). Automatic HTTPS issuance, HTTP-01 certificate challenges, and direct HTTPS access will not work until you configure --tls-address or terminate TLS in an upstream reverse proxy.',
+  'domains.tlsListenerDisabled.httpAddress':
+    'Current HTTP listener: {{address}}',
   'dashboard.statusBar.security': 'Security Baseline',
   'dashboard.statusBar.aiApprovals': 'AI Approvals Pending',
   'dashboard.statusBar.actionRequired': 'Review',

@@ -7,18 +7,11 @@ services:
     restart: "no"
     network_mode: none
     environment:
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set (put it in a .env file next to docker-compose.yml)}
       CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:?CLICKHOUSE_PASSWORD must be set (put it in a .env file next to docker-compose.yml)}
     command:
       - /bin/sh
       - -ec
       - |
-        case "$$POSTGRES_PASSWORD" in
-          *[!A-Za-z0-9_-]*)
-            echo "POSTGRES_PASSWORD must contain only URL-safe characters: A-Z, a-z, 0-9, underscore, or hyphen" >&2
-            exit 1
-            ;;
-        esac
         case "$$CLICKHOUSE_PASSWORD" in
           *[!A-Za-z0-9_-]*)
             echo "CLICKHOUSE_PASSWORD must contain only URL-safe characters: A-Z, a-z, 0-9, underscore, or hyphen" >&2
@@ -26,115 +19,7 @@ services:
             ;;
         esac
 
-  # PostgreSQL Database (with TimescaleDB + WAL-G for backups)
-  postgres:
-    image: gotempsh/timescaledb-walg:pg18
-    container_name: temps-postgres
-    restart: always
-    environment:
-      POSTGRES_DB: temps
-      POSTGRES_USER: temps
-      # No default: the deployment must supply POSTGRES_PASSWORD (e.g. in a .env
-      # file). Compose fails fast if it is unset, so no known credential ships.
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set (put it in a .env file next to docker-compose.yml)}
-      # TimescaleDB specific settings
-      TIMESCALEDB_TELEMETRY: off
-      # Use SCRAM (not md5) for password hashing and host authentication.
-      POSTGRES_HOST_AUTH_METHOD: scram-sha-256
-      POSTGRES_INITDB_ARGS: "--auth-host=scram-sha-256"
-    depends_on:
-      credential-check:
-        condition: service_completed_successfully
-    ports:
-      # Bind to loopback only — the database is reachable by other services over
-      # the internal temps-network and must not be published to the host's
-      # public interfaces.
-      - "127.0.0.1:5432:5432"
-    volumes:
-      # This image (Spilo/timescaledb-ha based) initialises its cluster at
-      # PGDATA=/home/postgres/pgdata/data, not the stock postgres image's
-      # /var/lib/postgresql/data. Mounting the wrong path silently leaves the
-      # real cluster in the container's writable layer, so every recreation
-      # (image update, `compose down && up`, host reboot) loses all data.
-      - postgres_data:/home/postgres/pgdata/data
-      - postgres_socket:/var/run/postgresql
-    # NOTE: archive_command is NOT set here on purpose.
-    # Command-line parameters take highest priority in PostgreSQL and cannot be
-    # overridden by ALTER SYSTEM. With archive_mode=on and no archive_command
-    # PostgreSQL keeps every WAL segment, so on startup Temps sets it with
-    # ALTER SYSTEM to a command that discards WAL. Control-plane backups are
-    # logical dumps and need no WAL archive; to archive WAL yourself, run
-    # ALTER SYSTEM SET archive_command = '...', then SELECT pg_reload_conf()
-    # (ALTER SYSTEM alone does not apply it) and check it with
-    # SHOW archive_command. Temps leaves a command you set alone.
-    command: >
-      postgres
-      -c wal_level=replica
-      -c archive_mode=on
-      -c archive_timeout=60
-    networks:
-      temps-network:
-        ipv4_address: ${TEMPS_POSTGRES_INTERNAL_IP:-198.18.255.11}
-      # Docker does not realize published ports for containers attached only to
-      # an internal bridge. This dedicated bridge exists solely so the
-      # loopback-bound diagnostic port is actually reachable from the host.
-      temps-host-network:
-    healthcheck:
-      # Authenticated TCP query: unlike pg_isready, this catches a password
-      # mismatch after upgrading an existing data volume.
-      test: ["CMD-SHELL", "PGPASSWORD=\"$$POSTGRES_PASSWORD\" psql -h 127.0.0.1 -U temps -d temps -tAc 'SELECT 1' | grep -qx 1"]
-      interval: 30s
-      timeout: 10s
-      retries: 5
-      start_period: 30s
-
-  # The official Postgres image only applies POSTGRES_PASSWORD while creating
-  # a new data directory. This one-shot service also rotates existing volumes
-  # before Temps starts, preventing an upgrade from retaining the old shipped
-  # password or losing database connectivity.
-  postgres-credential-sync:
-    image: gotempsh/timescaledb-walg:pg18
-    restart: "no"
-    network_mode: none
-    environment:
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set (put it in a .env file next to docker-compose.yml)}
-    depends_on:
-      credential-check:
-        condition: service_completed_successfully
-      postgres:
-        condition: service_started
-    volumes:
-      - postgres_socket:/var/run/postgresql
-    command:
-      - /bin/sh
-      - -ec
-      - |
-        attempts=0
-        until psql -h /var/run/postgresql -U temps -d postgres -tAc 'SELECT 1' >/dev/null 2>&1; do
-          attempts=$$((attempts + 1))
-          if [ "$$attempts" -ge 120 ]; then
-            echo "PostgreSQL did not accept local connections within 120 seconds" >&2
-            exit 1
-          fi
-          sleep 1
-        done
-        umask 077
-        trap 'rm -f /tmp/rotate-password.sql' EXIT
-        printf "\\set password '%s'\nSET password_encryption = 'scram-sha-256';\nALTER ROLE temps WITH PASSWORD :'password';\n" "$$POSTGRES_PASSWORD" > /tmp/rotate-password.sql
-        # A new image briefly starts an initialization postmaster and then
-        # replaces it with the final server. If that handoff races this command,
-        # retry the idempotent role update instead of failing first startup.
-        rotate_attempts=0
-        until psql -v ON_ERROR_STOP=1 -h /var/run/postgresql -U temps -d postgres -f /tmp/rotate-password.sql; do
-          rotate_attempts=$$((rotate_attempts + 1))
-          if [ "$$rotate_attempts" -ge 120 ]; then
-            echo "PostgreSQL password synchronization did not complete within 120 seconds" >&2
-            exit 1
-          fi
-          sleep 1
-        done
-
-  # ClickHouse analytics and OpenTelemetry backend
+  # ClickHouse analytics and OpenTelemetry backend (optional analytics store)
   clickhouse:
     image: clickhouse/clickhouse-server:26.8.36.3-alpine
     container_name: temps-clickhouse
@@ -172,8 +57,6 @@ services:
       start_period: 30s
 
   # Temps Application
-  # The image bundles the tracked GeoLite2 City database outside /app/data so
-  # it remains available when an existing persistent volume is mounted.
   temps:
     build:
       context: .
@@ -184,17 +67,38 @@ services:
     # deployments, but the process remains the image's non-root user.
     group_add:
       - ${DOCKER_GID:?DOCKER_GID must be the group ID that owns /var/run/docker.sock}
+    # Override Dockerfile's default CMD so listeners match the private control
+    # network expected by `temps-ingress` and `temps-admin-ingress`.
+    # The control plane uses the embedded Turso database automatically at
+    # `<data_dir>/data/webcasa.db` (`/app/data/data/webcasa.db` on `temps_data`).
+    command:
+      - serve
+      - --profile
+      - ${TEMPS_PROFILE:-full}
+      - --address
+      - ${TEMPS_CONTROL_INTERNAL_IP:-198.18.255.10}:3000
+      - --tls-address
+      - ${TEMPS_CONTROL_INTERNAL_IP:-198.18.255.10}:3443
+      - --console-address
+      - ${TEMPS_CONTROL_INTERNAL_IP:-198.18.255.10}:9000
+      - --console-admin-address
+      - ${TEMPS_CONTROL_INTERNAL_IP:-198.18.255.10}:9001
+      - --data-dir
+      - /app/data
     environment:
       # Select Docker-internal endpoint resolution for managed workloads.
       TEMPS_EXECUTION_ENV: docker
       TEMPS_NETWORK_NAME: ${TEMPS_NETWORK_NAME:-temps-docker-workloads}
 
-      # Database configuration (password sourced from the same env var as postgres)
-      TEMPS_DATABASE_URL: postgresql://temps:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}@${TEMPS_POSTGRES_INTERNAL_IP:-198.18.255.11}:5432/temps
+      # Control-plane storage: Web.Casa 2.0 uses embedded Turso by default and
+      # rejects legacy PostgreSQL URLs. Omit TEMPS_DATABASE_URL so the server
+      # initializes and persists `/app/data/data/webcasa.db` in `temps_data`.
 
       # Bind only to the private control-network address. Static addresses are
       # used because Docker DNS queries from a dual-network container can be
       # confused by a workload claiming the same alias as a private service.
+      # `temps-ingress` publishes the HTTP/TLS listeners on host loopback
+      # ports 3000/3443 by default (or 0.0.0.0:80/443 when overridden).
       TEMPS_ADDRESS: ${TEMPS_CONTROL_INTERNAL_IP:-198.18.255.10}:3000
       TEMPS_TLS_ADDRESS: ${TEMPS_CONTROL_INTERNAL_IP:-198.18.255.10}:3443
       TEMPS_CONSOLE_ADDRESS: ${TEMPS_CONTROL_INTERNAL_IP:-198.18.255.10}:9000
@@ -231,10 +135,6 @@ services:
       # Optional: Mount local GeoLite2 ASN database (hosting/VPS-provider detection)
       # - ./GeoLite2-ASN.mmdb:/app/data/GeoLite2-ASN.mmdb:ro
     depends_on:
-      postgres:
-        condition: service_healthy
-      postgres-credential-sync:
-        condition: service_completed_successfully
       clickhouse:
         condition: service_healthy
     networks:
@@ -278,9 +178,14 @@ services:
       TEMPS_INGRESS_MODE: public
       TEMPS_INGRESS_LISTEN_IP: ${TEMPS_PUBLIC_INGRESS_IP:-198.20.255.10}
     ports:
-      - "127.0.0.1:3000:3000"
-      - "127.0.0.1:3443:3443"
-      - "127.0.0.1:9000:9000"
+      # Bind public listeners to host loopback on unprivileged ports by default
+      # so they do not collide with host reverse proxies or privileged ports
+      # 80/443 (including CI runners). Operators who want direct public 80/443
+      # can set TEMPS_INGRESS_BIND=0.0.0.0, TEMPS_HTTP_PORT=80, and
+      # TEMPS_HTTPS_PORT=443.
+      - "${TEMPS_INGRESS_BIND:-127.0.0.1}:${TEMPS_HTTP_PORT:-3000}:3000"
+      - "${TEMPS_INGRESS_BIND:-127.0.0.1}:${TEMPS_HTTPS_PORT:-3443}:3443"
+      - "127.0.0.1:${TEMPS_CONSOLE_PORT:-9000}:9000"
     networks:
       temps-network:
       temps-app-network:
@@ -334,12 +239,10 @@ services:
       start_period: 5s
 
 volumes:
-  postgres_data:
-    driver: local
-  postgres_socket:
-    driver: local
   clickhouse_data:
     driver: local
+  # Persists control-plane state including the embedded Turso database
+  # (`/app/data/data/webcasa.db`), encryption keys, and runtime data.
   temps_data:
     driver: local
 
@@ -370,7 +273,7 @@ networks:
   temps-host-network:
     # Docker Engine does not install host port mappings for a container that is
     # attached only to an internal bridge. This non-internal bridge enables the
-    # explicitly loopback-bound PostgreSQL and ClickHouse diagnostic ports,
+    # explicitly loopback-bound ClickHouse diagnostic port,
     # while disabling direct container-to-container traffic on the bridge.
     driver: bridge
     driver_opts:

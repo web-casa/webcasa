@@ -10,6 +10,7 @@ import {
   emailStatusOptions,
   loginMutation,
 } from '@/api/client/@tanstack/react-query.gen'
+import type { ProblemDetails } from '@/api/client/types.gen'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { AlertCircle } from 'lucide-react'
 import { useMemo, useState } from 'react'
@@ -17,6 +18,8 @@ import { toast } from 'sonner'
 import { useNavigate, useSearchParams } from 'react-router'
 import { useAuth } from '@/contexts/AuthContext'
 import { usePageTitle } from '@/hooks/usePageTitle'
+import { problemDetail } from '@/lib/api-problem'
+import { announceMutationFailure } from '@/lib/mutation-error-toast'
 import { consumeReturnTo, goToReturnTo } from '@/lib/return-to'
 
 /**
@@ -78,6 +81,7 @@ export const Login = () => {
   const [captchaRequired, setCaptchaRequired] = useState(false)
   const [captchaReady, setCaptchaReady] = useState(true)
   const [captchaRefreshKey, setCaptchaRefreshKey] = useState(0)
+  const [loginError, setLoginError] = useState<string | null>(null)
 
   const oidcError = useMemo(() => {
     if (searchParams.get('error') !== 'oidc_failed') {
@@ -95,13 +99,19 @@ export const Login = () => {
   const login = useMutation({
     ...loginMutation(),
     meta: {
-      errorTitle: 'Login failed',
+      errorTitle: t('auth.loginFailed'),
     },
-    onError: () => {
+    onError: (error, _variables, _onMutateResult, context) => {
+      // A per-mutation onError replaces the app-wide default one, so surface
+      // the failure both via toast and inline inside the login form.
+      const problem = error as unknown as ProblemDetails
+      setLoginError(problemDetail(error, t('auth.loginFailedFallback')))
+      announceMutationFailure(problem, context)
       setCaptchaPayload(null)
       setCaptchaRefreshKey((k) => k + 1)
     },
     onSuccess: async (data) => {
+      setLoginError(null)
       if (data.password_change_required) {
         navigate('/auth/change-password', { replace: true })
         return
@@ -136,6 +146,7 @@ export const Login = () => {
     if (captchaRequired && !captchaPayload) {
       return
     }
+    setLoginError(null)
     login.mutate({
       body: {
         ...data,
@@ -173,6 +184,8 @@ export const Login = () => {
             emailStatus?.password_reset_available ?? false
           }
           submitDisabled={captchaRequired && !captchaReady}
+          errorMessage={loginError}
+          onErrorDismiss={() => setLoginError(null)}
           captchaSlot={
             <AltchaWidget
               refreshKey={captchaRefreshKey}

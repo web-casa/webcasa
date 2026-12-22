@@ -20,12 +20,15 @@ import {
   emailStatusOptions,
   requestPasswordResetMutation,
 } from '@/api/client/@tanstack/react-query.gen'
+import type { ProblemDetails } from '@/api/client/types.gen'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { AlertCircle, ArrowLeft, Loader2, MailCheck } from 'lucide-react'
 import { useForm } from 'react-hook-form'
 import { Link } from 'react-router'
 import { z } from 'zod'
+import { problemDetail } from '@/lib/api-problem'
+import { announceMutationFailure } from '@/lib/mutation-error-toast'
 import { signInEmailSchema } from '@/lib/sign-in-email'
 import { usePageTitle } from '@/hooks/usePageTitle'
 
@@ -53,6 +56,7 @@ export const ForgotPassword = () => {
   const [captchaRequired, setCaptchaRequired] = useState(false)
   const [captchaReady, setCaptchaReady] = useState(true)
   const [captchaRefreshKey, setCaptchaRefreshKey] = useState(0)
+  const [submitError, setSubmitError] = useState<string | null>(null)
 
   const canSubmit = emailAvailable && (!captchaRequired || captchaReady)
 
@@ -62,23 +66,33 @@ export const ForgotPassword = () => {
   })
 
   // The request endpoint is enumeration-safe: it returns 200 whether or
-  // not the account exists. The only error path is 503 (email provider
-  // not configured), which the global mutation handler toasts — and we
-  // also pre-gate the form on `resetAvailable` so it rarely fires.
+  // not the account exists, but can still fail (e.g. 503 when email is
+  // unconfigured, captcha rejection, rate limiting, or network/5xx errors).
+  // A per-mutation onError replaces the app-wide default handler, so we
+  // announce the failure explicitly and surface an inline alert.
   const requestReset = useMutation({
     ...requestPasswordResetMutation(),
-    meta: { errorTitle: 'Could not send reset link' },
-    onError: () => {
+    meta: { errorTitle: t('auth.resetRequestFailed') },
+    onError: (error, _variables, _onMutateResult, context) => {
+      const problem = error as unknown as ProblemDetails
+      setSubmitError(problemDetail(error, t('auth.resetRequestFailedFallback')))
+      announceMutationFailure(problem, context)
       setCaptchaPayload(null)
       setCaptchaRefreshKey((k) => k + 1)
     },
+    onSuccess: () => {
+      setSubmitError(null)
+    },
   })
 
-  const handleSubmit = async (data: ForgotPasswordFormData) => {
+  // `mutate`, not `mutateAsync`: rejected requests are reported by `onError`
+  // above and must not escape as an unhandled promise rejection.
+  const handleSubmit = (data: ForgotPasswordFormData) => {
     if (captchaRequired && !captchaPayload) {
       return
     }
-    await requestReset.mutateAsync({
+    setSubmitError(null)
+    requestReset.mutate({
       body: {
         email: data.email,
         ...(captchaPayload ? { captcha_payload: captchaPayload } : {}),
@@ -134,6 +148,14 @@ export const ForgotPassword = () => {
             </Alert>
           )}
 
+          {submitError && (
+            <Alert variant="destructive" role="alert">
+              <AlertCircle className="h-4 w-4" />
+              <AlertTitle>{t('auth.resetRequestFailed')}</AlertTitle>
+              <AlertDescription>{submitError}</AlertDescription>
+            </Alert>
+          )}
+
           <Form {...form}>
             <form
               onSubmit={form.handleSubmit(handleSubmit)}
@@ -152,6 +174,10 @@ export const ForgotPassword = () => {
                         autoComplete="email"
                         disabled={requestReset.isPending || !emailAvailable}
                         {...field}
+                        onChange={(e) => {
+                          setSubmitError(null)
+                          field.onChange(e)
+                        }}
                       />
                     </FormControl>
                     <FormMessage />

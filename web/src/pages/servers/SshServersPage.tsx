@@ -37,6 +37,7 @@ import {
 } from '@webcasa/ui'
 import {
   CheckCircle2,
+  Eye,
   KeyRound,
   Network,
   PlugZap,
@@ -49,10 +50,15 @@ import {
   XCircle,
 } from 'lucide-react'
 import { toast } from 'sonner'
+import { SshApprovalResultDialog } from '@/components/servers/SshApprovalResultDialog'
 import { useBreadcrumbs } from '@/contexts/BreadcrumbContext'
 import { usePageTitle } from '@/hooks/usePageTitle'
 import { useSensitiveActionVerification } from '@/hooks/useSensitiveActionVerification'
 import { useI18n } from '@/i18n'
+import {
+  formatSshApprovalSummary,
+  isSshApprovalFailed,
+} from '@/lib/ssh-approval-format'
 
 export interface RemoteContainerSummary {
   id: string
@@ -199,6 +205,20 @@ function formatBytes(bytes: number): string {
   return `${val.toFixed(val >= 10 || idx === 0 ? 0 : 1)} ${units[idx]}`
 }
 
+const APPROVALS_PAGE_SIZE = 20
+
+const APPROVAL_STATUS_FILTERS = [
+  'all',
+  'pending',
+  'approved',
+  'executed',
+  'failed',
+  'rejected',
+  'expired',
+] as const
+
+type ApprovalStatusFilter = (typeof APPROVAL_STATUS_FILTERS)[number]
+
 function statusVariant(
   status: string
 ): 'default' | 'secondary' | 'destructive' | 'outline' {
@@ -210,6 +230,7 @@ function statusVariant(
     case 'offline':
     case 'auth_failed':
     case 'host_key_mismatch':
+    case 'failed':
     case 'rejected':
     case 'expired':
       return 'destructive'
@@ -243,6 +264,10 @@ export function SshServersPage({ apiBase = '/api' }: SshServersPageProps) {
 
   const [servers, setServers] = useState<SshServerView[]>([])
   const [approvals, setApprovals] = useState<SshActionApprovalView[]>([])
+  const [approvalsTotal, setApprovalsTotal] = useState(0)
+  const [approvalsPage, setApprovalsPage] = useState(1)
+  const [pendingApprovalCount, setPendingApprovalCount] = useState(0)
+  const [approvalsLoading, setApprovalsLoading] = useState(false)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [inspectingId, setInspectingId] = useState<number | null>(null)
@@ -263,6 +288,10 @@ export function SshServersPage({ apiBase = '/api' }: SshServersPageProps) {
   const [processingApprovalId, setProcessingApprovalId] = useState<
     string | null
   >(null)
+  const [approvalStatusFilter, setApprovalStatusFilter] =
+    useState<ApprovalStatusFilter>('all')
+  const [resultApproval, setResultApproval] =
+    useState<SshActionApprovalView | null>(null)
 
   // Two-phase add server modal state
   const [addOpen, setAddOpen] = useState(false)
@@ -296,6 +325,7 @@ export function SshServersPage({ apiBase = '/api' }: SshServersPageProps) {
   const probeAbortRef = useRef<AbortController | null>(null)
   const testSeqRef = useRef(0)
   const testAbortRef = useRef<AbortController | null>(null)
+  const approvalsSeqRef = useRef(0)
 
   const invalidateConnectionTest = useCallback(() => {
     testSeqRef.current += 1
@@ -448,43 +478,238 @@ export function SshServersPage({ apiBase = '/api' }: SshServersPageProps) {
     }
   }
 
-  const loadAll = useCallback(async () => {
-    setLoading(true)
-    setError(null)
-    try {
-      const [serversRes, approvalsRes] = await Promise.all([
-        fetch(`${apiBase}/ssh-servers?page=1&page_size=100`, {
-          credentials: 'include',
-        }),
-        fetch(`${apiBase}/ssh-servers/approvals?page=1&page_size=50`, {
-          credentials: 'include',
-        }),
-      ])
-      if (!serversRes.ok) {
-        throw new Error(await readProblemDetail(serversRes))
+  const loadServers = useCallback(
+    async (options?: { markLoading?: boolean; signal?: AbortSignal }) => {
+      if (options?.markLoading !== false) {
+        setLoading(true)
+        setError(null)
       }
-      const serversData = (await serversRes.json()) as {
-        items: SshServerView[]
-      }
-      setServers(serversData.items ?? [])
-      if (approvalsRes.ok) {
-        const approvalsData = (await approvalsRes.json()) as {
-          items: SshActionApprovalView[]
+      try {
+        const serversRes = await fetch(`${apiBase}/ssh-servers?page=1&page_size=100`, {
+          credentials: 'include',
+          signal: options?.signal,
+        })
+        if (!serversRes.ok) {
+          throw new Error(await readProblemDetail(serversRes))
         }
-        setApprovals(approvalsData.items ?? [])
+        const serversData = (await serversRes.json()) as {
+          items: SshServerView[]
+        }
+        if (options?.signal?.aborted) return
+        setError(null)
+        setServers(serversData.items ?? [])
+      } catch (err) {
+        if (err instanceof DOMException && err.name === 'AbortError') return
+        if (options?.signal?.aborted) return
+        setError(
+          err instanceof Error ? err.message : 'Failed to load SSH servers'
+        )
+      } finally {
+        if (!options?.signal?.aborted) {
+          setLoading(false)
+        }
       }
-    } catch (err) {
-      setError(
-        err instanceof Error ? err.message : 'Failed to load SSH servers'
-      )
-    } finally {
-      setLoading(false)
+    },
+    [apiBase]
+  )
+
+  const loadApprovals = useCallback(
+    async (
+      filter: ApprovalStatusFilter,
+      page: number,
+      options?: { markLoading?: boolean }
+    ) => {
+      const seq = approvalsSeqRef.current + 1
+      approvalsSeqRef.current = seq
+      if (options?.markLoading !== false) {
+        setApprovalsLoading(true)
+      }
+      try {
+        const statusParam =
+          filter === 'all' ? '' : `status=${encodeURIComponent(filter)}&`
+        const listPromise = fetch(
+          `${apiBase}/ssh-servers/approvals?${statusParam}page=${page}&page_size=${APPROVALS_PAGE_SIZE}`,
+          { credentials: 'include' }
+        )
+        const pendingPromise =
+          filter === 'pending'
+            ? null
+            : fetch(
+                `${apiBase}/ssh-servers/approvals?status=pending&page=1&page_size=1`,
+                { credentials: 'include' }
+              )
+
+        const [approvalsRes, pendingRes] = await Promise.all([
+          listPromise,
+          pendingPromise,
+        ])
+        if (approvalsSeqRef.current !== seq) return
+
+        if (approvalsRes.ok) {
+          const approvalsData = (await approvalsRes.json()) as {
+            items?: SshActionApprovalView[]
+            total?: number
+          }
+          if (approvalsSeqRef.current !== seq) return
+          const items = approvalsData.items ?? []
+          const total =
+            typeof approvalsData.total === 'number'
+              ? approvalsData.total
+              : items.length
+          setApprovals(items)
+          setApprovalsTotal(total)
+          if (filter === 'pending') {
+            setPendingApprovalCount(total)
+          }
+          if (items.length === 0 && total > 0 && page > 1) {
+            setApprovalsPage(Math.max(1, Math.ceil(total / APPROVALS_PAGE_SIZE)))
+          }
+        }
+
+        if (pendingRes?.ok) {
+          const pendingData = (await pendingRes.json()) as {
+            items?: SshActionApprovalView[]
+            total?: number
+          }
+          if (approvalsSeqRef.current !== seq) return
+          const pendingTotal =
+            typeof pendingData.total === 'number'
+              ? pendingData.total
+              : (pendingData.items?.length ?? 0)
+          setPendingApprovalCount(pendingTotal)
+        }
+      } finally {
+        if (approvalsSeqRef.current === seq) {
+          setApprovalsLoading(false)
+        }
+      }
+    },
+    [apiBase]
+  )
+
+  const loadAll = useCallback(async () => {
+    await Promise.all([
+      loadServers(),
+      loadApprovals(approvalStatusFilter, approvalsPage),
+    ])
+  }, [loadServers, loadApprovals, approvalStatusFilter, approvalsPage])
+
+  useEffect(() => {
+    const controller = new AbortController()
+    void (async () => {
+      try {
+        const serversRes = await fetch(
+          `${apiBase}/ssh-servers?page=1&page_size=100`,
+          {
+            credentials: 'include',
+            signal: controller.signal,
+          }
+        )
+        if (!serversRes.ok) {
+          throw new Error(await readProblemDetail(serversRes))
+        }
+        const serversData = (await serversRes.json()) as {
+          items: SshServerView[]
+        }
+        if (controller.signal.aborted) return
+        setError(null)
+        setServers(serversData.items ?? [])
+      } catch (err) {
+        if (err instanceof DOMException && err.name === 'AbortError') return
+        if (controller.signal.aborted) return
+        setError(
+          err instanceof Error ? err.message : 'Failed to load SSH servers'
+        )
+      } finally {
+        if (!controller.signal.aborted) {
+          setLoading(false)
+        }
+      }
+    })()
+    return () => {
+      controller.abort()
     }
   }, [apiBase])
 
   useEffect(() => {
-    void loadAll()
-  }, [loadAll])
+    const seq = approvalsSeqRef.current + 1
+    approvalsSeqRef.current = seq
+    const controller = new AbortController()
+    void (async () => {
+      try {
+        const statusParam =
+          approvalStatusFilter === 'all'
+            ? ''
+            : `status=${encodeURIComponent(approvalStatusFilter)}&`
+        const listPromise = fetch(
+          `${apiBase}/ssh-servers/approvals?${statusParam}page=${approvalsPage}&page_size=${APPROVALS_PAGE_SIZE}`,
+          { credentials: 'include', signal: controller.signal }
+        )
+        const pendingPromise =
+          approvalStatusFilter === 'pending'
+            ? null
+            : fetch(
+                `${apiBase}/ssh-servers/approvals?status=pending&page=1&page_size=1`,
+                { credentials: 'include', signal: controller.signal }
+              )
+
+        const [approvalsRes, pendingRes] = await Promise.all([
+          listPromise,
+          pendingPromise,
+        ])
+        if (approvalsSeqRef.current !== seq || controller.signal.aborted) return
+
+        if (approvalsRes.ok) {
+          const approvalsData = (await approvalsRes.json()) as {
+            items?: SshActionApprovalView[]
+            total?: number
+          }
+          if (approvalsSeqRef.current !== seq || controller.signal.aborted) {
+            return
+          }
+          const items = approvalsData.items ?? []
+          const total =
+            typeof approvalsData.total === 'number'
+              ? approvalsData.total
+              : items.length
+          setApprovals(items)
+          setApprovalsTotal(total)
+          if (approvalStatusFilter === 'pending') {
+            setPendingApprovalCount(total)
+          }
+          if (items.length === 0 && total > 0 && approvalsPage > 1) {
+            setApprovalsPage(
+              Math.max(1, Math.ceil(total / APPROVALS_PAGE_SIZE))
+            )
+          }
+        }
+
+        if (pendingRes?.ok) {
+          const pendingData = (await pendingRes.json()) as {
+            items?: SshActionApprovalView[]
+            total?: number
+          }
+          if (approvalsSeqRef.current !== seq || controller.signal.aborted) {
+            return
+          }
+          const pendingTotal =
+            typeof pendingData.total === 'number'
+              ? pendingData.total
+              : (pendingData.items?.length ?? 0)
+          setPendingApprovalCount(pendingTotal)
+        }
+      } catch (err) {
+        if (err instanceof DOMException && err.name === 'AbortError') return
+      } finally {
+        if (approvalsSeqRef.current === seq && !controller.signal.aborted) {
+          setApprovalsLoading(false)
+        }
+      }
+    })()
+    return () => {
+      controller.abort()
+    }
+  }, [apiBase, approvalStatusFilter, approvalsPage])
 
   const resetAddForm = () => {
     invalidatePendingProbe()
@@ -728,11 +953,33 @@ export function SshServersPage({ apiBase = '/api' }: SshServersPageProps) {
         }
         throw new Error(`HTTP ${res.status}`)
       }
-      toast.success(
-        decision === 'approve'
-          ? 'Approved and executed remote action'
-          : 'Rejected remote action'
-      )
+      const payload = (await res
+        .json()
+        .catch(() => null)) as SshActionApprovalView | null
+      if (decision === 'approve') {
+        if (payload && isSshApprovalFailed(payload)) {
+          const reason =
+            payload.error_message?.trim() ||
+            payload.result?.stderr?.trim() ||
+            t('ssh.approval.defaultFailureReason')
+          const exitCode = payload.result?.exit_code
+          toast.error(
+            typeof exitCode === 'number'
+              ? t('ssh.approval.toastFailedWithCode', {
+                  code: String(exitCode),
+                  reason,
+                })
+              : t('ssh.approval.toastFailed', { reason })
+          )
+        } else {
+          toast.success(t('ssh.approval.toastExecuted'))
+        }
+        if (payload) {
+          setResultApproval(payload)
+        }
+      } else {
+        toast.success(t('ssh.approval.toastRejected'))
+      }
       await loadAll()
     } catch (err) {
       if (
@@ -750,10 +997,54 @@ export function SshServersPage({ apiBase = '/api' }: SshServersPageProps) {
     }
   }
 
-  const pendingApprovals = useMemo(
-    () => approvals.filter((a) => a.status === 'pending'),
-    [approvals]
+  const totalApprovalPages = useMemo(
+    () => Math.max(1, Math.ceil(approvalsTotal / APPROVALS_PAGE_SIZE)),
+    [approvalsTotal]
   )
+
+  const showApprovalsCard =
+    approvals.length > 0 ||
+    approvalsTotal > 0 ||
+    pendingApprovalCount > 0 ||
+    approvalStatusFilter !== 'all'
+
+  const translateApprovalStatus = (status: string) => {
+    switch (status) {
+      case 'pending':
+        return t('ssh.approval.status.pending')
+      case 'approved':
+        return t('ssh.approval.status.approved')
+      case 'executed':
+        return t('ssh.approval.status.executed')
+      case 'failed':
+        return t('ssh.approval.status.failed')
+      case 'rejected':
+        return t('ssh.approval.status.rejected')
+      case 'expired':
+        return t('ssh.approval.status.expired')
+      default:
+        return status
+    }
+  }
+
+  const translateApprovalFilter = (filter: ApprovalStatusFilter) => {
+    switch (filter) {
+      case 'all':
+        return t('ssh.approval.filter.all')
+      case 'pending':
+        return t('ssh.approval.filter.pending')
+      case 'approved':
+        return t('ssh.approval.filter.approved')
+      case 'executed':
+        return t('ssh.approval.filter.executed')
+      case 'failed':
+        return t('ssh.approval.filter.failed')
+      case 'rejected':
+        return t('ssh.approval.filter.rejected')
+      case 'expired':
+        return t('ssh.approval.filter.expired')
+    }
+  }
 
   return (
     <PageContainer>
@@ -798,77 +1089,205 @@ export function SshServersPage({ apiBase = '/api' }: SshServersPageProps) {
           </Card>
         )}
 
-        {pendingApprovals.length > 0 && (
+        {showApprovalsCard && (
           <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2 text-base">
-                <ShieldAlert className="h-4 w-4 text-amber-500" />
-                {t('ssh.pendingApprovals', { count: pendingApprovals.length })}
-              </CardTitle>
-              <CardDescription>{t('ssh.pendingApprovalsDesc')}</CardDescription>
+            <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+              <div className="space-y-1">
+                <CardTitle className="flex flex-wrap items-center gap-2 text-base">
+                  <ShieldAlert className="h-4 w-4 text-amber-500" />
+                  {t('ssh.approvalsTitle', { count: approvalsTotal })}
+                  {pendingApprovalCount > 0 && (
+                    <Badge variant="default">
+                      {t('ssh.approvalsPendingBadge', {
+                        count: pendingApprovalCount,
+                      })}
+                    </Badge>
+                  )}
+                </CardTitle>
+                <CardDescription>
+                  {t('ssh.pendingApprovalsDesc')}
+                </CardDescription>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {APPROVAL_STATUS_FILTERS.map((filter) => (
+                  <Button
+                    key={filter}
+                    type="button"
+                    size="sm"
+                    variant={
+                      approvalStatusFilter === filter ? 'default' : 'outline'
+                    }
+                    onClick={() => {
+                      setApprovalsLoading(true)
+                      setApprovalStatusFilter(filter)
+                      setApprovalsPage(1)
+                    }}
+                  >
+                    {translateApprovalFilter(filter)}
+                  </Button>
+                ))}
+              </div>
             </CardHeader>
             <CardContent className="space-y-3">
-              {pendingApprovals.map((item) => {
-                const isHighlighted = highlightedApprovalId === item.id
-                return (
-                  <div
-                    key={item.id}
-                    className={`rounded-md border p-4 space-y-2 ${
-                      isHighlighted ? 'border-primary bg-muted/40' : ''
-                    }`}
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex items-center gap-2">
-                        <Badge variant="outline">{item.action_type}</Badge>
-                        <span className="font-medium text-sm">
-                          {item.server_name ?? `Server #${item.server_id}`}
-                        </span>
-                        <Badge variant="secondary">
-                          via {item.requested_via}
-                        </Badge>
-                      </div>
-                      <span className="text-xs text-muted-foreground">
-                        {t('ssh.expiresAt', {
-                          time: formatDate(item.expires_at, 'dateTime') || '—',
-                        })}
-                      </span>
-                    </div>
-                    <div className="text-xs font-mono text-muted-foreground break-all">
-                      SHA-256: {item.payload_sha256}
-                    </div>
-                    {/* Plain-text JSON rendering only — never HTML-interpreted */}
-                    <pre
-                      tabIndex={0}
-                      className="max-h-40 overflow-auto rounded bg-muted p-2 text-xs font-mono whitespace-pre-wrap break-words"
+              {approvals.length === 0 ? (
+                <p className="py-4 text-center text-sm text-muted-foreground">
+                  {t('ssh.approvalsEmptyFilter')}
+                </p>
+              ) : (
+                approvals.map((item) => {
+                  const isHighlighted = highlightedApprovalId === item.id
+                  const failed = isSshApprovalFailed(item)
+                  const executedOk = !failed && item.status === 'executed'
+                  const hasResult =
+                    item.result != null ||
+                    Boolean(item.error_message) ||
+                    item.status === 'executed' ||
+                    item.status === 'failed'
+                  return (
+                    <div
+                      key={item.id}
+                      className={`rounded-md border p-4 space-y-2 ${
+                        isHighlighted ? 'border-primary bg-muted/40' : ''
+                      }`}
                     >
-                      {JSON.stringify(item.summary, null, 2)}
-                    </pre>
-                    <div className="flex items-center gap-2 pt-1">
-                      <Button
-                        size="sm"
-                        disabled={processingApprovalId === item.id}
-                        onClick={() =>
-                          void handleApprovalDecision(item.id, 'approve')
-                        }
-                      >
-                        <CheckCircle2 className="mr-1.5 h-4 w-4" />
-                        {t('ssh.approveAndRun')}
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        disabled={processingApprovalId === item.id}
-                        onClick={() =>
-                          void handleApprovalDecision(item.id, 'reject')
-                        }
-                      >
-                        <XCircle className="mr-1.5 h-4 w-4" />
-                        {t('ssh.rejectAction')}
-                      </Button>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <Badge
+                            variant={
+                              failed
+                                ? 'destructive'
+                                : executedOk
+                                  ? 'default'
+                                  : statusVariant(item.status)
+                            }
+                            className={
+                              executedOk
+                                ? 'bg-emerald-600 text-white hover:bg-emerald-600'
+                                : undefined
+                            }
+                          >
+                            {translateApprovalStatus(
+                              failed ? 'failed' : item.status
+                            )}
+                          </Badge>
+                          <Badge variant="outline">{item.action_type}</Badge>
+                          <span className="font-medium text-sm">
+                            {item.server_name ?? `Server #${item.server_id}`}
+                          </span>
+                          <Badge variant="secondary">
+                            via {item.requested_via}
+                          </Badge>
+                        </div>
+                        <span className="text-xs text-muted-foreground">
+                          {t('ssh.expiresAt', {
+                            time: formatDate(item.expires_at, 'dateTime') || '—',
+                          })}
+                        </span>
+                      </div>
+                      <p className="text-sm font-medium text-foreground">
+                        {formatSshApprovalSummary(item, t)}
+                      </p>
+                      <div className="text-xs font-mono text-muted-foreground break-all">
+                        SHA-256: {item.payload_sha256}
+                      </div>
+                      {item.error_message && (
+                        <div className="rounded-md border border-destructive/40 bg-destructive/5 px-3 py-1.5 text-xs text-destructive whitespace-pre-wrap break-words">
+                          {item.error_message}
+                        </div>
+                      )}
+                      {/* Plain-text JSON rendering only — never HTML-interpreted */}
+                      <details className="text-xs">
+                        <summary className="cursor-pointer font-medium text-muted-foreground hover:text-foreground">
+                          {t('ssh.approval.rawPayloadToggle')}
+                        </summary>
+                        <pre
+                          tabIndex={0}
+                          className="mt-1.5 max-h-40 overflow-auto rounded bg-muted p-2 text-xs font-mono whitespace-pre-wrap break-words"
+                        >
+                          {JSON.stringify(item.summary, null, 2)}
+                        </pre>
+                      </details>
+                      <div className="flex flex-wrap items-center gap-2 pt-1">
+                        {item.status === 'pending' && (
+                          <>
+                            <Button
+                              size="sm"
+                              disabled={processingApprovalId === item.id}
+                              onClick={() =>
+                                void handleApprovalDecision(item.id, 'approve')
+                              }
+                            >
+                              <CheckCircle2 className="mr-1.5 h-4 w-4" />
+                              {t('ssh.approveAndRun')}
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              disabled={processingApprovalId === item.id}
+                              onClick={() =>
+                                void handleApprovalDecision(item.id, 'reject')
+                              }
+                            >
+                              <XCircle className="mr-1.5 h-4 w-4" />
+                              {t('ssh.rejectAction')}
+                            </Button>
+                          </>
+                        )}
+                        {hasResult && (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => setResultApproval(item)}
+                          >
+                            <Eye className="mr-1.5 h-4 w-4" />
+                            {t('ssh.approval.viewResult')}
+                          </Button>
+                        )}
+                      </div>
                     </div>
+                  )
+                })
+              )}
+              {approvalsTotal > APPROVALS_PAGE_SIZE && (
+                <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-3">
+                  <span className="text-xs text-muted-foreground tabular-nums">
+                    {t('ssh.approvalsPageIndicator', {
+                      page: String(approvalsPage),
+                      total: String(totalApprovalPages),
+                    })}
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      disabled={approvalsPage <= 1 || approvalsLoading}
+                      onClick={() => {
+                        setApprovalsLoading(true)
+                        setApprovalsPage((prev) => Math.max(1, prev - 1))
+                      }}
+                    >
+                      {t('ssh.approvalsPrevPage')}
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      disabled={
+                        approvalsPage >= totalApprovalPages || approvalsLoading
+                      }
+                      onClick={() => {
+                        setApprovalsLoading(true)
+                        setApprovalsPage((prev) =>
+                          Math.min(totalApprovalPages, prev + 1)
+                        )
+                      }}
+                    >
+                      {t('ssh.approvalsNextPage')}
+                    </Button>
                   </div>
-                )
-              })}
+                </div>
+              )}
             </CardContent>
           </Card>
         )}
@@ -1866,6 +2285,13 @@ export function SshServersPage({ apiBase = '/api' }: SshServersPageProps) {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+      <SshApprovalResultDialog
+        approval={resultApproval}
+        open={resultApproval !== null}
+        onOpenChange={(open) => {
+          if (!open) setResultApproval(null)
+        }}
+      />
       {verificationDialog}
     </PageContainer>
   )

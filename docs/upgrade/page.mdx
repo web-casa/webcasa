@@ -116,8 +116,8 @@ When an update is available, the console shows a banner with an **Update now** a
 ### Install script or manual download
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/main/scripts/install.sh | sudo bash                             # newest stable; installs /usr/local/bin/webcasa
-curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/main/scripts/install.sh | sudo WEBCASA_VERSION=v2.0.0 bash   # pin a specific release
+curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/v2/scripts/install.sh | sudo bash                                  # newest stable; installs /usr/local/bin/webcasa
+curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/v2/scripts/install.sh | sudo WEBCASA_VERSION=v2.0.0-rc.10 bash   # pin a specific release
 ```
 
 `scripts/install.sh` downloads `webcasa-linux-<arch>.tar.gz`, verifies its
@@ -168,67 +168,48 @@ Then [restart Web.Casa](#restart-temps).
 
 ### Docker Compose stack
 
-Before changing any files, check where the running stack keeps its database:
+Web.Casa 2.0's Compose stack uses the embedded Turso control-plane database
+(`/app/data/data/webcasa.db`, persisted in the `temps_data` volume) together
+with the optional ClickHouse analytics container (`clickhouse_data` volume). No
+PostgreSQL container is started.
 
-```bash
-PGVOL=$(docker inspect --format '{{range .Mounts}}{{if eq .Destination "/var/lib/postgresql/data"}}{{.Name}}{{end}}{{end}}' temps-postgres)
-docker inspect --format '{{range .Config.Env}}{{println .}}{{end}}' temps-postgres | grep -qx 'PGDATA=/home/postgres/pgdata/data' || PGVOL=
-echo "${PGVOL:-not affected}"
-```
+<Note>
+  **Upgrading from a legacy v1 PostgreSQL Compose stack?** Web.Casa 2.0 uses
+  embedded Turso and does **not** perform an in-place PostgreSQL migration.
+  Back up your `postgres_data` volume (and take a `pg_dump` export) **before**
+  modifying your Compose file or running `docker compose up --remove-orphans`.
+</Note>
 
-If this prints `not affected`, continue with the steps below. If it prints a
-volume name, such as `temps_postgres_data`, the stack was created from a Compose
-file that mounted the volume at `/var/lib/postgresql/data`, while its PostgreSQL
-image keeps its data in `/home/postgres/pgdata/data`. The database then exists
-only inside the `temps-postgres` container, and `docker compose up` deletes it
-when it replaces that container. In the same shell, stop the stack and copy the
-database into the volume, keeping a private copy in your home directory:
-
-```bash
-docker stop temps-app temps-redis
-(
-  set -e
-  umask 077
-  docker stop --timeout 120 temps-postgres
-  docker cp temps-postgres:/home/postgres/pgdata/data - > "$HOME/temps-pgdata-backup.tar"
-  docker run --rm -i --user root --entrypoint sh \
-    -v "$PGVOL":/home/postgres/pgdata/data gotempsh/timescaledb-walg:pg18 -c \
-    'if [ -n "$(ls -A /home/postgres/pgdata/data)" ]; then echo "volume is not empty" >&2; exit 1; fi
-     tar -x -C /home/postgres/pgdata' < "$HOME/temps-pgdata-backup.tar"
-  echo "database copied into $PGVOL"
-)
-```
-
-Continue only if the last line is `database copied into` followed by the volume
-name. If a command fails, the `temps-postgres` container still holds the
-database, so do not run `docker compose up` until the copy succeeds.
-`temps-pgdata-backup.tar` is a complete copy of the database that only your
-account can read. Keep it until the upgraded console shows your projects.
-
-If the copy stops with `volume is not empty`, the volume holds an older cluster
-from a previous PostgreSQL image that this stack no longer uses. Save it and
-empty the volume, then run the previous commands again:
+Before upgrading, stop `temps` and back up the `temps_data` volume so both the
+embedded Turso database and the encryption key can be restored consistently:
 
 ```bash
 (
-  set -e
+  set -euo pipefail
   umask 077
-  docker run --rm -v "$PGVOL":/volume alpine:3.22 tar -cf - -C /volume . > "$HOME/temps-postgres-volume-old.tar"
-  docker run --rm -v "$PGVOL":/volume alpine:3.22 find /volume -mindepth 1 -delete
+  VOLUME_NAME="$(docker inspect --format '{{range .Mounts}}{{if eq .Destination "/app/data"}}{{.Name}}{{end}}{{end}}' temps-app)"
+  if [ -z "$VOLUME_NAME" ]; then
+    echo "Could not resolve the Docker volume mounted at /app/data on temps-app." >&2
+    exit 1
+  fi
+  docker compose stop temps
+  trap 'docker compose start temps' EXIT
+  docker run --rm -v "${VOLUME_NAME}":/volume:ro alpine:3.22 \
+    tar -cf - -C /volume . > "$HOME/webcasa-data-$(date +%Y%m%d-%H%M%S).tar"
 )
 ```
 
-Back up the `postgres_data` volume, create a private `.env` with
-`install -m 600 .env.example .env`, and set new, independent hexadecimal values
-for `POSTGRES_PASSWORD` and `CLICKHOUSE_PASSWORD`. Keep the
-file owned by the account that operates Temps and mode `0600`; it grants access
-to the loopback-published data services. Existing stacks upgrading to the
-ClickHouse-enabled Compose file must add `CLICKHOUSE_PASSWORD` before running
-`docker compose up`.
+If you do not yet have a `.env` file, create one with `install -m 600 .env.example .env`
+(do not overwrite an existing `.env`), and set a strong, URL-safe hexadecimal
+value for `CLICKHOUSE_PASSWORD`. Keep the file owned by the account that
+operates Web.Casa and mode `0600`; it grants access to the loopback-published
+ClickHouse service. Existing stacks upgrading to the ClickHouse-enabled Compose
+file must add `CLICKHOUSE_PASSWORD` before running `docker compose up`.
+
 Set `TEMPS_ADMIN_EMAIL` to the administrator email; it is used only when the
-database has no existing user.
-Set `TEMPS_ADMIN_PASSWORD_FILE` to a permission-restricted password file. For a
-new file that satisfies the password policy:
+database has no existing user. Set `TEMPS_ADMIN_PASSWORD_FILE` to a
+permission-restricted password file. For a new file that satisfies the password
+policy:
 
 ```bash
 mkdir -p secrets
@@ -237,50 +218,46 @@ chmod 700 secrets
 { printf 'iI4!'; openssl rand -hex 32; } > secrets/admin_ingress_password
 chmod 444 secrets/admin_password secrets/admin_ingress_password
 ```
+
 Set `TEMPS_ADMIN_INGRESS_PASSWORD_FILE` to the second file. It protects the
 loopback-only admin port (`127.0.0.1:9001`) with username `temps`; keep it
-independent from the Temps account password. The file must contain one non-blank
-line of 16–72 printable ASCII bytes or the ingress fails closed. The public ingest
-listener remains on `127.0.0.1:9000` and does not serve admin routes. The updated stack uses
-separate public and admin proxy containers: only the public proxy joins the
-managed-workload network, and both continue to publish exclusively on host
+independent from the Web.Casa account password. The file must contain one
+non-blank line of 16–72 printable ASCII bytes or the ingress fails closed. By
+default, `temps-ingress` binds `127.0.0.1:3000` (HTTP), `127.0.0.1:3443`
+(HTTPS), and `127.0.0.1:9000` (public console/ingest, without admin routes);
+set `TEMPS_INGRESS_BIND=0.0.0.0`, `TEMPS_HTTP_PORT=80`, and
+`TEMPS_HTTPS_PORT=443` only if you want direct public exposure. The updated
+stack uses separate public and admin proxy containers: only the public proxy
+joins the managed-workload network, and the admin proxy always stays on host
 loopback.
+
 Set `DOCKER_GID` to the group that owns `/var/run/docker.sock` as seen inside a
 container on Linux or macOS:
 
 ```bash
 docker run --rm -v /var/run/docker.sock:/var/run/docker.sock alpine:3.22 stat -c '%g' /var/run/docker.sock
 ```
-Then rebuild and start the stack normally:
+
+Then rebuild and start the stack normally (or use
+`docker compose -f docker-compose.release.yml pull && docker compose -f docker-compose.release.yml up --detach --remove-orphans`
+for the pre-built release image):
 
 ```bash
 docker compose up --build --detach --remove-orphans
 ```
 
-The one-shot `postgres-credential-sync` service connects over the private Unix
-socket and rotates the existing `temps` role to the configured SCRAM password
-before the application starts. The authenticated PostgreSQL health check keeps
-Temps stopped if rotation did not succeed. ClickHouse starts with its own
-authenticated `temps` user and persistent volume before the application starts.
-The former global Redis service can be removed; it was not a Temps control-plane
-dependency. `--remove-orphans` removes its old container; the `redis_data`
-volume is retained so deletion remains an explicit operator decision. The
-optional KV feature manages its own Redis instance.
+ClickHouse starts with its authenticated `temps` user and persistent volume
+before Web.Casa starts. Web.Casa initializes or migrates
+`/app/data/data/webcasa.db` inside `temps_data` automatically on startup.
+`--remove-orphans` removes retired containers such as any old global Redis or
+PostgreSQL service; their existing Docker volumes are retained so deletion
+remains an explicit operator decision. The optional KV feature manages its own
+Redis instance.
 
-To roll back Temps, preserve the hardened `docker-compose.yml`, `Dockerfile`,
-`.dockerignore`, `.env`, and admin-password secret file, check out the previous
-application source, restore those files (including the separate admin-ingress
-password secret), and rebuild. The hardened Dockerfile builds the binary
-inside its Alpine stage; older Dockerfiles expected a separately built host
-binary and are not compatible with this Compose workflow. Do not restore the
-old Compose file: it contains the retired known database password and will no
-longer match the rotated role. If the credential sync fails, inspect it before
-retrying:
-
-```bash
-docker compose logs postgres postgres-credential-sync
-docker compose run --rm postgres-credential-sync
-```
+To roll back Web.Casa, keep the hardened Compose file, `Dockerfile`,
+`.dockerignore`, `.env`, and both secret files, check out the previous v2
+source (or pin `TEMPS_VERSION` with `docker-compose.release.yml`), restore the
+matching `temps_data` backup if migrations already ran, and restart the stack.
 
 ---
 
@@ -294,10 +271,12 @@ Pick one of the two:
 - **Explicitly with `temps migrate` (recommended for large databases).** Run the *new* binary's `migrate` command, watch it finish, then restart the server. A slow migration can then never hold the server in a restart loop.
 
 ```bash
-TEMPS_DATABASE_URL=postgresql://... temps migrate --dry-run   # show the plan, change nothing
-TEMPS_DATABASE_URL=postgresql://... temps migrate             # apply (asks first on a terminal)
-TEMPS_DATABASE_URL=postgresql://... temps migrate --yes       # no prompt
-TEMPS_DATABASE_URL=postgresql://... temps migrate --pre-migration-backup   # back up, then apply
+# Omit TEMPS_DATABASE_URL / --database-url to use the embedded Turso database
+# at <data-dir>/data/webcasa.db (v2 rejects postgresql:// URLs).
+webcasa migrate --data-dir /var/lib/webcasa --dry-run   # show the plan, change nothing
+webcasa migrate --data-dir /var/lib/webcasa             # apply (asks first on a terminal)
+webcasa migrate --data-dir /var/lib/webcasa --yes       # no prompt
+webcasa migrate --data-dir /var/lib/webcasa --pre-migration-backup   # back up, then apply
 ```
 
 Pass `--data-dir` (or set `TEMPS_DATA_DIR`) if your data directory is not `~/.temps`; that is where the pre-migration backup goes.
@@ -464,27 +443,15 @@ If you upgraded without `--pre-migration-backup`, restore the backup you took yo
 
 ## Upgrading the database
 
-TimescaleDB runs as a Docker container and is upgraded independently of Temps:
+Web.Casa 2.0 stores its control-plane state in an embedded Turso database
+(`<data-dir>/data/webcasa.db`), so there is no separate control-plane
+PostgreSQL container to upgrade. Database engine updates ship with the
+`webcasa` binary, and schema migrations run automatically when `webcasa serve`
+starts (or explicitly with `webcasa migrate`).
 
-```bash
-docker pull timescale/timescaledb-ha:pg18
-docker stop temps-timescaledb
-docker rm temps-timescaledb
-
-docker run -d \
-  --name temps-timescaledb \
-  --restart unless-stopped \
-  -e POSTGRES_USER=temps \
-  -e POSTGRES_PASSWORD="YOUR_DB_PASSWORD" \
-  -e POSTGRES_DB=temps \
-  -p 127.0.0.1:5432:5432 \
-  -v temps-db-data:/home/postgres/pgdata/data \
-  timescale/timescaledb-ha:pg18
-
-sudo systemctl restart webcasa   # new installs (or `sudo systemctl restart temps` for legacy installs)
-```
-
-The data persists in the `temps-db-data` volume. If you used the deploy script, the database password is in `~/.temps/.wizard-state/db_password`.
+If you run **managed PostgreSQL or TimescaleDB workload databases** for your
+applications, upgrade those databases separately through the Web.Casa console
+or Docker.
 
 ---
 

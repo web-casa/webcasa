@@ -42,11 +42,11 @@ Web.Casa 2.0 编译为**单个精简 Rust 二进制（`webcasa`）**，内嵌 We
 ```bash
 # 完整模式（需本机已运行 Docker）
 curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/v2/scripts/install.sh \
-  | sudo WEBCASA_VERSION=v2.0.0-beta.1 bash
+  | sudo WEBCASA_VERSION=v2.0.0-rc.10 bash
 
 # 或纯控制面模式（无需本机 Docker，仅管理远端无 Agent SSH 主机）
 curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/v2/scripts/install.sh \
-  | sudo WEBCASA_PROFILE=control-plane WEBCASA_VERSION=v2.0.0-beta.1 bash
+  | sudo WEBCASA_PROFILE=control-plane WEBCASA_VERSION=v2.0.0-rc.10 bash
 ```
 
 常用可选环境变量：
@@ -81,7 +81,7 @@ docker run -d --name webcasa --restart unless-stopped \
   -v /tmp/webcasa-admin-password:/run/secrets/admin-password:ro \
   -e WEBCASA_ADMIN_EMAIL=admin@example.com \
   -e WEBCASA_ADMIN_PASSWORD_FILE=/run/secrets/admin-password \
-  ghcr.io/web-casa/webcasa:v2.0.0-beta.1
+  ghcr.io/web-casa/webcasa:v2.0.0-rc.10
 ```
 
 **完整模式**（挂载本机 Docker Socket 运行本机单容器工作负载；注意精简发行镜像不含 `docker` / `docker compose` CLI，如需本机 Compose 部署请使用上方 Linux 二进制安装，或直接通过无 Agent SSH 部署远端 Compose）：
@@ -95,11 +95,11 @@ docker run -d --name webcasa --restart unless-stopped \
   -v /tmp/webcasa-admin-password:/run/secrets/admin-password:ro \
   -e WEBCASA_ADMIN_EMAIL=admin@example.com \
   -e WEBCASA_ADMIN_PASSWORD_FILE=/run/secrets/admin-password \
-  ghcr.io/web-casa/webcasa:v2.0.0-beta.1 \
+  ghcr.io/web-casa/webcasa:v2.0.0-rc.10 \
   serve --profile full --console-address 0.0.0.0:3000 --address 0.0.0.0:8080 --data-dir /app/data
 ```
 
-> 如需由容器内 Pingora 直接监听 HTTPS，请同时传入 `--tls-address 0.0.0.0:8443` 并映射 `-p 8443:8443`。
+> 如需由容器内 Pingora 直接启用 HTTPS（Let's Encrypt 自动签发续期），请同时传入 `--tls-address 0.0.0.0:8443` 并映射宿主机端口 `-p 80:8080 -p 443:8443`（若前置已有反代，也可仅映射 `-p 8443:8443`）。
 
 ---
 
