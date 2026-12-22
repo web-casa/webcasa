@@ -255,6 +255,28 @@ pub static GARAGE_ENV_POLICY: EnvOverridePolicy = EnvOverridePolicy {
     ],
 };
 
+const WODENBASE_MANAGED: &str =
+    "WodenBase credentials, listeners, paths, TLS, REST and MCP settings are managed by Temps";
+
+/// WodenBase (standalone MySQL-compatible database with optional REST/MCP).
+/// Allows tuning variables such as `WB_MEMORY_TARGET` and `WB_MEMORY_LIMIT`
+/// (validated against container memory limits), while blocking secrets,
+/// ports, paths, TLS, REST, and MCP controls.
+pub static WODENBASE_ENV_POLICY: EnvOverridePolicy = EnvOverridePolicy {
+    engine: "WodenBase",
+    managed: &[
+        exact("WB_ROOT_PASSWORD", WODENBASE_MANAGED),
+        exact("WB_REST_ENCRYPT_KEY", WODENBASE_MANAGED),
+        exact("WB_DATA_DIR", WODENBASE_MANAGED),
+        exact("WB_PORT", WODENBASE_MANAGED),
+        exact("WB_HOST", WODENBASE_MANAGED),
+        prefix("WB_SSL_", WODENBASE_MANAGED),
+        exact("WB_REQUIRE_SECURE_TRANSPORT", WODENBASE_MANAGED),
+        prefix("WB_REST_", WODENBASE_MANAGED),
+        prefix("WB_MCP_", WODENBASE_MANAGED),
+    ],
+};
+
 /// The override policy for a parameter strategy key (`s3`, `rustfs`, `blob`,
 /// `garage`, `postgres`, ...), or `None` when that type takes no overrides.
 ///
@@ -268,6 +290,7 @@ pub fn policy_for_strategy(strategy_key: &str) -> Option<&'static EnvOverridePol
         "mongodb" => Some(&MONGODB_ENV_POLICY),
         "redis" | "kv" => Some(&REDIS_ENV_POLICY),
         "garage" => Some(&GARAGE_ENV_POLICY),
+        "wodenbase" => Some(&WODENBASE_ENV_POLICY),
         // Legacy MinIO is deprecated and kept only for existing services.
         _ => None,
     }
@@ -1261,5 +1284,32 @@ mod tests {
             container_label(&overrides),
             (label_key(), "A,B".to_string())
         );
+    }
+
+    #[test]
+    fn wodenbase_policy_blocks_reserved_vars_and_allows_memory_tuning() {
+        let policy = policy_for_strategy("wodenbase").expect("wodenbase policy");
+        for denied in [
+            "WB_ROOT_PASSWORD",
+            "WB_REST_ENCRYPT_KEY",
+            "WB_DATA_DIR",
+            "WB_PORT",
+            "WB_HOST",
+            "WB_SSL_MODE",
+            "WB_SSL_CERT",
+            "WB_SSL_KEY",
+            "WB_REQUIRE_SECURE_TRANSPORT",
+            "WB_REST_ENABLED",
+            "WB_REST_PORT",
+            "WB_MCP_ENABLED",
+            "WB_MCP_MAX_RESULT_ROWS",
+        ] {
+            assert!(
+                managed_reason(policy, denied).is_some(),
+                "expected {denied} to be blocked on WodenBase"
+            );
+        }
+        assert_eq!(managed_reason(policy, "WB_MEMORY_TARGET"), None);
+        assert_eq!(managed_reason(policy, "WB_MEMORY_LIMIT"), None);
     }
 }

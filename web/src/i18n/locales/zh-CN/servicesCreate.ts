@@ -428,6 +428,11 @@ export const zhCNServicesCreate = {
   'serviceSchema.field.max_memory': '最大内存',
   'serviceSchema.field.max_memory_policy': '内存淘汰策略',
   'serviceSchema.field.auth_source': '认证数据库',
+  'serviceSchema.field.enable_rest': '启用 REST SQL 接口',
+  'serviceSchema.field.enable_mcp': '启用只读 MCP 接口',
+  'serviceSchema.field.rest_port': 'REST / MCP 本机回环端口',
+  'serviceSchema.field.rest_api_key': 'REST API 密钥',
+  'serviceSchema.field.mcp_api_key': '只读 MCP API 密钥',
 
   // Managed service schema field descriptions (generic fallbacks)
   'serviceSchema.desc.generic.host': '服务主机地址',
@@ -514,6 +519,23 @@ export const zhCNServicesCreate = {
   'serviceSchema.desc.valkey.env':
     '传递给容器的附加环境变量。平台托管变量（VALKEY_*、REDIS_*）会被拒绝。',
 
+  'serviceSchema.desc.wodenbase.host': 'WodenBase 主机地址',
+  'serviceSchema.desc.wodenbase.port':
+    'WodenBase MySQL 协议端口（默认 8738，留空则自动分配）',
+  'serviceSchema.desc.wodenbase.database': '默认 WodenBase 数据库名称',
+  'serviceSchema.desc.wodenbase.username': '应用读写 WodenBase 用户名',
+  'serviceSchema.desc.wodenbase.password': '应用用户密码（留空则自动生成）',
+  'serviceSchema.desc.wodenbase.root_password':
+    'WodenBase Root 管理员密码（留空则自动生成）',
+  'serviceSchema.desc.wodenbase.enable_rest':
+    '默认关闭。按需开启后提供 HTTPS REST SQL（/api/v1/sql），仅绑定内网/loopback 端口 8739（需先开启托管 Server TLS）。关联应用将注入 WODENBASE_REST_URL 与 WODENBASE_REST_API_KEY。',
+  'serviceSchema.desc.wodenbase.enable_mcp':
+    '默认关闭。按需开启后提供 HTTPS MCP（/mcp），仅绑定内网/loopback 端口 8739（需先开启托管 Server TLS）。严格绑定只读账号 wc_ro，绝不混注到关联应用环境变量中。',
+  'serviceSchema.desc.wodenbase.docker_image':
+    '完整的 Docker 镜像地址（默认：ghcr.io/web-casa/wodenbase:1.1.3）',
+  'serviceSchema.desc.wodenbase.env':
+    '传递给服务容器的附加环境变量。平台托管变量（WB_ROOT_PASSWORD、WB_REST_ENCRYPT_KEY、WB_DATA_DIR、WB_PORT、WB_HOST、WB_SSL_*、WB_REQUIRE_SECURE_TRANSPORT、WB_REST_*、WB_MCP_*）会被拒绝。',
+
   // Managed service schema enum display labels (submitted values remain raw)
   'serviceSchema.enum.size_profile.small':
     '小型（512 MB 内存，0.75 vCPU，50 最大连接）',
@@ -543,6 +565,8 @@ export const zhCNServicesCreate = {
   'serviceProvider.description.redis': '高性能内存数据结构存储',
   'serviceProvider.description.valkey':
     '高性能开源 Redis 兼容键值存储',
+  'serviceProvider.description.wodenbase':
+    'MySQL 兼容关系与向量数据库，可选开启 HTTPS REST SQL 与严格只读 MCP',
   'serviceProvider.description.s3': '兼容 S3 的对象存储（RustFS）',
   'serviceProvider.description.minio':
     '兼容 S3 的对象存储（已弃用，请改用 S3 / RustFS）',

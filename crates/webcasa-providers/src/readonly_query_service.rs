@@ -38,7 +38,9 @@ use tokio_postgres::types::Type as PgType;
 use utoipa::ToSchema;
 use webcasa_core::{DockerHandle, EncryptionService};
 use webcasa_entities::external_services;
-use webcasa_providers_core::externalsvc::naming::{mariadb_container_name, mysql_container_name};
+use webcasa_providers_core::externalsvc::naming::{
+    mariadb_container_name, mysql_container_name, wodenbase_container_name,
+};
 use webcasa_providers_core::externalsvc::server_tls::ServerTlsMode;
 use webcasa_providers_mariadb::query::MySqlFamilyDialect;
 
@@ -101,15 +103,20 @@ fn mysql_family_container_name(
     match dialect {
         MySqlFamilyDialect::MariaDb => mariadb_container_name(service_name),
         MySqlFamilyDialect::MySql => mysql_container_name(service_name),
+        MySqlFamilyDialect::WodenBase => wodenbase_container_name(service_name),
     }
 }
 
-fn mysql_family_setup_shell(dialect: MySqlFamilyDialect) -> &'static str {
-    match dialect {
-        MySqlFamilyDialect::MariaDb => {
+fn mysql_family_setup_shell(dialect: MySqlFamilyDialect, live_tls_enabled: bool) -> &'static str {
+    match (dialect, live_tls_enabled) {
+        (MySqlFamilyDialect::MariaDb, _) => {
             "if command -v mariadb >/dev/null 2>&1; then c=mariadb; else c=mysql; fi; exec \"$c\" -uroot"
         }
-        MySqlFamilyDialect::MySql => "exec mysql -uroot",
+        (MySqlFamilyDialect::MySql, _) => "exec mysql -uroot",
+        (MySqlFamilyDialect::WodenBase, true) => {
+            "exec mysql -h 127.0.0.1 -P 8738 -uroot --ssl"
+        }
+        (MySqlFamilyDialect::WodenBase, false) => "exec mysql -h 127.0.0.1 -P 8738 -uroot",
     }
 }
 
@@ -120,6 +127,9 @@ fn mysql_family_enforcement_label(dialect: MySqlFamilyDialect) -> &'static str {
         }
         MySqlFamilyDialect::MySql => {
             "mysql_select_only_user+session_read_only+transaction_read_only+5s_timeout"
+        }
+        MySqlFamilyDialect::WodenBase => {
+            "wodenbase_select_only_user+session_read_only+transaction_read_only+5s_timeout+kill_query"
         }
     }
 }
@@ -279,11 +289,23 @@ impl ReadonlyQueryService {
                 )
                 .await
             }
+            "wodenbase" => {
+                validate_mysql_family_readonly_prefix(MySqlFamilyDialect::WodenBase, &cleaned_sql)?;
+                self.run_mysql_family_readonly(
+                    MySqlFamilyDialect::WodenBase,
+                    &service,
+                    &params,
+                    &cleaned_sql,
+                    max_rows,
+                    started,
+                )
+                .await
+            }
             other => Err(ReadonlyQueryError::Unsupported {
                 service_id,
                 name: service.name,
                 reason: format!(
-                    "Engine-enforced read-only SQL supports PostgreSQL, MariaDB, and MySQL (got '{other}')."
+                    "Engine-enforced read-only SQL supports PostgreSQL, MariaDB, MySQL, and WodenBase (got '{other}')."
                 ),
             }),
         }
@@ -313,7 +335,7 @@ impl ReadonlyQueryService {
                  ORDER BY table_schema, table_name, ordinal_position \
                  LIMIT 201"
             }
-            "mariadb" | "mysql" => {
+            "mariadb" | "mysql" | "wodenbase" => {
                 "SELECT table_schema, table_name, column_name, data_type, is_nullable \
                  FROM information_schema.columns \
                  WHERE table_schema = DATABASE() \
@@ -325,7 +347,7 @@ impl ReadonlyQueryService {
                     service_id,
                     name: service.name,
                     reason: format!(
-                        "Schema overview supports PostgreSQL, MariaDB, and MySQL (got '{other}')."
+                        "Schema overview supports PostgreSQL, MariaDB, MySQL, and WodenBase (got '{other}')."
                     ),
                 });
             }
@@ -395,12 +417,15 @@ impl ReadonlyQueryService {
                 reason: "Read-only query endpoint currently supports control-plane local services only.".to_string(),
             });
         }
-        if !matches!(service.service_type.as_str(), "postgres" | "mariadb" | "mysql") {
+        if !matches!(
+            service.service_type.as_str(),
+            "postgres" | "mariadb" | "mysql" | "wodenbase"
+        ) {
             return Err(ReadonlyQueryError::Unsupported {
                 service_id,
                 name: service.name,
                 reason: format!(
-                    "Engine-enforced read-only queries support PostgreSQL, MariaDB, and MySQL (got '{}').",
+                    "Engine-enforced read-only queries support PostgreSQL, MariaDB, MySQL, and WodenBase (got '{}').",
                     service.service_type
                 ),
             });
@@ -662,6 +687,7 @@ impl ReadonlyQueryService {
         database: &str,
         root_pass: &str,
         ro_pass: &str,
+        live_tls_enabled: bool,
     ) -> Result<(), ReadonlyQueryError> {
         let engine = dialect.display_name();
         if root_pass.is_empty() {
@@ -691,7 +717,7 @@ impl ReadonlyQueryService {
                     attach_stdout: Some(true),
                     attach_stderr: Some(true),
                     env: Some(vec![mysql_pwd.as_str()]),
-                    cmd: Some(vec!["sh", "-c", mysql_family_setup_shell(dialect)]),
+                    cmd: Some(vec!["sh", "-c", mysql_family_setup_shell(dialect, live_tls_enabled)]),
                     ..Default::default()
                 },
             )
@@ -777,17 +803,11 @@ impl ReadonlyQueryService {
         let ro_pass = derive_readonly_password(service.id, dialect.as_str(), root_pass);
         let container_name = mysql_family_container_name(dialect, &service.name, params);
 
-        let port = extract_port(service.id, params)?;
-        self.ensure_mysql_family_readonly_user(
-            &docker,
-            dialect,
-            service.id,
-            &container_name,
-            database,
-            root_pass,
-            &ro_pass,
-        )
-        .await?;
+        let port = if dialect == MySqlFamilyDialect::WodenBase && !params.contains_key("port") {
+            8738
+        } else {
+            extract_port(service.id, params)?
+        };
 
         let tls_row = {
             use sea_orm::ColumnTrait;
@@ -816,6 +836,7 @@ impl ReadonlyQueryService {
                 matches!(
                     crate::services::manager::server_tls::container_tls_state(
                         cfg.cmd.as_deref().unwrap_or_default(),
+                        cfg.env.as_deref().unwrap_or_default(),
                         cfg.labels.as_ref(),
                     ),
                     crate::managed_tls::ContainerTlsState::On { .. }
@@ -823,11 +844,26 @@ impl ReadonlyQueryService {
             });
         let ssl_mode = effective_mysql_ssl_mode(tls_mode, live_tls_enabled);
 
+        self.ensure_mysql_family_readonly_user(
+            &docker,
+            dialect,
+            service.id,
+            &container_name,
+            database,
+            root_pass,
+            &ro_pass,
+            live_tls_enabled,
+        )
+        .await?;
+
         // Execute strictly over the MySQL/MariaDB wire protocol via `sqlx`
         // (never invoking the CLI client), issuing each guard statement
         // individually with no semicolon chaining.
-        let exec_fut = async {
-            use sqlx::{Column, Connection, Executor, Row, ValueRef};
+        // Keep `conn` owned outside the query timeout so a WodenBase timeout
+        // issues `KILL QUERY <conn_id>` while the TCP socket is still open
+        // (preventing `conn_id` reuse before the kill lands).
+        let (mut conn, conn_id) = {
+            use sqlx::{Connection, Executor, Row};
 
             let opts = sqlx::mysql::MySqlConnectOptions::new()
                 .host("127.0.0.1")
@@ -837,54 +873,91 @@ impl ReadonlyQueryService {
                 .database(database)
                 .ssl_mode(ssl_mode);
 
-            let mut conn = sqlx::mysql::MySqlConnection::connect_with(&opts)
-                .await
-                .map_err(|e| ReadonlyQueryError::EngineError {
-                    service_id: service.id,
-                    reason: format_mysql_family_connect_error(dialect, &e.to_string(), ssl_mode),
-                })?;
+            let mut conn = timeout(
+                Duration::from_secs(5),
+                sqlx::mysql::MySqlConnection::connect_with(&opts),
+            )
+            .await
+            .map_err(|_| ReadonlyQueryError::EngineError {
+                service_id: service.id,
+                reason: format!("Timed out connecting to {engine} as read-only user 'wc_ro'."),
+            })?
+            .map_err(|e| ReadonlyQueryError::EngineError {
+                service_id: service.id,
+                reason: format_mysql_family_connect_error(dialect, &e.to_string(), ssl_mode),
+            })?;
 
-            conn.execute("SET SESSION TRANSACTION READ ONLY")
-                .await
-                .map_err(|e| ReadonlyQueryError::EngineError {
-                    service_id: service.id,
-                    reason: format!("Failed setting {engine} READ ONLY session: {e}"),
-                })?;
-            conn.execute("START TRANSACTION READ ONLY")
-                .await
-                .map_err(|e| ReadonlyQueryError::EngineError {
-                    service_id: service.id,
-                    reason: format!("Failed starting {engine} READ ONLY transaction: {e}"),
-                })?;
-            let timeout_sql = dialect.statement_timeout_sql(5000);
-            conn.execute(timeout_sql.as_str())
-                .await
-                .map_err(|e| ReadonlyQueryError::EngineError {
-                    service_id: service.id,
-                    reason: format!("Failed setting {engine} statement timeout: {e}"),
-                })?;
-            conn.execute("SET SESSION group_concat_max_len = 65536")
-                .await
-                .map_err(|e| ReadonlyQueryError::EngineError {
-                    service_id: service.id,
-                    reason: format!("Failed setting {engine} group_concat_max_len: {e}"),
-                })?;
-            // Cap un-LIMITed SELECT/WITH statements inside the engine without
-            // wrapping in a subquery (which would break duplicate column names
-            // in JOINs as well as SHOW/DESCRIBE/EXPLAIN).
-            // Boundary: MySQL/MariaDB ignore `sql_select_limit` when a query
-            // specifies an explicit LIMIT clause, and `max_allowed_packet` is
-            // read-only per session in MySQL 8.4+; oversized responses remain
-            // bounded by the streaming `MAX_RAW_CELL_BYTES` /
-            // `MAX_READONLY_PAYLOAD_BYTES` / `max_rows` cutoffs below plus the
-            // global `Semaphore(4)` concurrency cap.
-            let select_limit_sql = format!("SET SESSION sql_select_limit = {}", max_rows + 1);
-            conn.execute(select_limit_sql.as_str())
-                .await
-                .map_err(|e| ReadonlyQueryError::EngineError {
-                    service_id: service.id,
-                    reason: format!("Failed setting {engine} sql_select_limit: {e}"),
-                })?;
+            let setup_res: Result<u64, ReadonlyQueryError> = async {
+                conn.execute("SET SESSION TRANSACTION READ ONLY")
+                    .await
+                    .map_err(|e| ReadonlyQueryError::EngineError {
+                        service_id: service.id,
+                        reason: format!("Failed setting {engine} READ ONLY session: {e}"),
+                    })?;
+                conn.execute("START TRANSACTION READ ONLY")
+                    .await
+                    .map_err(|e| ReadonlyQueryError::EngineError {
+                        service_id: service.id,
+                        reason: format!("Failed starting {engine} READ ONLY transaction: {e}"),
+                    })?;
+                let timeout_sql = dialect.statement_timeout_sql(5000);
+                conn.execute(timeout_sql.as_str())
+                    .await
+                    .map_err(|e| ReadonlyQueryError::EngineError {
+                        service_id: service.id,
+                        reason: format!("Failed setting {engine} statement timeout: {e}"),
+                    })?;
+                conn.execute("SET SESSION group_concat_max_len = 65536")
+                    .await
+                    .map_err(|e| ReadonlyQueryError::EngineError {
+                        service_id: service.id,
+                        reason: format!("Failed setting {engine} group_concat_max_len: {e}"),
+                    })?;
+                // Cap un-LIMITed SELECT/WITH statements inside the engine without
+                // wrapping in a subquery (which would break duplicate column names
+                // in JOINs as well as SHOW/DESCRIBE/EXPLAIN).
+                // Boundary: MySQL/MariaDB ignore `sql_select_limit` when a query
+                // specifies an explicit LIMIT clause, and `max_allowed_packet` is
+                // read-only per session in MySQL 8.4+; oversized responses remain
+                // bounded by the streaming `MAX_RAW_CELL_BYTES` /
+                // `MAX_READONLY_PAYLOAD_BYTES` / `max_rows` cutoffs below plus the
+                // global `Semaphore(4)` concurrency cap.
+                let select_limit_sql = format!("SET SESSION sql_select_limit = {}", max_rows + 1);
+                conn.execute(select_limit_sql.as_str())
+                    .await
+                    .map_err(|e| ReadonlyQueryError::EngineError {
+                        service_id: service.id,
+                        reason: format!("Failed setting {engine} sql_select_limit: {e}"),
+                    })?;
+
+                if dialect == MySqlFamilyDialect::WodenBase {
+                    let cid_res = sqlx::query("SELECT CONNECTION_ID()")
+                        .fetch_one(&mut conn)
+                        .await
+                        .map_err(|e| e.to_string())
+                        .and_then(|row| {
+                            row.try_get::<u64, _>(0)
+                                .or_else(|_| row.try_get::<i64, _>(0).map(|v| v.max(0) as u64))
+                                .map_err(|e| e.to_string())
+                        });
+                    validate_wodenbase_connection_id(service.id, cid_res)
+                } else {
+                    Ok(0)
+                }
+            }
+            .await;
+
+            match setup_res {
+                Ok(cid) => (conn, cid),
+                Err(err) => {
+                    let _ = conn.close().await;
+                    return Err(err);
+                }
+            }
+        };
+
+        let query_res = timeout(OUTER_QUERY_TIMEOUT, async {
+            use sqlx::{Column, Row, ValueRef};
 
             let mut stream = sqlx::raw_sql(sql).fetch(&mut conn);
             let mut columns: Vec<String> = Vec::new();
@@ -958,16 +1031,28 @@ impl ReadonlyQueryService {
                 }
             }
             drop(stream);
-            let _ = conn.execute("ROLLBACK").await;
-            let _ = conn.close().await;
             Ok::<_, ReadonlyQueryError>((columns, rows, truncated))
-        };
+        })
+        .await;
 
-        let (columns, rows, truncated) = timeout(OUTER_QUERY_TIMEOUT, exec_fut)
-            .await
-            .map_err(|_| ReadonlyQueryError::Timeout {
-                secs: OUTER_QUERY_TIMEOUT.as_secs(),
-            })??;
+        let (columns, rows, truncated) = match query_res {
+            Ok(inner) => {
+                use sqlx::{Connection, Executor};
+                let _ = conn.execute("ROLLBACK").await;
+                let _ = conn.close().await;
+                inner?
+            }
+            Err(_) => {
+                use sqlx::Connection;
+                if dialect == MySqlFamilyDialect::WodenBase && !root_pass.is_empty() {
+                    kill_wodenbase_query(service.id, port, root_pass, ssl_mode, conn_id).await;
+                }
+                let _ = conn.close().await;
+                return Err(ReadonlyQueryError::Timeout {
+                    secs: OUTER_QUERY_TIMEOUT.as_secs(),
+                });
+            }
+        };
 
         let row_count = rows.len();
         Ok(ReadonlyQueryResult {
@@ -981,6 +1066,57 @@ impl ReadonlyQueryService {
             duration_ms: started.elapsed().as_millis() as u64,
             enforcement: mysql_family_enforcement_label(dialect).to_string(),
         })
+    }
+}
+
+fn validate_wodenbase_connection_id(
+    service_id: i32,
+    result: Result<u64, String>,
+) -> Result<u64, ReadonlyQueryError> {
+    match result {
+        Ok(cid) if cid > 0 => Ok(cid),
+        Ok(_) => Err(ReadonlyQueryError::EngineError {
+            service_id,
+            reason: "WodenBase SELECT CONNECTION_ID() returned 0; refusing to run query without a killable connection ID.".to_string(),
+        }),
+        Err(err) => Err(ReadonlyQueryError::EngineError {
+            service_id,
+            reason: format!("Failed reading WodenBase CONNECTION_ID(): {err}"),
+        }),
+    }
+}
+
+/// Best-effort `KILL QUERY <conn_id>` on a separate loopback root connection
+/// when a WodenBase read-only query hits the outer wall-clock timeout
+/// (Wave 3A Probe 3 confirmed 37ms interruption with ERROR 1317).
+async fn kill_wodenbase_query(
+    service_id: i32,
+    port: u16,
+    root_pass: &str,
+    ssl_mode: sqlx::mysql::MySqlSslMode,
+    conn_id: u64,
+) {
+    use sqlx::{Connection, Executor};
+    let opts = sqlx::mysql::MySqlConnectOptions::new()
+        .host("127.0.0.1")
+        .port(port)
+        .username("root")
+        .password(root_pass)
+        .ssl_mode(ssl_mode);
+    let res = timeout(Duration::from_secs(3), async {
+        let mut ctrl = sqlx::mysql::MySqlConnection::connect_with(&opts).await?;
+        let kill_sql = format!("KILL QUERY {conn_id}");
+        let _ = ctrl.execute(kill_sql.as_str()).await?;
+        let _ = ctrl.close().await;
+        Ok::<_, sqlx::Error>(())
+    })
+    .await;
+    if !matches!(res, Ok(Ok(()))) {
+        tracing::warn!(
+            service_id,
+            conn_id,
+            "Failed to send KILL QUERY after WodenBase read-only query timeout"
+        );
     }
 }
 
@@ -1487,5 +1623,18 @@ mod tests {
         assert_eq!(rows.len(), 2);
         assert_eq!(rows[1], vec![Some("2".to_string()), None]);
         assert!(truncated);
+    }
+
+    #[test]
+    fn wodenbase_connection_id_validation_fails_closed() {
+        assert_eq!(validate_wodenbase_connection_id(7, Ok(42)).unwrap(), 42);
+        assert!(matches!(
+            validate_wodenbase_connection_id(7, Ok(0)),
+            Err(ReadonlyQueryError::EngineError { service_id: 7, .. })
+        ));
+        assert!(matches!(
+            validate_wodenbase_connection_id(7, Err("boom".to_string())),
+            Err(ReadonlyQueryError::EngineError { service_id: 7, .. })
+        ));
     }
 }

@@ -601,6 +601,7 @@ impl ExternalServiceManager {
              WHEN 'valkey' THEN 'valkey-' \
              WHEN 'mariadb' THEN 'mariadb-' \
              WHEN 'mysql' THEN 'mysql-' \
+             WHEN 'wodenbase' THEN 'wodenbase-' \
              WHEN 'mongodb' THEN 'temps-mongodb-' \
              WHEN 'rustfs' THEN 'rustfs-' \
              WHEN 'blob' THEN 'rustfs-' \
@@ -635,6 +636,10 @@ impl ExternalServiceManager {
         }
         // Per-engine extension point for future inferred runtime fields.
         match service_type {
+            ServiceType::Wodenbase => matches!(
+                key,
+                "rest_api_key" | "mcp_api_key" | "rest_port" | "rest_encrypt_key"
+            ),
             ServiceType::Postgres
             | ServiceType::Mariadb
             | ServiceType::Mysql
@@ -886,5 +891,16 @@ mod tests {
             ServiceType::Mysql,
             "rest_encrypt_key"
         ));
+        for key in ["rest_api_key", "mcp_api_key", "rest_port", "rest_encrypt_key"] {
+            assert!(
+                ExternalServiceManager::is_persisted_inferred_parameter(
+                    ServiceType::Wodenbase,
+                    key
+                ),
+                "expected '{key}' to be persisted for WodenBase"
+            );
+        }
+        assert!(ExternalServiceManager::canonical_owner_case("service_type")
+            .contains("WHEN 'wodenbase' THEN 'wodenbase-'"));
     }
 }

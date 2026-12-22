@@ -444,7 +444,9 @@ impl QueryService {
 
         // Create connection based on service type
         let connection: Arc<dyn DataSource> = match service.service_type {
-            crate::externalsvc::ServiceType::Mariadb | crate::externalsvc::ServiceType::Mysql => {
+            crate::externalsvc::ServiceType::Mariadb
+            | crate::externalsvc::ServiceType::Mysql
+            | crate::externalsvc::ServiceType::Wodenbase => {
                 let config: MariaDbInputConfig = serde_json::from_value(service.parameters.clone())
                     .map_err(|e| {
                         DataError::InvalidConfiguration(format!(
@@ -453,9 +455,13 @@ impl QueryService {
                         ))
                     })?;
 
+                let default_port = match service.service_type {
+                    crate::externalsvc::ServiceType::Wodenbase => "8738",
+                    _ => "3306",
+                };
                 let port = config
                     .port
-                    .unwrap_or_else(|| "3306".to_string())
+                    .unwrap_or_else(|| default_port.to_string())
                     .parse::<u16>()
                     .map_err(|e| {
                         DataError::InvalidConfiguration(format!("Invalid port number: {}", e))
@@ -466,6 +472,7 @@ impl QueryService {
 
                 let dialect = match service.service_type {
                     crate::externalsvc::ServiceType::Mysql => MySqlFamilyDialect::MySql,
+                    crate::externalsvc::ServiceType::Wodenbase => MySqlFamilyDialect::WodenBase,
                     _ => MySqlFamilyDialect::MariaDb,
                 };
                 let ssl_mode = if placement.topology == "standalone" && placement.node_id.is_none() {
@@ -886,7 +893,9 @@ impl QueryService {
 
         // Determine which database/identifier to connect to based on service type and path depth
         let database = match service.service_type {
-            crate::externalsvc::ServiceType::Mariadb | crate::externalsvc::ServiceType::Mysql => {
+            crate::externalsvc::ServiceType::Mariadb
+            | crate::externalsvc::ServiceType::Mysql
+            | crate::externalsvc::ServiceType::Wodenbase => {
                 if path.depth() == 0 {
                     let config: MariaDbInputConfig =
                         serde_json::from_value(service.parameters.clone()).map_err(|e| {
@@ -1179,7 +1188,9 @@ impl QueryService {
             .map_err(|e| DataError::ConnectionFailed(format!("Service not found: {}", e)))?;
 
         let database = match service.service_type {
-            crate::externalsvc::ServiceType::Mariadb | crate::externalsvc::ServiceType::Mysql => {
+            crate::externalsvc::ServiceType::Mariadb
+            | crate::externalsvc::ServiceType::Mysql
+            | crate::externalsvc::ServiceType::Wodenbase => {
                 let config: MariaDbInputConfig = serde_json::from_value(service.parameters.clone())
                     .map_err(|e| {
                         DataError::InvalidConfiguration(format!(

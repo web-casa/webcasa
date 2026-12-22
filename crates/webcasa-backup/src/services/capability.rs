@@ -333,6 +333,73 @@ fn classify_capability(
                 )
             }
         }
+        "wodenbase" => {
+            if service.topology == "cluster" {
+                ExternalServiceBackupCapability {
+                    cloud_backup_compatible: false,
+                    verified: true,
+                    wal_g_installed: false,
+                    engine: "unsupported".to_string(),
+                    artifact: "unsupported".to_string(),
+                    reason: Some(format!(
+                        "WodenBase cluster topology for service {} is not supported by any backup engine.",
+                        service.id
+                    )),
+                    remediation: Some(
+                        "Use a standalone control-plane WodenBase service for native wodenbase-backup snapshots."
+                            .to_string(),
+                    ),
+                    recommended_image: None,
+                }
+            } else if service.node_id.is_some_and(|n| n != webcasa_core::CONTROL_PLANE_NODE_ID) {
+                ExternalServiceBackupCapability {
+                    cloud_backup_compatible: false,
+                    verified: true,
+                    wal_g_installed: false,
+                    engine: "unsupported".to_string(),
+                    artifact: "unsupported".to_string(),
+                    reason: Some(format!(
+                        "WodenBase service {} runs on a worker node; worker-node WodenBase backups are not supported.",
+                        service.id
+                    )),
+                    remediation: Some(
+                        "Run standalone WodenBase on the control plane to use native wodenbase-backup snapshots."
+                            .to_string(),
+                    ),
+                    recommended_image: None,
+                }
+            } else if service
+                .container_name
+                .as_deref()
+                .is_some_and(|n| !n.trim().is_empty())
+            {
+                ExternalServiceBackupCapability {
+                    cloud_backup_compatible: false,
+                    verified: true,
+                    wal_g_installed: false,
+                    engine: "unsupported".to_string(),
+                    artifact: "unsupported".to_string(),
+                    reason: Some(format!(
+                        "WodenBase service {} was imported from an existing container; native backups are supported only for Temps-managed standalone WodenBase services.",
+                        service.id
+                    )),
+                    remediation: Some(
+                        "Create a Temps-managed standalone WodenBase service on the control plane to use native wodenbase-backup snapshots."
+                            .to_string(),
+                    ),
+                    recommended_image: None,
+                }
+            } else {
+                local_only(
+                    service,
+                    "wodenbase_native",
+                    "wodenbase_native_bundle",
+                    "WodenBase native backup bundles are exported to S3 without continuous PITR streaming.",
+                    "Use in-place wodenbase_native restore for this standalone WodenBase service.",
+                    "ghcr.io/web-casa/wodenbase:1.1.3",
+                )
+            }
+        }
         "mongodb" | "mongo" => match probe {
             ToolProbe::Available => compatible("mongodb", "mongodb_walg_stream", true),
             ToolProbe::Unverified(cause) => {
@@ -802,6 +869,20 @@ mod tests {
     }
 
     #[test]
+    fn imported_wodenbase_fails_closed_as_unsupported() {
+        let mut imported = service("wodenbase", "standalone");
+        imported.container_name = Some("external-wb".to_string());
+        let cap = classify_capability(&imported, ToolProbe::Missing);
+        assert!(!cap.cloud_backup_compatible);
+        assert_eq!(cap.engine, "unsupported");
+        assert!(cap.reason.unwrap_or_default().contains("imported"));
+
+        let managed = service("wodenbase", "standalone");
+        let managed_cap = classify_capability(&managed, ToolProbe::Missing);
+        assert_eq!(managed_cap.engine, "wodenbase_native");
+    }
+
+    #[test]
     fn mariadb_distinguishes_physical_pitr_from_logical_dump() {
         let service = service("mariadb", "standalone");
         let physical = classify_capability(&service, ToolProbe::Available);
@@ -859,6 +940,22 @@ mod tests {
             .reason
             .as_deref()
             .is_some_and(|r| r.contains("worker node")));
+
+        let local_wb =
+            classify_capability(&self::service("wodenbase", "standalone"), ToolProbe::Available);
+        assert_eq!(local_wb.engine, "wodenbase_native");
+        assert!(!local_wb.cloud_backup_compatible);
+
+        let cluster_wb =
+            classify_capability(&self::service("wodenbase", "cluster"), ToolProbe::Available);
+        assert_eq!(cluster_wb.engine, "unsupported");
+        assert!(cluster_wb.verified);
+
+        let mut worker_wb = self::service("wodenbase", "standalone");
+        worker_wb.node_id = Some(2);
+        let worker_wb_cap = classify_capability(&worker_wb, ToolProbe::Available);
+        assert_eq!(worker_wb_cap.engine, "unsupported");
+        assert!(worker_wb_cap.verified);
     }
 
     #[test]

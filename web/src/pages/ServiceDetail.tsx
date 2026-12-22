@@ -38,6 +38,7 @@ import { ServiceTlsCard } from '@/components/storage/ServiceTlsCard'
 import { ServicePublicEndpointCard } from '@/components/storage/ServicePublicEndpointCard'
 import { ServiceBranchesCard } from '@/components/storage/ServiceBranchesCard'
 import { ServiceReadonlySqlCard } from '@/components/storage/ServiceReadonlySqlCard'
+import { ServiceWodenbaseEndpointsCard } from '@/components/storage/ServiceWodenbaseEndpointsCard'
 import { ServiceApiGatewayCard } from '@/components/storage/ServiceApiGatewayCard'
 import { ServicePerformanceAdvisorCard } from '@/components/storage/ServicePerformanceAdvisorCard'
 import { RestoredDatabasesPanel } from '@/components/storage/RestoredDatabasesPanel'
@@ -445,14 +446,23 @@ export function ServiceDetail() {
     (service.service.topology === 'cluster' ||
       (service.service.node_id != null && service.service.node_id !== 0))
 
+  const wodenbaseUnsupportedFallback =
+    service !== undefined &&
+    service.service.service_type === 'wodenbase' &&
+    (service.service.topology === 'cluster' ||
+      (service.service.node_id != null && service.service.node_id !== 0) ||
+      Boolean(service.current_parameters?.container_name))
+
   const supportsBackupRestore = Boolean(
     service &&
       (service.service.capabilities?.supports_backup_restore ??
-        !valkeyUnsupportedFallback)
+        (!valkeyUnsupportedFallback && !wodenbaseUnsupportedFallback))
   )
   const isSqlEngine =
     service !== undefined &&
-    ['postgres', 'mariadb', 'mysql'].includes(service.service.service_type)
+    ['postgres', 'mariadb', 'mysql', 'wodenbase'].includes(
+      service.service.service_type
+    )
 
   const {
     data: serviceBackupsData,
@@ -1592,6 +1602,17 @@ export function ServiceDetail() {
               setupPath={service.service.capabilities?.readonly_sql_setup_path}
             />
 
+            {/* WodenBase isolated HTTPS REST SQL & strictly read-only MCP panel */}
+            {service.service.service_type === 'wodenbase' && (
+              <ServiceWodenbaseEndpointsCard
+                serviceId={service.service.id}
+                serviceName={service.service.name}
+                serviceType={service.service.service_type}
+                currentParameters={service.current_parameters}
+                onOpenEdit={() => setIsEditDialogOpen(true)}
+              />
+            )}
+
             {/* PostgREST Auto REST API & Edge HTTP SQL Gateway (DBaaS Phase 3A) */}
             <ServiceApiGatewayCard
               serviceId={service.service.id}
@@ -1995,8 +2016,29 @@ export function ServiceDetail() {
                 {service.current_parameters &&
                 Object.keys(service.current_parameters).length > 0 ? (
                   <dl className="divide-y divide-border">
-                    {Object.entries(service.current_parameters).map(
-                      ([key, value]) => {
+                    {Object.entries(service.current_parameters)
+                      .filter(([key]) => {
+                        if (key === 'rest_encrypt_key') return false
+                        const params = service.current_parameters
+                        const isFlagEnabled = (raw: unknown): boolean =>
+                          raw === true ||
+                          (typeof raw === 'string' &&
+                            raw.trim().toLowerCase() === 'true')
+                        if (
+                          key === 'rest_api_key' &&
+                          !isFlagEnabled(params?.enable_rest)
+                        ) {
+                          return false
+                        }
+                        if (
+                          key === 'mcp_api_key' &&
+                          !isFlagEnabled(params?.enable_mcp)
+                        ) {
+                          return false
+                        }
+                        return true
+                      })
+                      .map(([key, value]) => {
                         const isSensitive =
                           service.sensitive_parameters?.includes(key) ?? false
                         const revealScope = parameterRevealScope

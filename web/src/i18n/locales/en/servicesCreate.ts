@@ -454,6 +454,11 @@ export const enServicesCreate = {
   'serviceSchema.field.max_memory': 'Max memory',
   'serviceSchema.field.max_memory_policy': 'Max memory policy',
   'serviceSchema.field.auth_source': 'Auth source',
+  'serviceSchema.field.enable_rest': 'Enable REST SQL API',
+  'serviceSchema.field.enable_mcp': 'Enable read-only MCP',
+  'serviceSchema.field.rest_port': 'REST / MCP loopback port',
+  'serviceSchema.field.rest_api_key': 'REST API key',
+  'serviceSchema.field.mcp_api_key': 'Read-only MCP API key',
 
   // Managed service schema field descriptions (generic fallbacks)
   'serviceSchema.desc.generic.host': 'Service host address',
@@ -556,6 +561,25 @@ export const enServicesCreate = {
   'serviceSchema.desc.valkey.env':
     'Extra environment variables passed to the container. Platform-managed variables (VALKEY_*, REDIS_*) are refused.',
 
+  'serviceSchema.desc.wodenbase.host': 'WodenBase host address',
+  'serviceSchema.desc.wodenbase.port':
+    'WodenBase MySQL-protocol port (defaults to 8738; auto-assigned if not provided)',
+  'serviceSchema.desc.wodenbase.database': 'Default WodenBase database name',
+  'serviceSchema.desc.wodenbase.username':
+    'Application read/write WodenBase username',
+  'serviceSchema.desc.wodenbase.password':
+    'Application user password (auto-generated if not provided)',
+  'serviceSchema.desc.wodenbase.root_password':
+    'WodenBase root password (auto-generated if not provided)',
+  'serviceSchema.desc.wodenbase.enable_rest':
+    'Disabled by default. Enable on demand to expose HTTPS REST SQL (/api/v1/sql) bound only to loopback/internal port 8739 (requires managed Server TLS). Linked apps receive WODENBASE_REST_URL and WODENBASE_REST_API_KEY.',
+  'serviceSchema.desc.wodenbase.enable_mcp':
+    'Disabled by default. Enable on demand to expose HTTPS MCP (/mcp) bound only to loopback/internal port 8739 (requires managed Server TLS). Strictly isolated to the SELECT-only wc_ro account and never injected into linked app environments.',
+  'serviceSchema.desc.wodenbase.docker_image':
+    'Full Docker image reference (default: ghcr.io/web-casa/wodenbase:1.1.3)',
+  'serviceSchema.desc.wodenbase.env':
+    'Extra environment variables passed to the server container. Platform-managed variables (WB_ROOT_PASSWORD, WB_REST_ENCRYPT_KEY, WB_DATA_DIR, WB_PORT, WB_HOST, WB_SSL_*, WB_REQUIRE_SECURE_TRANSPORT, WB_REST_*, WB_MCP_*) are refused.',
+
   // Managed service schema enum display labels (submitted values remain raw)
   'serviceSchema.enum.size_profile.small':
     'Small (512 MB RAM, 0.75 vCPU, 50 max connections)',
@@ -588,6 +612,8 @@ export const enServicesCreate = {
   'serviceProvider.description.redis': 'In-memory data structure store',
   'serviceProvider.description.valkey':
     'High-performance open-source Redis-compatible key-value store',
+  'serviceProvider.description.wodenbase':
+    'MySQL-compatible relational and vector database with optional HTTPS REST SQL and read-only MCP',
   'serviceProvider.description.s3': 'S3-compatible object storage (RustFS)',
   'serviceProvider.description.minio':
     'S3-compatible object storage (deprecated, use S3/RustFS instead)',

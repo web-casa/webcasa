@@ -20,6 +20,7 @@ use std::time::Duration;
 use webcasa_entities::external_services;
 use webcasa_providers_core::externalsvc::naming::{
     mariadb_container_name, mysql_container_name, postgres_container_name,
+    wodenbase_container_name,
 };
 use webcasa_providers_core::externalsvc::server_tls::{
     ServerTlsMaterial, ServerTlsMode, SERVER_TLS_FINGERPRINT_LABEL, SERVER_TLS_MATERIAL_PARAM,
@@ -198,7 +199,10 @@ pub(crate) fn server_tls_unsupported_reason(
         ));
     };
     let supports_standalone = match service_type {
-        ServiceType::Postgres | ServiceType::Mariadb | ServiceType::Mysql => true,
+        ServiceType::Postgres
+        | ServiceType::Mariadb
+        | ServiceType::Mysql
+        | ServiceType::Wodenbase => true,
         ServiceType::Mongodb
         | ServiceType::Redis
         | ServiceType::Valkey
@@ -210,7 +214,7 @@ pub(crate) fn server_tls_unsupported_reason(
     };
     if !supports_standalone {
         return Some(format!(
-            "managed server TLS is available for PostgreSQL, MariaDB, and MySQL; {} follows in a later release",
+            "managed server TLS is available for PostgreSQL, MariaDB, MySQL, and WodenBase; {} follows in a later release",
             service.service_type
         ));
     }
@@ -224,7 +228,10 @@ pub(crate) fn server_tls_unsupported_reason(
         // Applied to each data node in place, wherever it runs.
         return None;
     }
-    if service.node_id.is_some() {
+    if service
+        .node_id
+        .is_some_and(|n| n != webcasa_core::CONTROL_PLANE_NODE_ID)
+    {
         return Some("services on worker nodes are not supported yet".to_string());
     }
     if parameters
@@ -251,15 +258,13 @@ pub(crate) fn default_tls_mode_for_new_service(
     node_id: Option<i32>,
     parameters: &HashMap<String, serde_json::Value>,
 ) -> Option<ServerTlsMode> {
+    let is_local = !node_id.is_some_and(|n| n != webcasa_core::CONTROL_PLANE_NODE_ID);
     let eligible = match service_type {
         ServiceType::Postgres => {
-            topology == "cluster"
-                || (node_id.is_none() && !parameters.contains_key("container_name"))
+            topology == "cluster" || (is_local && !parameters.contains_key("container_name"))
         }
-        ServiceType::Mariadb | ServiceType::Mysql => {
-            topology != "cluster"
-                && node_id.is_none()
-                && !parameters.contains_key("container_name")
+        ServiceType::Mariadb | ServiceType::Mysql | ServiceType::Wodenbase => {
+            topology != "cluster" && is_local && !parameters.contains_key("container_name")
         }
         ServiceType::Mongodb
         | ServiceType::Redis
@@ -303,6 +308,7 @@ pub(crate) fn standalone_tls_container_name(service: &external_services::Model) 
         ServiceType::Postgres => Some(postgres_container_name(&service.name)),
         ServiceType::Mariadb => Some(mariadb_container_name(&service.name)),
         ServiceType::Mysql => Some(mysql_container_name(&service.name)),
+        ServiceType::Wodenbase => Some(wodenbase_container_name(&service.name)),
         ServiceType::Mongodb
         | ServiceType::Redis
         | ServiceType::Valkey
@@ -388,10 +394,13 @@ impl ClusterTlsApplyReport {
     }
 }
 
-/// TLS state of a container from its inspected CMD and labels.
-/// Recognizes PostgreSQL (`ssl=on`) and MariaDB (paired `--ssl-cert=` + `--ssl-key=`).
+/// TLS state of a container from its inspected CMD, environment variables, and labels.
+/// Recognizes PostgreSQL (`ssl=on`), MariaDB/MySQL (paired `--ssl-cert=` +
+/// `--ssl-key=`), and WodenBase (`WB_SSL_MODE=on|auto|required` with paired
+/// `WB_SSL_CERT=` + `WB_SSL_KEY=`).
 pub(crate) fn container_tls_state(
     cmd: &[String],
+    env: &[String],
     labels: Option<&HashMap<String, String>>,
 ) -> ContainerTlsState {
     let pg_ssl_on = cmd
@@ -409,7 +418,21 @@ pub(crate) fn container_tls_state(
             .strip_prefix("--ssl-key=")
             .is_some_and(|v| !v.is_empty())
     });
-    let ssl_on = pg_ssl_on || (mariadb_has_cert && mariadb_has_key);
+    let env_value = |key: &str| {
+        env.iter().find_map(|entry| {
+            let (k, v) = entry.split_once('=')?;
+            k.eq_ignore_ascii_case(key).then_some(v.trim())
+        })
+    };
+    let wodenbase_mode_on = env_value("WB_SSL_MODE").is_some_and(|m| {
+        m.eq_ignore_ascii_case("on")
+            || m.eq_ignore_ascii_case("auto")
+            || m.eq_ignore_ascii_case("required")
+    });
+    let wodenbase_has_cert = env_value("WB_SSL_CERT").is_some_and(|v| !v.is_empty());
+    let wodenbase_has_key = env_value("WB_SSL_KEY").is_some_and(|v| !v.is_empty());
+    let wodenbase_ssl_on = wodenbase_mode_on && wodenbase_has_cert && wodenbase_has_key;
+    let ssl_on = pg_ssl_on || (mariadb_has_cert && mariadb_has_key) || wodenbase_ssl_on;
     if !ssl_on {
         return ContainerTlsState::Off;
     }
@@ -867,6 +890,7 @@ impl ExternalServiceManager {
                 let config = info.config.unwrap_or_default();
                 container_tls_state(
                     config.cmd.as_deref().unwrap_or_default(),
+                    config.env.as_deref().unwrap_or_default(),
                     config.labels.as_ref(),
                 )
             }
@@ -1628,6 +1652,43 @@ mod tests {
             Some("mysql-orders")
         );
         assert_eq!(
+            server_tls_unsupported_reason(&service("wodenbase"), &none),
+            None
+        );
+        assert_eq!(
+            standalone_tls_container_name(&service("wodenbase")).as_deref(),
+            Some("wodenbase-orders")
+        );
+        assert_eq!(
+            default_tls_mode_for_new_service(ServiceType::Wodenbase, "standalone", None, &none),
+            Some(ServerTlsMode::Available)
+        );
+        assert_eq!(
+            default_tls_mode_for_new_service(ServiceType::Wodenbase, "standalone", Some(2), &none),
+            None
+        );
+        assert_eq!(
+            default_tls_mode_for_new_service(
+                ServiceType::Wodenbase,
+                "standalone",
+                Some(webcasa_core::CONTROL_PLANE_NODE_ID),
+                &none
+            ),
+            Some(ServerTlsMode::Available)
+        );
+        let mut cp_wodenbase = service("wodenbase");
+        cp_wodenbase.node_id = Some(webcasa_core::CONTROL_PLANE_NODE_ID);
+        assert_eq!(server_tls_unsupported_reason(&cp_wodenbase, &none), None);
+        assert_eq!(
+            standalone_subject_alt_names(&service("wodenbase")),
+            vec![
+                "wodenbase-orders".to_string(),
+                "orders.temps.local".to_string(),
+                "localhost".to_string(),
+                "127.0.0.1".to_string(),
+            ]
+        );
+        assert_eq!(
             standalone_tls_container_name(&service("mariadb")).as_deref(),
             Some("mariadb-orders")
         );
@@ -1745,6 +1806,7 @@ mod tests {
         assert_eq!(
             container_tls_state(
                 &["postgres".into(), "-c".into(), "ssl=on".into()],
+                &[],
                 Some(&labels)
             ),
             ContainerTlsState::On {
@@ -1752,7 +1814,7 @@ mod tests {
             }
         );
         assert_eq!(
-            container_tls_state(&["postgres".into()], Some(&labels)),
+            container_tls_state(&["postgres".into()], &[], Some(&labels)),
             ContainerTlsState::Off
         );
         assert_eq!(
@@ -1761,6 +1823,7 @@ mod tests {
                     "--ssl-cert=/etc/mysql/tls/current/server.crt".into(),
                     "--ssl-key=/etc/mysql/tls/current/server.key".into(),
                 ],
+                &[],
                 Some(&labels)
             ),
             ContainerTlsState::On {
@@ -1770,6 +1833,44 @@ mod tests {
         assert_eq!(
             container_tls_state(
                 &["--ssl-cert=/etc/mysql/tls/current/server.crt".into()],
+                &[],
+                Some(&labels)
+            ),
+            ContainerTlsState::Off
+        );
+        assert_eq!(
+            container_tls_state(
+                &[],
+                &[
+                    "WB_SSL_MODE=on".into(),
+                    "WB_SSL_CERT=/etc/wodenbase/tls/current/server.crt".into(),
+                    "WB_SSL_KEY=/etc/wodenbase/tls/current/server.key".into(),
+                ],
+                Some(&labels)
+            ),
+            ContainerTlsState::On {
+                fingerprint_sha256: Some("fp".into())
+            }
+        );
+        assert_eq!(
+            container_tls_state(
+                &[],
+                &[
+                    "WB_SSL_MODE=off".into(),
+                    "WB_SSL_CERT=/etc/wodenbase/tls/current/server.crt".into(),
+                    "WB_SSL_KEY=/etc/wodenbase/tls/current/server.key".into(),
+                ],
+                Some(&labels)
+            ),
+            ContainerTlsState::Off
+        );
+        assert_eq!(
+            container_tls_state(
+                &[],
+                &[
+                    "WB_SSL_MODE=on".into(),
+                    "WB_SSL_CERT=/etc/wodenbase/tls/current/server.crt".into(),
+                ],
                 Some(&labels)
             ),
             ContainerTlsState::Off

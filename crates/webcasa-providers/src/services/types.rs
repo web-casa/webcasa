@@ -319,7 +319,7 @@ pub fn compute_service_capabilities(
         None
     } else {
         Some(format!(
-            "Service type '{svc_type}' is not yet supported for public TLS endpoints (supported: PostgreSQL, MariaDB, MySQL, Redis, and Valkey)."
+            "Service type '{svc_type}' is not yet supported for public TLS endpoints (supported: PostgreSQL, MariaDB, MySQL, WodenBase, Redis, and Valkey)."
         ))
     };
     let supports_public_endpoint = public_endpoint_reason.is_none();
@@ -334,6 +334,8 @@ pub fn compute_service_capabilities(
         None
     } else if svc_type == "mysql" {
         Some("Database branching is not yet supported for MySQL (supported: PostgreSQL and MariaDB).".to_string())
+    } else if svc_type == "wodenbase" {
+        Some("Database branching is not yet supported for WodenBase (supported: PostgreSQL and MariaDB).".to_string())
     } else {
         Some(format!(
             "Database branching supports PostgreSQL and MariaDB (got '{svc_type}')."
@@ -343,11 +345,11 @@ pub fn compute_service_capabilities(
 
     let readonly_sql_reason = if is_remote {
         Some("Read-only query endpoint currently supports control-plane local services only.".to_string())
-    } else if matches!(svc_type, "postgres" | "mariadb" | "mysql") {
+    } else if matches!(svc_type, "postgres" | "mariadb" | "mysql" | "wodenbase") {
         None
     } else {
         Some(format!(
-            "Engine-enforced read-only SQL supports PostgreSQL, MariaDB, and MySQL (got '{svc_type}')."
+            "Engine-enforced read-only SQL supports PostgreSQL, MariaDB, MySQL, and WodenBase (got '{svc_type}')."
         ))
     };
     let supports_readonly_sql = readonly_sql_reason.is_none();
@@ -366,6 +368,17 @@ pub fn compute_service_capabilities(
                 Some("Backup and restore for clustered MySQL is not supported yet.".to_string())
             } else if is_remote {
                 Some("Worker-node MySQL backup and restore is not yet implemented; run MySQL on the control plane.".to_string())
+            } else {
+                None
+            }
+        }
+        "wodenbase" => {
+            if !is_standalone {
+                Some("Backup and restore for clustered WodenBase is not supported.".to_string())
+            } else if is_remote {
+                Some("Worker-node WodenBase backup and restore is not supported; run WodenBase on the control plane.".to_string())
+            } else if is_imported {
+                Some("Backup and restore is not supported for externally imported WodenBase containers.".to_string())
             } else {
                 None
             }
@@ -1315,5 +1328,23 @@ mod tests {
         let pg_imported = compute_service_capabilities(&make("postgres", "standalone", None, Some("ext-container")), &imported_params);
         assert!(!pg_imported.supports_server_tls && !pg_imported.supports_public_endpoint && !pg_imported.supports_branches);
         assert!(pg_imported.supports_readonly_sql && pg_imported.supports_backup_restore);
+
+        // WodenBase capabilities
+        let wb_local = compute_service_capabilities(&make("wodenbase", "standalone", None, None), &empty);
+        assert!(wb_local.supports_server_tls);
+        assert!(wb_local.supports_public_endpoint);
+        assert!(!wb_local.supports_branches);
+        assert!(wb_local.branches_reason.is_some());
+        assert!(wb_local.supports_readonly_sql);
+        assert!(wb_local.supports_backup_restore);
+
+        let wb_worker = compute_service_capabilities(&make("wodenbase", "standalone", Some(2), None), &empty);
+        assert!(!wb_worker.supports_server_tls && !wb_worker.supports_public_endpoint && !wb_worker.supports_branches && !wb_worker.supports_readonly_sql && !wb_worker.supports_backup_restore);
+
+        let wb_cluster = compute_service_capabilities(&make("wodenbase", "cluster", None, None), &empty);
+        assert!(!wb_cluster.supports_server_tls && !wb_cluster.supports_public_endpoint && !wb_cluster.supports_branches && !wb_cluster.supports_backup_restore);
+
+        let wb_imported = compute_service_capabilities(&make("wodenbase", "standalone", None, Some("ext-wb")), &imported_params);
+        assert!(!wb_imported.supports_server_tls && !wb_imported.supports_public_endpoint && !wb_imported.supports_branches && !wb_imported.supports_backup_restore);
     }
 }

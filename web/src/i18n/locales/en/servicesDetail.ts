@@ -535,4 +535,53 @@ export const enServicesDetail = {
   'serviceMigrateS3.copyFromDescription':
     'Both services must run on the control plane. Create the target service first to switch engines.',
   'serviceMigrateS3.submitButton': 'Copy data',
+
+  // WodenBase REST SQL & read-only MCP card
+  'serviceWodenbase.title': 'REST SQL & Read-Only MCP (Port 8739)',
+  'serviceWodenbase.description':
+    'Optional HTTPS interfaces bound exclusively to loopback/internal port 8739. Public TLS endpoints only expose MySQL port 8738.',
+  'serviceWodenbase.status.enabled': 'Enabled',
+  'serviceWodenbase.status.enabledReadonly': 'Enabled (Read-only)',
+  'serviceWodenbase.status.disabled': 'Disabled',
+  'serviceWodenbase.empty.title': 'REST SQL and MCP are turned off',
+  'serviceWodenbase.empty.description':
+    'Enable either interface independently in Edit service settings. Both require managed Server TLS and stay bound to 127.0.0.1 / internal network port 8739.',
+  'serviceWodenbase.empty.restSummary':
+    'HTTPS REST SQL (/api/v1/sql) for app read/write queries over HTTP.',
+  'serviceWodenbase.empty.mcpSummary':
+    'HTTPS MCP (/mcp) scoped strictly to the SELECT-only wc_ro account for AI tools.',
+  'serviceWodenbase.empty.editAction': 'Edit service settings',
+  'serviceWodenbase.rest.title': 'REST SQL API',
+  'serviceWodenbase.rest.badge': '8739 /api/v1/sql',
+  'serviceWodenbase.rest.hostUrlLabel': 'Host loopback URL',
+  'serviceWodenbase.rest.internalUrlLabel': 'Container network URL',
+  'serviceWodenbase.rest.copyUrl': 'Copy URL',
+  'serviceWodenbase.rest.envNote':
+    'This read/write credential is injected into linked application containers as WODENBASE_REST_URL and WODENBASE_REST_API_KEY.',
+  'serviceWodenbase.rest.revealButton': 'Show Key',
+  'serviceWodenbase.rest.hideButton': 'Hide Key',
+  'serviceWodenbase.rest.keyLabel': 'REST API key (audited reveal)',
+  'serviceWodenbase.rest.revealFailed':
+    'Failed to reveal REST API key. Check permissions and audit status.',
+  'serviceWodenbase.rest.disabledHint':
+    'Disabled. Turn on enable_rest in Edit service settings to expose HTTPS REST SQL.',
+  'serviceWodenbase.mcp.title': 'Read-Only MCP',
+  'serviceWodenbase.mcp.badge': '8739 /mcp',
+  'serviceWodenbase.mcp.isolationNote':
+    'Strictly isolated to the read-only wc_ro account and never mixed into linked application container environment variables.',
+  'serviceWodenbase.mcp.endpointLabel': 'Host loopback MCP URL',
+  'serviceWodenbase.mcp.revealButton': 'Show Read-Only MCP Key',
+  'serviceWodenbase.mcp.hideButton': 'Hide Read-Only MCP Key',
+  'serviceWodenbase.mcp.keyLabel': 'Read-only MCP API key (audited reveal)',
+  'serviceWodenbase.mcp.revealFailed':
+    'Failed to reveal read-only MCP API key. Check permissions and audit status.',
+  'serviceWodenbase.mcp.configLabel': 'MCP client JSON snippet',
+  'serviceWodenbase.mcp.copyConfig': 'Copy JSON',
+  'serviceWodenbase.mcp.copied': 'Copied',
+  'serviceWodenbase.mcp.copyKey': 'Copy key',
+  'serviceWodenbase.mcp.copyFailed': 'Copy failed',
+  'serviceWodenbase.mcp.headersNote':
+    'Clients must send Accept: application/json, text/event-stream and trust the managed self-signed CA (for example via NODE_EXTRA_CA_CERTS or SSL_CERT_FILE pointing to the downloaded CA PEM).',
+  'serviceWodenbase.mcp.disabledHint':
+    'Disabled. Turn on enable_mcp in Edit service settings to expose read-only MCP.',
 } as const

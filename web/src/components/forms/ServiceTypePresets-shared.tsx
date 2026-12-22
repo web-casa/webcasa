@@ -124,6 +124,7 @@ export function useServiceTypePreset(serviceType: string | null): PresetState {
   const mysql = useMysqlPreset()
   const redis = useRedisPreset()
   const valkey = useValkeyPreset()
+  const wodenbase = useWodenbasePreset()
   const mongodb = useMongodbPreset()
   const s3 = useS3Preset(serviceType)
 
@@ -138,6 +139,8 @@ export function useServiceTypePreset(serviceType: string | null): PresetState {
       return redis
     case 'valkey':
       return valkey
+    case 'wodenbase':
+      return wodenbase
     case 'mongodb':
       return mongodb
     case 's3':
@@ -659,6 +662,55 @@ export function useValkeyPreset(): PresetState {
         onSelect={setSelected}
         onCustomChange={setCustom}
         customPlaceholder="valkey/valkey:8.1"
+      />
+    ),
+  }
+}
+
+// -----------------------------------------------------------------------------
+// WodenBase preset — managed v1.1.3 image only.
+// -----------------------------------------------------------------------------
+
+export const WODENBASE_MANAGED_IMAGE = 'ghcr.io/web-casa/wodenbase:1.1.3'
+
+export const WODENBASE_OPTIONS: PresetOption[] = [
+  {
+    id: '1.1.3',
+    title: 'WodenBase 1.1.3',
+    subtitle: 'Recommended',
+    value: WODENBASE_MANAGED_IMAGE,
+  },
+]
+
+export function useWodenbasePreset(): PresetState {
+  const { locale } = useI18n()
+  const isZh = locale === 'zh-CN'
+  const options = useMemo<PresetOption[]>(
+    () => [
+      {
+        id: '1.1.3',
+        title: 'WodenBase 1.1.3',
+        subtitle: isZh ? '推荐版本' : 'Recommended',
+        value: WODENBASE_MANAGED_IMAGE,
+      },
+    ],
+    [isZh]
+  )
+  return {
+    overrides: { docker_image: WODENBASE_MANAGED_IMAGE },
+    ownedFields: ['docker_image'],
+    ui: (
+      <PresetGroup
+        label={isZh ? 'WodenBase 版本' : 'WodenBase version'}
+        description={
+          isZh
+            ? 'MySQL 协议兼容的关系与向量数据库，可选开启绑定内网 8739 的 HTTPS REST SQL 与严格只读 MCP。'
+            : 'MySQL-compatible relational and vector database with optional loopback/internal 8739 HTTPS REST SQL and strictly read-only MCP.'
+        }
+        options={options}
+        selected="1.1.3"
+        onSelect={() => {}}
+        onCustomChange={() => {}}
       />
     ),
   }

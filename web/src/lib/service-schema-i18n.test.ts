@@ -17,6 +17,7 @@ const MANAGED_DATABASES = [
   'postgres',
   'mariadb',
   'mysql',
+  'wodenbase',
   'mongodb',
   'redis',
   'valkey',
@@ -57,6 +58,19 @@ const DATABASE_FIELDS: Record<(typeof MANAGED_DATABASES)[number], string[]> = {
     'resources',
     'env',
   ],
+  wodenbase: [
+    'host',
+    'port',
+    'database',
+    'username',
+    'password',
+    'root_password',
+    'enable_rest',
+    'enable_mcp',
+    'docker_image',
+    'resources',
+    'env',
+  ],
   mongodb: [
     'host',
     'port',
@@ -72,7 +86,7 @@ const DATABASE_FIELDS: Record<(typeof MANAGED_DATABASES)[number], string[]> = {
 }
 
 describe('service-schema-i18n', () => {
-  test('translates labels and descriptions for every field of all 6 managed databases in en and zh-CN', () => {
+  test('translates labels and descriptions for every field of all 7 managed databases in en and zh-CN', () => {
     for (const serviceType of MANAGED_DATABASES) {
       for (const field of DATABASE_FIELDS[serviceType]) {
         const rawFallbackLabel = `__raw_label_${field}__`
@@ -112,6 +126,27 @@ describe('service-schema-i18n', () => {
         expect(zhDesc).not.toBe(rawFallbackDesc)
         expect(zhDesc).not.toBe(enDesc)
       }
+    }
+  })
+
+  test('translates WodenBase REST/MCP port and API key labels in en and zh-CN', () => {
+    for (const field of ['rest_port', 'rest_api_key', 'mcp_api_key'] as const) {
+      const rawFallbackLabel = `__raw_label_${field}__`
+      const enLabel = localizeServiceFieldLabel(
+        'wodenbase',
+        field,
+        rawFallbackLabel,
+        enT
+      )
+      const zhLabel = localizeServiceFieldLabel(
+        'wodenbase',
+        field,
+        rawFallbackLabel,
+        zhT
+      )
+      expect(enLabel).not.toBe(rawFallbackLabel)
+      expect(zhLabel).not.toBe(rawFallbackLabel)
+      expect(zhLabel).not.toBe(enLabel)
     }
   })
 
@@ -159,7 +194,7 @@ describe('service-schema-i18n', () => {
     }
   })
 
-  test('translates ProviderMetadata.description for all 6 managed databases and storage providers', () => {
+  test('translates ProviderMetadata.description for all 7 managed databases and storage providers', () => {
     const providers = [
       ...MANAGED_DATABASES,
       's3',

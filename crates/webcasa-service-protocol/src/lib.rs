@@ -49,6 +49,8 @@ pub enum ServiceType {
     Kv,
     /// Temps Blob service (RustFS-backed object storage)
     Blob,
+    /// WodenBase MySQL-compatible relational + vector database with optional REST/MCP
+    Wodenbase,
     /// MinIO S3-compatible object storage (deprecated, use S3/RustFS instead)
     #[deprecated(
         note = "Use S3 (RustFS-backed) instead. MinIO is kept for backward compatibility with existing services."
@@ -70,6 +72,7 @@ impl std::fmt::Display for ServiceType {
             ServiceType::Rustfs => write!(f, "rustfs"),
             ServiceType::Kv => write!(f, "kv"),
             ServiceType::Blob => write!(f, "blob"),
+            ServiceType::Wodenbase => write!(f, "wodenbase"),
             ServiceType::Minio => write!(f, "minio"),
         }
     }
@@ -90,6 +93,7 @@ impl ServiceType {
             "rustfs" => Ok(ServiceType::Rustfs),
             "kv" => Ok(ServiceType::Kv),
             "blob" => Ok(ServiceType::Blob),
+            "wodenbase" => Ok(ServiceType::Wodenbase),
             "minio" => Ok(ServiceType::Minio),
             _ => Err(ServiceTypeParseError {
                 service_type: s.to_string(),
@@ -111,6 +115,7 @@ impl ServiceType {
             ServiceType::Rustfs,
             ServiceType::Kv,
             ServiceType::Blob,
+            ServiceType::Wodenbase,
             ServiceType::Minio,
         ]
     }
@@ -133,7 +138,7 @@ impl ServiceType {
 #[derive(Debug, thiserror::Error)]
 #[error(
     "Invalid service type: expected one of mariadb, mysql, mongodb, postgres, redis, valkey, s3, rustfs, kv, \
-     blob, minio"
+     blob, wodenbase, minio"
 )]
 pub struct ServiceTypeParseError {
     pub service_type: String,

@@ -82,6 +82,13 @@ export function tlsClientExample(serviceType?: string): {
   verifyParam: string
   url: string
 } {
+  if (serviceType === 'wodenbase') {
+    return {
+      requireParam: 'ssl-mode=REQUIRED',
+      verifyParam: 'ssl-mode=VERIFY_IDENTITY',
+      url: 'mysql://user:password@host:8738/db?ssl-mode=VERIFY_IDENTITY&ssl-ca=temps-managed-services-ca.pem',
+    }
+  }
   if (serviceType === 'mariadb' || serviceType === 'mysql') {
     return {
       requireParam: 'ssl-mode=REQUIRED',

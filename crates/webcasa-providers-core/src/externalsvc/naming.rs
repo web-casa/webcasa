@@ -128,6 +128,11 @@ pub fn mysql_container_name(name: &str) -> String {
     format!("mysql-{}", name)
 }
 
+/// Container name of a WodenBase service named `name`.
+pub fn wodenbase_container_name(name: &str) -> String {
+    format!("wodenbase-{}", name)
+}
+
 /// Container name of a service named `name`. The single derivation shared by
 /// the engine and anything that must find its container without an instance.
 pub fn mongodb_container_name(name: &str) -> String {
@@ -224,6 +229,7 @@ mod tests {
             ServiceType::Rustfs,
             ServiceType::Mariadb,
             ServiceType::Mongodb,
+            ServiceType::Wodenbase,
         ] {
             assert_eq!(managed_instance_name("svc", service_type), "svc");
             assert!(

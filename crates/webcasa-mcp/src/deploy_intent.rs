@@ -743,6 +743,7 @@ pub(crate) fn plan_from_compose_yaml(
         ("postgres", "postgres", "Referenced PostgreSQL image/service in Compose YAML", "DATABASE_URL"),
         ("mariadb", "mariadb", "Referenced MariaDB image/service in Compose YAML", "DATABASE_URL"),
         ("mysql", "mysql", "Referenced MySQL image/service in Compose YAML", "DATABASE_URL"),
+        ("wodenbase", "wodenbase", "Referenced WodenBase image/service in Compose YAML", "DATABASE_URL"),
         ("valkey", "valkey", "Referenced Valkey image/service in Compose YAML", "REDIS_URL"),
         ("redis", "redis", "Referenced Redis image/service in Compose YAML", "REDIS_URL"),
         ("mongo", "mongodb", "Referenced MongoDB image/service in Compose YAML", "MONGODB_URI"),
@@ -774,6 +775,7 @@ pub(crate) fn plan_from_compose_yaml(
             if lower.contains("postgres")
                 || lower.contains("mysql")
                 || lower.contains("mariadb")
+                || lower.contains("wodenbase")
                 || lower.contains("redis")
                 || lower.contains("valkey")
                 || lower.contains("mongo")

@@ -103,7 +103,8 @@ export const zhCNBase = {
   'auth.heroFeature1Title': '单二进制核心',
   'auth.heroFeature1Desc': '内置反向代理与自动证书签发，告别繁重编排栈。',
   'auth.heroFeature2Title': '托管数据与备份',
-  'auth.heroFeature2Desc': '内置 PostgreSQL、MySQL、Valkey 与时间点恢复。',
+  'auth.heroFeature2Desc':
+    '内置 PostgreSQL、MySQL、WodenBase、Valkey 与时间点恢复。',
   'auth.heroFeature3Title': '多节点私密网格',
   'auth.heroFeature3Desc': '加密节点互联、零停机发布与统一运行观测。',
   'auth.welcomeBack': '欢迎回来',
@@ -234,7 +235,7 @@ export const zhCNBase = {
   'setup.step.dns.cta': '接入服务商',
   'setup.step.database.label': '添加托管数据库',
   'setup.step.database.desc':
-    '一键创建托管 PostgreSQL、MariaDB、MySQL、MongoDB、Redis 或 Valkey 实例并关联到服务。',
+    '一键创建托管 PostgreSQL、MariaDB、MySQL、WodenBase、MongoDB、Redis 或 Valkey 实例并关联到服务。',
   'setup.step.database.cta': '创建数据库',
   'setup.step.backups.label': '配置自动备份',
   'setup.step.backups.desc': '设置定时加密 S3 备份计划以保护数据库数据安全。',

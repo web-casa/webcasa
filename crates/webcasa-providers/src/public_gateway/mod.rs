@@ -100,7 +100,7 @@ impl PublicProtocol {
         match service_type {
             "postgres" => Some(Self::PostgresStartTls),
             "redis" | "valkey" => Some(Self::RedisImplicitTls),
-            "mariadb" | "mysql" => Some(Self::MysqlStartTls),
+            "mariadb" | "mysql" | "wodenbase" => Some(Self::MysqlStartTls),
             _ => None,
         }
     }
@@ -2409,16 +2409,21 @@ impl PublicDatabaseGateway {
                     ),
                 });
             }
+            let expected_tls_mount = if service.service_type == "wodenbase" {
+                "/etc/wodenbase/tls"
+            } else {
+                "/etc/mysql/tls"
+            };
             let has_tls_mount = info
                 .mounts
                 .as_deref()
                 .unwrap_or_default()
                 .iter()
-                .any(|m| m.destination.as_deref() == Some("/etc/mysql/tls"));
+                .any(|m| m.destination.as_deref() == Some(expected_tls_mount));
             if !has_tls_mount {
                 return Err(PublicGatewayError::Validation {
                     reason: format!(
-                        "Container '{container_name}' for {} service '{}' is missing the managed Server TLS mount ('/etc/mysql/tls'). Restart/reconcile Server TLS first.",
+                        "Container '{container_name}' for {} service '{}' is missing the managed Server TLS mount ('{expected_tls_mount}'). Restart/reconcile Server TLS first.",
                         service.service_type, service.name
                     ),
                 });
@@ -2426,6 +2431,7 @@ impl PublicDatabaseGateway {
             let config = info.config.unwrap_or_default();
             let live_state = crate::services::manager::server_tls::container_tls_state(
                 config.cmd.as_deref().unwrap_or_default(),
+                config.env.as_deref().unwrap_or_default(),
                 config.labels.as_ref(),
             );
             let crate::managed_tls::ContainerTlsState::On { fingerprint_sha256 } = live_state
@@ -2865,6 +2871,10 @@ mod tests {
         );
         assert_eq!(
             PublicProtocol::from_service_type("mysql"),
+            Some(PublicProtocol::MysqlStartTls)
+        );
+        assert_eq!(
+            PublicProtocol::from_service_type("wodenbase"),
             Some(PublicProtocol::MysqlStartTls)
         );
         assert_eq!(

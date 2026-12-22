@@ -4736,7 +4736,13 @@ export type CostAnalysis = {
 };
 
 export type CreatableServiceTypeRoute =
-  "mariadb" | "mysql" | "mongodb" | "postgres" | "redis" | "valkey";
+  | "mariadb"
+  | "mysql"
+  | "mongodb"
+  | "postgres"
+  | "redis"
+  | "valkey"
+  | "wodenbase";
 
 export type CreateAiPresetApiKeyRequest = {
   /**
@@ -20199,6 +20205,7 @@ export type ServiceTypeRoute =
   | "postgres"
   | "redis"
   | "valkey"
+  | "wodenbase"
   | "s3"
   | "kv"
   | "blob"

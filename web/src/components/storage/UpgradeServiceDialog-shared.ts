@@ -211,6 +211,14 @@ export function getSupportedImages(
       { image: 'valkey/valkey:7.2', label: 'Valkey 7.2' },
     ]
   }
+  if (serviceType === 'wodenbase') {
+    return [
+      {
+        image: 'ghcr.io/web-casa/wodenbase:1.1.3',
+        label: 'WodenBase 1.1.3',
+      },
+    ]
+  }
   if (serviceType === 'mysql') {
     const allMysqlImages = [
       { image: 'mysql:26.10', label: 'MySQL 26.10' },

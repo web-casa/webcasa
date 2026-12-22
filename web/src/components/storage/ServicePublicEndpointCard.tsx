@@ -188,9 +188,17 @@ function ServicePublicEndpointCardInner({
   const { locale } = useI18n()
   const isZh = locale === 'zh-CN'
   const queryClient = useQueryClient()
-  const isMysqlFamily = serviceType === 'mariadb' || serviceType === 'mysql'
+  const isMysqlFamily =
+    serviceType === 'mariadb' ||
+    serviceType === 'mysql' ||
+    serviceType === 'wodenbase'
   const isRespFamily = serviceType === 'redis' || serviceType === 'valkey'
-  const displayEngineName = serviceType === 'mysql' ? 'MySQL' : 'MariaDB'
+  const displayEngineName =
+    serviceType === 'wodenbase'
+      ? 'WodenBase'
+      : serviceType === 'mysql'
+        ? 'MySQL'
+        : 'MariaDB'
 
   const queryKey = ['external-service-public-endpoint', serviceId]
 
@@ -514,6 +522,13 @@ function ServicePublicEndpointCardInner({
               {isZh
                 ? '为 Vercel、外部应用或本地开发提供强制 TLS + IP 白名单的受控公网入口，底层数据库容器仍仅绑定 127.0.0.1。'
                 : 'Expose a controlled, TLS-mandatory public endpoint with IP CIDR allowlisting for Vercel or external apps while keeping the database container loopback-only.'}
+              {serviceType === 'wodenbase' && (
+                <span className="mt-1 block text-xs text-muted-foreground">
+                  {isZh
+                    ? '注意：公网端点仅通过租用端口转发容器内部 8738 MySQL 协议（强制 TLS）；8739 REST / MCP 接口不对外暴露，仅限内网与本机 loopback 访问。'
+                    : "Note: Public endpoints only expose the container's internal MySQL protocol (port 8738) over mandatory TLS via the leased public port; port 8739 REST / MCP is never exposed publicly and remains internal/loopback-only."}
+                </span>
+              )}
             </CardDescription>
           </div>
           {data?.supported && (
@@ -555,8 +570,8 @@ function ServicePublicEndpointCardInner({
               {unsupportedReason ??
                 data?.unsupported_reason ??
                 (isZh
-                  ? '公网 TLS 网关仅支持本机托管的 standalone PostgreSQL、MariaDB、MySQL、Redis 与 Valkey。'
-                  : 'Public TLS gateway supports control-plane local standalone PostgreSQL, MariaDB, MySQL, Redis, and Valkey.')}
+                  ? '公网 TLS 网关仅支持本机托管的 standalone PostgreSQL、MariaDB、MySQL、WodenBase、Redis 与 Valkey。'
+                  : 'Public TLS gateway supports control-plane local standalone PostgreSQL, MariaDB, MySQL, WodenBase, Redis, and Valkey.')}
             </AlertDescription>
           </Alert>
         ) : (

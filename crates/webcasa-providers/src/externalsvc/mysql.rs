@@ -325,6 +325,7 @@ impl MysqlService {
         let cmd = cfg.cmd.as_deref().unwrap_or_default();
         let live_state = crate::services::manager::server_tls::container_tls_state(
             cmd,
+            cfg.env.as_deref().unwrap_or_default(),
             cfg.labels.as_ref(),
         );
         let has_tls_mount = info
@@ -1100,6 +1101,7 @@ impl ExternalService for MysqlService {
                 matches!(
                     crate::services::manager::server_tls::container_tls_state(
                         cfg.cmd.as_deref().unwrap_or_default(),
+                        cfg.env.as_deref().unwrap_or_default(),
                         cfg.labels.as_ref(),
                     ),
                     crate::managed_tls::ContainerTlsState::On { .. }

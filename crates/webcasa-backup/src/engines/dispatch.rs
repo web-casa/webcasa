@@ -130,7 +130,7 @@ pub enum ResolveEngineError {
     /// The service's `service_type` is not supported by any registered engine.
     #[error(
         "Service type '{service_type}' (service_id={service_id}) is not supported by any backup engine. \
-         Supported types: postgres, redis, valkey (standalone local), mongodb, mariadb, mysql (standalone local), s3, minio, blob"
+         Supported types: postgres, redis, valkey (standalone local), mongodb, mariadb, mysql (standalone local), wodenbase (standalone local), s3, minio, blob"
     )]
     Unsupported {
         service_id: i32,
@@ -214,6 +214,21 @@ fn engine_choice(
                 })
             } else {
                 Ok(EngineChoice::Known(super::mysql_dump::ENGINE_KEY))
+            }
+        }
+        "wodenbase" => {
+            if service.topology.as_str() == "cluster" {
+                Err(ResolveEngineError::Unsupported {
+                    service_id: service.id,
+                    service_type: "wodenbase (cluster topology not supported)".to_string(),
+                })
+            } else if super::workload_job::worker_node(service).is_some() {
+                Err(ResolveEngineError::Unsupported {
+                    service_id: service.id,
+                    service_type: "wodenbase (worker node not supported)".to_string(),
+                })
+            } else {
+                Ok(EngineChoice::Known(super::wodenbase_native::ENGINE_KEY))
             }
         }
         // Every other service on a worker node is backed up by its node's
@@ -370,6 +385,7 @@ pub(crate) fn service_container_name(service: &webcasa_entities::external_servic
             "postgres" | "postgresql" | "timescale" | "timescaledb" => "postgres",
             "mariadb" => "mariadb",
             "mysql" => "mysql",
+            "wodenbase" => "wodenbase",
             "redis" => "redis",
             "valkey" => "valkey",
             _ => service.service_type.as_str(),
@@ -738,6 +754,23 @@ mod tests {
             remote_err.to_string().contains("worker node"),
             "{remote_err}"
         );
+        assert!(matches!(
+            engine_choice(&make_service("wodenbase", "standalone")),
+            Ok(EngineChoice::Known("wodenbase_native"))
+        ));
+        let mut remote_wb = make_service("wodenbase", "standalone");
+        remote_wb.node_id = Some(2);
+        assert!(engine_choice(&remote_wb)
+            .err()
+            .expect("remote wodenbase must fail")
+            .to_string()
+            .contains("worker node"));
+        let cluster_wb = make_service("wodenbase", "cluster");
+        assert!(engine_choice(&cluster_wb)
+            .err()
+            .expect("cluster wodenbase must fail")
+            .to_string()
+            .contains("cluster topology"));
         let cluster_mysql = make_service("mysql", "cluster");
         let cluster_err = engine_choice(&cluster_mysql).err().expect("cluster mysql must fail");
         assert!(
@@ -777,6 +810,23 @@ mod tests {
             remote_err.to_string().contains("worker node"),
             "{remote_err}"
         );
+        assert!(matches!(
+            engine_choice(&make_service("wodenbase", "standalone")),
+            Ok(EngineChoice::Known("wodenbase_native"))
+        ));
+        let mut remote_wb = make_service("wodenbase", "standalone");
+        remote_wb.node_id = Some(2);
+        assert!(engine_choice(&remote_wb)
+            .err()
+            .expect("remote wodenbase must fail")
+            .to_string()
+            .contains("worker node"));
+        let cluster_wb = make_service("wodenbase", "cluster");
+        assert!(engine_choice(&cluster_wb)
+            .err()
+            .expect("cluster wodenbase must fail")
+            .to_string()
+            .contains("cluster topology"));
         let cluster_mysql = make_service("mysql", "cluster");
         let cluster_err = engine_choice(&cluster_mysql).err().expect("cluster mysql must fail");
         assert!(

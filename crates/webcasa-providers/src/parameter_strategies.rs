@@ -6,6 +6,10 @@ use crate::externalsvc::{
     mariadb::{validate_mariadb_image, MariaDbSizeProfile, MARIADB_DEFAULT_IMAGE},
     mysql::{MysqlService, DEFAULT_MYSQL_IMAGE},
     valkey::{ValkeyService, DEFAULT_VALKEY_IMAGE},
+    wodenbase::{
+        compute_wodenbase_runtime_tuning, generate_rest_encrypt_key, WodenbaseService,
+        DEFAULT_WODENBASE_IMAGE, WODENBASE_MYSQL_DEFAULT_PORT, WODENBASE_REST_DEFAULT_PORT,
+    },
     ServiceResourceLimits,
 };
 use serde_json::{json, Value as JsonValue};
@@ -1108,6 +1112,261 @@ impl ParameterStrategy for MysqlParameterStrategy {
     }
 }
 
+/// WodenBase parameter strategy
+pub struct WodenbaseParameterStrategy;
+
+fn parse_wodenbase_bool_field(
+    params: &HashMap<String, JsonValue>,
+    key: &str,
+) -> Result<bool, String> {
+    match params.get(key) {
+        None | Some(JsonValue::Null) => Ok(false),
+        Some(JsonValue::Bool(b)) => Ok(*b),
+        Some(other) => Err(format!("invalid '{key}': expected a boolean, got {other}")),
+    }
+}
+
+fn validate_wodenbase_memory_env(params: &HashMap<String, JsonValue>) -> Result<(), String> {
+    let resources: Option<ServiceResourceLimits> = match params.get("resources") {
+        None | Some(JsonValue::Null) => None,
+        Some(value) => Some(
+            serde_json::from_value(value.clone())
+                .map_err(|e| format!("invalid 'resources' block: {e}"))?,
+        ),
+    };
+    let mut env_map = std::collections::BTreeMap::new();
+    if let Some(JsonValue::Object(obj)) = params.get("env") {
+        for (k, v) in obj {
+            let s = match v {
+                JsonValue::String(s) => s.clone(),
+                JsonValue::Number(n) => n.to_string(),
+                JsonValue::Bool(b) => b.to_string(),
+                _ => continue,
+            };
+            env_map.insert(k.clone(), s);
+        }
+    }
+    compute_wodenbase_runtime_tuning(resources.as_ref(), &env_map).map(|_| ())
+}
+
+fn allocate_wodenbase_rest_port(mysql_port: u16) -> Option<u16> {
+    for base in [WODENBASE_REST_DEFAULT_PORT, WODENBASE_REST_DEFAULT_PORT + 1] {
+        if let Some(port) = find_available_port(base) {
+            if port != mysql_port {
+                return Some(port);
+            }
+        }
+    }
+    None
+}
+
+const WODENBASE_RESERVED_USERNAMES: &[&str] = &[
+    "root",
+    "wc_ro",
+    "wc_mcp",
+    "mysql",
+    "mysql.sys",
+    "mysql.session",
+    "mysql.infoschema",
+];
+
+fn reject_wodenbase_reserved_username(params: &HashMap<String, JsonValue>) -> Result<(), String> {
+    if let Some(JsonValue::String(user)) = params.get("username") {
+        let trimmed = user.trim();
+        if WODENBASE_RESERVED_USERNAMES
+            .iter()
+            .any(|reserved| trimmed.eq_ignore_ascii_case(reserved))
+        {
+            return Err(format!(
+                "invalid 'username' {:?}: reserved system or internal WodenBase account",
+                user
+            ));
+        }
+    }
+    Ok(())
+}
+
+impl ParameterStrategy for WodenbaseParameterStrategy {
+    fn validate_for_creation(&self, params: &HashMap<String, JsonValue>) -> Result<(), String> {
+        reject_internal_only_keys(
+            params,
+            &[
+                "container_name",
+                "server_tls_mode",
+                "server_tls_material",
+                "rest_encrypt_key",
+                "rest_api_key",
+                "mcp_api_key",
+                "rest_port",
+            ],
+        )?;
+        reject_non_loopback_host(params)?;
+        validate_optional_managed_image("wodenbase", params)?;
+        reject_wodenbase_reserved_username(params)?;
+        validate_mariadb_credentials(params)?;
+        parse_wodenbase_bool_field(params, "enable_rest")?;
+        parse_wodenbase_bool_field(params, "enable_mcp")?;
+        validate_service_resource_limits(params)?;
+        validate_wodenbase_memory_env(params)?;
+        Ok(())
+    }
+
+    fn auto_generate_missing(&self, params: &mut HashMap<String, JsonValue>) -> Result<(), String> {
+        if is_empty_value(params.get("host")) {
+            params.insert(
+                "host".to_string(),
+                JsonValue::String("localhost".to_string()),
+            );
+        }
+        if is_empty_value(params.get("database")) {
+            params.insert("database".to_string(), JsonValue::String("app".to_string()));
+        }
+        if is_empty_value(params.get("username")) {
+            params.insert("username".to_string(), JsonValue::String("app".to_string()));
+        }
+        if is_empty_value(params.get("port")) {
+            if let Some(port) = find_available_port(WODENBASE_MYSQL_DEFAULT_PORT) {
+                params.insert("port".to_string(), JsonValue::String(port.to_string()));
+            }
+        }
+        let mysql_port = params
+            .get("port")
+            .and_then(JsonValue::as_str)
+            .and_then(|p| p.parse::<u16>().ok())
+            .unwrap_or(WODENBASE_MYSQL_DEFAULT_PORT);
+
+        if is_empty_value(params.get("password")) {
+            params.insert(
+                "password".to_string(),
+                JsonValue::String(generate_secure_password()),
+            );
+        }
+        if is_empty_value(params.get("root_password")) {
+            params.insert(
+                "root_password".to_string(),
+                JsonValue::String(generate_secure_password()),
+            );
+        }
+        if is_empty_value(params.get("rest_encrypt_key")) {
+            params.insert(
+                "rest_encrypt_key".to_string(),
+                JsonValue::String(generate_rest_encrypt_key()),
+            );
+        }
+        if is_empty_value(params.get("docker_image")) {
+            params.insert(
+                "docker_image".to_string(),
+                JsonValue::String(DEFAULT_WODENBASE_IMAGE.to_string()),
+            );
+        }
+        let enable_rest = parse_wodenbase_bool_field(params, "enable_rest")?;
+        let enable_mcp = parse_wodenbase_bool_field(params, "enable_mcp")?;
+        params.insert("enable_rest".to_string(), JsonValue::Bool(enable_rest));
+        params.insert("enable_mcp".to_string(), JsonValue::Bool(enable_mcp));
+
+        // Allocate host port for 8739 ONLY when REST or MCP is enabled.
+        if (enable_rest || enable_mcp) && is_empty_value(params.get("rest_port")) {
+            if let Some(rest_port) = allocate_wodenbase_rest_port(mysql_port) {
+                params.insert(
+                    "rest_port".to_string(),
+                    JsonValue::String(rest_port.to_string()),
+                );
+            }
+        }
+        Ok(())
+    }
+
+    fn validate_for_update(&self, updates: &HashMap<String, JsonValue>) -> Result<(), String> {
+        for key in updates.keys() {
+            if !self.updateable_keys().contains(&key.as_str()) {
+                return Err(format!(
+                    "Cannot update parameter '{}' for WodenBase. Read-only parameters: {}. Updateable parameters: {}",
+                    key,
+                    self.readonly_keys().join(", "),
+                    self.updateable_keys().join(", ")
+                ));
+            }
+        }
+        validate_optional_managed_image("wodenbase", updates)?;
+        if updates.contains_key("enable_rest") {
+            parse_wodenbase_bool_field(updates, "enable_rest")?;
+        }
+        if updates.contains_key("enable_mcp") {
+            parse_wodenbase_bool_field(updates, "enable_mcp")?;
+        }
+        Ok(())
+    }
+
+    fn updateable_keys(&self) -> Vec<&'static str> {
+        vec!["port", "docker_image", "enable_rest", "enable_mcp"]
+    }
+
+    fn readonly_keys(&self) -> Vec<&'static str> {
+        vec![
+            "host",
+            "database",
+            "username",
+            "password",
+            "root_password",
+            "rest_encrypt_key",
+            "rest_api_key",
+            "mcp_api_key",
+            "rest_port",
+        ]
+    }
+
+    fn merge_updates(
+        &self,
+        existing: &mut HashMap<String, JsonValue>,
+        updates: HashMap<String, JsonValue>,
+    ) -> Result<(), String> {
+        self.validate_for_update(&updates)?;
+        for (key, value) in updates {
+            existing.insert(key, value);
+        }
+        let enable_rest = parse_wodenbase_bool_field(existing, "enable_rest")?;
+        let enable_mcp = parse_wodenbase_bool_field(existing, "enable_mcp")?;
+        let mysql_port = existing
+            .get("port")
+            .and_then(|v| {
+                v.as_str()
+                    .and_then(|s| s.parse::<u16>().ok())
+                    .or_else(|| v.as_u64().and_then(|n| u16::try_from(n).ok()))
+            })
+            .unwrap_or(WODENBASE_MYSQL_DEFAULT_PORT);
+        if (enable_rest || enable_mcp) && is_empty_value(existing.get("rest_port")) {
+            let rest_port = allocate_wodenbase_rest_port(mysql_port).ok_or_else(|| {
+                "No available loopback port found for WodenBase REST/MCP listener (8739)"
+                    .to_string()
+            })?;
+            existing.insert(
+                "rest_port".to_string(),
+                JsonValue::String(rest_port.to_string()),
+            );
+        }
+        if let Some(rp) = existing.get("rest_port").and_then(|v| {
+            v.as_str()
+                .and_then(|s| s.parse::<u16>().ok())
+                .or_else(|| v.as_u64().and_then(|n| u16::try_from(n).ok()))
+        }) {
+            if rp == mysql_port {
+                return Err(format!(
+                    "WodenBase port ({mysql_port}) must differ from allocated rest_port ({rp})"
+                ));
+            }
+        }
+        Ok(())
+    }
+
+    fn get_schema(&self) -> Option<JsonValue> {
+        WodenbaseService::parameter_schema()
+    }
+
+    fn service_name(&self) -> &'static str {
+        "WodenBase"
+    }
+}
+
 /// Helper: Get strategy for a service type
 pub fn get_strategy(service_type: &str) -> Option<Box<dyn ParameterStrategy>> {
     match service_type {
@@ -1117,6 +1376,7 @@ pub fn get_strategy(service_type: &str) -> Option<Box<dyn ParameterStrategy>> {
         "redis" => Some(Box::new(RedisParameterStrategy)),
         "valkey" => Some(Box::new(ValkeyParameterStrategy)),
         "mongodb" => Some(Box::new(MongodbParameterStrategy)),
+        "wodenbase" => Some(Box::new(WodenbaseParameterStrategy)),
         // KV service uses Redis backend
         "kv" => Some(Box::new(RedisParameterStrategy)),
         _ => None,
@@ -1201,6 +1461,7 @@ pub(crate) fn validate_managed_service_image(engine: &str, raw_image: &str) -> R
             "docker.io/pgvector/pgvector",
         ],
         "mysql" => &["mysql", "docker.io/library/mysql"],
+        "wodenbase" => &["ghcr.io/web-casa/wodenbase"],
         "valkey" => &["valkey/valkey", "docker.io/valkey/valkey"],
         "redis" => &["redis", "docker.io/library/redis", "gotempsh/redis-walg"],
         "mongodb" => &["mongo", "docker.io/library/mongo", "gotempsh/mongodb-walg"],
@@ -1299,6 +1560,7 @@ mod tests {
             ("postgres", "gotempsh/postgres-walg:18-bookworm", "attacker/pg-evil:18"),
             ("postgres", "postgres:19", "evil/postgres:latest"),
             ("mysql", "mysql:9.7", "attacker/mysql-evil:latest"),
+            ("wodenbase", "ghcr.io/web-casa/wodenbase:1.1.3", "evil/wodenbase:1.1.3"),
             ("valkey", "valkey/valkey:9.2", "evil/valkey:latest"),
             ("redis", "redis:8.12", "attacker/redis:latest"),
             ("mongodb", "mongo:8", "attacker/mongo:latest"),
@@ -2066,5 +2328,112 @@ mod tests {
             err.contains("container_name"),
             "error message should mention 'container_name', got: {err}"
         );
+    }
+
+    #[test]
+    fn wodenbase_strategy_generates_hex_master_key_and_rejects_internal_fields() {
+        let strategy = WodenbaseParameterStrategy;
+        let mut params = HashMap::new();
+        strategy.validate_for_creation(&params).unwrap();
+        strategy.auto_generate_missing(&mut params).unwrap();
+
+        let key = params["rest_encrypt_key"].as_str().unwrap();
+        assert!(key.starts_with("hex:") && key.len() == 68);
+        assert!(crate::externalsvc::wodenbase::validate_rest_encrypt_key(key).is_ok());
+        assert_eq!(params["enable_rest"], JsonValue::Bool(false));
+        assert_eq!(params["enable_mcp"], JsonValue::Bool(false));
+        assert!(
+            !params.contains_key("rest_port"),
+            "rest_port must not be allocated while REST and MCP are disabled"
+        );
+
+        for forbidden in [
+            "container_name",
+            "server_tls_mode",
+            "server_tls_material",
+            "rest_encrypt_key",
+            "rest_api_key",
+            "mcp_api_key",
+            "rest_port",
+        ] {
+            let bad = HashMap::from([(forbidden.to_string(), JsonValue::String("x".into()))]);
+            assert!(
+                strategy.validate_for_creation(&bad).is_err(),
+                "must reject client-supplied '{forbidden}'"
+            );
+            assert!(
+                strategy.validate_for_update(&bad).is_err(),
+                "must reject updating '{forbidden}'"
+            );
+        }
+
+        // Memory ordering validation against container memory_mb.
+        let bad_mem = HashMap::from([
+            ("resources".to_string(), json!({ "memory_mb": 512 })),
+            (
+                "env".to_string(),
+                json!({ "WB_MEMORY_TARGET": "600", "WB_MEMORY_LIMIT": "500" }),
+            ),
+        ]);
+        assert!(strategy.validate_for_creation(&bad_mem).is_err());
+
+        let bad_cap = HashMap::from([
+            ("resources".to_string(), json!({ "memory_mb": 512 })),
+            (
+                "env".to_string(),
+                json!({ "WB_MEMORY_TARGET": "256", "WB_MEMORY_LIMIT": "768" }),
+            ),
+        ]);
+        assert!(strategy.validate_for_creation(&bad_cap).is_err());
+
+        let ok_mem = HashMap::from([
+            ("resources".to_string(), json!({ "memory_mb": 512 })),
+            (
+                "env".to_string(),
+                json!({ "WB_MEMORY_TARGET": "256", "WB_MEMORY_LIMIT": "512" }),
+            ),
+        ]);
+        assert!(strategy.validate_for_creation(&ok_mem).is_ok());
+
+        // Toggling enable_rest on allocates a distinct rest_port.
+        strategy
+            .merge_updates(
+                &mut params,
+                HashMap::from([("enable_rest".to_string(), JsonValue::Bool(true))]),
+            )
+            .unwrap();
+        let mysql_port = params["port"].as_str().unwrap();
+        let rest_port = params["rest_port"].as_str().unwrap();
+        assert_ne!(mysql_port, rest_port);
+    }
+
+    #[test]
+    fn wodenbase_strategy_rejects_reserved_usernames_case_insensitively() {
+        let strategy = WodenbaseParameterStrategy;
+        for reserved in [
+            "root",
+            "ROOT",
+            "wc_ro",
+            "WC_RO",
+            "wc_mcp",
+            "Wc_Mcp",
+            "mysql",
+            "MYSQL",
+            "mysql.sys",
+            "mysql.session",
+            "mysql.infoschema",
+            "MYSQL.INFOSCHEMA",
+        ] {
+            let params = HashMap::from([(
+                "username".to_string(),
+                JsonValue::String(reserved.to_string()),
+            )]);
+            let err = strategy
+                .validate_for_creation(&params)
+                .expect_err(&format!("must reject reserved username '{reserved}'"));
+            assert!(err.contains("reserved"), "{err}");
+        }
+        let ok = HashMap::from([("username".to_string(), JsonValue::String("app_user".into()))]);
+        assert!(strategy.validate_for_creation(&ok).is_ok());
     }
 }

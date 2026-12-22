@@ -1173,6 +1173,23 @@ impl RestoreService {
                         );
                     }
                 }
+                "wodenbase" => {
+                    if target.topology == "cluster" {
+                        errors.push(
+                            "WodenBase cluster topology restore is not supported.".to_string(),
+                        );
+                    } else {
+                        build_wodenbase_steps(
+                            strategy,
+                            &mode,
+                            &container_name,
+                            &resolved_location,
+                            &mut steps,
+                            &mut destructive,
+                            &mut errors,
+                        );
+                    }
+                }
                 "s3" | "rustfs" | "blob" | "minio" => {
                     build_object_store_steps(
                         strategy,
@@ -2333,6 +2350,13 @@ fn validate_pitr_backup_location(
                 backup_location
             ),
         });
+    } else if target_service_type.eq_ignore_ascii_case("wodenbase") {
+        return Err(RestoreError::Validation {
+            message: format!(
+                "PITR is not supported for WodenBase native bundles ('{}'). Use an in-place wodenbase_native restore.",
+                backup_location
+            ),
+        });
     } else if target_service_type.eq_ignore_ascii_case("valkey") {
         return Err(RestoreError::Validation {
             message: format!(
@@ -2433,6 +2457,15 @@ fn classify_restore_strategy(service_type: &str, location: &str) -> &'static str
                 "unsupported"
             }
         }
+        "wodenbase" => {
+            if webcasa_providers::externalsvc::wodenbase_node::is_wodenbase_bundle_location(
+                location,
+            ) {
+                "wodenbase_native_restore"
+            } else {
+                "unsupported"
+            }
+        }
         "valkey" => {
             if webcasa_providers::externalsvc::redis::classify_redis_backup_location(location)
                 == webcasa_providers::externalsvc::redis::RedisBackupLocationKind::RdbGzip
@@ -2467,6 +2500,7 @@ fn restore_format(strategy: &str) -> &'static str {
         "mariadb_physical_restore" => "mariadb_physical",
         "mariadb_dump_restore" => "mariadb_dump",
         "mysql_dump_restore" => "mysql_dump",
+        "wodenbase_native_restore" => "wodenbase_native",
         "mongodump_restore" => "mongodump",
         "redis_rdb_restore" => "redis_rdb",
         "valkey_rdb_restore" => "valkey_rdb",
@@ -2529,6 +2563,26 @@ fn worker_restore_plan(
         return Some(WorkerRestorePlan {
             steps: vec![format!(
                 "Restore into MySQL service {} ('{}') on worker node {node} is currently unsupported.",
+                target.id, target.name
+            )],
+            refusal: Some(reason),
+        });
+    }
+    if target.service_type == "wodenbase" {
+        let reason = if target.topology == "cluster" {
+            format!(
+                "WodenBase cluster {} ('{}') on worker node {node} cannot be restored: WodenBase cluster and worker-node restores are not supported.",
+                target.id, target.name
+            )
+        } else {
+            format!(
+                "WodenBase service {} ('{}') runs on worker node {node}; worker-node WodenBase restores are not supported.",
+                target.id, target.name
+            )
+        };
+        return Some(WorkerRestorePlan {
+            steps: vec![format!(
+                "Restore into WodenBase service {} ('{}') on worker node {node} is unsupported.",
                 target.id, target.name
             )],
             refusal: Some(reason),
@@ -2848,6 +2902,7 @@ fn credential_propagation_gates(target_service_type: &str, backup_location: &str
             (physical, physical)
         }
         "mysql" => (false, false),
+        "wodenbase" => (false, false),
         _ => (false, false),
     }
 }
@@ -3741,6 +3796,19 @@ async fn run_restore_inner(
                         }),
                     Err(e) => Err(e),
                 }
+            } else if service_type == ServiceType::Wodenbase {
+                run_wodenbase_in_place_restore(
+                    &db,
+                    &enc,
+                    &target_service,
+                    &source_config,
+                    &s3_client,
+                    &s3_credentials.bucket_name,
+                    &backup_model.s3_location,
+                    &cancel,
+                )
+                .await
+                .map_err(|reason| RestoreError::ExternalService { reason })
             } else {
                 instance
                     .restore_in_place(ctx)
@@ -5217,6 +5285,7 @@ fn engine_container_name(engine_lower: &str, service_name: &str) -> String {
         // PITR-tools probe in engines/dispatch.rs, both `mariadb-{name}`.
         "mariadb" => format!("mariadb-{}", service_name),
         "mysql" => format!("mysql-{}", service_name),
+        "wodenbase" => format!("wodenbase-{}", service_name),
         "s3" => format!("rustfs-{}", service_name),
         "rustfs" => format!("rustfs-{}", service_name),
         "blob" | "kv" | "minio" => format!("{}-{}", engine_lower, service_name),
@@ -5599,6 +5668,346 @@ fn build_mysql_steps(
             );
         }
     }
+}
+
+fn build_wodenbase_steps(
+    strategy: &str,
+    mode: &RestoreRequestMode,
+    container_name: &str,
+    resolved_location: &str,
+    steps: &mut Vec<String>,
+    destructive: &mut bool,
+    errors: &mut Vec<String>,
+) {
+    match strategy {
+        "wodenbase_native_restore" => match mode {
+            RestoreRequestMode::InPlace => {
+                *destructive = true;
+                steps.push(format!(
+                    "Verify metadata.json and REST master encryption key fingerprint for {resolved_location} before stopping {container_name}"
+                ));
+                steps.push(format!(
+                    "Stream-decompress {resolved_location} into the dedicated backup spool volume, run wodenbase-backup import/verify/restore --writable into a staging subdirectory inside /var/lib/wodenbase, and atomically swap into place"
+                ));
+                steps.push(
+                    "Start WodenBase, verify loopback TLS root login (resetting root password offline via --password-stdin only on explicit MySQL 1045 rejection), and reconverge app/wc_mcp users and API keys"
+                        .into(),
+                );
+            }
+            RestoreRequestMode::NewService { .. } => {
+                errors.push(
+                    "Restore-to-new-service is not supported for WodenBase native bundles; create a new WodenBase service and run an in-place restore."
+                        .into(),
+                );
+            }
+            RestoreRequestMode::Pitr { .. } => {
+                errors.push(
+                    "PITR is not supported for WodenBase native bundles."
+                        .into(),
+                );
+            }
+        },
+        _ => {
+            errors.push(
+                "Backup format could not be classified as a WodenBase native bundle (.wodenbase.bundle.gz). Restore is not supported."
+                    .into(),
+            );
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn run_wodenbase_in_place_restore(
+    db: &DatabaseConnection,
+    enc: &webcasa_core::EncryptionService,
+    target_service: &webcasa_entities::external_services::Model,
+    source_config: &webcasa_providers::externalsvc::ServiceConfig,
+    s3_client: &aws_sdk_s3::Client,
+    bucket: &str,
+    backup_location: &str,
+    cancel: &tokio_util::sync::CancellationToken,
+) -> Result<(), String> {
+    use webcasa_providers::externalsvc::wodenbase::{
+        container_env_has_wodenbase_tls, sync_container_root_password_env,
+        wodenbase_backup_volume_name, wodenbase_data_volume_name, WodenbaseInputConfig,
+        DEFAULT_WODENBASE_IMAGE,
+    };
+    use webcasa_providers::externalsvc::wodenbase_node;
+
+    if target_service
+        .container_name
+        .as_deref()
+        .is_some_and(|s| !s.trim().is_empty())
+    {
+        return Err(format!(
+            "WodenBase service {} ('{}') was imported from an existing container; in-place native restore is unsupported",
+            target_service.id, target_service.name
+        ));
+    }
+
+    let input: WodenbaseInputConfig = serde_json::from_value(source_config.parameters.clone())
+        .map_err(|e| format!("Invalid WodenBase configuration: {e}"))?;
+    if input
+        .container_name
+        .as_deref()
+        .is_some_and(|s| !s.trim().is_empty())
+    {
+        return Err(format!(
+            "WodenBase service {} ('{}') was imported from an existing container; in-place native restore is unsupported",
+            target_service.id, target_service.name
+        ));
+    }
+    let password = input
+        .password
+        .as_deref()
+        .filter(|s| !s.trim().is_empty())
+        .ok_or_else(|| "WodenBase password is missing".to_string())?;
+    let root_password = input
+        .root_password
+        .as_deref()
+        .filter(|s| !s.trim().is_empty())
+        .ok_or_else(|| "WodenBase root_password is missing".to_string())?;
+    let rest_encrypt_key = input
+        .rest_encrypt_key
+        .as_deref()
+        .filter(|s| !s.trim().is_empty())
+        .ok_or_else(|| "WodenBase rest_encrypt_key is missing".to_string())?;
+    let image = if input.docker_image.trim().is_empty() {
+        DEFAULT_WODENBASE_IMAGE
+    } else {
+        input.docker_image.as_str()
+    };
+    let container_name = format!("wodenbase-{}", target_service.name);
+    let data_volume = wodenbase_data_volume_name(&target_service.name);
+    let backup_volume = wodenbase_backup_volume_name(&target_service.name);
+
+    let docker = bollard::Docker::connect_with_local_defaults()
+        .map_err(|e| format!("Local Docker daemon is unavailable for WodenBase restore: {e}"))?;
+
+    let tls_row = webcasa_entities::external_service_tls::Entity::find()
+        .filter(webcasa_entities::external_service_tls::Column::ServiceId.eq(target_service.id))
+        .one(db)
+        .await
+        .ok()
+        .flatten();
+    let tls_offers = tls_row
+        .as_ref()
+        .is_some_and(|r| r.mode == "available" || r.mode == "required");
+    let live_tls_enabled = container_env_has_wodenbase_tls(&docker, &container_name).await;
+    let use_ssl = tls_offers && live_tls_enabled;
+
+    let outcome = wodenbase_node::restore_backup(
+        &docker,
+        wodenbase_node::WodenbaseRestore {
+            service_id: target_service.id,
+            service_name: &target_service.name,
+            container_name: &container_name,
+            data_volume: &data_volume,
+            backup_volume: &backup_volume,
+            image,
+            s3_client,
+            bucket,
+            key: backup_location,
+            database: &input.database,
+            username: &input.username,
+            password,
+            root_password,
+            rest_encrypt_key,
+            enable_rest: input.enable_rest,
+            enable_mcp: input.enable_mcp,
+            use_ssl,
+            cancel,
+        },
+    )
+    .await
+    .map_err(|e| e.to_string())?;
+
+    let rollback_with_note = |reason: String| {
+        let docker = docker.clone();
+        let container_name = container_name.clone();
+        let data_volume = data_volume.clone();
+        let backup_volume = backup_volume.clone();
+        let orig_dir = outcome.orig_dir.clone();
+        let service_id = target_service.id;
+        let image = image.to_string();
+        async move {
+            match wodenbase_node::rollback_restore_orig(
+                &docker,
+                service_id,
+                &container_name,
+                &image,
+                &data_volume,
+                &backup_volume,
+                &orig_dir,
+            )
+            .await
+            {
+                Ok(()) => format!("{reason}; original data volume rolled back and previous container restarted"),
+                Err(rb_err) => format!("{reason}; rollback of '{orig_dir}' also failed: {rb_err}"),
+            }
+        }
+    };
+
+    let mut previous_encrypted_config: Option<String> = None;
+    let mut persisted_encrypted_config: Option<String> = None;
+
+    if outcome.rotated_root_password.is_some()
+        || outcome.rest_api_key.is_some()
+        || outcome.mcp_api_key.is_some()
+    {
+        use sea_orm::sea_query::Expr;
+
+        let mut persist_err: Option<String> = None;
+        let mut persisted = false;
+        for attempt in 0..3 {
+            let fresh = match webcasa_entities::external_services::Entity::find_by_id(target_service.id)
+                .one(db)
+                .await
+            {
+                Ok(Some(row)) => row,
+                Ok(None) => {
+                    persist_err = Some(format!(
+                        "WodenBase service {} vanished after restore",
+                        target_service.id
+                    ));
+                    break;
+                }
+                Err(e) => {
+                    persist_err = Some(format!("Failed reloading WodenBase service after restore: {e}"));
+                    break;
+                }
+            };
+            let Some(encrypted) = fresh.config.clone() else {
+                persist_err = Some("WodenBase service config is missing after restore".to_string());
+                break;
+            };
+            let plaintext = match enc.decrypt_string(&encrypted) {
+                Ok(s) => s,
+                Err(e) => {
+                    persist_err = Some(format!("Failed decrypting WodenBase config after restore: {e}"));
+                    break;
+                }
+            };
+            let mut map: serde_json::Map<String, serde_json::Value> =
+                match serde_json::from_str(&plaintext) {
+                    Ok(m) => m,
+                    Err(e) => {
+                        persist_err = Some(format!("Failed parsing WodenBase config after restore: {e}"));
+                        break;
+                    }
+                };
+            if let Some(ref new_pw) = outcome.rotated_root_password {
+                map.insert("root_password".to_string(), serde_json::Value::String(new_pw.clone()));
+            }
+            if let Some(ref rest_key) = outcome.rest_api_key {
+                map.insert("rest_api_key".to_string(), serde_json::Value::String(rest_key.clone()));
+            }
+            if let Some(ref mcp_key) = outcome.mcp_api_key {
+                map.insert("mcp_api_key".to_string(), serde_json::Value::String(mcp_key.clone()));
+            }
+            let updated_json = match serde_json::to_string(&map) {
+                Ok(s) => s,
+                Err(e) => {
+                    persist_err = Some(format!("Failed serializing updated WodenBase config: {e}"));
+                    break;
+                }
+            };
+            let updated_enc = match enc.encrypt_string(&updated_json) {
+                Ok(s) => s,
+                Err(e) => {
+                    persist_err = Some(format!("Failed encrypting updated WodenBase config: {e}"));
+                    break;
+                }
+            };
+            let update_res = webcasa_entities::external_services::Entity::update_many()
+                .col_expr(
+                    webcasa_entities::external_services::Column::Config,
+                    Expr::value(Some(updated_enc.clone())),
+                )
+                .col_expr(
+                    webcasa_entities::external_services::Column::UpdatedAt,
+                    Expr::value(chrono::Utc::now()),
+                )
+                .filter(webcasa_entities::external_services::Column::Id.eq(fresh.id))
+                .filter(webcasa_entities::external_services::Column::UpdatedAt.eq(fresh.updated_at))
+                .exec(db)
+                .await;
+            match update_res {
+                Ok(res) if res.rows_affected == 1 => {
+                    previous_encrypted_config = Some(encrypted);
+                    persisted_encrypted_config = Some(updated_enc);
+                    persisted = true;
+                    break;
+                }
+                Ok(_) if attempt < 2 => continue,
+                Ok(_) => {
+                    persist_err = Some(
+                        "Concurrent modification prevented persisting updated WodenBase credentials after restore"
+                            .to_string(),
+                    );
+                    break;
+                }
+                Err(e) => {
+                    persist_err = Some(format!("Failed persisting updated WodenBase credentials: {e}"));
+                    break;
+                }
+            }
+        }
+        if !persisted {
+            let reason = persist_err.unwrap_or_else(|| {
+                "Failed persisting updated WodenBase credentials after restore".to_string()
+            });
+            return Err(rollback_with_note(reason).await);
+        }
+    }
+
+    if let Some(ref new_pw) = outcome.rotated_root_password {
+        if let Err(sync_err) = sync_container_root_password_env(
+            &docker,
+            target_service.id,
+            &target_service.name,
+            &container_name,
+            new_pw,
+        )
+        .await
+        {
+            if let (Some(prev_enc), Some(new_enc)) =
+                (previous_encrypted_config.as_deref(), persisted_encrypted_config.as_deref())
+            {
+                use sea_orm::sea_query::Expr;
+                let _ = webcasa_entities::external_services::Entity::update_many()
+                    .col_expr(
+                        webcasa_entities::external_services::Column::Config,
+                        Expr::value(Some(prev_enc.to_string())),
+                    )
+                    .col_expr(
+                        webcasa_entities::external_services::Column::UpdatedAt,
+                        Expr::value(chrono::Utc::now()),
+                    )
+                    .filter(webcasa_entities::external_services::Column::Id.eq(target_service.id))
+                    .filter(
+                        webcasa_entities::external_services::Column::Config.eq(Some(new_enc.to_string())),
+                    )
+                    .exec(db)
+                    .await;
+            }
+            return Err(rollback_with_note(format!(
+                "Failed syncing WB_ROOT_PASSWORD on container '{container_name}' after restore: {sync_err}"
+            ))
+            .await);
+        }
+    }
+
+    wodenbase_node::cleanup_restore_orig(
+        &docker,
+        target_service.id,
+        image,
+        &data_volume,
+        &backup_volume,
+        &outcome.orig_dir,
+    )
+    .await;
+    Ok(())
 }
 
 /// The in-place swap every Redis restore ends with, here or on a worker
@@ -9994,4 +10403,39 @@ mod tests {
     }
 
     // ---- Cancellation at the pre-write safe point
+
+    #[test]
+    fn wodenbase_bundle_key_roundtrip_across_backup_and_restore() {
+        use webcasa_providers::externalsvc::wodenbase_node::{
+            validate_wodenbase_restore_location, BUNDLE_FILE_SUFFIX,
+        };
+        assert_eq!(BUNDLE_FILE_SUFFIX, "backup.wodenbase.bundle.gz");
+        let s3_key = crate::engines::v2_common::build_external_service_s3_key(
+            "prefix",
+            "wodenbase",
+            "orders",
+            "uuid-1",
+            BUNDLE_FILE_SUFFIX,
+        );
+        let full_uri = format!("s3://test-bucket/{s3_key}");
+        assert_eq!(
+            validate_wodenbase_restore_location(&full_uri, "test-bucket").unwrap(),
+            s3_key
+        );
+        assert_eq!(
+            classify_restore_strategy("wodenbase", &full_uri),
+            "wodenbase_native_restore"
+        );
+        assert_eq!(
+            classify_restore_strategy("wodenbase", &s3_key),
+            "wodenbase_native_restore"
+        );
+        assert_eq!(
+            crate::services::backup::classify_backup_format(&full_uri, Some("wodenbase")),
+            Some("wodenbase_native".to_string())
+        );
+        let meta_key = crate::engines::v2_common::derive_metadata_key(&s3_key);
+        assert!(meta_key.ends_with("/uuid-1/metadata.json"), "{meta_key}");
+        assert!(!meta_key.contains(BUNDLE_FILE_SUFFIX));
+    }
 }

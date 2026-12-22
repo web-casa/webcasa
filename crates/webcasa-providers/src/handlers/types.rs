@@ -153,6 +153,7 @@ pub enum ServiceTypeRoute {
     Postgres,
     Redis,
     Valkey,
+    Wodenbase,
     /// S3-compatible object storage (legacy, kept for reading/deleting existing services)
     S3,
     /// KV service (legacy, kept for reading/deleting existing services)
@@ -174,6 +175,7 @@ pub enum CreatableServiceTypeRoute {
     Postgres,
     Redis,
     Valkey,
+    Wodenbase,
 }
 
 impl From<CreatableServiceTypeRoute> for crate::externalsvc::ServiceType {
@@ -185,6 +187,7 @@ impl From<CreatableServiceTypeRoute> for crate::externalsvc::ServiceType {
             CreatableServiceTypeRoute::Postgres => Self::Postgres,
             CreatableServiceTypeRoute::Redis => Self::Redis,
             CreatableServiceTypeRoute::Valkey => Self::Valkey,
+            CreatableServiceTypeRoute::Wodenbase => Self::Wodenbase,
         }
     }
 }
@@ -206,6 +209,7 @@ impl ServiceTypeRoute {
             "postgres" => Ok(ServiceTypeRoute::Postgres),
             "redis" => Ok(ServiceTypeRoute::Redis),
             "valkey" => Ok(ServiceTypeRoute::Valkey),
+            "wodenbase" => Ok(ServiceTypeRoute::Wodenbase),
             "s3" => Ok(ServiceTypeRoute::S3),
             "kv" => Ok(ServiceTypeRoute::Kv),
             "blob" => Ok(ServiceTypeRoute::Blob),
@@ -226,6 +230,7 @@ impl ServiceTypeRoute {
             ServiceTypeRoute::Mongodb,
             ServiceTypeRoute::Redis,
             ServiceTypeRoute::Valkey,
+            ServiceTypeRoute::Wodenbase,
         ]
     }
 
@@ -246,6 +251,7 @@ impl std::fmt::Display for ServiceTypeRoute {
             ServiceTypeRoute::Postgres => write!(f, "postgres"),
             ServiceTypeRoute::Redis => write!(f, "redis"),
             ServiceTypeRoute::Valkey => write!(f, "valkey"),
+            ServiceTypeRoute::Wodenbase => write!(f, "wodenbase"),
             ServiceTypeRoute::S3 => write!(f, "s3"),
             ServiceTypeRoute::Kv => write!(f, "kv"),
             ServiceTypeRoute::Blob => write!(f, "blob"),
@@ -265,6 +271,7 @@ impl From<ServiceTypeRoute> for crate::externalsvc::ServiceType {
             ServiceTypeRoute::Postgres => crate::externalsvc::ServiceType::Postgres,
             ServiceTypeRoute::Redis => crate::externalsvc::ServiceType::Redis,
             ServiceTypeRoute::Valkey => crate::externalsvc::ServiceType::Valkey,
+            ServiceTypeRoute::Wodenbase => crate::externalsvc::ServiceType::Wodenbase,
             ServiceTypeRoute::S3 => crate::externalsvc::ServiceType::S3,
             ServiceTypeRoute::Kv => crate::externalsvc::ServiceType::Kv,
             ServiceTypeRoute::Blob => crate::externalsvc::ServiceType::Blob,
@@ -284,6 +291,7 @@ impl From<crate::externalsvc::ServiceType> for ServiceTypeRoute {
             crate::externalsvc::ServiceType::Postgres => ServiceTypeRoute::Postgres,
             crate::externalsvc::ServiceType::Redis => ServiceTypeRoute::Redis,
             crate::externalsvc::ServiceType::Valkey => ServiceTypeRoute::Valkey,
+            crate::externalsvc::ServiceType::Wodenbase => ServiceTypeRoute::Wodenbase,
             crate::externalsvc::ServiceType::S3 => ServiceTypeRoute::S3,
             crate::externalsvc::ServiceType::Kv => ServiceTypeRoute::Kv,
             crate::externalsvc::ServiceType::Blob => ServiceTypeRoute::Blob,
@@ -505,6 +513,14 @@ impl ProviderMetadata {
                 color: "#4F46E5".to_string(),
             },
             Self {
+                service_type: ServiceTypeRoute::Wodenbase,
+                display_name: "WodenBase".to_string(),
+                description: "MySQL-compatible relational and vector database with optional HTTPS REST SQL and read-only MCP"
+                    .to_string(),
+                icon_url: "/providers/wodenbase.svg".to_string(),
+                color: "#0F766E".to_string(),
+            },
+            Self {
                 service_type: ServiceTypeRoute::S3,
                 display_name: "S3 / RustFS".to_string(),
                 description: "S3-compatible object storage (RustFS)".to_string(),
@@ -658,6 +674,7 @@ mod tests {
             ("\"mongodb\"", CreatableServiceTypeRoute::Mongodb),
             ("\"redis\"", CreatableServiceTypeRoute::Redis),
             ("\"valkey\"", CreatableServiceTypeRoute::Valkey),
+            ("\"wodenbase\"", CreatableServiceTypeRoute::Wodenbase),
         ] {
             assert_eq!(
                 serde_json::from_str::<CreatableServiceTypeRoute>(accepted.0)

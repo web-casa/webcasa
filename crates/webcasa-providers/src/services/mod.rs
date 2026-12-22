@@ -5,7 +5,7 @@ use crate::externalsvc::error::{EngineError, Result};
 use crate::externalsvc::{
     mariadb::MariaDbService, mongodb::MongodbService, mysql::MysqlService,
     postgres::PostgresService, redis::RedisService, valkey::ValkeyService,
-    ExternalService, ManagedS3BackendKind, ServiceType,
+    wodenbase::WodenbaseService, ExternalService, ManagedS3BackendKind, ServiceType,
 };
 use bollard::Docker;
 use sea_orm::{ColumnTrait, DatabaseConnection, EntityTrait, QueryFilter};
@@ -432,6 +432,7 @@ impl ExternalServiceManager {
             EngineKind::Postgres => Ok(Box::new(PostgresService::new(name, docker))),
             EngineKind::Redis => Ok(Box::new(RedisService::new(name, docker))),
             EngineKind::Valkey => Ok(Box::new(ValkeyService::new(name, docker))),
+            EngineKind::Wodenbase => Ok(Box::new(WodenbaseService::new(name, docker))),
             EngineKind::Rustfs | EngineKind::Minio | EngineKind::Garage => {
                 Err(ExternalServiceError::ParameterValidationFailed {
                     service_id: 0,

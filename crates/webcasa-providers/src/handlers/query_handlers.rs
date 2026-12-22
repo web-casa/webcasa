@@ -451,7 +451,7 @@ fn navigation_error_problem(
 /// Unknown future engines fail closed to non-identifying categories.
 fn ai_read_audit_categories(service_type: &str) -> (AiBackendCategory, AiEntityCategory) {
     match service_type.trim().to_ascii_lowercase().as_str() {
-        "postgres" | "postgresql" | "mysql" | "mariadb" => {
+        "postgres" | "postgresql" | "mysql" | "mariadb" | "wodenbase" => {
             (AiBackendCategory::Relational, AiEntityCategory::Table)
         }
         "mongodb" => (AiBackendCategory::Document, AiEntityCategory::Collection),
@@ -767,7 +767,9 @@ pub async fn check_explorer_support(
 
     // Check if service type supports querying
     let (supported, capabilities, filter_schema, hierarchy, reason) = match service.service_type {
-        crate::externalsvc::ServiceType::Mariadb | crate::externalsvc::ServiceType::Mysql => {
+        crate::externalsvc::ServiceType::Mariadb
+        | crate::externalsvc::ServiceType::Mysql
+        | crate::externalsvc::ServiceType::Wodenbase => {
             let filter_schema = app_state
                 .query_service
                 .get_filter_schema(service_id)

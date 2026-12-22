@@ -26,6 +26,8 @@ pub mod postgres_walg_backup;
 pub mod postgres_walg_restore;
 pub mod redis_node;
 pub mod valkey;
+pub mod wodenbase;
+pub mod wodenbase_node;
 pub mod worker_data;
 
 #[cfg(test)]
@@ -360,6 +362,7 @@ pub use mongodb::MongodbService;
 pub use postgres::PostgresService;
 pub use postgres_cluster::PostgresClusterService;
 pub use redis::RedisService;
+pub use wodenbase::WodenbaseService;
 
 #[derive(Debug, thiserror::Error)]
 pub enum RuntimeProvisioningError {
@@ -484,6 +487,7 @@ pub async fn probe_service_health(
         ServiceType::Postgres => Box::new(PostgresService::new(name, docker.clone())),
         ServiceType::Redis | ServiceType::Kv => Box::new(RedisService::new(name, docker.clone())),
         ServiceType::Valkey => Box::new(valkey::ValkeyService::new(name, docker.clone())),
+        ServiceType::Wodenbase => Box::new(wodenbase::WodenbaseService::new(name, docker.clone())),
         ServiceType::S3 | ServiceType::Blob | ServiceType::Rustfs | ServiceType::Minio => {
             return Err(ServiceHealthProbeError::Configuration(
                 EngineError::invalid_value(
@@ -921,6 +925,9 @@ fn runtime_instance(
             Box::new(RedisService::new(instance_name, docker.clone()))
         }
         ServiceType::Valkey => Box::new(valkey::ValkeyService::new(instance_name, docker.clone())),
+        ServiceType::Wodenbase => {
+            Box::new(wodenbase::WodenbaseService::new(instance_name, docker.clone()))
+        }
         ServiceType::S3 | ServiceType::Blob | ServiceType::Rustfs | ServiceType::Minio => {
             return Err(RuntimeProvisioningError::Provider(
                 EngineError::invalid_value(

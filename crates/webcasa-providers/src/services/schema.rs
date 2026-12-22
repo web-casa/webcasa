@@ -7,7 +7,8 @@ use super::*;
 use crate::externalsvc::{
     mariadb::MariaDbService, mongodb::MongodbService, mysql::MysqlService,
     postgres::PostgresService, redis::RedisService, valkey::ValkeyService,
-    ManagedS3BackendKind, ManagedS3BackendSelection, ManagedS3Error, ServiceType,
+    wodenbase::WodenbaseService, ManagedS3BackendKind, ManagedS3BackendSelection, ManagedS3Error,
+    ServiceType,
 };
 use std::collections::HashMap;
 
@@ -33,6 +34,7 @@ pub fn parameter_schema_for_service_type(service_type: ServiceType) -> Option<se
         // Temps KV is Redis-backed; the name differs, the parameters do not.
         ServiceType::Redis | ServiceType::Kv => RedisService::parameter_schema(),
         ServiceType::Valkey => ValkeyService::parameter_schema(),
+        ServiceType::Wodenbase => WodenbaseService::parameter_schema(),
         // Managed S3/Blob/RustFS/MinIO backends are disabled in this build.
         ServiceType::S3 | ServiceType::Blob | ServiceType::Rustfs | ServiceType::Minio => None,
     }

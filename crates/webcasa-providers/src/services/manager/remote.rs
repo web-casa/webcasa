@@ -486,6 +486,13 @@ impl ExternalServiceManager {
                     crate::externalsvc::redis::redis_container_command(&image, &password, false);
                 (image, 6379u16, env, "/data".to_string(), Some(cmd))
             }
+            ServiceType::Wodenbase => {
+                return Err(ExternalServiceError::ParameterValidationFailed {
+                    service_id,
+                    reason: "Unsupported: WodenBase cannot be created on a worker node yet; omit node_id or set node_id to 0 to run on the control plane."
+                        .to_string(),
+                });
+            }
             ServiceType::Mysql | ServiceType::Valkey => {
                 Self::remote_extra_engine_params(service_id, backend_service_type, parameters)?
             }

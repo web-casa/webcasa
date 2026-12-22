@@ -55,6 +55,8 @@ export function iconForServiceType(
     normalized === 'postgresql' ||
     normalized === 'mysql' ||
     normalized === 'mariadb' ||
+    normalized === 'wodenbase' ||
+    normalized === 'wodenbase_native' ||
     normalized === 'cockroach' ||
     normalized === 'cockroachdb'
   ) {
@@ -124,6 +126,10 @@ export function serviceTypeRouteForEngine(
 
   if (normalized === 'mariadb' || normalized === 'mysql') {
     return 'mariadb'
+  }
+
+  if (normalized === 'wodenbase' || normalized === 'wodenbase_native') {
+    return 'wodenbase'
   }
 
   if (normalized === 'mongodb' || normalized === 'mongo') {

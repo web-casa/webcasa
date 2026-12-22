@@ -114,6 +114,19 @@ pub(super) fn restore_placement(
         }
         return RestorePlacement::ControlPlane;
     }
+    if target.service_type == "wodenbase" {
+        if target.topology == "cluster" {
+            return RestorePlacement::Unsupported {
+                reason: "WodenBase cluster topology restore is not supported",
+            };
+        }
+        if workload_job::worker_node(target).is_some() {
+            return RestorePlacement::Unsupported {
+                reason: "WodenBase worker-node restore is not supported",
+            };
+        }
+        return RestorePlacement::ControlPlane;
+    }
     if target.service_type == "valkey" {
         if target.topology == "cluster" {
             return RestorePlacement::Unsupported {
@@ -2677,6 +2690,38 @@ mod tests {
         ));
         let err = worker_restore_admitted(&cluster_mysql, loc, &RestoreRequestMode::InPlace)
             .expect_err("cluster mysql restore must fail closed");
+        assert!(err.to_string().contains("cluster"), "{err}");
+    }
+
+    #[test]
+    fn wodenbase_worker_and_cluster_restores_fail_closed() {
+        let loc = "s3://backups/external_services/wodenbase/orders/u/backup.wodenbase.bundle.gz";
+        let local_standalone = service("wodenbase", None);
+        assert_eq!(
+            restore_placement(&local_standalone, loc),
+            RestorePlacement::ControlPlane
+        );
+        assert!(
+            worker_restore_admitted(&local_standalone, loc, &RestoreRequestMode::InPlace).is_ok()
+        );
+
+        let worker_wb = service("wodenbase", Some(2));
+        assert!(matches!(
+            restore_placement(&worker_wb, loc),
+            RestorePlacement::Unsupported { .. }
+        ));
+        let err = worker_restore_admitted(&worker_wb, loc, &RestoreRequestMode::InPlace)
+            .expect_err("worker wodenbase restore must fail closed");
+        assert!(err.to_string().contains("worker-node"), "{err}");
+
+        let mut cluster_wb = service("wodenbase", None);
+        cluster_wb.topology = "cluster".to_string();
+        assert!(matches!(
+            restore_placement(&cluster_wb, loc),
+            RestorePlacement::Unsupported { .. }
+        ));
+        let err = worker_restore_admitted(&cluster_wb, loc, &RestoreRequestMode::InPlace)
+            .expect_err("cluster wodenbase restore must fail closed");
         assert!(err.to_string().contains("cluster"), "{err}");
     }
 }

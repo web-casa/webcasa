@@ -26,6 +26,7 @@ use crate::{
         postgres_walg::{PostgresWalgDeps, PostgresWalgEngine},
         redis::{RedisDeps, RedisEngine},
         s3_mirror::{S3MirrorDeps, S3MirrorEngine},
+        wodenbase_native::{WodenbaseNativeDeps, WodenbaseNativeEngine},
         worker_agent::{WorkerAgentDeps, WorkerAgentEngine},
         workload_job::{PostgresWorkloadJobDeps, PostgresWorkloadJobEngine},
     },
@@ -48,8 +49,9 @@ use webcasa_providers::postgres_upgrade_service::PostgresUpgradeService;
 /// Sourced from each engine's own `ENGINE_KEY` rather than re-spelled here, so
 /// a renamed engine cannot silently drop out of the unavailable set and start
 /// failing backups on a Dockerless control plane again.
-const DOCKER_BACKED_ENGINES: [&str; 3] = [
+const DOCKER_BACKED_ENGINES: [&str; 4] = [
     crate::engines::mysql_dump::ENGINE_KEY,
+    crate::engines::wodenbase_native::ENGINE_KEY,
     crate::engines::postgres_pgdump::ENGINE_KEY,
     crate::engines::s3_mirror::ENGINE_KEY,
 ];
@@ -460,6 +462,11 @@ impl TempsPlugin for BackupPlugin {
                         encryption_service: encryption_service.clone(),
                         docker: Some(docker.as_ref().clone()),
                     })))
+                    .register_engine(Arc::new(WodenbaseNativeEngine::new(WodenbaseNativeDeps {
+                        db: db.clone(),
+                        encryption_service: encryption_service.clone(),
+                        docker: Some(docker.as_ref().clone()),
+                    })))
                     .register_engine(Arc::new(PostgresPgDumpEngine::new(PostgresPgDumpDeps {
                         db: db.clone(),
                         encryption_service: encryption_service.clone(),
@@ -472,10 +479,10 @@ impl TempsPlugin for BackupPlugin {
                     })));
 
                 info!(
-                    "BackupExecutor: registered 12 engines: control_plane, \
+                    "BackupExecutor: registered 13 engines: control_plane, \
                      postgres_workload_job, worker_agent, postgres_walg, mongodb, redis, \
-                     mariadb_physical, mariadb_dump, mysql_dump, postgres_cluster, \
-                     postgres_pgdump, s3_mirror",
+                     mariadb_physical, mariadb_dump, mysql_dump, wodenbase_native, \
+                     postgres_cluster, postgres_pgdump, s3_mirror",
                 );
             } else {
                 let reason = docker_engine_unavailable_reason(&docker_handle);
@@ -1337,6 +1344,10 @@ mod tests {
         assert!(
             DOCKER_BACKED_ENGINES.contains(&crate::engines::mysql_dump::ENGINE_KEY),
             "mysql_dump runs only on the control plane's local Docker daemon",
+        );
+        assert!(
+            DOCKER_BACKED_ENGINES.contains(&crate::engines::wodenbase_native::ENGINE_KEY),
+            "wodenbase_native runs only on the control plane's local Docker daemon",
         );
         assert_eq!(
             DOCKER_BACKED_ENGINES.len(),

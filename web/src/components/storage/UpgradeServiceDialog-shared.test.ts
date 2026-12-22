@@ -24,7 +24,7 @@ describe('getSupportedImages', () => {
     ])
   })
 
-  test('provides safe upgrade image lists for MariaDB, MongoDB, Redis, Valkey, and MySQL', () => {
+  test('provides safe upgrade image lists for MariaDB, MongoDB, Redis, Valkey, WodenBase, and MySQL', () => {
     expect(getSupportedImages('mariadb').map((i) => i.image)).toEqual([
       'mariadb:12.3',
       'mariadb:11.8',
@@ -45,6 +45,9 @@ describe('getSupportedImages', () => {
       'valkey/valkey:9.2',
       'valkey/valkey:8.1',
       'valkey/valkey:7.2',
+    ])
+    expect(getSupportedImages('wodenbase').map((i) => i.image)).toEqual([
+      'ghcr.io/web-casa/wodenbase:1.1.3',
     ])
     expect(getSupportedImages('mysql').map((i) => i.image)).toEqual([
       'mysql:26.10',
@@ -179,6 +182,10 @@ describe('createUpgradeFormSchema', () => {
     const schema = createUpgradeFormSchema()
     expect(
       schema.safeParse({ docker_image: 'valkey/valkey:9.2' }).success
+    ).toBe(true)
+    expect(
+      schema.safeParse({ docker_image: 'ghcr.io/web-casa/wodenbase:1.1.3' })
+        .success
     ).toBe(true)
     expect(
       schema.safeParse({

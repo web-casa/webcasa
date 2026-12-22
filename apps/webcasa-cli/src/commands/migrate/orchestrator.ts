@@ -299,6 +299,7 @@ async function executeCreateService(
     mysql: 'mysql',
     redis: 'redis',
     valkey: 'valkey',
+    wodenbase: 'wodenbase',
     mongodb: 'mongodb',
   }
 

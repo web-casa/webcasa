@@ -97,6 +97,7 @@ const CREATABLE_SERVICE_TYPES: CreatableServiceTypeRoute[] = [
   'postgres',
   'mariadb',
   'mysql',
+  'wodenbase',
   'mongodb',
   'redis',
   'valkey',
@@ -119,6 +120,7 @@ const RESTORABLE_SERVICE_TYPES: CreatableServiceTypeRoute[] = [
   'postgres',
   'redis',
   'valkey',
+  'wodenbase',
 ]
 
 type StartFrom = 'empty' | 'backup'

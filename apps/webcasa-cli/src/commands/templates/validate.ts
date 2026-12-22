@@ -20,7 +20,10 @@ const utf8ByteLength = (value: string): number =>
 const SUPPORTED_MANAGED_SERVICES = new Set([
   "postgres",
   "mariadb",
+  "mysql",
   "redis",
+  "valkey",
+  "wodenbase",
   "mongodb",
   "s3",
   "kv",

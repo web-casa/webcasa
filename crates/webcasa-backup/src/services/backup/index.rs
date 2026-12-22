@@ -44,7 +44,7 @@ pub struct SourceBackupIndexEntry {
 /// `"mirror"` when the engine identifies them as such. MariaDB's logical
 /// dump shares the `.sql.gz` suffix with Postgres's legacy pg_dump, so it
 /// needs the hint too; its physical base (`base.mbstream.gz`) does not.
-fn classify_backup_format(location: &str, engine: Option<&str>) -> Option<String> {
+pub(crate) fn classify_backup_format(location: &str, engine: Option<&str>) -> Option<String> {
     if location.is_empty() {
         return None;
     }
@@ -62,6 +62,9 @@ fn classify_backup_format(location: &str, engine: Option<&str>) -> Option<String
     //
     // MariaDB's physical base carries a suffix no other engine produces, so
     // it needs no engine hint.
+    if webcasa_providers::externalsvc::wodenbase_node::is_wodenbase_bundle_location(location) {
+        return Some("wodenbase_native".to_string());
+    }
     if location.ends_with(".mbstream.gz") {
         return Some("mariadb_physical".to_string());
     }
@@ -476,7 +479,10 @@ async fn list_dump_objects(
                 || key.ends_with(".archive")
                 // MariaDB physical base (`base.mbstream.gz`). Its logical
                 // dump is already covered by `.sql.gz` above.
-                || key.ends_with(".mbstream.gz"))
+                || key.ends_with(".mbstream.gz")
+                || webcasa_providers::externalsvc::wodenbase_node::is_wodenbase_bundle_location(
+                    &key,
+                ))
             {
                 continue;
             }
@@ -927,10 +933,7 @@ impl BackupService {
             let metadata_location = if backup.s3_location.is_empty() {
                 String::new()
             } else {
-                backup
-                    .s3_location
-                    .replace("backup.sql.gz", "metadata.json")
-                    .replace("backup.postgresql.gz", "metadata.json")
+                crate::engines::v2_common::derive_metadata_key(&backup.s3_location)
             };
 
             if !backup.s3_location.is_empty() {
@@ -1408,6 +1411,15 @@ mod tests {
         assert_eq!(
             classify_backup_format(mysql, Some("MySQL")),
             Some("mysql_dump".to_string())
+        );
+        let wb = "s3://bucket/external_services/wodenbase/svc/2026/12/22/uuid/backup.wodenbase.bundle.gz";
+        assert_eq!(
+            classify_backup_format(wb, Some("wodenbase")),
+            Some("wodenbase_native".to_string())
+        );
+        assert_eq!(
+            classify_backup_format(wb, None),
+            Some("wodenbase_native".to_string())
         );
 
         // Postgres behavior is unchanged: same suffix, different engine.

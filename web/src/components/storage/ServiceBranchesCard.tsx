@@ -61,7 +61,7 @@ export interface ServiceBranchesCardProps {
   unsupportedReason?: string | null
 }
 
-const SQL_BRANCH_ENGINES = new Set(['postgres', 'mariadb', 'mysql'])
+const SQL_BRANCH_ENGINES = new Set(['postgres', 'mariadb', 'mysql', 'wodenbase'])
 
 function formatExpiry(iso: string | null | undefined, isZh: boolean): string {
   if (!iso) return isZh ? '永久保留' : 'Permanent'

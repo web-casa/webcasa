@@ -4617,7 +4617,7 @@ export type CostAnalysis = {
     usage_source: UsageSource;
 };
 
-export type CreatableServiceTypeRoute = 'mariadb' | 'mysql' | 'mongodb' | 'postgres' | 'redis' | 'valkey';
+export type CreatableServiceTypeRoute = 'mariadb' | 'mysql' | 'mongodb' | 'postgres' | 'redis' | 'valkey' | 'wodenbase';
 
 export type CreateAiPresetApiKeyRequest = {
     /**
@@ -19838,7 +19838,7 @@ export type ServiceTypeInfo = {
     service_type: ServiceTypeRoute;
 };
 
-export type ServiceTypeRoute = 'mariadb' | 'mysql' | 'mongodb' | 'postgres' | 'redis' | 'valkey' | 's3' | 'kv' | 'blob' | 'rustfs' | 'minio';
+export type ServiceTypeRoute = 'mariadb' | 'mysql' | 'mongodb' | 'postgres' | 'redis' | 'valkey' | 'wodenbase' | 's3' | 'kv' | 'blob' | 'rustfs' | 'minio';
 
 /**
  * Request body for updating an existing alert rule.

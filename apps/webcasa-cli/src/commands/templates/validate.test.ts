@@ -635,4 +635,49 @@ describe("readAndValidateTemplatePath", () => {
     expect(validateNativeTemplateConfig(template({ url })).valid).toBeTrue();
     expect(validateNativeTemplateConfig(template({ url, ref: "v2.0.0" })).valid).toBeTrue();
   });
+
+  test("accepts mysql, valkey, and wodenbase as managed services", () => {
+    const legacy = validateNativeTemplateConfig({
+      version: "2",
+      templates: [
+        {
+          slug: "db-suite-legacy",
+          name: "DB Suite Legacy",
+          kind: "service",
+          version: "1.0.0",
+          git: { url: "https://example.test/db-suite.git", ref: "v1.0.0" },
+          preset: "dockerfile",
+          image: PINNED_IMAGE,
+          exposed_port: 8080,
+          services: ["mysql", "valkey", "wodenbase"],
+        },
+      ],
+    });
+    expect(legacy).toEqual({ valid: true, errors: [], templateCount: 1 });
+
+    const multi = validateNativeTemplateConfig({
+      version: "3",
+      templates: [
+        {
+          slug: "db-suite-multi",
+          name: "DB Suite Multi",
+          kind: "app",
+          version: "1.0.0",
+          git: { url: "https://example.test/db-suite.git", ref: "v1.0.0" },
+          databases: ["mysql", "valkey", "wodenbase"],
+          services: [
+            {
+              name: "api",
+              directory: "api",
+              preset: "dockerfile",
+              image: PINNED_IMAGE,
+              exposed_port: 8080,
+              databases: ["mysql", "valkey", "wodenbase"],
+            },
+          ],
+        },
+      ],
+    });
+    expect(multi).toEqual({ valid: true, errors: [], templateCount: 1 });
+  });
 });

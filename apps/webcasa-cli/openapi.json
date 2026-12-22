@@ -8558,7 +8558,8 @@
           "mongodb",
           "postgres",
           "redis",
-          "valkey"
+          "valkey",
+          "wodenbase"
         ],
         "type": "string"
       },
@@ -39804,6 +39805,7 @@
           "postgres",
           "redis",
           "valkey",
+          "wodenbase",
           "s3",
           "kv",
           "blob",

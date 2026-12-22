@@ -118,10 +118,12 @@ fn engine_label(engine: &str) -> String {
         | engines::mariadb_physical::ENGINE_KEY
         | engines::mariadb_dump::ENGINE_KEY
         | engines::mysql_dump::ENGINE_KEY
+        | engines::wodenbase_native::ENGINE_KEY
         | engines::s3_mirror::ENGINE_KEY
         | "postgres"
         | "mariadb"
         | "mysql"
+        | "wodenbase"
         | "s3"
         | "kv"
         | "blob"
@@ -193,6 +195,7 @@ mod tests {
             engines::mariadb_physical::ENGINE_KEY,
             engines::mariadb_dump::ENGINE_KEY,
             engines::mysql_dump::ENGINE_KEY,
+            engines::wodenbase_native::ENGINE_KEY,
             engines::s3_mirror::ENGINE_KEY,
         ] {
             let event = BackupTelemetry::new()

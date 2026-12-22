@@ -286,7 +286,7 @@ impl ExternalServiceManager {
                     )
                     .await?
             }
-            ServiceType::Mysql | ServiceType::Valkey => {
+            ServiceType::Mysql | ServiceType::Valkey | ServiceType::Wodenbase => {
                 return Err(ExternalServiceError::ParameterValidationFailed {
                     service_id: 0,
                     reason: format!(

@@ -1585,6 +1585,7 @@ fn normalize_service_type(raw: &str) -> String {
         "pg" | "postgresql" | "postgres" => "postgres".to_string(),
         "mariadb" => "mariadb".to_string(),
         "mysql" => "mysql".to_string(),
+        "wodenbase" => "wodenbase".to_string(),
         "mongo" | "mongodb" => "mongodb".to_string(),
         "redis" => "redis".to_string(),
         "valkey" => "valkey".to_string(),
@@ -1595,7 +1596,7 @@ fn normalize_service_type(raw: &str) -> String {
 fn is_supported_managed_service(norm: &str) -> bool {
     matches!(
         norm,
-        "postgres" | "mariadb" | "mysql" | "mongodb" | "redis" | "valkey"
+        "postgres" | "mariadb" | "mysql" | "wodenbase" | "mongodb" | "redis" | "valkey"
     )
 }
 
@@ -1610,6 +1611,12 @@ fn suggested_env_keys_for_service(norm: &str) -> Vec<String> {
             "DATABASE_URL".to_string(),
             "MYSQL_HOST".to_string(),
             "MYSQL_PORT".to_string(),
+        ],
+        "wodenbase" => vec![
+            "DATABASE_URL".to_string(),
+            "WODENBASE_URL".to_string(),
+            "WODENBASE_HOST".to_string(),
+            "WODENBASE_PORT".to_string(),
         ],
         "mongodb" => vec!["MONGODB_URI".to_string(), "MONGO_URL".to_string()],
         "redis" | "valkey" => vec!["REDIS_URL".to_string(), "REDIS_HOST".to_string()],

@@ -383,7 +383,7 @@ fn build_masked_templates(
             let verified = format!("valkeys://:***@{h}:{port}/0");
             (Some(direct), Some(verified))
         }
-        "mariadb" | "mysql" => {
+        "mariadb" | "mysql" | "wodenbase" => {
             let db = urlencoding::encode(database.unwrap_or("app"));
             let direct = format!("mysql://<USER>:***@{h}:{port}/{db}?ssl-mode=REQUIRED");
             let verified = format!(

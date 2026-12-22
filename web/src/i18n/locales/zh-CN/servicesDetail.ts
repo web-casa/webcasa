@@ -500,4 +500,53 @@ export const zhCNServicesDetail = {
   'serviceMigrateS3.copyFromDescription':
     '源服务和目标服务都必须运行在控制平面上。如需切换存储引擎，请先创建目标服务。',
   'serviceMigrateS3.submitButton': '复制数据',
+
+  // WodenBase REST SQL & read-only MCP card
+  'serviceWodenbase.title': 'REST SQL 与只读 MCP（端口 8739）',
+  'serviceWodenbase.description':
+    '可选的 HTTPS 接口，仅绑定内网/loopback 端口 8739。公网 TLS 网关仅暴露 8738 MySQL 协议。',
+  'serviceWodenbase.status.enabled': '已开启',
+  'serviceWodenbase.status.enabledReadonly': '已开启（只读隔离）',
+  'serviceWodenbase.status.disabled': '已关闭',
+  'serviceWodenbase.empty.title': 'REST SQL 与只读 MCP 当前均已关闭',
+  'serviceWodenbase.empty.description':
+    '你可以在「编辑服务设置」中独立按需开启。两项接口均要求先开启托管 Server TLS，且仅绑定 127.0.0.1 / 内网端口 8739。',
+  'serviceWodenbase.empty.restSummary':
+    'HTTPS REST SQL（/api/v1/sql）：供应用通过 HTTP 执行读写 SQL。',
+  'serviceWodenbase.empty.mcpSummary':
+    'HTTPS MCP（/mcp）：严格绑定 SELECT 只读账号 wc_ro，供 AI 客户端安全查询。',
+  'serviceWodenbase.empty.editAction': '编辑服务设置',
+  'serviceWodenbase.rest.title': 'REST SQL 接口',
+  'serviceWodenbase.rest.badge': '8739 /api/v1/sql',
+  'serviceWodenbase.rest.hostUrlLabel': '宿主机回环地址',
+  'serviceWodenbase.rest.internalUrlLabel': '容器网络地址',
+  'serviceWodenbase.rest.copyUrl': '复制地址',
+  'serviceWodenbase.rest.envNote':
+    '该读写凭证已通过 WODENBASE_REST_URL / WODENBASE_REST_API_KEY 注入关联应用容器环境变量。',
+  'serviceWodenbase.rest.revealButton': '显示 Key',
+  'serviceWodenbase.rest.hideButton': '隐藏 Key',
+  'serviceWodenbase.rest.keyLabel': 'REST API Key（受审计查看）',
+  'serviceWodenbase.rest.revealFailed':
+    '查看 REST API Key 失败，请检查权限与审计状态。',
+  'serviceWodenbase.rest.disabledHint':
+    '当前已关闭。如需使用 HTTPS REST SQL，请在「编辑服务设置」中开启 enable_rest。',
+  'serviceWodenbase.mcp.title': '只读 MCP 接口',
+  'serviceWodenbase.mcp.badge': '8739 /mcp',
+  'serviceWodenbase.mcp.isolationNote':
+    '严格只读账号 wc_ro 隔离，绝不混注到关联应用容器环境变量中。',
+  'serviceWodenbase.mcp.endpointLabel': '宿主机回环 MCP 地址',
+  'serviceWodenbase.mcp.revealButton': '显示只读 MCP Key',
+  'serviceWodenbase.mcp.hideButton': '隐藏只读 MCP Key',
+  'serviceWodenbase.mcp.keyLabel': '只读 MCP API Key（受审计查看）',
+  'serviceWodenbase.mcp.revealFailed':
+    '查看只读 MCP API Key 失败，请检查权限与审计状态。',
+  'serviceWodenbase.mcp.configLabel': 'MCP JSON 配置片段',
+  'serviceWodenbase.mcp.copyConfig': '复制配置',
+  'serviceWodenbase.mcp.copied': '已复制',
+  'serviceWodenbase.mcp.copyKey': '复制 Key',
+  'serviceWodenbase.mcp.copyFailed': '复制失败',
+  'serviceWodenbase.mcp.headersNote':
+    '请求需携带 Accept: application/json, text/event-stream，并信任托管自签 CA 证书（例如通过 NODE_EXTRA_CA_CERTS 或 SSL_CERT_FILE 指向下载的 CA PEM）。',
+  'serviceWodenbase.mcp.disabledHint':
+    '当前已关闭。如需使用只读 MCP，请在「编辑服务设置」中开启 enable_mcp。',
 } as const satisfies Record<keyof typeof enServicesDetail, string>

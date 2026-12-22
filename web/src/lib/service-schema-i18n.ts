@@ -33,6 +33,11 @@ const FIELD_LABEL_KEYS = new Map<string, TranslationKey>([
   ['max_memory', 'serviceSchema.field.max_memory'],
   ['max_memory_policy', 'serviceSchema.field.max_memory_policy'],
   ['auth_source', 'serviceSchema.field.auth_source'],
+  ['enable_rest', 'serviceSchema.field.enable_rest'],
+  ['enable_mcp', 'serviceSchema.field.enable_mcp'],
+  ['rest_port', 'serviceSchema.field.rest_port'],
+  ['rest_api_key', 'serviceSchema.field.rest_api_key'],
+  ['mcp_api_key', 'serviceSchema.field.mcp_api_key'],
 ])
 
 const GENERIC_DESC_KEYS = new Map<string, TranslationKey>([
@@ -103,6 +108,17 @@ const SERVICE_DESC_KEYS = new Map<string, TranslationKey>([
   ['valkey:password', 'serviceSchema.desc.valkey.password'],
   ['valkey:docker_image', 'serviceSchema.desc.valkey.docker_image'],
   ['valkey:env', 'serviceSchema.desc.valkey.env'],
+  // WodenBase
+  ['wodenbase:host', 'serviceSchema.desc.wodenbase.host'],
+  ['wodenbase:port', 'serviceSchema.desc.wodenbase.port'],
+  ['wodenbase:database', 'serviceSchema.desc.wodenbase.database'],
+  ['wodenbase:username', 'serviceSchema.desc.wodenbase.username'],
+  ['wodenbase:password', 'serviceSchema.desc.wodenbase.password'],
+  ['wodenbase:root_password', 'serviceSchema.desc.wodenbase.root_password'],
+  ['wodenbase:enable_rest', 'serviceSchema.desc.wodenbase.enable_rest'],
+  ['wodenbase:enable_mcp', 'serviceSchema.desc.wodenbase.enable_mcp'],
+  ['wodenbase:docker_image', 'serviceSchema.desc.wodenbase.docker_image'],
+  ['wodenbase:env', 'serviceSchema.desc.wodenbase.env'],
 ])
 
 const ENUM_VALUE_KEYS = new Map<string, TranslationKey>([
@@ -140,6 +156,7 @@ const PROVIDER_DESC_KEYS = new Map<string, TranslationKey>([
   ['mongodb', 'serviceProvider.description.mongodb'],
   ['redis', 'serviceProvider.description.redis'],
   ['valkey', 'serviceProvider.description.valkey'],
+  ['wodenbase', 'serviceProvider.description.wodenbase'],
   ['s3', 'serviceProvider.description.s3'],
   ['minio', 'serviceProvider.description.minio'],
   ['rustfs', 'serviceProvider.description.rustfs'],

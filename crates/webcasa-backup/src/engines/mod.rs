@@ -20,6 +20,7 @@
 //! - [`mariadb_physical`]: MariaDB via `mariadb-backup` physical base (PITR).
 //! - [`mariadb_dump`]: MariaDB via `mariadb-dump` logical dump (fallback).
 //! - [`mysql_dump`]: MySQL via `mysqldump` logical dump.
+//! - [`wodenbase_native`]: WodenBase via native `wodenbase-backup` bundle.
 //! - [`s3_mirror`]: S3-compatible object storage via `rc mirror` (RustFS CLI).
 //! - [`workload_job`]: Postgres on a worker node, as a job on that node (ADR-055).
 //! - [`worker_agent`]: Redis, MariaDB and storage on a worker node, by its agent.
@@ -50,5 +51,6 @@ pub mod s3_mirror;
 pub mod sidecar;
 pub mod v2_common;
 pub(crate) mod walg_size;
+pub mod wodenbase_native;
 pub mod worker_agent;
 pub mod workload_job;

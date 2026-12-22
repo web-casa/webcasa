@@ -56,7 +56,7 @@ export interface ServiceReadonlySqlCardProps {
   setupPath?: string | null
 }
 
-const SQL_SERVICE_TYPES = new Set(['postgres', 'mariadb', 'mysql'])
+const SQL_SERVICE_TYPES = new Set(['postgres', 'mariadb', 'mysql', 'wodenbase'])
 
 export function ServiceReadonlySqlCard(props: ServiceReadonlySqlCardProps) {
   const isSqlEngine = SQL_SERVICE_TYPES.has(props.serviceType)

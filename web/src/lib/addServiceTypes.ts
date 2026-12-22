@@ -47,6 +47,12 @@ export const ADD_SERVICE_TYPES: AddServiceTypeOption[] = [
     name: 'Valkey',
     description: 'High-performance open-source Redis-compatible key-value store',
   },
+  {
+    id: 'wodenbase',
+    name: 'WodenBase',
+    description:
+      'MySQL-compatible relational and vector database with optional HTTPS REST SQL and read-only MCP',
+  },
 ]
 
 const SERVICE_TYPE_KEYS: Partial<

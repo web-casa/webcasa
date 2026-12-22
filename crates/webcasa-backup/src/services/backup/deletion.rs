@@ -75,7 +75,10 @@ pub(super) fn validated_snapshot_prefix(
         }
         // External engines: external_services/<engine>/<service>/YYYY/MM/DD/<uuid>[/artifact]
         ["external_services", engine, service, year, month, day, ..]
-            if matches!(*engine, "postgres" | "redis" | "mongodb" | "mariadb" | "mysql")
+            if matches!(
+                *engine,
+                "postgres" | "redis" | "mongodb" | "mariadb" | "mysql" | "wodenbase"
+            )
                 && !service.is_empty()
                 && [year, month, day]
                     .iter()

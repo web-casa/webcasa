@@ -78,6 +78,8 @@ mod deletion;
 mod error;
 mod external_service;
 mod index;
+#[cfg(test)]
+pub(crate) use index::classify_backup_format;
 mod internal_archive;
 mod postgres_backup;
 mod queries;

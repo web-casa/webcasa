@@ -344,6 +344,23 @@ impl ExternalServiceManager {
         &self,
         request: &CreateExternalServiceRequest,
     ) -> Result<(), ExternalServiceError> {
+        if request.service_type == ServiceType::Wodenbase {
+            if request.topology == "cluster" {
+                return Err(ExternalServiceError::ParameterValidationFailed {
+                    service_id: 0,
+                    reason: "Unsupported: WodenBase cluster topology is not supported; use topology 'standalone'.".to_string(),
+                });
+            }
+            if request
+                .node_id
+                .is_some_and(|node_id| node_id != webcasa_core::CONTROL_PLANE_NODE_ID)
+            {
+                return Err(ExternalServiceError::ParameterValidationFailed {
+                    service_id: 0,
+                    reason: "Unsupported: WodenBase is currently supported only on the control plane (node_id must be omitted or 0); remote worker nodes are not yet supported.".to_string(),
+                });
+            }
+        }
         if request.node_id.is_none()
             && request.topology != "cluster"
             && !self.local_workloads_enabled
@@ -1141,6 +1158,45 @@ impl ExternalServiceManager {
         {
             self.ensure_recreate_keeps_data(&service, &existing_params, "enabling its replica set")
                 .await?;
+        }
+        if service.service_type == "wodenbase" {
+            let enable_rest = existing_params
+                .get("enable_rest")
+                .and_then(serde_json::Value::as_bool)
+                .unwrap_or(false);
+            let enable_mcp = existing_params
+                .get("enable_mcp")
+                .and_then(serde_json::Value::as_bool)
+                .unwrap_or(false);
+            if enable_rest || enable_mcp {
+                let tls_row =
+                    webcasa_entities::external_service_tls::Entity::find_by_id(service_id)
+                        .one(self.db.as_ref())
+                        .await
+                        .map_err(|e| ExternalServiceError::DatabaseError {
+                            reason: format!(
+                                "Failed checking server TLS status for WodenBase service {service_id}: {e}"
+                            ),
+                        })?;
+                let tls_enabled = tls_row
+                    .as_ref()
+                    .is_some_and(|r| r.mode == "available" || r.mode == "required");
+                if !tls_enabled {
+                    return Err(ExternalServiceError::ParameterValidationFailed {
+                        service_id,
+                        reason: "WodenBase REST/MCP requires managed Server TLS ('available' or 'required'); enable Server TLS before turning on enable_rest or enable_mcp".to_string(),
+                    });
+                }
+            }
+            if !enable_rest {
+                existing_params.remove("rest_api_key");
+            }
+            if !enable_mcp {
+                existing_params.remove("mcp_api_key");
+            }
+            if !enable_rest && !enable_mcp {
+                existing_params.remove("rest_port");
+            }
         }
 
         // Serialize and encrypt the merged parameters

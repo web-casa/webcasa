@@ -60,6 +60,7 @@ const SERVICE_TYPE_LABELS: Record<ServiceTypeRoute, string> = {
   mysql: 'MySQL',
   redis: 'Redis',
   valkey: 'Valkey',
+  wodenbase: 'WodenBase',
   s3: 'S3 (Legacy)',
   kv: 'KV (Legacy)',
   blob: 'Blob (Legacy)',
@@ -76,6 +77,7 @@ const SERVICE_TYPE_DEFAULTS: Record<string, Record<string, unknown>> = {
   mongodb: { database: 'myapp', username: 'mongoadmin' },
   redis: {},
   valkey: {},
+  wodenbase: { database: 'app', username: 'app' },
 }
 
 // JSON Schema → interactive prompt parameters

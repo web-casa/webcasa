@@ -92,6 +92,7 @@ fn database_size(
 pub enum MySqlFamilyDialect {
     MariaDb,
     MySql,
+    WodenBase,
 }
 
 impl MySqlFamilyDialect {
@@ -99,6 +100,7 @@ impl MySqlFamilyDialect {
         match self {
             Self::MariaDb => "mariadb",
             Self::MySql => "mysql",
+            Self::WodenBase => "wodenbase",
         }
     }
 
@@ -106,14 +108,46 @@ impl MySqlFamilyDialect {
         match self {
             Self::MariaDb => "MariaDB",
             Self::MySql => "MySQL",
+            Self::WodenBase => "WodenBase",
         }
     }
 
     pub fn statement_timeout_sql(self, timeout_ms: u64) -> String {
         match self {
             Self::MariaDb => format!("SET SESSION max_statement_time = {}", timeout_ms as f64 / 1000.0),
-            Self::MySql => format!("SET SESSION max_execution_time = {timeout_ms}"),
+            Self::MySql | Self::WodenBase => format!("SET SESSION max_execution_time = {timeout_ms}"),
         }
+    }
+}
+
+fn database_names_query(dialect: MySqlFamilyDialect) -> &'static str {
+    match dialect {
+        MySqlFamilyDialect::WodenBase => {
+            r#"
+    SELECT SCHEMA_NAME
+    FROM information_schema.SCHEMATA
+    WHERE SCHEMA_NAME NOT IN ('information_schema', 'mysql', 'performance_schema', 'sys', '__wb_recyclebin__')
+    ORDER BY SCHEMA_NAME
+"#
+        }
+        MySqlFamilyDialect::MariaDb | MySqlFamilyDialect::MySql => DATABASE_NAMES_QUERY,
+    }
+}
+
+fn database_sizes_query(dialect: MySqlFamilyDialect) -> &'static str {
+    match dialect {
+        MySqlFamilyDialect::WodenBase => {
+            r#"
+    SELECT TABLE_SCHEMA,
+           COUNT(*) AS table_count,
+           CAST(COALESCE(SUM(DATA_LENGTH + INDEX_LENGTH), 0) AS UNSIGNED) AS size_bytes
+    FROM information_schema.TABLES
+    WHERE TABLE_TYPE = 'BASE TABLE'
+      AND TABLE_SCHEMA NOT IN ('information_schema', 'mysql', 'performance_schema', 'sys', '__wb_recyclebin__')
+    GROUP BY TABLE_SCHEMA
+"#
+        }
+        MySqlFamilyDialect::MariaDb | MySqlFamilyDialect::MySql => DATABASE_SIZES_QUERY,
     }
 }
 
@@ -155,7 +189,7 @@ impl MariaDbSource {
         let deadline = std::time::Duration::from_millis(DATABASE_SIZES_TIMEOUT_MS + 1_000);
         let rows = match tokio::time::timeout(
             deadline,
-            sqlx::query(DATABASE_SIZES_QUERY).fetch_all(&mut *conn),
+            sqlx::query(database_sizes_query(self.dialect)).fetch_all(&mut *conn),
         )
         .await
         {
@@ -396,7 +430,7 @@ impl DataSource for MariaDbSource {
     async fn list_containers(&self, path: &ContainerPath) -> Result<Vec<ContainerInfo>> {
         match path.depth() {
             0 => {
-                let names = sqlx::query(DATABASE_NAMES_QUERY)
+                let names = sqlx::query(database_names_query(self.dialect))
                     .fetch_all(&self.pool)
                     .await
                     .map_err(|e| {
@@ -1928,12 +1962,18 @@ mod tests {
         );
         assert_eq!(MySqlFamilyDialect::MariaDb.as_str(), "mariadb");
         assert_eq!(MySqlFamilyDialect::MySql.as_str(), "mysql");
+        assert_eq!(MySqlFamilyDialect::WodenBase.as_str(), "wodenbase");
+        assert_eq!(MySqlFamilyDialect::WodenBase.display_name(), "WodenBase");
         assert_eq!(
             MySqlFamilyDialect::MariaDb.statement_timeout_sql(5000),
             "SET SESSION max_statement_time = 5"
         );
         assert_eq!(
             MySqlFamilyDialect::MySql.statement_timeout_sql(5000),
+            "SET SESSION max_execution_time = 5000"
+        );
+        assert_eq!(
+            MySqlFamilyDialect::WodenBase.statement_timeout_sql(5000),
             "SET SESSION max_execution_time = 5000"
         );
     }
@@ -2339,5 +2379,18 @@ mod tests {
         assert!(is_mariadb_compatible_image("library/mysql:8.4"));
         assert!(is_mariadb_compatible_image("mysql:8"));
         assert!(!is_mariadb_compatible_image("postgres:18"));
+    }
+
+    #[test]
+    fn wodenbase_database_queries_exclude_recyclebin_only_for_wodenbase() {
+        let wb_names = database_names_query(MySqlFamilyDialect::WodenBase);
+        let wb_sizes = database_sizes_query(MySqlFamilyDialect::WodenBase);
+        assert!(wb_names.contains("'__wb_recyclebin__'"));
+        assert!(wb_sizes.contains("'__wb_recyclebin__'"));
+
+        for dialect in [MySqlFamilyDialect::MariaDb, MySqlFamilyDialect::MySql] {
+            assert!(!database_names_query(dialect).contains("__wb_recyclebin__"));
+            assert!(!database_sizes_query(dialect).contains("__wb_recyclebin__"));
+        }
     }
 }
