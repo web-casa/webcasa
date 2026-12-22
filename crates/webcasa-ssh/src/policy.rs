@@ -11,6 +11,8 @@ use std::collections::HashMap;
 use std::net::{IpAddr, SocketAddr};
 use std::time::Duration;
 
+use base64::engine::general_purpose::STANDARD as BASE64_STANDARD;
+use base64::Engine as _;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use utoipa::ToSchema;
@@ -142,21 +144,169 @@ pub fn validate_env_key(raw: &str) -> Result<&str, SshServerError> {
     Ok(raw)
 }
 
-/// Validate a Docker `--env-file` value so it cannot inject newlines or NUL bytes.
+/// Return true if `key` influences host shell, dynamic linker, TLS, or Docker
+/// CLI behavior and must therefore never carry multi-line values over SSH.
+pub fn is_host_sensitive_env_key(key: &str) -> bool {
+    let upper = key.to_ascii_uppercase();
+    const EXACT: &[&str] = &[
+        "PATH",
+        "HOME",
+        "USER",
+        "LOGNAME",
+        "SHELL",
+        "IFS",
+        "TMPDIR",
+        "ENV",
+        "BASH_ENV",
+        "CDPATH",
+        "OPTIND",
+        "PWD",
+        "OLDPWD",
+        "HTTP_PROXY",
+        "HTTPS_PROXY",
+        "NO_PROXY",
+        "ALL_PROXY",
+    ];
+    const PREFIXES: &[&str] = &[
+        "LD_",
+        "DYLD_",
+        "DOCKER_",
+        "COMPOSE_",
+        "BUILDX_",
+        "XDG_",
+        "SSL_CERT_",
+        "GCONV_",
+        "LOCPATH",
+        "HOSTALIASES",
+        "RESOLV_",
+        "_WC_",
+    ];
+    EXACT.contains(&upper.as_str()) || PREFIXES.iter().any(|p| upper.starts_with(p))
+}
+
+/// Validate an SSH-delivered container environment variable value.
+///
+/// NUL bytes are always rejected. Multi-line values (`\n`/`\r`) are permitted
+/// for normal application variables (delivered via base64-framed stdin) and
+/// rejected for host-runtime-sensitive keys.
 pub fn validate_env_value(key: &str, value: &str) -> Result<(), SshServerError> {
-    if value.bytes().any(|b| matches!(b, b'\n' | b'\r' | b'\0')) {
+    if value.as_bytes().contains(&b'\0') {
         return Err(SshServerError::Validation {
             field: "environment_vars",
             reason: format!(
-                "Environment variable '{key}' contains a newline or NUL byte, which is not permitted in SSH --env-file delivery"
+                "Environment variable '{key}' contains a NUL byte, which is not permitted in SSH delivery"
+            ),
+        });
+    }
+    if value.bytes().any(|b| matches!(b, b'\n' | b'\r')) && is_host_sensitive_env_key(key) {
+        return Err(SshServerError::Validation {
+            field: "environment_vars",
+            reason: format!(
+                "Host-runtime environment variable '{key}' cannot contain newline characters in SSH deployment"
             ),
         });
     }
     Ok(())
 }
 
-/// Serialize validated environment variables into a line-delimited Docker
-/// `--env-file` buffer wrapped in `Zeroizing`.
+/// Prepared stdin payload and argv key list for SSH container env delivery.
+pub struct SshEnvDelivery {
+    pub stdin_payload: Zeroizing<Vec<u8>>,
+    pub multiline_keys: Vec<String>,
+    pub uses_framed_stdin: bool,
+}
+
+/// Serialize validated environment variables for secure SSH `docker run` delivery.
+///
+/// Single-line sets use the backward-compatible `KEY=VALUE\n` `--env-file`
+/// format. When any variable contains `\n` or `\r`, all entries are framed as
+/// `S KEY=VALUE\n` or `M KEY <STANDARD_BASE64>\n` so multi-line secrets (such as
+/// PEM keys and certificates) are exported intact via pure POSIX `sh` without
+/// appearing in `argv` or invoking `eval`.
+pub fn build_ssh_env_delivery(
+    vars: &HashMap<String, String>,
+) -> Result<SshEnvDelivery, SshServerError> {
+    if vars.len() > MAX_ENV_VARS_COUNT {
+        return Err(SshServerError::Validation {
+            field: "environment_vars",
+            reason: format!(
+                "Too many environment variables ({}; maximum is {MAX_ENV_VARS_COUNT})",
+                vars.len()
+            ),
+        });
+    }
+    let mut keys: Vec<&String> = vars.keys().collect();
+    keys.sort_unstable();
+
+    let mut raw_bytes: usize = 0;
+    let mut has_multiline = false;
+    for key in &keys {
+        validate_env_key(key)?;
+        let value = vars.get(*key).map(String::as_str).unwrap_or("");
+        validate_env_value(key, value)?;
+        if value.bytes().any(|b| matches!(b, b'\n' | b'\r')) {
+            has_multiline = true;
+        }
+        raw_bytes = raw_bytes
+            .saturating_add(key.len())
+            .saturating_add(1)
+            .saturating_add(value.len())
+            .saturating_add(1);
+        if raw_bytes > MAX_ENV_FILE_BYTES {
+            return Err(SshServerError::Validation {
+                field: "environment_vars",
+                reason: format!(
+                    "Serialized environment file exceeds maximum allowed size ({MAX_ENV_FILE_BYTES} bytes)"
+                ),
+            });
+        }
+    }
+
+    if !has_multiline {
+        let mut buf = Zeroizing::new(Vec::with_capacity(raw_bytes));
+        for key in keys {
+            let value = vars.get(key).map(String::as_str).unwrap_or("");
+            buf.extend_from_slice(key.as_bytes());
+            buf.push(b'=');
+            buf.extend_from_slice(value.as_bytes());
+            buf.push(b'\n');
+        }
+        return Ok(SshEnvDelivery {
+            stdin_payload: buf,
+            multiline_keys: Vec::new(),
+            uses_framed_stdin: false,
+        });
+    }
+
+    let mut buf = Zeroizing::new(Vec::with_capacity(raw_bytes.saturating_add(keys.len() * 4)));
+    let mut multiline_keys = Vec::new();
+    for key in keys {
+        let value = vars.get(key).map(String::as_str).unwrap_or("");
+        if value.bytes().any(|b| matches!(b, b'\n' | b'\r')) {
+            let encoded = Zeroizing::new(BASE64_STANDARD.encode(value.as_bytes()));
+            buf.extend_from_slice(b"M ");
+            buf.extend_from_slice(key.as_bytes());
+            buf.push(b' ');
+            buf.extend_from_slice(encoded.as_bytes());
+            buf.push(b'\n');
+            multiline_keys.push(key.clone());
+        } else {
+            buf.extend_from_slice(b"S ");
+            buf.extend_from_slice(key.as_bytes());
+            buf.push(b'=');
+            buf.extend_from_slice(value.as_bytes());
+            buf.push(b'\n');
+        }
+    }
+    Ok(SshEnvDelivery {
+        stdin_payload: buf,
+        multiline_keys,
+        uses_framed_stdin: true,
+    })
+}
+
+/// Serialize validated single-line environment variables into a line-delimited
+/// Docker `--env-file` buffer wrapped in `Zeroizing`.
 pub fn build_env_file_bytes(
     vars: &HashMap<String, String>,
 ) -> Result<Zeroizing<Vec<u8>>, SshServerError> {
@@ -176,6 +326,14 @@ pub fn build_env_file_bytes(
         validate_env_key(key)?;
         let value = vars.get(key).map(String::as_str).unwrap_or("");
         validate_env_value(key, value)?;
+        if value.bytes().any(|b| matches!(b, b'\n' | b'\r')) {
+            return Err(SshServerError::Validation {
+                field: "environment_vars",
+                reason: format!(
+                    "Environment variable '{key}' contains a newline character, which is not permitted in raw --env-file delivery"
+                ),
+            });
+        }
         buf.extend_from_slice(key.as_bytes());
         buf.push(b'=');
         buf.extend_from_slice(value.as_bytes());
@@ -1164,6 +1322,92 @@ services:
         assert!(validate_image_ref("ghcr.io/org/app:v1.2.3@sha256:abcdef0123").is_ok());
         assert!(validate_image_ref("-bad/image").is_err());
         assert!(validate_image_ref("nginx;id").is_err());
+    }
+
+    #[test]
+    fn ssh_env_delivery_supports_multiline_and_blocks_nul_and_sensitive_keys() {
+        // Single-line fast path keeps raw KEY=VALUE format.
+        let mut single = HashMap::new();
+        single.insert("APP_ENV".to_string(), "prod".to_string());
+        single.insert("PORT".to_string(), "3000".to_string());
+        let delivery = build_ssh_env_delivery(&single).expect("single-line delivery");
+        assert!(!delivery.uses_framed_stdin);
+        assert!(delivery.multiline_keys.is_empty());
+        assert_eq!(
+            std::str::from_utf8(delivery.stdin_payload.as_slice()).unwrap(),
+            "APP_ENV=prod\nPORT=3000\n"
+        );
+
+        // Multi-line values trigger framed stdin with sorted multiline_keys.
+        let pem = "-----BEGIN PRIVATE KEY-----\nMIIEvgIBADAN$dollar\"quote\"'single'\\slash\n-----END PRIVATE KEY-----\n\n";
+        let mut multi = HashMap::new();
+        multi.insert("SINGLE".to_string(), "hello world".to_string());
+        multi.insert("TLS_KEY".to_string(), pem.to_string());
+        multi.insert("CRLF_NOTE".to_string(), "第一行\r\n第二行".to_string());
+        let delivery = build_ssh_env_delivery(&multi).expect("multiline delivery");
+        assert!(delivery.uses_framed_stdin);
+        assert_eq!(delivery.multiline_keys, vec!["CRLF_NOTE", "TLS_KEY"]);
+        let framed = std::str::from_utf8(delivery.stdin_payload.as_slice()).unwrap();
+        assert!(framed.contains("S SINGLE=hello world\n"));
+        assert!(!framed.contains("MIIEvgIBADAN"));
+        let expected_tls_b64 = BASE64_STANDARD.encode(pem.as_bytes());
+        assert!(framed.contains(&format!("M TLS_KEY {expected_tls_b64}\n")));
+        let expected_crlf_b64 = BASE64_STANDARD.encode("第一行\r\n第二行".as_bytes());
+        assert!(framed.contains(&format!("M CRLF_NOTE {expected_crlf_b64}\n")));
+
+        // NUL byte is rejected for any key.
+        let mut nul = HashMap::new();
+        nul.insert("SAFE".to_string(), "abc\0def".to_string());
+        assert!(build_ssh_env_delivery(&nul).is_err());
+
+        // Multi-line values are rejected for host-runtime-sensitive keys (exact and prefix).
+        for bad_key in [
+            "PATH",
+            "path",
+            "LD_PRELOAD",
+            "ld_library_path",
+            "DYLD_INSERT_LIBRARIES",
+            "DOCKER_HOST",
+            "COMPOSE_FILE",
+            "BUILDX_BUILDER",
+            "XDG_CONFIG_HOME",
+            "SSL_CERT_FILE",
+            "GCONV_PATH",
+            "LOCPATH",
+            "HOSTALIASES",
+            "RESOLV_HOST_CONF",
+            "HTTP_PROXY",
+            "HTTPS_PROXY",
+            "NO_PROXY",
+            "ALL_PROXY",
+            "HOME",
+            "IFS",
+            "ENV",
+            "BASH_ENV",
+            "TMPDIR",
+            "_wc_env_file",
+            "_wc_line",
+            "_wc_rest",
+            "_wc_k",
+            "_wc_b64",
+            "_wc_val",
+        ] {
+            assert!(
+                is_host_sensitive_env_key(bad_key),
+                "expected {bad_key} to be classified host-sensitive"
+            );
+            let mut m = HashMap::new();
+            m.insert(bad_key.to_string(), "line1\nline2".to_string());
+            let err = build_ssh_env_delivery(&m)
+                .err()
+                .expect("sensitive multiline key must be rejected");
+            assert!(matches!(err, SshServerError::Validation { .. }), "{err:?}");
+        }
+
+        // Raw size cap enforced even before base64 expansion.
+        let mut too_big = HashMap::new();
+        too_big.insert("BIG".to_string(), "a\n".repeat(MAX_ENV_FILE_BYTES / 2 + 1));
+        assert!(build_ssh_env_delivery(&too_big).is_err());
     }
 
     #[test]

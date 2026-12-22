@@ -102,6 +102,28 @@ export const enMonitoringAlerts = {
   'monitoringSettings.digest.sectionFunnels': 'Funnel analytics',
   'monitoringSettings.digest.sectionProjects': 'Service updates',
   'monitoringSettings.digest.save': 'Save digest',
+  'monitoringSettings.digest.sendNow': 'Send digest now',
+  'monitoringSettings.digest.sending': 'Sending…',
+  'monitoringSettings.digest.adminOnlyHint':
+    'Only instance administrators can manually trigger the weekly digest.',
+  'monitoringSettings.digest.unsavedSettingsHint':
+    'Manual trigger uses the last saved digest settings.',
+  'monitoringSettings.digest.triggerNoChannels':
+    'No notification channels are configured or enabled, so the weekly digest was not delivered.',
+  'monitoringSettings.digest.triggerNoData':
+    'No activity data was found for the past 7 days, so the weekly digest was skipped.',
+  'monitoringSettings.digest.triggerAggregationFailed':
+    'Failed to aggregate weekly digest data, so the weekly digest was not sent.',
+  'monitoringSettings.digest.triggerDeliveryFailed':
+    'Failed to deliver the weekly digest to notification channels.',
+  'monitoringSettings.digest.triggerNotDelivered':
+    'Weekly digest was not delivered to any notification channel.',
+  'monitoringSettings.digest.triggerSuccess':
+    'Weekly digest sent successfully.',
+  'monitoringSettings.digest.triggerSuccessWithCount':
+    'Weekly digest sent to {{count}} notification channel(s).',
+  'monitoringSettings.digest.triggerError':
+    'Failed to trigger weekly digest: {{reason}}',
 
   // Save toasts
   'monitoringSettings.save.error': 'Failed to save {{subject}}: {{reason}}',

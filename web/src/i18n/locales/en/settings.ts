@@ -685,6 +685,8 @@ export const enSettings = {
   'settings.pqc.ssh.hybridBadge': 'Hybrid PQC',
   'settings.pqc.ssh.classicalBadge': 'Classical KEX',
   'settings.pqc.ssh.pendingBadge': 'Not inspected',
+  'settings.pqc.ssh.truncatedNotice':
+    'Showing summary for the first {{shown}} of {{total}} SSH servers.',
   'settings.pqc.db.title': 'Managed Database Services',
   'settings.pqc.db.desc':
     'Inventory of provisioned managed databases on this instance.',

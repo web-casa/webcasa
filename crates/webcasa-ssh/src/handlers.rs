@@ -110,6 +110,17 @@ where
     Ok(Some(Option::<String>::deserialize(deserializer)?))
 }
 
+/// Deserialize a JSON secret field that distinguishes omitted (`None`) from
+/// explicit `null` (`Some(None)`) and a present string (`Some(Some(val))`).
+fn deserialize_optional_nullable_secret_string<'de, D>(
+    deserializer: D,
+) -> Result<Option<Option<SecretString>>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    Ok(Some(Option::<SecretString>::deserialize(deserializer)?))
+}
+
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct UpdateSshServerRequest {
     pub name: Option<String>,
@@ -118,6 +129,10 @@ pub struct UpdateSshServerRequest {
     pub username: Option<String>,
     pub auth_type: Option<SshAuthType>,
     pub credential: Option<SecretString>,
+    #[serde(
+        default,
+        deserialize_with = "deserialize_optional_nullable_secret_string"
+    )]
     pub passphrase: Option<Option<SecretString>>,
     pub host_key_algorithm: Option<String>,
     pub host_key_fingerprint: Option<String>,
@@ -322,7 +337,8 @@ fn ssh_error_category(err: &crate::error::SshServerError) -> &'static str {
         SshServerError::ConnectionFailed { .. } => "connection_failed",
         SshServerError::TimedOut { .. } => "timed_out",
         SshServerError::ApprovalStateConflict { .. } => "approval_state_conflict",
-        SshServerError::ConcurrencyLimited { .. } => "concurrency_limited",
+        SshServerError::ConcurrencyLimited { .. }
+        | SshServerError::ServerLogStreamLimited { .. } => "concurrency_limited",
         SshServerError::RateLimited { .. } => "rate_limited",
         SshServerError::Crypto { .. } => "crypto",
         SshServerError::Database { .. } => "database",
@@ -1211,14 +1227,18 @@ mod tests {
         let omitted: UpdateSshServerRequest = serde_json::from_str(r#"{"name":"a"}"#).unwrap();
         assert_eq!(omitted.published_bind_ip, None);
         assert_eq!(omitted.compose_root_dir, None);
+        assert!(omitted.passphrase.is_none());
 
-        let cleared: UpdateSshServerRequest =
-            serde_json::from_str(r#"{"published_bind_ip":null,"compose_root_dir":null}"#).unwrap();
+        let cleared: UpdateSshServerRequest = serde_json::from_str(
+            r#"{"published_bind_ip":null,"compose_root_dir":null,"passphrase":null}"#,
+        )
+        .unwrap();
         assert_eq!(cleared.published_bind_ip, Some(None));
         assert_eq!(cleared.compose_root_dir, Some(None));
+        assert!(matches!(cleared.passphrase, Some(None)));
 
         let set: UpdateSshServerRequest = serde_json::from_str(
-            r#"{"published_bind_ip":"10.0.1.9","compose_root_dir":"/srv/webcasa-compose"}"#,
+            r#"{"published_bind_ip":"10.0.1.9","compose_root_dir":"/srv/webcasa-compose","passphrase":"new-pass"}"#,
         )
         .unwrap();
         assert_eq!(
@@ -1229,6 +1249,75 @@ mod tests {
             set.compose_root_dir,
             Some(Some("/srv/webcasa-compose".to_string()))
         );
+        match set.passphrase {
+            Some(Some(secret)) => assert_eq!(secret.expose(), "new-pass"),
+            other => panic!("expected Some(Some(new-pass)), got {other:?}"),
+        }
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn patch_passphrase_null_clears_stored_passphrase() {
+        let (_dir, state) = build_app_state().await;
+        let created = state
+            .service
+            .create_server(CreateSshServerInput {
+                name: "key-with-pass".to_string(),
+                host: "10.0.1.40".to_string(),
+                port: Some(22),
+                username: "ops".to_string(),
+                auth_type: SshAuthType::PrivateKey,
+                credential: Zeroizing::new("dummy-key-material".to_string()),
+                passphrase: Some(Zeroizing::new("initial-passphrase".to_string())),
+                host_key_algorithm: None,
+                host_key_fingerprint: None,
+                tags: vec![],
+                published_bind_ip: None,
+                allow_public_port_bind: false,
+                compose_root_dir: None,
+            })
+            .await
+            .expect("create server");
+        assert!(created.has_passphrase);
+
+        let app = configure_routes().with_state(state.clone());
+
+        // Omitting passphrase preserves existing value.
+        let mut keep_req = Request::builder()
+            .method("PATCH")
+            .uri(format!("/ssh-servers/{}", created.id))
+            .header("content-type", "application/json")
+            .body(Body::from(r#"{"name":"key-with-pass-renamed"}"#))
+            .expect("keep req");
+        keep_req
+            .extensions_mut()
+            .insert(AuthContext::new_session(test_user(), Role::Admin));
+        keep_req.extensions_mut().insert(test_metadata());
+        let keep_resp = app.clone().oneshot(keep_req).await.expect("keep resp");
+        assert_eq!(keep_resp.status(), StatusCode::OK);
+        let keep_body = axum::body::to_bytes(keep_resp.into_body(), 16 * 1024)
+            .await
+            .expect("keep bytes");
+        let kept: SshServerView = serde_json::from_slice(&keep_body).expect("kept json");
+        assert!(kept.has_passphrase);
+
+        // Explicit null clears stored passphrase.
+        let mut clear_req = Request::builder()
+            .method("PATCH")
+            .uri(format!("/ssh-servers/{}", created.id))
+            .header("content-type", "application/json")
+            .body(Body::from(r#"{"passphrase":null}"#))
+            .expect("clear req");
+        clear_req
+            .extensions_mut()
+            .insert(AuthContext::new_session(test_user(), Role::Admin));
+        clear_req.extensions_mut().insert(test_metadata());
+        let clear_resp = app.oneshot(clear_req).await.expect("clear resp");
+        assert_eq!(clear_resp.status(), StatusCode::OK);
+        let clear_body = axum::body::to_bytes(clear_resp.into_body(), 16 * 1024)
+            .await
+            .expect("clear bytes");
+        let cleared: SshServerView = serde_json::from_slice(&clear_body).expect("cleared json");
+        assert!(!cleared.has_passphrase);
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

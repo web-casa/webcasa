@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2024-2026 Temps Contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-import { listSshServersOptions } from '@/api/client/@tanstack/react-query.gen'
 import type { SshServerView } from '@/api/client'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -12,24 +11,31 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card'
+import { Input } from '@/components/ui/input'
 import {
   Select,
   SelectContent,
+  SelectGroup,
   SelectItem,
+  SelectLabel,
+  SelectSeparator,
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
 import { useIsInstanceAdmin } from '@/hooks/useIsInstanceAdmin'
 import { useI18n } from '@/i18n'
+import { fetchAllSshServers } from '@/lib/ssh-servers'
 import { cn } from '@/lib/utils'
 import { useQuery } from '@tanstack/react-query'
 import {
   AlertCircle,
   ExternalLink,
   Loader2,
+  Search,
   Server,
   Terminal,
 } from 'lucide-react'
+import { useMemo, useState } from 'react'
 import { Link } from 'react-router'
 
 export function isSshServerDeployable(server: SshServerView): boolean {
@@ -37,6 +43,14 @@ export function isSshServerDeployable(server: SshServerView): boolean {
     Boolean(server.host_key_fingerprint?.trim()) &&
     server.status !== 'host_key_mismatch'
   )
+}
+
+function matchesServerSearch(server: SshServerView, query: string): boolean {
+  if (!query) return true
+  if (server.name.toLowerCase().includes(query)) return true
+  if (server.host.toLowerCase().includes(query)) return true
+  if (`${server.host}:${server.port}`.toLowerCase().includes(query)) return true
+  return (server.tags ?? []).some((tag) => tag.toLowerCase().includes(query))
 }
 
 interface DeployTargetSelectorProps {
@@ -63,16 +77,44 @@ export function DeployTargetSelector({
 }: DeployTargetSelectorProps) {
   const isAdmin = useIsInstanceAdmin()
   const { t } = useI18n()
+  const [searchQuery, setSearchQuery] = useState('')
 
   const { data, isLoading, isError, refetch, isFetching } = useQuery({
-    ...listSshServersOptions(),
+    queryKey: ['ssh-servers', 'all'],
+    queryFn: ({ signal }) => fetchAllSshServers({ signal }),
     enabled: isAdmin,
     staleTime: 30_000,
   })
 
+  const servers = useMemo(() => data?.items ?? [], [data?.items])
+  const totalCount = data?.total ?? servers.length
+  const normalizedQuery = searchQuery.trim().toLowerCase()
+
+  const filteredServers = useMemo(
+    () => servers.filter((server) => matchesServerSearch(server, normalizedQuery)),
+    [servers, normalizedQuery]
+  )
+
+  const selectedServer = useMemo(
+    () =>
+      value === null
+        ? null
+        : (servers.find((server) => server.id === value) ?? null),
+    [servers, value]
+  )
+
+  const selectedHiddenBySearch = useMemo(
+    () =>
+      Boolean(
+        normalizedQuery &&
+          selectedServer &&
+          !filteredServers.some((server) => server.id === selectedServer.id)
+      ),
+    [filteredServers, normalizedQuery, selectedServer]
+  )
+
   if (!isAdmin) return null
 
-  const servers = data?.items ?? []
   const deployableServers = servers.filter(isSshServerDeployable)
   const sshUnavailable = Boolean(unsupportedReason) || deployableServers.length === 0
   const mode: 'default' | 'ssh' =
@@ -189,49 +231,145 @@ export function DeployTargetSelector({
             </Button>
           </div>
         ) : mode === 'ssh' ? (
-          <div className="space-y-1.5">
-            <Select
-              value={value !== null ? String(value) : ''}
-              onValueChange={(next) => {
-                const parsed = Number(next)
-                if (Number.isInteger(parsed) && parsed > 0) {
-                  onChange(parsed)
-                }
-              }}
-              disabled={disabled}
-            >
-              <SelectTrigger>
-                <SelectValue
-                  placeholder={t('deployTarget.sshSelectPlaceholder')}
+          <div className="space-y-2">
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+              <div className="relative flex-1">
+                <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
+                <Input
+                  type="search"
+                  disabled={disabled}
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder={t('deployTarget.sshSearchPlaceholder')}
+                  aria-label={t('deployTarget.sshSearchPlaceholder')}
+                  className="h-8 pl-8 text-xs"
                 />
-              </SelectTrigger>
-              <SelectContent>
-                {servers.map((server) => {
-                  const deployable = isSshServerDeployable(server)
-                  return (
-                    <SelectItem
-                      key={server.id}
-                      value={String(server.id)}
-                      disabled={!deployable}
-                    >
-                      <div className="flex items-center gap-2">
-                        <span>{server.name}</span>
-                        <span className="font-mono text-xs text-muted-foreground">
-                          {server.host}:{server.port}
-                        </span>
-                        {!deployable && (
-                          <Badge variant="outline" className="text-[10px]">
-                            {server.status === 'host_key_mismatch'
-                              ? t('deployTarget.sshMismatchBadge')
-                              : t('deployTarget.sshUnverifiedBadge')}
-                          </Badge>
-                        )}
-                      </div>
-                    </SelectItem>
-                  )
+              </div>
+              <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
+                {normalizedQuery
+                  ? data?.truncated
+                    ? t('deployTarget.sshFilteredCountTruncated', {
+                        shown: String(filteredServers.length),
+                        loaded: String(servers.length),
+                        total: String(totalCount),
+                      })
+                    : t('deployTarget.sshFilteredCount', {
+                        shown: String(filteredServers.length),
+                        total: String(servers.length),
+                      })
+                  : t('deployTarget.sshServerCount', {
+                      count: String(totalCount),
+                    })}
+              </span>
+            </div>
+
+            {data?.truncated && (
+              <p className="text-[11px] text-amber-700 dark:text-amber-400">
+                {t('deployTarget.sshTruncatedNote', {
+                  shown: String(servers.length),
+                  total: String(totalCount),
                 })}
-              </SelectContent>
-            </Select>
+              </p>
+            )}
+
+            {normalizedQuery && filteredServers.length === 0 ? (
+              <div className="space-y-2 rounded-md border border-dashed bg-muted/30 p-3 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-muted-foreground">
+                    {t('deployTarget.sshNoSearchMatches')}
+                  </p>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="h-7 text-xs"
+                    disabled={disabled}
+                    onClick={() => setSearchQuery('')}
+                  >
+                    {t('deployTarget.sshClearSearch')}
+                  </Button>
+                </div>
+                {selectedServer && (
+                  <div className="flex flex-wrap items-center gap-2 border-t pt-2">
+                    <Badge variant="secondary" className="text-[10px]">
+                      {t('deployTarget.sshSelectedBadge')}
+                    </Badge>
+                    <span className="font-medium">{selectedServer.name}</span>
+                    <span className="font-mono text-muted-foreground">
+                      {selectedServer.host}:{selectedServer.port}
+                    </span>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <Select
+                value={value !== null ? String(value) : ''}
+                onValueChange={(next) => {
+                  const parsed = Number(next)
+                  if (Number.isInteger(parsed) && parsed > 0) {
+                    onChange(parsed)
+                  }
+                }}
+                disabled={disabled}
+              >
+                <SelectTrigger>
+                  <SelectValue
+                    placeholder={t('deployTarget.sshSelectPlaceholder')}
+                  />
+                </SelectTrigger>
+                <SelectContent>
+                  {filteredServers.map((server) => {
+                    const deployable = isSshServerDeployable(server)
+                    return (
+                      <SelectItem
+                        key={server.id}
+                        value={String(server.id)}
+                        disabled={!deployable}
+                      >
+                        <div className="flex items-center gap-2">
+                          <span>{server.name}</span>
+                          <span className="font-mono text-xs text-muted-foreground">
+                            {server.host}:{server.port}
+                          </span>
+                          {!deployable && (
+                            <Badge variant="outline" className="text-[10px]">
+                              {server.status === 'host_key_mismatch'
+                                ? t('deployTarget.sshMismatchBadge')
+                                : t('deployTarget.sshUnverifiedBadge')}
+                            </Badge>
+                          )}
+                        </div>
+                      </SelectItem>
+                    )
+                  })}
+                  {selectedHiddenBySearch && selectedServer && (
+                    <>
+                      <SelectSeparator />
+                      <SelectGroup>
+                        <SelectLabel className="text-[11px] font-normal text-muted-foreground">
+                          {t('deployTarget.sshSelectedGroupLabel')}
+                        </SelectLabel>
+                        <SelectItem
+                          key={selectedServer.id}
+                          value={String(selectedServer.id)}
+                          disabled={!isSshServerDeployable(selectedServer)}
+                        >
+                          <div className="flex items-center gap-2">
+                            <span>{selectedServer.name}</span>
+                            <span className="font-mono text-xs text-muted-foreground">
+                              {selectedServer.host}:{selectedServer.port}
+                            </span>
+                            <Badge variant="secondary" className="text-[10px]">
+                              {t('deployTarget.sshSelectedBadge')}
+                            </Badge>
+                          </div>
+                        </SelectItem>
+                      </SelectGroup>
+                    </>
+                  )}
+                </SelectContent>
+              </Select>
+            )}
           </div>
         ) : null}
       </CardContent>

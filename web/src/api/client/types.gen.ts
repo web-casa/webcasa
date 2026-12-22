@@ -12995,7 +12995,8 @@ export type NodeCapabilityResponse = {
      */
     can_manage_nodes: boolean;
     /**
-     * Whether *this caller* has `SystemAdmin` permission to manage SSH servers.
+     * Whether *this caller* is allowed to bind or manage instance-wide SSH
+     * servers (unscoped human `SystemAdmin`, not a deployment token or AI tool call).
      */
     can_manage_ssh_servers?: boolean;
     /**
@@ -22097,7 +22098,10 @@ export type TrafficOrderField = {
 export type TrafficSortDirection = 'asc' | 'desc';
 
 export type TriggerDigestResponse = {
+    delivered_channels?: number;
+    has_data?: boolean;
     message: string;
+    skipped_reason?: string | null;
     success: boolean;
 };
 

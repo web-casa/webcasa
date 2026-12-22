@@ -12,7 +12,11 @@ import {
 } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { Toaster, toast } from 'sonner'
-import type { NotificationPreferencesResponse } from '@/api/client'
+import type {
+  NotificationPreferencesResponse,
+  UserResponse,
+} from '@/api/client'
+import { AuthContext } from '@/contexts/AuthContext-shared'
 import { installBrowserWindow } from '@/test/dom'
 import { jsonResponse, mockApi, restoreAllMockApis } from '@/test/fetch-mock'
 import { MonitoringSettings } from './MonitoringSettings'
@@ -183,4 +187,119 @@ test('a refused save keeps the change unsaved so it can be retried', async () =>
   expect(switchFor(view, 'Route downtime').getAttribute('aria-checked')).toBe(
     'true'
   )
+})
+
+function renderNotificationsSection(
+  role: 'admin' | 'user',
+  trigger?: Promise<Response>
+) {
+  const user: UserResponse = {
+    id: 1,
+    username: role,
+    name: role === 'admin' ? 'Admin' : 'Member',
+    email: `${role}@example.test`,
+    avatar_url: '',
+    role,
+    mfa_enabled: false,
+  }
+  mockApi({
+    'GET /notification-preferences': () => jsonResponse(PREFERENCES),
+    'POST /weekly-digest/trigger': () =>
+      trigger ??
+      jsonResponse({
+        success: true,
+        message: 'sent',
+        delivered_channels: 1,
+        has_data: true,
+      }),
+  })
+  return render(
+    <QueryClientProvider
+      client={
+        new QueryClient({
+          defaultOptions: {
+            queries: { retry: false },
+            mutations: { retry: false },
+          },
+        })
+      }
+    >
+      <AuthContext.Provider
+        value={{
+          user,
+          isLoading: false,
+          error: null,
+          logout: async () => {},
+          refetch: () => {},
+        }}
+      >
+        <MemoryRouter initialEntries={['/monitoring/notifications']}>
+          <Routes>
+            <Route
+              path="/monitoring/:section"
+              element={<MonitoringSettings />}
+            />
+          </Routes>
+          <Toaster />
+        </MemoryRouter>
+      </AuthContext.Provider>
+    </QueryClientProvider>
+  )
+}
+
+test('disables Send digest now for non-admin users with an admin-only hint', async () => {
+  const view = renderNotificationsSection('user')
+  const sendNowButton = (await view.findByRole('button', {
+    name: 'Send digest now',
+  })) as HTMLButtonElement
+  expect(sendNowButton.disabled).toBe(true)
+  expect(
+    view.getByText(
+      'Only instance administrators can manually trigger the weekly digest.'
+    )
+  ).toBeTruthy()
+})
+
+test('shows unsaved settings hint and disables Save digest while manual trigger is in flight', async () => {
+  const trigger = deferredSave()
+  const view = renderNotificationsSection('admin', trigger.pending)
+
+  const enableDigestSwitch = await view.findByRole('switch', {
+    name: /Enable weekly digest/i,
+  })
+  await act(async () => {
+    fireEvent.click(enableDigestSwitch)
+  })
+
+  expect(
+    view.getByText('Manual trigger uses the last saved digest settings.')
+  ).toBeTruthy()
+
+  const saveDigestButton = view.getByRole('button', {
+    name: 'Save digest',
+  }) as HTMLButtonElement
+  expect(saveDigestButton.disabled).toBe(false)
+
+  await act(async () => {
+    fireEvent.click(view.getByRole('button', { name: 'Send digest now' }))
+  })
+
+  await waitFor(() => {
+    expect(saveDigestButton.disabled).toBe(true)
+  })
+
+  await act(async () => {
+    trigger.answer(
+      jsonResponse({
+        success: true,
+        message: 'sent',
+        delivered_channels: 1,
+        has_data: true,
+      })
+    )
+  })
+
+  await waitFor(() => {
+    expect(saveDigestButton.disabled).toBe(false)
+  })
 })

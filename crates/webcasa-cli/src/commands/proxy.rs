@@ -748,7 +748,29 @@ impl ProxyCommand {
                 webcasa_config::ConfigService::new(config.clone(), db.clone()),
             )));
 
-        match webcasa_proxy::setup_proxy_server(
+        // Embedded Turso/SQLite has no TimescaleDB retention policy, and
+        // standalone `temps proxy` does not load `ProxyPlugin`. Spawn the
+        // hourly batched retention worker on `rt` so expired `proxy_logs` rows
+        // are pruned in standalone mode too.
+        let proxy_log_retention_task =
+            if sea_orm::ConnectionTrait::get_database_backend(db.as_ref())
+                == sea_orm::DatabaseBackend::Sqlite
+            {
+                let _guard = rt.enter();
+                Some(
+                    Arc::new(
+                        webcasa_proxy::service::proxy_log_retention::ProxyLogRetentionWorker::new(
+                            db.clone(),
+                        )
+                        .with_config(config_service.clone()),
+                    )
+                    .spawn(),
+                )
+            } else {
+                None
+            };
+
+        let result = match webcasa_proxy::setup_proxy_server(
             db,
             proxy_config,
             cookie_crypto,
@@ -779,7 +801,12 @@ impl ProxyCommand {
                 error!("Failed to start proxy server: {}", e);
                 Err(anyhow::anyhow!("Failed to start proxy server: {}", e))
             }
+        };
+
+        if let Some(task) = proxy_log_retention_task {
+            task.abort();
         }
+        result
     }
 }
 

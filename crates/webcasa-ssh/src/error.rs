@@ -54,6 +54,9 @@ pub enum SshServerError {
     #[error("Too many concurrent SSH sessions ({limit} active); try again shortly")]
     ConcurrencyLimited { limit: usize },
 
+    #[error("Too many concurrent SSH live log streams on server {server_id} ({limit} active); close an existing stream and try again")]
+    ServerLogStreamLimited { server_id: i32, limit: usize },
+
     #[error("Rate limit exceeded for '{operation}'; retry after {retry_after_secs}s")]
     RateLimited {
         operation: &'static str,
@@ -96,7 +99,9 @@ impl From<SshServerError> for Problem {
                     .with_title("SSH State Conflict")
                     .with_detail(error.to_string())
             }
-            SshServerError::ConcurrencyLimited { .. } | SshServerError::RateLimited { .. } => {
+            SshServerError::ConcurrencyLimited { .. }
+            | SshServerError::ServerLogStreamLimited { .. }
+            | SshServerError::RateLimited { .. } => {
                 problemdetails::new(StatusCode::TOO_MANY_REQUESTS)
                     .with_title("SSH Rate Or Concurrency Limit Reached")
                     .with_detail(error.to_string())

@@ -293,6 +293,47 @@ export const zhCNBase = {
   'ssh.fetchHostKey': '获取 Host Key',
   'ssh.saveServer': '保存 SSH 服务器',
   'ssh.editDialogTitle': '配置 SSH 服务器',
+  'ssh.editDialogDesc':
+    '更新连接地址、轮换登录凭据、重新核验 SSH 主机指纹，或调整 Compose 端口绑定设置。',
+  'ssh.edit.endpointChangedWarning':
+    '主机地址或端口已变更。若未重新探测并确认新的主机指纹直接保存，该服务器将被标记为待校验（pending_verification），直至重新验证主机指纹。',
+  'ssh.edit.previousFingerprintWillClear':
+    '保存时将清除原有主机指纹，需重新核验。',
+  'ssh.edit.probeHostRequired': '请先输入主机名或 IP 地址',
+  'ssh.edit.probeSuccessToast': '已获取 SSH 主机指纹',
+  'ssh.edit.probeError': '获取 SSH 主机指纹失败',
+  'ssh.edit.authTypeChangedCredentialRequired':
+    '切换认证方式时必须提供新的登录凭据。',
+  'ssh.edit.authTypeChangedCredentialPlaceholder':
+    '请输入所选认证方式对应的新凭据',
+  'ssh.edit.currentFingerprintLabel': '当前已固定的主机指纹',
+  'ssh.edit.noCurrentFingerprint': '当前尚未固定主机指纹。',
+  'ssh.edit.fetchAndVerifyHostKey': '获取并验证主机指纹',
+  'ssh.edit.probedFingerprintTitle': '新探测到的主机指纹',
+  'ssh.edit.probedFingerprintConfirm':
+    '我已核验此新指纹，保存时将其固定',
+  'ssh.edit.probedUnconfirmedHint':
+    '勾选上方确认框后，保存时将固定此新主机指纹。',
+  'ssh.edit.credentialPlaceholder': '留空则保持当前凭据不变',
+  'ssh.edit.passphraseLabel': '私钥口令（可选）',
+  'ssh.edit.passphrasePlaceholder': '留空则保持当前口令不变',
+  'ssh.edit.passphraseSetHint': '当前私钥已保存口令。',
+  'ssh.edit.clearPassphraseLabel': '保存时清除现有口令',
+  'ssh.edit.invalidPort': '端口必须是 1 到 65535 之间的整数',
+  'ssh.edit.updatedToast': '已更新 {{name}} 的设置',
+  'ssh.edit.updateError': '更新 SSH 服务器失败',
+  'ssh.edit.publishedBindIpLabel': '私网 / VPN 发布绑定 IP（可选）',
+  'ssh.edit.publishedBindIpPlaceholder':
+    '10.0.1.10 或 100.64.0.12（留空使用默认值）',
+  'ssh.edit.publishedBindIpHint':
+    '留空将清除覆盖并自动使用该 SSH 主机解析出的私网 IP；运行中的编排栈需重新部署后才会切换到新地址。',
+  'ssh.edit.composeRootDirLabel': '远端 Compose 根目录（可选）',
+  'ssh.edit.composeRootDirPlaceholder':
+    '/opt/webcasa-managed/compose（留空使用默认值）',
+  'ssh.edit.composeRootDirHint':
+    '当该主机上仍有活跃 Compose 部署时无法修改此目录。',
+  'ssh.edit.allowPublicPortBindLabel':
+    '允许在仅公网可达的 SSH 主机上发布 Compose 端口（显式开启）。仅当主机防火墙已将临时端口限制给控制面时启用。',
   'ssh.deleteConfirmTitle': '确认删除 SSH 服务器「{{name}}」？',
   'ssh.deleteConfirmDesc':
     '此操作将永久删除 {{target}} 及其已固定的 Host Key 指纹。如需重新接入，必须重新探测并核对指纹。',
@@ -947,6 +988,16 @@ export const zhCNBase = {
   'deployTarget.defaultHint': '由控制面本机或集群调度器自动分配节点。',
   'deployTarget.sshLabel': '远程 SSH 服务器',
   'deployTarget.sshSelectPlaceholder': '选择已验证指纹的 SSH 服务器…',
+  'deployTarget.sshSearchPlaceholder': '按名称、主机或标签搜索…',
+  'deployTarget.sshServerCount': '共 {{count}} 台服务器',
+  'deployTarget.sshFilteredCount': '显示 {{shown}} / {{total}} 台服务器',
+  'deployTarget.sshFilteredCountTruncated':
+    '显示 {{shown}} / 已加载 {{loaded}} 台（共 {{total}} 台）',
+  'deployTarget.sshSelectedGroupLabel': '当前已选（不在筛选结果中）',
+  'deployTarget.sshSelectedBadge': '已选',
+  'deployTarget.sshClearSearch': '清除搜索',
+  'deployTarget.sshTruncatedNote': '仅显示前 {{shown}} / {{total}} 台服务器。',
+  'deployTarget.sshNoSearchMatches': '没有匹配的服务器',
   'deployTarget.sshUnverifiedBadge': '未核验指纹',
   'deployTarget.sshMismatchBadge': '指纹不匹配',
   'deployTarget.sshEmptyTitle': '尚未配置 SSH 服务器',

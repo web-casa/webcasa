@@ -98,6 +98,26 @@ export const zhCNMonitoringAlerts = {
   'monitoringSettings.digest.sectionFunnels': '漏斗分析',
   'monitoringSettings.digest.sectionProjects': '服务更新',
   'monitoringSettings.digest.save': '保存摘要设置',
+  'monitoringSettings.digest.sendNow': '立即发送摘要',
+  'monitoringSettings.digest.sending': '发送中…',
+  'monitoringSettings.digest.adminOnlyHint':
+    '仅实例管理员可以手动触发发送每周摘要。',
+  'monitoringSettings.digest.unsavedSettingsHint':
+    '手动触发将使用上次已保存的摘要设置。',
+  'monitoringSettings.digest.triggerNoChannels':
+    '当前未配置或未启用任何通知渠道，每周摘要未能投递。',
+  'monitoringSettings.digest.triggerNoData':
+    '过去 7 天内暂无可汇总的活动数据，已跳过本次每周摘要发送。',
+  'monitoringSettings.digest.triggerAggregationFailed':
+    '汇总每周摘要数据失败，本次未能发送每周摘要。',
+  'monitoringSettings.digest.triggerDeliveryFailed':
+    '向通知渠道投递每周摘要失败。',
+  'monitoringSettings.digest.triggerNotDelivered':
+    '每周摘要未能投递到任何通知渠道。',
+  'monitoringSettings.digest.triggerSuccess': '每周摘要已发送。',
+  'monitoringSettings.digest.triggerSuccessWithCount':
+    '每周摘要已发送至 {{count}} 个通知渠道。',
+  'monitoringSettings.digest.triggerError': '触发每周摘要失败：{{reason}}',
 
   // Save toasts
   'monitoringSettings.save.error': '保存{{subject}}失败：{{reason}}',

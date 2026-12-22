@@ -25,8 +25,8 @@ use zeroize::Zeroizing;
 
 use crate::error::SshServerError;
 use crate::policy::{
-    build_env_file_bytes, shell_escape_single_quoted, validate_container_ref, validate_image_ref,
-    validate_label, SecretRedactor,
+    build_ssh_env_delivery, is_host_sensitive_env_key, shell_escape_single_quoted,
+    validate_container_ref, validate_env_key, validate_image_ref, validate_label, SecretRedactor,
 };
 use crate::service::{DeployableSshTarget, SshServerService};
 
@@ -490,12 +490,25 @@ impl SshContainerDeployer {
 }
 
 /// Build the POSIX single-quoted `docker run` shell script (without any env
-/// values in argv — env vars are delivered via stdin `--env-file`).
-pub(crate) fn build_docker_run_command(request: &DeployRequest) -> Result<String, DeployerError> {
+/// values in argv — single-line vars flow into a mode `0600` temp `--env-file`
+/// and multi-line vars are base64-decoded and exported via pure POSIX `sh`
+/// without `eval`, passed to Docker solely by key name with `-e KEY`).
+pub(crate) fn build_docker_run_command(
+    request: &DeployRequest,
+    multiline_keys: &[String],
+    uses_framed_stdin: bool,
+) -> Result<String, DeployerError> {
     let container_name = validate_container_ref(&request.container_name)
         .map_err(|e| DeployerError::DeploymentFailed(e.to_string()))?;
     let image_name = validate_image_ref(&request.image_name)
         .map_err(|e| DeployerError::DeploymentFailed(e.to_string()))?;
+
+    let env_file_var = if uses_framed_stdin {
+        "_wc_env_file"
+    } else {
+        "ENV_FILE"
+    };
+    let env_file_ref = format!("\"${env_file_var}\"");
 
     let mut args: Vec<String> = vec![
         "docker".to_string(),
@@ -506,8 +519,19 @@ pub(crate) fn build_docker_run_command(request: &DeployRequest) -> Result<String
         "--restart".to_string(),
         shell_escape_single_quoted(&request.restart_policy.to_string()),
         "--env-file".to_string(),
-        "\"$ENV_FILE\"".to_string(),
+        env_file_ref.clone(),
     ];
+
+    for key in multiline_keys {
+        validate_env_key(key).map_err(|e| DeployerError::DeploymentFailed(e.to_string()))?;
+        if is_host_sensitive_env_key(key) {
+            return Err(DeployerError::DeploymentFailed(format!(
+                "Host-runtime environment variable '{key}' cannot be delivered as a multi-line SSH variable"
+            )));
+        }
+        args.push("-e".to_string());
+        args.push(shell_escape_single_quoted(key));
+    }
 
     if let Some(cpus) = request.resource_limits.cpu_limit {
         if cpus.is_finite() && cpus > 0.0 {
@@ -625,11 +649,70 @@ pub(crate) fn build_docker_run_command(request: &DeployRequest) -> Result<String
     }
 
     let docker_cmd = args.join(" ");
-    Ok(format!(
-        "sh -euc 'umask 077; ENV_FILE=$(mktemp); chmod 600 \"$ENV_FILE\"; \
-         trap \"rm -f \\\"$ENV_FILE\\\"\" EXIT; cat > \"$ENV_FILE\" && {}'",
-        docker_cmd.replace('\'', "'\\''")
-    ))
+    let inner = if uses_framed_stdin {
+        format!(
+            "umask 077; _wc_env_file=$(mktemp); chmod 600 \"$_wc_env_file\"; \
+             trap \"rm -f \\\"$_wc_env_file\\\"\" EXIT; \
+             while IFS= read -r _wc_line; do \
+               case \"$_wc_line\" in \
+                 S\\ *) printf '%s\\n' \"${{_wc_line#S }}\" >> \"$_wc_env_file\" ;; \
+                 M\\ *) \
+                   _wc_rest=${{_wc_line#M }}; \
+                   _wc_k=${{_wc_rest%% *}}; \
+                   _wc_b64=${{_wc_rest#* }}; \
+                   _wc_val=$(printf '%s' \"$_wc_b64\" | base64 -d; printf x); \
+                   _wc_val=${{_wc_val%x}}; \
+                   export \"${{_wc_k}}=${{_wc_val}}\" ;; \
+               esac; \
+             done && {docker_cmd}"
+        )
+    } else {
+        format!(
+            "umask 077; ENV_FILE=$(mktemp); chmod 600 \"$ENV_FILE\"; \
+             trap \"rm -f \\\"$ENV_FILE\\\"\" EXIT; cat > \"$ENV_FILE\" && {docker_cmd}"
+        )
+    };
+    Ok(format!("sh -euc {}", shell_escape_single_quoted(&inner)))
+}
+
+const MAX_ENV_SECRET_LINES_PER_VAR: usize = 64;
+const MAX_TOTAL_ENV_SECRETS: usize = 256;
+
+fn collect_env_secrets(vars: &HashMap<String, String>, out: &mut Vec<String>) {
+    let mut added = 0usize;
+    let mut keys: Vec<&String> = vars.keys().collect();
+    keys.sort_unstable();
+    for key in keys {
+        if added >= MAX_TOTAL_ENV_SECRETS {
+            break;
+        }
+        let Some(val) = vars.get(key) else {
+            continue;
+        };
+        if val.len() >= 6 {
+            out.push(val.clone());
+            added += 1;
+        }
+        if added < MAX_TOTAL_ENV_SECRETS && val.bytes().any(|b| matches!(b, b'\n' | b'\r')) {
+            let mut lines_added = 0usize;
+            for line in val.lines() {
+                if lines_added >= MAX_ENV_SECRET_LINES_PER_VAR
+                    || added >= MAX_TOTAL_ENV_SECRETS
+                {
+                    break;
+                }
+                let trimmed = line.trim();
+                if trimmed.len() >= 12
+                    && !(trimmed.starts_with("-----BEGIN ") && trimmed.ends_with("-----"))
+                    && !(trimmed.starts_with("-----END ") && trimmed.ends_with("-----"))
+                {
+                    out.push(trimmed.to_string());
+                    lines_added += 1;
+                    added += 1;
+                }
+            }
+        }
+    }
 }
 
 #[async_trait]
@@ -647,26 +730,27 @@ impl ContainerDeployer for SshContainerDeployer {
             ));
         }
 
-        let env_bytes = build_env_file_bytes(&request.environment_vars)
+        let env_delivery = build_ssh_env_delivery(&request.environment_vars)
             .map_err(|e| DeployerError::DeploymentFailed(e.to_string()))?;
-        let run_script = build_docker_run_command(&request)?;
+        let run_script = build_docker_run_command(
+            &request,
+            &env_delivery.multiline_keys,
+            env_delivery.uses_framed_stdin,
+        )?;
 
         let target = self.load_target().await?;
 
-        // Build a redactor covering both SSH credentials and every non-trivial env value.
+        // Build a redactor covering SSH credentials, every non-trivial env value,
+        // and individual body lines of multi-line secrets (e.g. PEM keys).
         let mut secrets = target.extra_secrets.clone();
-        for val in request.environment_vars.values() {
-            if val.len() >= 6 {
-                secrets.push(val.clone());
-            }
-        }
+        collect_env_secrets(&request.environment_vars, &mut secrets);
         let redactor = SecretRedactor::new(secrets);
 
         let out = self
             .run_transfer(
                 &target,
                 &run_script,
-                Some(env_bytes.as_slice()),
+                Some(env_delivery.stdin_payload.as_slice()),
                 RUN_DOCKER_TIMEOUT,
                 Some(&redactor),
             )
@@ -1387,7 +1471,7 @@ mod tests {
             allowed_capabilities: vec![],
         };
 
-        let script = build_docker_run_command(&req).expect("valid command");
+        let script = build_docker_run_command(&req, &[], false).expect("valid command");
         assert!(!script.contains("postgres://secret@host/db"));
         assert!(!script.contains("DATABASE_URL"));
         assert!(script.contains("--env-file"));
@@ -1481,7 +1565,7 @@ mod tests {
             allowed_capabilities: vec![],
         };
 
-        let ipv4_cmd = build_docker_run_command(&base_req(Some("10.0.0.5".into())))
+        let ipv4_cmd = build_docker_run_command(&base_req(Some("10.0.0.5".into())), &[], false)
             .expect("ipv4 bind command");
         assert!(
             ipv4_cmd.contains("10.0.0.5:0:8080/tcp"),
@@ -1489,11 +1573,180 @@ mod tests {
         );
         assert!(!ipv4_cmd.contains("0.0.0.0:0:8080/tcp"), "{ipv4_cmd}");
 
-        let ipv6_cmd = build_docker_run_command(&base_req(Some("fd12::1".into())))
+        let ipv6_cmd = build_docker_run_command(&base_req(Some("fd12::1".into())), &[], false)
             .expect("ipv6 bind command");
         assert!(
             ipv6_cmd.contains("[fd12::1]:0:8080/tcp"),
             "unexpected ipv6 cmd: {ipv6_cmd}"
         );
+    }
+
+    #[test]
+    fn multiline_ssh_env_delivery_executes_safely_in_real_posix_sh() {
+        use base64::engine::general_purpose::STANDARD as B64;
+        use base64::Engine as _;
+        use std::io::Write as _;
+        use std::os::unix::fs::PermissionsExt;
+        use std::process::{Command, Stdio};
+
+        let pem = "-----BEGIN PRIVATE KEY-----\nMIIEvgIBADAN$dollar\"quotes\"'single'\\slash\n-----END PRIVATE KEY-----\n\n";
+        let crlf_zh = "第一行\r\n第二行：部署完成\r\n";
+        let mut env = HashMap::new();
+        env.insert("SINGLE_SIMPLE".to_string(), "value=1 'q' $HOME \\x".to_string());
+        env.insert("SINGLE_EMPTY".to_string(), String::new());
+        env.insert("TLS_PRIVATE_KEY".to_string(), pem.to_string());
+        env.insert("APP_NOTE".to_string(), crlf_zh.to_string());
+
+        let delivery = build_ssh_env_delivery(&env).expect("valid multiline delivery");
+        assert!(delivery.uses_framed_stdin);
+
+        let req = DeployRequest {
+            image_name: "demo-app:v1".to_string(),
+            container_name: "demo_multiline_1".to_string(),
+            environment_vars: env.clone(),
+            secrets: HashMap::new(),
+            port_mappings: vec![],
+            network_name: None,
+            extra_networks: vec![],
+            resource_limits: ResourceLimits {
+                cpu_limit: None,
+                memory_limit_mb: None,
+                disk_limit_mb: None,
+            },
+            restart_policy: RestartPolicy::UnlessStopped,
+            log_path: PathBuf::from("/tmp/log"),
+            command: None,
+            entrypoint: None,
+            log_config: None,
+            labels: HashMap::new(),
+            project_slug: Some("demo-app".to_string()),
+            control_plane_grants_socket: false,
+            allowed_capabilities: vec![],
+        };
+
+        let script = build_docker_run_command(
+            &req,
+            &delivery.multiline_keys,
+            delivery.uses_framed_stdin,
+        )
+        .expect("valid framed command");
+
+        // Zero secret values and zero eval in the generated shell command.
+        assert!(!script.contains("MIIEvgIBADAN"));
+        assert!(!script.contains("BEGIN PRIVATE KEY"));
+        assert!(!script.contains("部署完成"));
+        assert!(!script.contains("value=1"));
+        assert!(!script.contains("eval "));
+        assert!(script.contains("-e '\\''APP_NOTE'\\''"));
+        assert!(script.contains("-e '\\''TLS_PRIVATE_KEY'\\''"));
+
+        // Create a fake `docker` binary that records args, copies --env-file,
+        // and dumps inherited multiline env vars as base64.
+        let dir = tempfile::TempDir::new().expect("tempdir");
+        let env_dump_path = dir.path().join("env_file_dump");
+        let tls_dump_path = dir.path().join("tls_b64");
+        let note_dump_path = dir.path().join("note_b64");
+        let fake_docker = dir.path().join("docker");
+        let fake_script = format!(
+            "#!/bin/sh\n\
+             set -eu\n\
+             envfile=''\n\
+             while [ $# -gt 0 ]; do\n\
+               if [ \"$1\" = '--env-file' ]; then\n\
+                 envfile=\"$2\"\n\
+                 shift 2\n\
+                 continue\n\
+               fi\n\
+               shift\n\
+             done\n\
+             cp \"$envfile\" '{}'\n\
+             printf '%s' \"$TLS_PRIVATE_KEY\" | base64 | tr -d '\\n' > '{}'\n\
+             printf '%s' \"$APP_NOTE\" | base64 | tr -d '\\n' > '{}'\n\
+             echo fake_container_id\n",
+            env_dump_path.display(),
+            tls_dump_path.display(),
+            note_dump_path.display(),
+        );
+        std::fs::write(&fake_docker, fake_script).expect("write fake docker");
+        let mut perms = std::fs::metadata(&fake_docker).expect("meta").permissions();
+        perms.set_mode(0o755);
+        std::fs::set_permissions(&fake_docker, perms).expect("chmod");
+
+        let current_path = std::env::var("PATH").unwrap_or_default();
+        let test_path = format!("{}:{current_path}", dir.path().display());
+
+        let mut child = Command::new("/bin/sh")
+            .arg("-c")
+            .arg(&script)
+            .env("PATH", test_path)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .expect("spawn /bin/sh");
+        child
+            .stdin
+            .as_mut()
+            .expect("stdin")
+            .write_all(delivery.stdin_payload.as_slice())
+            .expect("write framed payload");
+        let output = child.wait_with_output().expect("wait /bin/sh");
+        assert!(
+            output.status.success(),
+            "sh failed: stdout={}, stderr={}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        );
+        assert_eq!(String::from_utf8_lossy(&output.stdout).trim(), "fake_container_id");
+
+        let dumped_env_file = std::fs::read_to_string(&env_dump_path).expect("read env file");
+        assert_eq!(
+            dumped_env_file,
+            "SINGLE_EMPTY=\nSINGLE_SIMPLE=value=1 'q' $HOME \\x\n"
+        );
+
+        let dumped_tls_b64 = std::fs::read_to_string(&tls_dump_path).expect("read tls b64");
+        let decoded_tls = B64.decode(dumped_tls_b64.trim()).expect("decode tls b64");
+        assert_eq!(decoded_tls, pem.as_bytes());
+
+        let dumped_note_b64 = std::fs::read_to_string(&note_dump_path).expect("read note b64");
+        let decoded_note = B64.decode(dumped_note_b64.trim()).expect("decode note b64");
+        assert_eq!(decoded_note, crlf_zh.as_bytes());
+
+        // Redactor must mask individual PEM body lines even without BEGIN/END headers.
+        let mut collected = Vec::new();
+        collect_env_secrets(&env, &mut collected);
+        let redactor = SecretRedactor::new(collected);
+        let leaked_snippet = "error near MIIEvgIBADAN$dollar\"quotes\"'single'\\slash in config";
+        let redacted = redactor.redact(leaked_snippet);
+        assert!(!redacted.contains("MIIEvgIBADAN"), "{redacted}");
+        assert!(redacted.contains("[REDACTED]"), "{redacted}");
+    }
+
+    #[test]
+    fn collect_env_secrets_bounds_per_var_and_total_secret_count() {
+        // Single variable with 200 long lines caps at 1 (whole value) + 64 lines = 65.
+        let mut single_huge = HashMap::new();
+        let big_ca = (0..200)
+            .map(|i| format!("CERT_BODY_LINE_{i:04}_ABCDEFGHIJKL"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        single_huge.insert("CA_BUNDLE".to_string(), big_ca);
+        let mut single_out = Vec::new();
+        collect_env_secrets(&single_huge, &mut single_out);
+        assert_eq!(single_out.len(), 1 + MAX_ENV_SECRET_LINES_PER_VAR);
+
+        // Multiple huge multiline variables cap strictly at MAX_TOTAL_ENV_SECRETS (256).
+        let mut many_huge = HashMap::new();
+        for v in 0..10 {
+            let bundle = (0..100)
+                .map(|i| format!("BUNDLE_{v:02}_LINE_{i:04}_MNOPQRSTUV"))
+                .collect::<Vec<_>>()
+                .join("\n");
+            many_huge.insert(format!("BUNDLE_{v:02}"), bundle);
+        }
+        let mut many_out = Vec::new();
+        collect_env_secrets(&many_huge, &mut many_out);
+        assert_eq!(many_out.len(), MAX_TOTAL_ENV_SECRETS);
     }
 }

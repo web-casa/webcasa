@@ -639,6 +639,8 @@ export const zhCNSettings = {
   'settings.pqc.ssh.hybridBadge': '混合后量子 KEX',
   'settings.pqc.ssh.classicalBadge': '传统 KEX',
   'settings.pqc.ssh.pendingBadge': '待巡检',
+  'settings.pqc.ssh.truncatedNotice':
+    '当前仅统计并展示前 {{shown}} / {{total}} 台 SSH 服务器。',
   'settings.pqc.db.title': '托管数据库清单',
   'settings.pqc.db.desc': '当前实例已创建的托管数据库服务概览。',
   'settings.pqc.db.manage': '前往存储与数据库',

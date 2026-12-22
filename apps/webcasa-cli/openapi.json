@@ -25783,7 +25783,7 @@
             "type": "boolean"
           },
           "can_manage_ssh_servers": {
-            "description": "Whether *this caller* has `SystemAdmin` permission to manage SSH servers.",
+            "description": "Whether *this caller* is allowed to bind or manage instance-wide SSH\nservers (unscoped human `SystemAdmin`, not a deployment token or AI tool call).",
             "type": "boolean"
           },
           "local_workloads": {
@@ -44469,8 +44469,21 @@
       },
       "TriggerDigestResponse": {
         "properties": {
+          "delivered_channels": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "has_data": {
+            "type": "boolean"
+          },
           "message": {
             "type": "string"
+          },
+          "skipped_reason": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "success": {
             "type": "boolean"

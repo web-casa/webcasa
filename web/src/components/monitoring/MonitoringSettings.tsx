@@ -3,8 +3,11 @@
 
 'use client'
 
-import { getPreferences } from '@/api/client/sdk.gen'
+import { getPreferences, triggerWeeklyDigest } from '@/api/client/sdk.gen'
 import { savePreferences } from './save-preferences'
+import { notifyWeeklyDigestTriggerResult } from './weekly-digest-trigger'
+import { useIsInstanceAdmin } from '@/hooks/useIsInstanceAdmin'
+import { toast } from 'sonner'
 import { NotificationPreferencesResponse } from '@/api/client/types.gen'
 import { Button } from '@/components/ui/button'
 import { SettingsGroup } from '@webcasa/ds'
@@ -30,7 +33,7 @@ import { Switch } from '@/components/ui/switch'
 import { useI18n, type Locale } from '@/i18n'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useQuery } from '@tanstack/react-query'
-import { useEffect, useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   useForm,
   useWatch,
@@ -796,6 +799,8 @@ function WeeklyDigest({
   defaultValues,
 }: AlertComponentProps<WeeklyDigestFormData>) {
   const { t, locale } = useI18n()
+  const isAdmin = useIsInstanceAdmin()
+  const [sendingNow, setSendingNow] = useState(false)
   const resolver = useMemo(() => zodResolver(createWeeklyDigestSchema(t)), [t])
   const form = useForm<WeeklyDigestFormData>({
     resolver,
@@ -825,6 +830,28 @@ function WeeklyDigest({
     control: form.control,
     name: 'weeklyDigestEnabled',
   })
+
+  const handleSendNow = async () => {
+    if (!isAdmin || sendingNow) return
+    setSendingNow(true)
+    try {
+      const { data, error } = await triggerWeeklyDigest()
+      if (error || !data) {
+        const reason =
+          (error as { detail?: string; title?: string } | undefined)?.detail ||
+          (error as { detail?: string; title?: string } | undefined)?.title ||
+          'Unknown error'
+        toast.error(t('monitoringSettings.digest.triggerError', { reason }))
+        return
+      }
+      notifyWeeklyDigestTriggerResult(data, t)
+    } catch (err) {
+      const reason = err instanceof Error ? err.message : 'Unknown error'
+      toast.error(t('monitoringSettings.digest.triggerError', { reason }))
+    } finally {
+      setSendingNow(false)
+    }
+  }
 
   return (
     <Form {...form}>
@@ -1029,9 +1056,36 @@ function WeeklyDigest({
             )}
           </div>
 
-          <div className="flex justify-end">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                disabled={!isAdmin || sendingNow || form.formState.isSubmitting}
+                onClick={() => void handleSendNow()}
+              >
+                {sendingNow
+                  ? t('monitoringSettings.digest.sending')
+                  : t('monitoringSettings.digest.sendNow')}
+              </Button>
+              {!isAdmin ? (
+                <span className="text-xs text-muted-foreground">
+                  {t('monitoringSettings.digest.adminOnlyHint')}
+                </span>
+              ) : (
+                form.formState.isDirty && (
+                  <span className="text-xs text-muted-foreground">
+                    {t('monitoringSettings.digest.unsavedSettingsHint')}
+                  </span>
+                )
+              )}
+            </div>
             <Button
-              disabled={!form.formState.isDirty || form.formState.isSubmitting}
+              disabled={
+                !form.formState.isDirty ||
+                form.formState.isSubmitting ||
+                sendingNow
+              }
               type="submit"
             >
               {t('monitoringSettings.digest.save')}

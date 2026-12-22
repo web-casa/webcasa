@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2024-2026 Temps Contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-use crate::digest::DigestService;
+use crate::digest::{DigestDeliveryResult, DigestService};
 use crate::error::NotificationError;
 use crate::routing::{
     CreateNotificationRoute, NotificationRoute, NotificationRouteCoverage, NotificationRouteError,
@@ -28,7 +28,7 @@ use webcasa_core::error_builder::ErrorBuilder;
 use webcasa_core::problemdetails::Problem;
 use webcasa_core::secret_string::SecretString;
 use webcasa_core::{AuditContext, AuditLogger, AuditOperation, RequestMetadata};
-use tracing::{error, info};
+use tracing::{error, info, warn};
 use utoipa::OpenApi;
 
 pub struct NotificationState {
@@ -2253,7 +2253,14 @@ async fn trigger_weekly_digest(
         .generate_and_send_weekly_digest(preferences.digest_sections)
         .await
     {
-        Ok(_) => {
+        Ok(result) => {
+            if !result.failed_sections.is_empty() {
+                warn!(
+                    failed_sections = ?result.failed_sections,
+                    "Weekly digest completed with failed sections"
+                );
+            }
+            let response = build_trigger_digest_response(result);
             let audit = NotificationPreferencesAudit {
                 context: make_audit_context(&auth, &metadata),
                 action: "WEEKLY_DIGEST_TRIGGERED".to_string(),
@@ -2262,11 +2269,14 @@ async fn trigger_weekly_digest(
                 error!("Failed to create audit log: {}", e);
             }
 
-            info!("Weekly digest generated and sent successfully");
-            Ok(Json(TriggerDigestResponse {
-                success: true,
-                message: "Weekly digest generated and sent successfully".to_string(),
-            }))
+            info!(
+                success = response.success,
+                has_data = response.has_data,
+                delivered_channels = response.delivered_channels,
+                skipped_reason = response.skipped_reason.as_deref().unwrap_or(""),
+                "Weekly digest trigger completed"
+            );
+            Ok(Json(response))
         }
         Err(e) => {
             error!("Failed to generate weekly digest: {}", e);
@@ -2278,10 +2288,60 @@ async fn trigger_weekly_digest(
     }
 }
 
+fn build_trigger_digest_response(result: DigestDeliveryResult) -> TriggerDigestResponse {
+    let success = result.delivered_channels > 0;
+    let message = if !result.has_data {
+        if result.skipped_reason.as_deref() == Some("aggregation_failed") {
+            format!(
+                "Weekly digest could not be sent because data aggregation failed ({}); see server logs for details.",
+                result.failed_sections.join(", ")
+            )
+        } else {
+            "No activity data found for the past 7 days; weekly digest was not sent.".to_string()
+        }
+    } else if result.delivered_channels == 0 {
+        match result.skipped_reason.as_deref() {
+            Some("delivery_failed") => {
+                "Weekly digest was generated, but all configured notification channels failed to deliver."
+                    .to_string()
+            }
+            Some("batched") => {
+                "Weekly digest delivery was suppressed by notification batching.".to_string()
+            }
+            _ => "Weekly digest was generated, but no notification channels are configured."
+                .to_string(),
+        }
+    } else if !result.failed_sections.is_empty() {
+        format!(
+            "Weekly digest sent to {} notification channel(s), with failed section(s): {}.",
+            result.delivered_channels,
+            result.failed_sections.join(", ")
+        )
+    } else {
+        format!(
+            "Weekly digest sent to {} notification channel(s).",
+            result.delivered_channels
+        )
+    };
+    TriggerDigestResponse {
+        success,
+        message,
+        delivered_channels: result.delivered_channels,
+        has_data: result.has_data,
+        skipped_reason: result.skipped_reason,
+    }
+}
+
 #[derive(Debug, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct TriggerDigestResponse {
     pub success: bool,
     pub message: String,
+    #[serde(default)]
+    pub delivered_channels: usize,
+    #[serde(default)]
+    pub has_data: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub skipped_reason: Option<String>,
 }
 
 #[derive(Debug, Serialize, Deserialize, utoipa::ToSchema)]
@@ -4570,5 +4630,99 @@ mod tests {
         let flagged = values["x-temps-secret"] == true
             || values["$ref"] == "#/components/schemas/SecretString";
         assert!(flagged, "header values must be SecretString: {headers}");
+    }
+
+    #[test]
+    fn trigger_digest_response_reports_honest_status_and_messages() {
+        let no_data = build_trigger_digest_response(DigestDeliveryResult {
+            has_data: false,
+            delivered_channels: 0,
+            skipped_reason: Some("no_data".to_string()),
+            failed_sections: vec![],
+        });
+        assert!(!no_data.success);
+        assert!(!no_data.has_data);
+        assert_eq!(no_data.delivered_channels, 0);
+        assert_eq!(no_data.skipped_reason.as_deref(), Some("no_data"));
+        assert_eq!(
+            no_data.message,
+            "No activity data found for the past 7 days; weekly digest was not sent."
+        );
+
+        let no_channels = build_trigger_digest_response(DigestDeliveryResult {
+            has_data: true,
+            delivered_channels: 0,
+            skipped_reason: Some("no_channels".to_string()),
+            failed_sections: vec![],
+        });
+        assert!(!no_channels.success);
+        assert!(no_channels.has_data);
+        assert_eq!(no_channels.delivered_channels, 0);
+        assert_eq!(no_channels.skipped_reason.as_deref(), Some("no_channels"));
+        assert_eq!(
+            no_channels.message,
+            "Weekly digest was generated, but no notification channels are configured."
+        );
+
+        let delivery_failed = build_trigger_digest_response(DigestDeliveryResult {
+            has_data: true,
+            delivered_channels: 0,
+            skipped_reason: Some("delivery_failed".to_string()),
+            failed_sections: vec![],
+        });
+        assert!(!delivery_failed.success);
+        assert!(delivery_failed.has_data);
+        assert_eq!(delivery_failed.delivered_channels, 0);
+        assert_eq!(
+            delivery_failed.skipped_reason.as_deref(),
+            Some("delivery_failed")
+        );
+        assert_eq!(
+            delivery_failed.message,
+            "Weekly digest was generated, but all configured notification channels failed to deliver."
+        );
+
+        let aggregation_failed = build_trigger_digest_response(DigestDeliveryResult {
+            has_data: false,
+            delivered_channels: 0,
+            skipped_reason: Some("aggregation_failed".to_string()),
+            failed_sections: vec!["performance".to_string(), "errors".to_string()],
+        });
+        assert!(!aggregation_failed.success);
+        assert!(!aggregation_failed.has_data);
+        assert_eq!(
+            aggregation_failed.skipped_reason.as_deref(),
+            Some("aggregation_failed")
+        );
+        assert_eq!(
+            aggregation_failed.message,
+            "Weekly digest could not be sent because data aggregation failed (performance, errors); see server logs for details."
+        );
+
+        let partial_sent = build_trigger_digest_response(DigestDeliveryResult {
+            has_data: true,
+            delivered_channels: 1,
+            skipped_reason: None,
+            failed_sections: vec!["errors.health_checks".to_string()],
+        });
+        assert!(partial_sent.success);
+        assert_eq!(
+            partial_sent.message,
+            "Weekly digest sent to 1 notification channel(s), with failed section(s): errors.health_checks."
+        );
+
+        let sent = build_trigger_digest_response(DigestDeliveryResult {
+            has_data: true,
+            delivered_channels: 2,
+            skipped_reason: None,
+            failed_sections: vec![],
+        });
+        assert!(sent.success);
+        assert!(sent.has_data);
+        assert_eq!(sent.delivered_channels, 2);
+        assert_eq!(sent.skipped_reason, None);
+        assert_eq!(sent.message, "Weekly digest sent to 2 notification channel(s).");
+        let serialized = serde_json::to_value(&sent).expect("serialize TriggerDigestResponse");
+        assert!(serialized.get("skipped_reason").is_none());
     }
 }

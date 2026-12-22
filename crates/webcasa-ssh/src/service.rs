@@ -854,6 +854,13 @@ impl SshServerService {
             None => existing.view.username.clone(),
         };
         let auth_type = input.auth_type.unwrap_or(existing.view.auth_type);
+        if auth_type != existing.view.auth_type && input.credential.is_none() {
+            return Err(SshServerError::Validation {
+                field: "credential",
+                reason: "A new credential is required when changing authentication type"
+                    .to_string(),
+            });
+        }
 
         let encrypted_credential = match input.credential {
             Some(cred) => {
@@ -1942,13 +1949,14 @@ impl SshServerService {
         };
         let result_json =
             serde_json::to_string(&persisted_result).unwrap_or_else(|_| "{}".to_string());
-        self.db
+        let exec = self
+            .db
             .execute_raw(Statement::from_sql_and_values(
                 DatabaseBackend::Sqlite,
                 "UPDATE ssh_action_approvals
                  SET status = ?1, encrypted_payload = NULL,
                      result_json = ?2, error_message = ?3, updated_at = ?4
-                 WHERE id = ?5",
+                 WHERE id = ?5 AND status = 'approved'",
                 [
                     status.into(),
                     result_json.into(),
@@ -1962,6 +1970,13 @@ impl SshServerService {
                 operation: "finalize_ssh_action_approval",
                 source: e,
             })?;
+        if exec.rows_affected() == 0 {
+            tracing::warn!(
+                approval_id,
+                target_status = status,
+                "Skipped finalizing SSH action approval because it is no longer in 'approved' state"
+            );
+        }
         let mut view = self.get_approval(approval_id).await?;
         view.result = Some(safe_result);
         Ok(view)
@@ -2001,11 +2016,18 @@ impl SshServerService {
     }
 
     /// Mark expired pending approvals as `'expired'`, mark abandoned in-flight `'approved'`
-    /// rows older than 5 minutes as `'failed'`, and scrub their encrypted payloads.
+    /// rows older than `ABANDONED_APPROVAL_TIMEOUT_MINUTES` (15 minutes) as `'failed'`,
+    /// and scrub their encrypted payloads.
+    ///
+    /// Worst-case execution budget before finalize runs:
+    /// transfer queue (30s) + connect (15s) + auth (30s) + channel/exec (30s)
+    /// + stdin chunks (120s) + `COMPOSE_ACTION_TIMEOUT` (600s) = 825s < 900s (15m).
     pub async fn sweep_expired_approvals(&self) -> Result<u64, SshServerError> {
+        const ABANDONED_APPROVAL_TIMEOUT_MINUTES: i64 = 15;
         let now = Utc::now();
         let now_str = now.to_rfc3339();
-        let stale_cutoff = (now - chrono::Duration::minutes(5)).to_rfc3339();
+        let stale_cutoff =
+            (now - chrono::Duration::minutes(ABANDONED_APPROVAL_TIMEOUT_MINUTES)).to_rfc3339();
         let res_pending = self
             .db
             .execute_raw(Statement::from_sql_and_values(
@@ -2652,6 +2674,13 @@ mod tests {
             .request_action_approval(server.id, action.clone(), 1, "api")
             .await
             .expect("request approval");
+        db.execute_raw(Statement::from_sql_and_values(
+            DatabaseBackend::Sqlite,
+            "UPDATE ssh_action_approvals SET status = 'approved' WHERE id = ?1",
+            [approval.id.clone().into()],
+        ))
+        .await
+        .expect("mark approved");
         let redactor = SecretRedactor::new(["TopSecretToken123".to_string()]);
 
         let view = svc
@@ -2709,6 +2738,13 @@ mod tests {
             .request_action_approval(server.id, action.clone(), 1, "api")
             .await
             .expect("request approval");
+        db.execute_raw(Statement::from_sql_and_values(
+            DatabaseBackend::Sqlite,
+            "UPDATE ssh_action_approvals SET status = 'approved' WHERE id = ?1",
+            [approval.id.clone().into()],
+        ))
+        .await
+        .expect("mark approved");
         let view = svc
             .finalize_approval_outcome(
                 &approval.id,
@@ -2776,6 +2812,13 @@ mod tests {
             .request_action_approval(server.id, action.clone(), 1, "api")
             .await
             .expect("request approval");
+        db.execute_raw(Statement::from_sql_and_values(
+            DatabaseBackend::Sqlite,
+            "UPDATE ssh_action_approvals SET status = 'approved' WHERE id = ?1",
+            [approval.id.clone().into()],
+        ))
+        .await
+        .expect("mark approved");
         let redactor = SecretRedactor::new(["LiveLogSecret#77".to_string()]);
 
         let view = svc
@@ -2832,6 +2875,13 @@ mod tests {
             .request_action_approval(server.id, action.clone(), 1, "api")
             .await
             .expect("request approval");
+        db.execute_raw(Statement::from_sql_and_values(
+            DatabaseBackend::Sqlite,
+            "UPDATE ssh_action_approvals SET status = 'approved' WHERE id = ?1",
+            [approval.id.clone().into()],
+        ))
+        .await
+        .expect("mark approved");
         let redactor = SecretRedactor::new(["LiveStderrSecret#88".to_string()]);
 
         let view = svc
@@ -2889,5 +2939,181 @@ mod tests {
         assert_eq!(persisted.exit_code, 1);
         assert_eq!(persisted.stdout, CONTAINER_LOGS_REDACTION_NOTICE);
         assert!(persisted.stderr.is_empty());
+    }
+
+    #[tokio::test]
+    async fn update_server_requires_new_credential_when_switching_auth_type() {
+        let (_dir, _db, svc) = setup_service().await;
+        let created = svc
+            .create_server(CreateSshServerInput {
+                name: "auth-switch-node".to_string(),
+                host: "10.0.2.20".to_string(),
+                port: Some(22),
+                username: "deploy".to_string(),
+                auth_type: SshAuthType::PrivateKey,
+                credential: Zeroizing::new("fake-private-key".to_string()),
+                passphrase: None,
+                host_key_algorithm: None,
+                host_key_fingerprint: None,
+                tags: vec![],
+                published_bind_ip: None,
+                allow_public_port_bind: false,
+                compose_root_dir: None,
+            })
+            .await
+            .expect("create server");
+
+        let err = svc
+            .update_server(
+                created.id,
+                UpdateSshServerInput {
+                    name: None,
+                    host: None,
+                    port: None,
+                    username: None,
+                    auth_type: Some(SshAuthType::Password),
+                    credential: None,
+                    passphrase: None,
+                    host_key_algorithm: None,
+                    host_key_fingerprint: None,
+                    tags: None,
+                    published_bind_ip: None,
+                    allow_public_port_bind: None,
+                    compose_root_dir: None,
+                },
+            )
+            .await
+            .expect_err("switching auth_type without credential must fail");
+        assert!(matches!(
+            err,
+            SshServerError::Validation {
+                field: "credential",
+                ..
+            }
+        ));
+
+        let updated = svc
+            .update_server(
+                created.id,
+                UpdateSshServerInput {
+                    name: None,
+                    host: None,
+                    port: None,
+                    username: None,
+                    auth_type: Some(SshAuthType::Password),
+                    credential: Some(Zeroizing::new("new-password-secret".to_string())),
+                    passphrase: None,
+                    host_key_algorithm: None,
+                    host_key_fingerprint: None,
+                    tags: None,
+                    published_bind_ip: None,
+                    allow_public_port_bind: None,
+                    compose_root_dir: None,
+                },
+            )
+            .await
+            .expect("switching auth_type with new credential must succeed");
+        assert_eq!(updated.auth_type, SshAuthType::Password);
+    }
+
+    #[tokio::test]
+    async fn finalize_approval_outcome_does_not_overwrite_swept_terminal_row() {
+        let (_dir, db, svc) = setup_service().await;
+        let server = create_test_verified_server(&svc, "race-node").await;
+        let action = RemoteDockerAction::ComposeUp {
+            project_slug: "race-compose".to_string(),
+            compose_yaml: "services:\n  web:\n    image: nginx:alpine\n".to_string(),
+        };
+        let approval = svc
+            .request_action_approval(server.id, action.clone(), 1, "api")
+            .await
+            .expect("request approval");
+        // Simulate sweep having already transitioned the row to 'failed'.
+        db.execute_raw(Statement::from_sql_and_values(
+            DatabaseBackend::Sqlite,
+            "UPDATE ssh_action_approvals SET status = 'failed', encrypted_payload = NULL, error_message = 'swept timeout' WHERE id = ?1",
+            [approval.id.clone().into()],
+        ))
+        .await
+        .expect("mark swept failed");
+
+        let redactor = SecretRedactor::new([]);
+        let view = svc
+            .finalize_approval_outcome(
+                &approval.id,
+                &action,
+                RemoteCommandResult {
+                    exit_code: 0,
+                    stdout: "late success".to_string(),
+                    stderr: String::new(),
+                    truncated: false,
+                },
+                &redactor,
+            )
+            .await
+            .expect("finalize returns without error");
+        assert_eq!(view.status, "failed");
+        assert_eq!(view.error_message.as_deref(), Some("swept timeout"));
+    }
+
+    #[tokio::test]
+    async fn sweep_expired_approvals_keeps_13m_approved_compose_and_sweeps_16m() {
+        let (_dir, db, svc) = setup_service().await;
+        let server = create_test_verified_server(&svc, "sweep-node").await;
+        let action_13m = RemoteDockerAction::ComposeUp {
+            project_slug: "slow-compose".to_string(),
+            compose_yaml: "services:\n  web:\n    image: nginx:alpine\n".to_string(),
+        };
+        let action_16m = RemoteDockerAction::ComposeUp {
+            project_slug: "stale-compose".to_string(),
+            compose_yaml: "services:\n  web:\n    image: nginx:alpine\n".to_string(),
+        };
+        let active_13m = svc
+            .request_action_approval(server.id, action_13m, 1, "api")
+            .await
+            .expect("request 13m approval");
+        let stale_16m = svc
+            .request_action_approval(server.id, action_16m, 1, "api")
+            .await
+            .expect("request 16m approval");
+
+        let now = Utc::now();
+        let thirteen_min_ago = (now - chrono::Duration::minutes(13)).to_rfc3339();
+        let sixteen_min_ago = (now - chrono::Duration::minutes(16)).to_rfc3339();
+
+        db.execute_raw(Statement::from_sql_and_values(
+            DatabaseBackend::Sqlite,
+            "UPDATE ssh_action_approvals SET status = 'approved', updated_at = ?1 WHERE id = ?2",
+            [thirteen_min_ago.into(), active_13m.id.clone().into()],
+        ))
+        .await
+        .expect("mark 13m approved");
+        db.execute_raw(Statement::from_sql_and_values(
+            DatabaseBackend::Sqlite,
+            "UPDATE ssh_action_approvals SET status = 'approved', updated_at = ?1 WHERE id = ?2",
+            [sixteen_min_ago.into(), stale_16m.id.clone().into()],
+        ))
+        .await
+        .expect("mark 16m approved");
+
+        let swept = svc.sweep_expired_approvals().await.expect("sweep");
+        assert_eq!(swept, 1);
+
+        let view_13m = svc.get_approval(&active_13m.id).await.expect("get 13m");
+        assert_eq!(view_13m.status, "approved");
+
+        let view_16m = svc.get_approval(&stale_16m.id).await.expect("get 16m");
+        assert_eq!(view_16m.status, "failed");
+        let row_16m = db
+            .query_one_raw(Statement::from_sql_and_values(
+                DatabaseBackend::Sqlite,
+                "SELECT encrypted_payload FROM ssh_action_approvals WHERE id = ?1",
+                [stale_16m.id.into()],
+            ))
+            .await
+            .expect("select 16m")
+            .expect("row");
+        let payload_after: Option<String> = row_16m.try_get("", "encrypted_payload").expect("opt");
+        assert!(payload_after.is_none());
     }
 }

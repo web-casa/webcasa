@@ -478,48 +478,212 @@ export function SshServersPage({ apiBase = '/api' }: SshServersPageProps) {
     probedTarget.host === host.trim() &&
     probedTarget.port === (Number(port) || 22)
 
-  // Edit registered SSH server Compose & port binding settings modal state
+  // Edit registered SSH server modal state
   const [editingServer, setEditingServer] = useState<SshServerView | null>(null)
   const [editName, setEditName] = useState('')
+  const [editHost, setEditHost] = useState('')
+  const [editPort, setEditPort] = useState('22')
+  const [editUsername, setEditUsername] = useState('')
+  const [editAuthType, setEditAuthType] = useState<'private_key' | 'password'>(
+    'private_key'
+  )
+  const [editCredential, setEditCredential] = useState('')
+  const [editPassphrase, setEditPassphrase] = useState('')
+  const [editClearPassphrase, setEditClearPassphrase] = useState(false)
+  const [editProbing, setEditProbing] = useState(false)
+  const [editProbedKey, setEditProbedKey] = useState<ProbedHostKey | null>(null)
+  const [editProbedTarget, setEditProbedTarget] = useState<{
+    host: string
+    port: number
+  } | null>(null)
+  const [editKeyConfirmed, setEditKeyConfirmed] = useState(false)
   const [editPublishedBindIp, setEditPublishedBindIp] = useState('')
   const [editAllowPublicPortBind, setEditAllowPublicPortBind] = useState(false)
   const [editComposeRootDir, setEditComposeRootDir] = useState('')
   const [updatingServer, setUpdatingServer] = useState(false)
+  const editProbeSeqRef = useRef(0)
+  const editProbeAbortRef = useRef<AbortController | null>(null)
+
+  const invalidateEditProbe = useCallback(() => {
+    editProbeSeqRef.current += 1
+    editProbeAbortRef.current?.abort()
+    editProbeAbortRef.current = null
+    setEditProbing(false)
+    setEditProbedKey(null)
+    setEditProbedTarget(null)
+    setEditKeyConfirmed(false)
+  }, [])
+
+  useEffect(() => {
+    return () => {
+      editProbeAbortRef.current?.abort()
+    }
+  }, [])
+
+  const editParsedPort = Number(editPort)
+  const editPortValid =
+    Number.isInteger(editParsedPort) &&
+    editParsedPort >= 1 &&
+    editParsedPort <= 65535
+  const editEndpointChanged =
+    editingServer !== null &&
+    (editHost.trim() !== editingServer.host ||
+      editParsedPort !== editingServer.port)
+  const editProbedTargetMatches =
+    editProbedKey !== null &&
+    editProbedTarget !== null &&
+    editProbedTarget.host === editHost.trim() &&
+    editProbedTarget.port === editParsedPort
+  const editFingerprintPendingClear =
+    editEndpointChanged && !(editProbedTargetMatches && editKeyConfirmed)
+  const editAuthTypeChanged =
+    editingServer !== null && editAuthType !== editingServer.auth_type
+  const editAuthTypeChangedMissingCredential =
+    editAuthTypeChanged && editCredential.trim().length === 0
 
   const openEditServer = (server: SshServerView) => {
+    invalidateEditProbe()
     setEditingServer(server)
     setEditName(server.name)
+    setEditHost(server.host)
+    setEditPort(String(server.port))
+    setEditUsername(server.username)
+    setEditAuthType(server.auth_type)
+    setEditCredential('')
+    setEditPassphrase('')
+    setEditClearPassphrase(false)
     setEditPublishedBindIp(server.published_bind_ip ?? '')
     setEditAllowPublicPortBind(server.allow_public_port_bind === true)
     setEditComposeRootDir(server.compose_root_dir ?? '')
   }
 
-  const handleUpdateServer = async () => {
-    if (!editingServer) return
-    setUpdatingServer(true)
+  const closeEditServer = () => {
+    invalidateEditProbe()
+    setEditCredential('')
+    setEditPassphrase('')
+    setEditClearPassphrase(false)
+    setEditingServer(null)
+  }
+
+  const handleEditProbeHostKey = async () => {
+    const targetHost = editHost.trim()
+    if (!targetHost) {
+      toast.error(t('ssh.edit.probeHostRequired'))
+      return
+    }
+    if (!editPortValid) {
+      toast.error(t('ssh.edit.invalidPort'))
+      return
+    }
+    invalidateEditProbe()
+    const seq = editProbeSeqRef.current
+    const controller = new AbortController()
+    editProbeAbortRef.current = controller
+    setEditProbing(true)
     try {
-      const res = await fetch(`${apiBase}/ssh-servers/${editingServer.id}`, {
-        method: 'PATCH',
+      const res = await fetch(`${apiBase}/ssh-servers/probe-host-key`, {
+        method: 'POST',
         credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          name: editName.trim() || undefined,
-          published_bind_ip: editPublishedBindIp.trim() || null,
-          allow_public_port_bind: editAllowPublicPortBind,
-          compose_root_dir: editComposeRootDir.trim() || null,
-        }),
+        signal: controller.signal,
+        body: JSON.stringify({ host: targetHost, port: editParsedPort }),
       })
       if (!res.ok) {
         throw new Error(await readProblemDetail(res))
       }
-      toast.success(
-        `Updated settings for ${editName.trim() || editingServer.name}`
+      const key = (await res.json()) as ProbedHostKey
+      if (editProbeSeqRef.current !== seq) return
+      setEditProbedKey(key)
+      setEditProbedTarget({ host: targetHost, port: editParsedPort })
+      toast.success(t('ssh.edit.probeSuccessToast'))
+    } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') return
+      if (editProbeSeqRef.current !== seq) return
+      toast.error(
+        err instanceof Error ? err.message : t('ssh.edit.probeError')
       )
-      setEditingServer(null)
+    } finally {
+      if (editProbeSeqRef.current === seq) {
+        editProbeAbortRef.current = null
+        setEditProbing(false)
+      }
+    }
+  }
+
+  const handleUpdateServer = async () => {
+    if (!editingServer) return
+    if (!editPortValid) {
+      toast.error(t('ssh.edit.invalidPort'))
+      return
+    }
+    if (editAuthTypeChangedMissingCredential) {
+      toast.error(t('ssh.edit.authTypeChangedCredentialRequired'))
+      return
+    }
+    setUpdatingServer(true)
+    try {
+      const trimmedName = editName.trim()
+      const trimmedHost = editHost.trim()
+      const trimmedUsername = editUsername.trim()
+      const payload: Record<string, unknown> = {
+        name: trimmedName || undefined,
+        published_bind_ip: editPublishedBindIp.trim() || null,
+        allow_public_port_bind: editAllowPublicPortBind,
+        compose_root_dir: editComposeRootDir.trim() || null,
+      }
+      if (trimmedHost && trimmedHost !== editingServer.host) {
+        payload.host = trimmedHost
+      }
+      if (editParsedPort !== editingServer.port) {
+        payload.port = editParsedPort
+      }
+      if (trimmedUsername && trimmedUsername !== editingServer.username) {
+        payload.username = trimmedUsername
+      }
+      if (editAuthType !== editingServer.auth_type) {
+        payload.auth_type = editAuthType
+      }
+      if (editCredential.trim().length > 0) {
+        payload.credential = editCredential
+      }
+      if (editAuthType === 'private_key') {
+        if (editClearPassphrase) {
+          payload.passphrase = null
+        } else if (editPassphrase.length > 0) {
+          payload.passphrase = editPassphrase
+        }
+      }
+      if (editProbedKey && editProbedTargetMatches && editKeyConfirmed) {
+        payload.host_key_algorithm = editProbedKey.algorithm
+        payload.host_key_fingerprint = editProbedKey.fingerprint
+      }
+
+      const res = await fetch(`${apiBase}/ssh-servers/${editingServer.id}`, {
+        method: 'PATCH',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      })
+      if (!res.ok) {
+        throw new Error(await readProblemDetail(res))
+      }
+      const updated = (await res.json().catch(() => null)) as
+        | Partial<SshServerView>
+        | null
+      toast.success(
+        t('ssh.edit.updatedToast', {
+          name: trimmedName || editingServer.name,
+        })
+      )
+      closeEditServer()
+      if (updated?.status === 'unknown') {
+        unknownPollAttemptsRef.current = 0
+        setUnknownPollEpoch((prev) => prev + 1)
+      }
       await loadAll()
     } catch (err) {
       toast.error(
-        err instanceof Error ? err.message : 'Failed to update SSH server'
+        err instanceof Error ? err.message : t('ssh.edit.updateError')
       )
     } finally {
       setUpdatingServer(false)
@@ -2139,64 +2303,343 @@ export function SshServersPage({ apiBase = '/api' }: SshServersPageProps) {
         </DialogContent>
       </Dialog>
 
-      {/* Edit SSH Server Compose & Port Binding Settings Dialog */}
+      {/* Edit SSH Server Dialog */}
       <Dialog
         open={editingServer !== null}
         onOpenChange={(open) => {
-          if (!open) setEditingServer(null)
+          if (!open) closeEditServer()
         }}
       >
-        <DialogContent className="max-w-lg">
+        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>
               {t('ssh.editDialogTitle')} — {editingServer?.name}
             </DialogTitle>
-            <DialogDescription>
-              Configure private/VPN port binding, remote Compose root directory,
-              and public-host port opt-in without re-registering this server.
-            </DialogDescription>
+            <DialogDescription>{t('ssh.editDialogDesc')}</DialogDescription>
           </DialogHeader>
 
           <div className="space-y-4">
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <Label htmlFor="edit-ssh-name">
+                  {t('ssh.field.displayName')}
+                </Label>
+                <Input
+                  id="edit-ssh-name"
+                  value={editName}
+                  onChange={(e) => setEditName(e.target.value)}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="edit-ssh-username">
+                  {t('ssh.field.username')}
+                </Label>
+                <Input
+                  id="edit-ssh-username"
+                  value={editUsername}
+                  onChange={(e) => setEditUsername(e.target.value)}
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-3 gap-3">
+              <div className="col-span-2 space-y-1.5">
+                <Label htmlFor="edit-ssh-host">{t('ssh.field.host')}</Label>
+                <Input
+                  id="edit-ssh-host"
+                  value={editHost}
+                  onChange={(e) => {
+                    setEditHost(e.target.value)
+                    invalidateEditProbe()
+                  }}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="edit-ssh-port">{t('ssh.field.port')}</Label>
+                <Input
+                  id="edit-ssh-port"
+                  type="number"
+                  min={1}
+                  max={65535}
+                  value={editPort}
+                  onChange={(e) => {
+                    setEditPort(e.target.value)
+                    invalidateEditProbe()
+                  }}
+                />
+              </div>
+            </div>
+
+            {!editPortValid && (
+              <p className="text-xs text-destructive">
+                {t('ssh.edit.invalidPort')}
+              </p>
+            )}
+
+            {/* Host Key Fingerprint & Re-verification */}
+            <div className="rounded-md border bg-muted/30 p-3 space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-medium">
+                  {t('ssh.edit.currentFingerprintLabel')}
+                </span>
+                {editingServer?.host_key_algorithm && (
+                  <Badge variant="outline" className="font-mono text-[10px]">
+                    {editingServer.host_key_algorithm}
+                  </Badge>
+                )}
+              </div>
+              {editingServer?.host_key_fingerprint ? (
+                <div className="space-y-1">
+                  <div
+                    className={
+                      editFingerprintPendingClear
+                        ? 'flex items-center gap-2 font-mono text-xs text-amber-800 dark:text-amber-300 line-through decoration-amber-600/60 break-all'
+                        : 'flex items-center gap-2 font-mono text-xs text-muted-foreground break-all'
+                    }
+                  >
+                    {editFingerprintPendingClear ? (
+                      <ShieldAlert className="h-3.5 w-3.5 shrink-0 text-amber-600 dark:text-amber-400" />
+                    ) : (
+                      <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-success-strong" />
+                    )}
+                    <span>{editingServer.host_key_fingerprint}</span>
+                  </div>
+                  {editFingerprintPendingClear && (
+                    <p className="text-[11px] text-amber-700 dark:text-amber-400">
+                      {t('ssh.edit.previousFingerprintWillClear')}
+                    </p>
+                  )}
+                </div>
+              ) : (
+                <p className="text-xs text-amber-700 dark:text-amber-400">
+                  {t('ssh.edit.noCurrentFingerprint')}
+                </p>
+              )}
+
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => void handleEditProbeHostKey()}
+                  disabled={editProbing || !editHost.trim() || !editPortValid}
+                >
+                  <KeyRound className="mr-1.5 h-4 w-4" />
+                  {editProbing
+                    ? t('common.loading')
+                    : t('ssh.edit.fetchAndVerifyHostKey')}
+                </Button>
+                {editProbedKey && editProbedTargetMatches && (
+                  <Badge variant="secondary">{editProbedKey.algorithm}</Badge>
+                )}
+              </div>
+
+              {editProbedKey && editProbedTargetMatches && (
+                <div className="rounded-md border bg-background p-2.5 space-y-2">
+                  <div className="text-xs font-medium">
+                    {t('ssh.edit.probedFingerprintTitle')}
+                  </div>
+                  <div className="font-mono text-xs break-all">
+                    {editProbedKey.fingerprint}
+                  </div>
+                  <div className="flex items-center gap-2 text-xs">
+                    <Checkbox
+                      id="edit-ssh-host-key-confirm"
+                      checked={editKeyConfirmed}
+                      onCheckedChange={(checked) =>
+                        setEditKeyConfirmed(checked === true)
+                      }
+                    />
+                    <Label
+                      htmlFor="edit-ssh-host-key-confirm"
+                      className="text-xs font-normal cursor-pointer"
+                    >
+                      {t('ssh.edit.probedFingerprintConfirm')}
+                    </Label>
+                  </div>
+                  {!editKeyConfirmed && (
+                    <p className="text-[11px] text-amber-700 dark:text-amber-400">
+                      {t('ssh.edit.probedUnconfirmedHint')}
+                    </p>
+                  )}
+                </div>
+              )}
+
+              {editEndpointChanged &&
+                !(editProbedTargetMatches && editKeyConfirmed) && (
+                  <div
+                    role="alert"
+                    className="flex items-start gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 p-2.5 text-xs text-amber-800 dark:text-amber-300"
+                  >
+                    <ShieldAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                    <span>{t('ssh.edit.endpointChangedWarning')}</span>
+                  </div>
+                )}
+            </div>
+
+            {/* Auth Method & Optional Credential Rotation */}
             <div className="space-y-1.5">
-              <Label htmlFor="edit-ssh-name">Display name</Label>
-              <Input
-                id="edit-ssh-name"
-                value={editName}
-                onChange={(e) => setEditName(e.target.value)}
-              />
+              <Label id="edit-ssh-auth-method-label">
+                {t('ssh.field.authMethod')}
+              </Label>
+              <div
+                role="radiogroup"
+                aria-labelledby="edit-ssh-auth-method-label"
+                className="flex gap-2"
+              >
+                <Button
+                  type="button"
+                  role="radio"
+                  aria-checked={editAuthType === 'private_key'}
+                  size="sm"
+                  variant={
+                    editAuthType === 'private_key' ? 'default' : 'outline'
+                  }
+                  onClick={() => {
+                    if (editAuthType !== 'private_key') {
+                      setEditAuthType('private_key')
+                      setEditCredential('')
+                    }
+                  }}
+                >
+                  {t('ssh.field.privateKey')}
+                </Button>
+                <Button
+                  type="button"
+                  role="radio"
+                  aria-checked={editAuthType === 'password'}
+                  size="sm"
+                  variant={editAuthType === 'password' ? 'default' : 'outline'}
+                  onClick={() => {
+                    if (editAuthType !== 'password') {
+                      setEditAuthType('password')
+                      setEditCredential('')
+                      setEditPassphrase('')
+                      setEditClearPassphrase(false)
+                    }
+                  }}
+                >
+                  {t('ssh.field.password')}
+                </Button>
+              </div>
             </div>
 
             <div className="space-y-1.5">
+              <Label htmlFor="edit-ssh-credential">
+                {editAuthType === 'private_key'
+                  ? t('ssh.field.privateKeyLabel')
+                  : t('ssh.field.passwordLabel')}
+              </Label>
+              {editAuthType === 'private_key' ? (
+                <Textarea
+                  id="edit-ssh-credential"
+                  rows={3}
+                  aria-invalid={editAuthTypeChangedMissingCredential}
+                  placeholder={
+                    editAuthTypeChanged
+                      ? t('ssh.edit.authTypeChangedCredentialPlaceholder')
+                      : t('ssh.edit.credentialPlaceholder')
+                  }
+                  value={editCredential}
+                  onChange={(e) => setEditCredential(e.target.value)}
+                />
+              ) : (
+                <Input
+                  id="edit-ssh-credential"
+                  type="password"
+                  aria-invalid={editAuthTypeChangedMissingCredential}
+                  placeholder={
+                    editAuthTypeChanged
+                      ? t('ssh.edit.authTypeChangedCredentialPlaceholder')
+                      : t('ssh.edit.credentialPlaceholder')
+                  }
+                  value={editCredential}
+                  onChange={(e) => setEditCredential(e.target.value)}
+                />
+              )}
+              {editAuthTypeChangedMissingCredential && (
+                <p role="alert" className="text-xs text-destructive">
+                  {t('ssh.edit.authTypeChangedCredentialRequired')}
+                </p>
+              )}
+            </div>
+
+            {editAuthType === 'private_key' && (
+              <div className="space-y-2">
+                <div className="space-y-1.5">
+                  <Label htmlFor="edit-ssh-passphrase">
+                    {t('ssh.edit.passphraseLabel')}
+                  </Label>
+                  <Input
+                    id="edit-ssh-passphrase"
+                    type="password"
+                    disabled={editClearPassphrase}
+                    placeholder={t('ssh.edit.passphrasePlaceholder')}
+                    value={editPassphrase}
+                    onChange={(e) => {
+                      setEditPassphrase(e.target.value)
+                      if (e.target.value.length > 0) {
+                        setEditClearPassphrase(false)
+                      }
+                    }}
+                  />
+                  {editingServer?.has_passphrase && (
+                    <p className="text-[11px] text-muted-foreground">
+                      {t('ssh.edit.passphraseSetHint')}
+                    </p>
+                  )}
+                </div>
+                {editingServer?.has_passphrase && (
+                  <div className="flex items-center gap-2">
+                    <Checkbox
+                      id="edit-ssh-clear-passphrase"
+                      checked={editClearPassphrase}
+                      onCheckedChange={(checked) => {
+                        const shouldClear = checked === true
+                        setEditClearPassphrase(shouldClear)
+                        if (shouldClear) {
+                          setEditPassphrase('')
+                        }
+                      }}
+                    />
+                    <Label
+                      htmlFor="edit-ssh-clear-passphrase"
+                      className="text-xs font-normal cursor-pointer"
+                    >
+                      {t('ssh.edit.clearPassphraseLabel')}
+                    </Label>
+                  </div>
+                )}
+              </div>
+            )}
+
+            <div className="space-y-1.5">
               <Label htmlFor="edit-ssh-published-bind-ip">
-                Private / VPN published bind IP (optional)
+                {t('ssh.edit.publishedBindIpLabel')}
               </Label>
               <Input
                 id="edit-ssh-published-bind-ip"
-                placeholder="10.0.1.10 or 100.64.0.12 (leave empty for default)"
+                placeholder={t('ssh.edit.publishedBindIpPlaceholder')}
                 value={editPublishedBindIp}
                 onChange={(e) => setEditPublishedBindIp(e.target.value)}
               />
               <p className="text-xs text-muted-foreground">
-                Leave blank to clear the override and automatically use the SSH
-                host&apos;s resolved private IP. Running stacks continue serving
-                on their bound IP until redeployed.
+                {t('ssh.edit.publishedBindIpHint')}
               </p>
             </div>
 
             <div className="space-y-1.5">
               <Label htmlFor="edit-ssh-compose-root-dir">
-                Remote Compose root directory (optional)
+                {t('ssh.edit.composeRootDirLabel')}
               </Label>
               <Input
                 id="edit-ssh-compose-root-dir"
-                placeholder="/opt/webcasa-managed/compose (leave empty for default)"
+                placeholder={t('ssh.edit.composeRootDirPlaceholder')}
                 value={editComposeRootDir}
                 onChange={(e) => setEditComposeRootDir(e.target.value)}
               />
               <p className="text-xs text-muted-foreground">
-                Cannot be changed while active Compose placements still reside
-                on this host.
+                {t('ssh.edit.composeRootDirHint')}
               </p>
             </div>
 
@@ -2212,9 +2655,7 @@ export function SshServersPage({ apiBase = '/api' }: SshServersPageProps) {
                 htmlFor="edit-ssh-allow-public-port-bind"
                 className="text-xs font-normal leading-snug cursor-pointer"
               >
-                Allow publishing Compose ports on a public-only SSH host
-                (opt-in). Only enable this if your host firewall restricts
-                ephemeral ports to the Web.Casa control plane.
+                {t('ssh.edit.allowPublicPortBindLabel')}
               </Label>
             </div>
           </div>
@@ -2223,13 +2664,20 @@ export function SshServersPage({ apiBase = '/api' }: SshServersPageProps) {
             <Button
               type="button"
               variant="outline"
-              onClick={() => setEditingServer(null)}
+              onClick={closeEditServer}
             >
               {t('common.cancel')}
             </Button>
             <Button
               type="button"
-              disabled={updatingServer || !editName.trim()}
+              disabled={
+                updatingServer ||
+                !editName.trim() ||
+                !editHost.trim() ||
+                !editUsername.trim() ||
+                !editPortValid ||
+                editAuthTypeChangedMissingCredential
+              }
               onClick={() => void handleUpdateServer()}
             >
               {updatingServer ? t('common.loading') : t('common.save')}

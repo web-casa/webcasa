@@ -156,6 +156,20 @@ impl TempsPlugin for ProxyPlugin {
                 ),
             );
 
+            // Embedded Turso/SQLite has no TimescaleDB retention policy, so
+            // prune expired `proxy_logs` rows hourly in small yielding batches.
+            if sea_orm::ConnectionTrait::get_database_backend(db.as_ref())
+                == sea_orm::DatabaseBackend::Sqlite
+            {
+                let retention_worker =
+                    crate::service::proxy_log_retention::ProxyLogRetentionWorker::new(db.clone());
+                let retention_worker = match &config_service {
+                    Some(config) => retention_worker.with_config(config.clone()),
+                    None => retention_worker,
+                };
+                Arc::new(retention_worker).spawn();
+            }
+
             // Register the services for other plugins to use
             context.register_service(shield_console_service);
             context.register_service(lb_service);

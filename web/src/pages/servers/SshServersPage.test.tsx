@@ -1392,4 +1392,496 @@ describe('SshServersPage', () => {
     })
     expect(view.queryByText('Failed to add SSH server')).toBeNull()
   })
+
+  it('omits credential and host_key_fingerprint when editing display name only', async () => {
+    let patchBody: Record<string, unknown> | null = null
+    let patchUrl = ''
+    globalThis.fetch = mock(
+      async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input)
+        if (init?.method === 'PATCH') {
+          patchUrl = url
+          patchBody = JSON.parse(String(init.body)) as Record<string, unknown>
+          return new Response(
+            JSON.stringify({
+              id: 31,
+              name: String(patchBody.name ?? 'edge-renamed'),
+              host: '10.0.4.31',
+              port: 22,
+              username: 'ops',
+              auth_type: 'private_key',
+              has_credential: true,
+              has_passphrase: true,
+              host_key_algorithm: 'ssh-ed25519',
+              host_key_fingerprint: 'SHA256:existing-pinned-fp',
+              host_key_verified_at: new Date().toISOString(),
+              config_version: 2,
+              status: 'online',
+              last_error: null,
+              last_inspected_at: null,
+              inspection: null,
+              tags: [],
+              created_at: new Date().toISOString(),
+              updated_at: new Date().toISOString(),
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } }
+          )
+        }
+        if (url.includes('/ssh-servers/approvals')) {
+          return new Response(JSON.stringify({ items: [], total: 0 }), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          })
+        }
+        return new Response(
+          JSON.stringify({
+            items: [
+              {
+                id: 31,
+                name: 'edge-original',
+                host: '10.0.4.31',
+                port: 22,
+                username: 'ops',
+                auth_type: 'private_key',
+                has_credential: true,
+                has_passphrase: true,
+                host_key_algorithm: 'ssh-ed25519',
+                host_key_fingerprint: 'SHA256:existing-pinned-fp',
+                host_key_verified_at: new Date().toISOString(),
+                config_version: 1,
+                status: 'online',
+                last_error: null,
+                last_inspected_at: null,
+                inspection: null,
+                tags: [],
+                created_at: new Date().toISOString(),
+                updated_at: new Date().toISOString(),
+              },
+            ],
+            total: 1,
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        )
+      }
+    ) as unknown as typeof fetch
+
+    const view = render(
+      <I18nProvider initialPreference="en">
+        <MemoryRouter initialEntries={['/servers/ssh']}>
+          <BreadcrumbProvider>
+            <SshServersPage />
+          </BreadcrumbProvider>
+        </MemoryRouter>
+      </I18nProvider>
+    )
+
+    await waitFor(() => {
+      expect(view.getByText('edge-original')).toBeTruthy()
+    })
+
+    fireEvent.click(view.getByRole('button', { name: /Configure/i }))
+    await waitFor(() => {
+      expect(view.getByLabelText('Display name')).toBeTruthy()
+    })
+
+    fireEvent.change(view.getByLabelText('Display name'), {
+      target: { value: 'edge-renamed' },
+    })
+    fireEvent.click(view.getByRole('button', { name: /^Save$/i }))
+
+    await waitFor(() => {
+      expect(patchUrl).toBe('/api/ssh-servers/31')
+      expect(patchBody).not.toBeNull()
+    })
+
+    expect(patchBody!.name).toBe('edge-renamed')
+    expect('credential' in patchBody!).toBe(false)
+    expect('passphrase' in patchBody!).toBe(false)
+    expect('host' in patchBody!).toBe(false)
+    expect('port' in patchBody!).toBe(false)
+    expect('username' in patchBody!).toBe(false)
+    expect('host_key_algorithm' in patchBody!).toBe(false)
+    expect('host_key_fingerprint' in patchBody!).toBe(false)
+  })
+
+  it('rotates credential, changes endpoint, re-probes host key, and sends updated fields on PATCH', async () => {
+    const captured: {
+      probeBody: Record<string, unknown> | null
+      patchBody: Record<string, unknown> | null
+      patchUrl: string
+    } = {
+      probeBody: null,
+      patchBody: null,
+      patchUrl: '',
+    }
+    globalThis.fetch = mock(
+      async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input)
+        if (url.includes('/ssh-servers/probe-host-key')) {
+          captured.probeBody = JSON.parse(String(init?.body)) as Record<
+            string,
+            unknown
+          >
+          return new Response(
+            JSON.stringify({
+              algorithm: 'ssh-ed25519',
+              fingerprint: 'SHA256:rotated-new-fp',
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } }
+          )
+        }
+        if (init?.method === 'PATCH') {
+          captured.patchUrl = url
+          captured.patchBody = JSON.parse(String(init.body)) as Record<
+            string,
+            unknown
+          >
+          return new Response(
+            JSON.stringify({
+              id: 42,
+              name: 'edge-rot',
+              host: String(captured.patchBody.host ?? '10.0.5.99'),
+              port: Number(captured.patchBody.port ?? 2222),
+              username: String(captured.patchBody.username ?? 'deploy'),
+              auth_type: 'private_key',
+              has_credential: true,
+              has_passphrase: false,
+              host_key_algorithm: 'ssh-ed25519',
+              host_key_fingerprint: 'SHA256:rotated-new-fp',
+              host_key_verified_at: new Date().toISOString(),
+              config_version: 2,
+              status: 'unknown',
+              last_error: null,
+              last_inspected_at: null,
+              inspection: null,
+              tags: [],
+              created_at: new Date().toISOString(),
+              updated_at: new Date().toISOString(),
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } }
+          )
+        }
+        if (url.includes('/ssh-servers/approvals')) {
+          return new Response(JSON.stringify({ items: [], total: 0 }), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          })
+        }
+        return new Response(
+          JSON.stringify({
+            items: [
+              {
+                id: 42,
+                name: 'edge-rot',
+                host: '10.0.5.42',
+                port: 22,
+                username: 'ops',
+                auth_type: 'private_key',
+                has_credential: true,
+                has_passphrase: true,
+                host_key_algorithm: 'ssh-rsa',
+                host_key_fingerprint: 'SHA256:old-pinned-fp',
+                host_key_verified_at: new Date().toISOString(),
+                config_version: 1,
+                status: 'online',
+                last_error: null,
+                last_inspected_at: null,
+                inspection: null,
+                tags: [],
+                created_at: new Date().toISOString(),
+                updated_at: new Date().toISOString(),
+              },
+            ],
+            total: 1,
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        )
+      }
+    ) as unknown as typeof fetch
+
+    const view = render(
+      <I18nProvider initialPreference="en">
+        <MemoryRouter initialEntries={['/servers/ssh']}>
+          <BreadcrumbProvider>
+            <SshServersPage />
+          </BreadcrumbProvider>
+        </MemoryRouter>
+      </I18nProvider>
+    )
+
+    await waitFor(() => {
+      expect(view.getByText('edge-rot')).toBeTruthy()
+    })
+
+    fireEvent.click(view.getByRole('button', { name: /Configure/i }))
+    await waitFor(() => {
+      expect(view.getAllByText('SHA256:old-pinned-fp').length).toBeGreaterThanOrEqual(2)
+    })
+
+    // Changing endpoint shows unverified warning until re-probed & confirmed.
+    fireEvent.change(view.getByLabelText('Host or IP'), {
+      target: { value: '10.0.5.99' },
+    })
+    fireEvent.change(view.getByLabelText('Port'), {
+      target: { value: '2222' },
+    })
+    expect(view.getByText(/pending_verification/i)).toBeTruthy()
+    expect(
+      view.getByText(
+        /Previous fingerprint will be cleared on save until re-verified/i
+      )
+    ).toBeTruthy()
+
+    fireEvent.change(view.getByLabelText('SSH username'), {
+      target: { value: 'deploy' },
+    })
+    fireEvent.change(view.getByLabelText('PEM / OpenSSH Private Key'), {
+      target: { value: '-----BEGIN OPENSSH PRIVATE KEY-----\nrotated-key' },
+    })
+    fireEvent.click(
+      view.getByRole('checkbox', { name: /Clear existing passphrase/i })
+    )
+
+    // Probe and confirm new host key fingerprint.
+    fireEvent.click(
+      view.getByRole('button', { name: /Fetch & verify host key/i })
+    )
+    await waitFor(() => {
+      expect(view.getByText('SHA256:rotated-new-fp')).toBeTruthy()
+    })
+    expect(captured.probeBody).toEqual({ host: '10.0.5.99', port: 2222 })
+
+    fireEvent.click(
+      view.getByRole('checkbox', { name: /verified this new fingerprint/i })
+    )
+    expect(view.queryByText(/pending_verification/i)).toBeNull()
+
+    fireEvent.click(view.getByRole('button', { name: /^Save$/i }))
+
+    await waitFor(() => {
+      expect(captured.patchUrl).toBe('/api/ssh-servers/42')
+      expect(captured.patchBody).not.toBeNull()
+    })
+
+    expect(captured.patchBody).toMatchObject({
+      host: '10.0.5.99',
+      port: 2222,
+      username: 'deploy',
+      credential: '-----BEGIN OPENSSH PRIVATE KEY-----\nrotated-key',
+      passphrase: null,
+      host_key_algorithm: 'ssh-ed25519',
+      host_key_fingerprint: 'SHA256:rotated-new-fp',
+    })
+  })
+
+  it('requires a new credential when switching auth_type and blocks PATCH until provided', async () => {
+    const patchCalls: Array<Record<string, unknown>> = []
+    globalThis.fetch = mock(
+      async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input)
+        if (init?.method === 'PATCH') {
+          const body = JSON.parse(String(init.body)) as Record<string, unknown>
+          patchCalls.push(body)
+          return new Response(
+            JSON.stringify({
+              id: 51,
+              name: 'edge-auth-switch',
+              host: '10.0.6.51',
+              port: 22,
+              username: 'ops',
+              auth_type: 'password',
+              has_credential: true,
+              has_passphrase: false,
+              host_key_algorithm: 'ssh-ed25519',
+              host_key_fingerprint: 'SHA256:auth-switch-fp',
+              host_key_verified_at: new Date().toISOString(),
+              config_version: 2,
+              status: 'unknown',
+              last_error: null,
+              last_inspected_at: null,
+              inspection: null,
+              tags: [],
+              created_at: new Date().toISOString(),
+              updated_at: new Date().toISOString(),
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } }
+          )
+        }
+        if (url.includes('/ssh-servers/approvals')) {
+          return new Response(JSON.stringify({ items: [], total: 0 }), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          })
+        }
+        return new Response(
+          JSON.stringify({
+            items: [
+              {
+                id: 51,
+                name: 'edge-auth-switch',
+                host: '10.0.6.51',
+                port: 22,
+                username: 'ops',
+                auth_type: 'private_key',
+                has_credential: true,
+                has_passphrase: true,
+                host_key_algorithm: 'ssh-ed25519',
+                host_key_fingerprint: 'SHA256:auth-switch-fp',
+                host_key_verified_at: new Date().toISOString(),
+                config_version: 1,
+                status: 'online',
+                last_error: null,
+                last_inspected_at: null,
+                inspection: null,
+                tags: [],
+                created_at: new Date().toISOString(),
+                updated_at: new Date().toISOString(),
+              },
+            ],
+            total: 1,
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        )
+      }
+    ) as unknown as typeof fetch
+
+    const view = render(
+      <I18nProvider initialPreference="en">
+        <MemoryRouter initialEntries={['/servers/ssh']}>
+          <BreadcrumbProvider>
+            <SshServersPage />
+          </BreadcrumbProvider>
+        </MemoryRouter>
+      </I18nProvider>
+    )
+
+    await waitFor(() => {
+      expect(view.getByText('edge-auth-switch')).toBeTruthy()
+    })
+
+    fireEvent.click(view.getByRole('button', { name: /Configure/i }))
+    await waitFor(() => {
+      expect(view.getByLabelText('Display name')).toBeTruthy()
+    })
+
+    // Switch from private_key to password without entering a password.
+    fireEvent.click(view.getByRole('radio', { name: /^Password$/i }))
+
+    const saveButton = view.getByRole('button', {
+      name: /^Save$/i,
+    }) as HTMLButtonElement
+    expect(saveButton.disabled).toBe(true)
+    expect(
+      view.getByText(
+        /A new credential is required when switching authentication method/i
+      )
+    ).toBeTruthy()
+
+    // Attempted click does not dispatch PATCH.
+    fireEvent.click(saveButton)
+    expect(patchCalls).toHaveLength(0)
+
+    // Providing a password enables Save and sends both auth_type and credential.
+    fireEvent.change(view.getByLabelText(/SSH Password/i), {
+      target: { value: 'super-secret-pass' },
+    })
+    expect(saveButton.disabled).toBe(false)
+    fireEvent.click(saveButton)
+
+    await waitFor(() => {
+      expect(patchCalls).toHaveLength(1)
+    })
+    expect(patchCalls[0]).toMatchObject({
+      auth_type: 'password',
+      credential: 'super-secret-pass',
+    })
+  })
+
+  it('clears credential and passphrase state when closing the edit dialog', async () => {
+    globalThis.fetch = mock(async (input: RequestInfo | URL) => {
+      const url = String(input)
+      if (url.includes('/ssh-servers/approvals')) {
+        return new Response(JSON.stringify({ items: [], total: 0 }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      }
+      return new Response(
+        JSON.stringify({
+          items: [
+            {
+              id: 52,
+              name: 'edge-clear-secrets',
+              host: '10.0.6.52',
+              port: 22,
+              username: 'ops',
+              auth_type: 'private_key',
+              has_credential: true,
+              has_passphrase: true,
+              host_key_algorithm: 'ssh-ed25519',
+              host_key_fingerprint: 'SHA256:clear-fp',
+              host_key_verified_at: new Date().toISOString(),
+              config_version: 1,
+              status: 'online',
+              last_error: null,
+              last_inspected_at: null,
+              inspection: null,
+              tags: [],
+              created_at: new Date().toISOString(),
+              updated_at: new Date().toISOString(),
+            },
+          ],
+          total: 1,
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      )
+    }) as unknown as typeof fetch
+
+    const view = render(
+      <I18nProvider initialPreference="en">
+        <MemoryRouter initialEntries={['/servers/ssh']}>
+          <BreadcrumbProvider>
+            <SshServersPage />
+          </BreadcrumbProvider>
+        </MemoryRouter>
+      </I18nProvider>
+    )
+
+    await waitFor(() => {
+      expect(view.getByText('edge-clear-secrets')).toBeTruthy()
+    })
+
+    fireEvent.click(view.getByRole('button', { name: /Configure/i }))
+    const credentialInput = (await waitFor(() =>
+      view.getByLabelText('PEM / OpenSSH Private Key')
+    )) as HTMLTextAreaElement
+    const passphraseInput = view.getByLabelText(
+      /Key passphrase/i
+    ) as HTMLInputElement
+
+    fireEvent.change(credentialInput, {
+      target: { value: '-----BEGIN OPENSSH PRIVATE KEY-----\nsensitive' },
+    })
+    fireEvent.change(passphraseInput, {
+      target: { value: 'sensitive-passphrase' },
+    })
+    expect(credentialInput.value).toContain('sensitive')
+    expect(passphraseInput.value).toBe('sensitive-passphrase')
+
+    // Close dialog via Cancel and reopen for the same server.
+    fireEvent.click(view.getByRole('button', { name: /Cancel/i }))
+    await waitFor(() => {
+      expect(view.queryByLabelText('PEM / OpenSSH Private Key')).toBeNull()
+    })
+
+    fireEvent.click(view.getByRole('button', { name: /Configure/i }))
+    const reopenedCredential = (await waitFor(() =>
+      view.getByLabelText('PEM / OpenSSH Private Key')
+    )) as HTMLTextAreaElement
+    const reopenedPassphrase = view.getByLabelText(
+      /Key passphrase/i
+    ) as HTMLInputElement
+    expect(reopenedCredential.value).toBe('')
+    expect(reopenedPassphrase.value).toBe('')
+  })
 })

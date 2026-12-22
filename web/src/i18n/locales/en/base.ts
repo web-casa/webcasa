@@ -307,6 +307,49 @@ export const enBase = {
   'ssh.fetchHostKey': 'Fetch host key',
   'ssh.saveServer': 'Save SSH server',
   'ssh.editDialogTitle': 'Configure SSH Server',
+  'ssh.editDialogDesc':
+    'Update connection details, rotate credentials, re-verify the SSH host key, or configure Compose port binding settings.',
+  'ssh.edit.endpointChangedWarning':
+    'Host or port changed. Saving without re-probing and confirming a new host key will mark this server as unverified (pending_verification) until its host key is re-verified.',
+  'ssh.edit.previousFingerprintWillClear':
+    'Previous fingerprint will be cleared on save until re-verified.',
+  'ssh.edit.probeHostRequired': 'Enter a hostname or IP address first',
+  'ssh.edit.probeSuccessToast': 'Fetched SSH host key fingerprint',
+  'ssh.edit.probeError': 'Failed to fetch SSH host key',
+  'ssh.edit.authTypeChangedCredentialRequired':
+    'A new credential is required when switching authentication method.',
+  'ssh.edit.authTypeChangedCredentialPlaceholder':
+    'Enter new credential for the selected authentication method',
+  'ssh.edit.currentFingerprintLabel': 'Current pinned host key',
+  'ssh.edit.noCurrentFingerprint': 'No host key fingerprint pinned yet.',
+  'ssh.edit.fetchAndVerifyHostKey': 'Fetch & verify host key',
+  'ssh.edit.probedFingerprintTitle': 'Probed host key fingerprint',
+  'ssh.edit.probedFingerprintConfirm':
+    'I verified this new fingerprint and want to pin it on save',
+  'ssh.edit.probedUnconfirmedHint':
+    'Check the confirmation box above to pin this new host key fingerprint when saving.',
+  'ssh.edit.credentialPlaceholder':
+    'Leave blank to keep existing key/password',
+  'ssh.edit.passphraseLabel': 'Key passphrase (optional)',
+  'ssh.edit.passphrasePlaceholder': 'Leave blank to keep existing passphrase',
+  'ssh.edit.passphraseSetHint': 'A passphrase is currently saved for this key.',
+  'ssh.edit.clearPassphraseLabel': 'Clear existing passphrase on save',
+  'ssh.edit.invalidPort': 'Port must be an integer between 1 and 65535',
+  'ssh.edit.updatedToast': 'Updated settings for {{name}}',
+  'ssh.edit.updateError': 'Failed to update SSH server',
+  'ssh.edit.publishedBindIpLabel':
+    'Private / VPN published bind IP (optional)',
+  'ssh.edit.publishedBindIpPlaceholder':
+    '10.0.1.10 or 100.64.0.12 (leave empty for default)',
+  'ssh.edit.publishedBindIpHint':
+    "Leave blank to clear the override and automatically use the SSH host's resolved private IP. Running stacks continue serving on their bound IP until redeployed.",
+  'ssh.edit.composeRootDirLabel': 'Remote Compose root directory (optional)',
+  'ssh.edit.composeRootDirPlaceholder':
+    '/opt/webcasa-managed/compose (leave empty for default)',
+  'ssh.edit.composeRootDirHint':
+    'Cannot be changed while active Compose placements still reside on this host.',
+  'ssh.edit.allowPublicPortBindLabel':
+    'Allow publishing Compose ports on a public-only SSH host (opt-in). Only enable this if your host firewall restricts ephemeral ports to the Web.Casa control plane.',
   'ssh.deleteConfirmTitle': 'Remove SSH server "{{name}}"?',
   'ssh.deleteConfirmDesc':
     'This permanently deletes {{target}} and its pinned host key fingerprint. You will need to re-probe and verify the fingerprint if you add it again.',
@@ -995,6 +1038,17 @@ export const enBase = {
     'Uses the control plane or scheduled cluster worker nodes.',
   'deployTarget.sshLabel': 'Remote SSH server',
   'deployTarget.sshSelectPlaceholder': 'Select a verified SSH server...',
+  'deployTarget.sshSearchPlaceholder': 'Search by name, host, or tag...',
+  'deployTarget.sshServerCount': '{{count}} servers total',
+  'deployTarget.sshFilteredCount': 'Showing {{shown}} of {{total}} servers',
+  'deployTarget.sshFilteredCountTruncated':
+    'Showing {{shown}} of {{loaded}} loaded ({{total}} total)',
+  'deployTarget.sshSelectedGroupLabel': 'Current selection (outside filter)',
+  'deployTarget.sshSelectedBadge': 'Selected',
+  'deployTarget.sshClearSearch': 'Clear search',
+  'deployTarget.sshTruncatedNote':
+    'Showing the first {{shown}} of {{total}} servers.',
+  'deployTarget.sshNoSearchMatches': 'No matching servers',
   'deployTarget.sshUnverifiedBadge': 'Host key unverified',
   'deployTarget.sshMismatchBadge': 'Host key mismatch',
   'deployTarget.sshEmptyTitle': 'No SSH servers configured yet',

@@ -19,6 +19,7 @@ mod m20261214_000003_public_endpoint_pooler;
 mod m20261214_000004_external_service_branches;
 mod m20261214_000005_dbaas_api_gateway;
 pub(crate) mod m20261221_000001_ingress_endpoints_and_secret_history;
+mod m20261222_000001_proxy_logs_timestamp_index;
 
 pub struct Migrator;
 
@@ -42,6 +43,7 @@ impl MigratorTrait for Migrator {
             Box::new(m20261214_000004_external_service_branches::Migration),
             Box::new(m20261214_000005_dbaas_api_gateway::Migration),
             Box::new(m20261221_000001_ingress_endpoints_and_secret_history::Migration),
+            Box::new(m20261222_000001_proxy_logs_timestamp_index::Migration),
         ]
     }
 }

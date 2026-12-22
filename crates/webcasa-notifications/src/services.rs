@@ -2049,23 +2049,25 @@ impl NotificationService {
     async fn get_enabled_providers(
         &self,
         notification: &Notification,
-    ) -> Result<Vec<Box<dyn NotificationProvider>>, NotificationRouteError> {
+    ) -> Result<(Vec<Box<dyn NotificationProvider>>, usize), NotificationRouteError> {
         let db_providers = self
             .routing_service
             .resolve_provider_models(notification.effective_severity())
             .await?;
         let mut providers = vec![];
+        let mut load_failures = 0;
         for db_provider in db_providers {
             match self.load_provider(&db_provider).await {
                 Ok(provider) => {
                     providers.push(provider);
                 }
                 Err(e) => {
+                    load_failures += 1;
                     error!("Failed to load provider {}: {}", db_provider.name, e);
                 }
             }
         }
-        Ok(providers)
+        Ok((providers, load_failures))
     }
 
     /// Load only enabled `email`-type providers, initialized and ready to
@@ -2199,7 +2201,10 @@ impl NotificationService {
         let delivery = self
             .deliver_with_batch_key(notification, batch_key.to_string())
             .await?;
-        if let Delivery::Sent { row, accepted: 0 } = delivery {
+        if let Delivery::Sent {
+            row, accepted: 0, ..
+        } = delivery
+        {
             // Nobody got it: leave the episode closed so the next open
             // retries, rather than "once per episode" becoming never.
             Self::mark_episode_row(self.db.as_ref(), *row, Self::EPISODE_UNDELIVERED_AT).await?;
@@ -2246,6 +2251,13 @@ impl NotificationService {
         Self::mark_episode_row(self.db.as_ref(), row, Self::EPISODE_CLEARED_AT).await?;
         info!(batch_key, "closed a notification episode");
         Ok(())
+    }
+
+    /// Deliver a notification and report whether it was batched or how many
+    /// configured channels accepted it.
+    pub(crate) async fn deliver_notification(&self, notification: Notification) -> Result<Delivery> {
+        let batch_key = Self::get_batch_key(&notification);
+        self.deliver_with_batch_key(notification, batch_key).await
     }
 
     async fn send_with_batch_key(
@@ -2365,10 +2377,13 @@ impl NotificationService {
         }
 
         // Resolve routes and deliver once to each matching provider.
-        let providers = self
+        // Providers that fail to load still count as attempted so callers can
+        // distinguish "no channels configured" from "configured channel failed".
+        let (providers, load_failures) = self
             .get_enabled_providers(&notification)
             .await
             .map_err(|source| NotificationError::ProviderResolution { source })?;
+        let attempted = providers.len() + load_failures;
         let mut accepted = 0;
         for provider in &providers {
             match provider.send(&notification).await {
@@ -2379,6 +2394,7 @@ impl NotificationService {
 
         Ok(Delivery::Sent {
             row: Box::new(inserted),
+            attempted,
             accepted,
         })
     }
@@ -3436,12 +3452,13 @@ impl CoreNotificationService for NotificationService {
 }
 
 /// What became of a notification sent under a batch key.
-enum Delivery {
+pub(crate) enum Delivery {
     /// Throttled: counted on the previous row, not sent.
     Batched,
-    /// Recorded as `row`; `accepted` destinations took it.
+    /// Recorded as `row`; `accepted` of `attempted` destinations took it.
     Sent {
         row: Box<notifications::Model>,
+        attempted: usize,
         accepted: usize,
     },
 }

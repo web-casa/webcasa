@@ -104,8 +104,25 @@ impl DigestScheduler {
                 .generate_and_send_weekly_digest(preferences.digest_sections.clone())
                 .await
             {
-                Ok(_) => {
-                    info!("Successfully sent weekly digest");
+                Ok(result) => {
+                    if !result.failed_sections.is_empty() {
+                        warn!(
+                            failed_sections = ?result.failed_sections,
+                            "Weekly digest completed with failed sections"
+                        );
+                    }
+                    if result.delivered_channels > 0 {
+                        info!(
+                            delivered_channels = result.delivered_channels,
+                            "Successfully sent weekly digest"
+                        );
+                    } else {
+                        info!(
+                            has_data = result.has_data,
+                            skipped_reason = result.skipped_reason.as_deref().unwrap_or("unknown"),
+                            "Skipped sending weekly digest"
+                        );
+                    }
                 }
                 Err(e) => {
                     error!("Failed to send weekly digest: {}", e);

@@ -3,7 +3,8 @@
 
 import { PageHeader } from '@webcasa/ds'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { listServices, listSshServers } from '@/api/client'
+import { listServices } from '@/api/client'
+import { fetchAllSshServers } from '@/lib/ssh-servers'
 import {
   fetchDomainCertificateAudits,
   fetchPqcRuntime,
@@ -99,17 +100,7 @@ export function PqcOverviewPage() {
 
   const sshQuery = useQuery({
     queryKey: ['pqc-ssh-servers'],
-    queryFn: async () => {
-      const res = await listSshServers()
-      if (res.error) {
-        const err = new Error('Failed to load SSH servers') as Error & {
-          status?: number
-        }
-        err.status = res.response?.status
-        throw err
-      }
-      return res.data?.items ?? []
-    },
+    queryFn: ({ signal }) => fetchAllSshServers({ signal }),
     retry: false,
   })
 
@@ -245,7 +236,9 @@ export function PqcOverviewPage() {
 
   const runtime = runtimeQuery.data
   const proxyRuntime = runtime?.proxy_runtime
-  const sshServers = sshQuery.data ?? []
+  const sshServers = sshQuery.data?.items ?? []
+  const sshTotal = sshQuery.data?.total ?? sshServers.length
+  const sshTruncated = sshQuery.data?.truncated === true
   const sshHybridCount = sshServers.filter((s) =>
     isHybridSshKex(
       (s.inspection as { ssh_kex_algorithm?: string | null } | null | undefined)
@@ -376,6 +369,14 @@ export function PqcOverviewPage() {
                     total: sshServers.length,
                   })}
                 </p>
+                {sshTruncated && (
+                  <p className="mt-1 text-[11px] text-amber-700 dark:text-amber-400">
+                    {t('settings.pqc.ssh.truncatedNotice', {
+                      shown: sshServers.length,
+                      total: sshTotal,
+                    })}
+                  </p>
+                )}
               </>
             )}
           </CardContent>
@@ -707,41 +708,51 @@ export function PqcOverviewPage() {
                 {t('settings.pqc.ssh.empty')}
               </p>
             ) : (
-              <div className="divide-y text-sm">
-                {sshServers.slice(0, 10).map((srv) => {
-                  const kex = (
-                    srv.inspection as
-                      | { ssh_kex_algorithm?: string | null }
-                      | null
-                      | undefined
-                  )?.ssh_kex_algorithm
-                  return (
-                    <div
-                      key={srv.id}
-                      className="py-2.5 flex items-center justify-between gap-3"
-                    >
-                      <div className="min-w-0">
-                        <div className="font-medium truncate">{srv.name}</div>
-                        <div className="text-xs font-mono text-muted-foreground truncate">
-                          {kex ?? srv.host}
+              <div className="space-y-2">
+                {sshTruncated && (
+                  <p className="text-xs text-amber-700 dark:text-amber-400">
+                    {t('settings.pqc.ssh.truncatedNotice', {
+                      shown: sshServers.length,
+                      total: sshTotal,
+                    })}
+                  </p>
+                )}
+                <div className="divide-y text-sm">
+                  {sshServers.slice(0, 10).map((srv) => {
+                    const kex = (
+                      srv.inspection as
+                        | { ssh_kex_algorithm?: string | null }
+                        | null
+                        | undefined
+                    )?.ssh_kex_algorithm
+                    return (
+                      <div
+                        key={srv.id}
+                        className="py-2.5 flex items-center justify-between gap-3"
+                      >
+                        <div className="min-w-0">
+                          <div className="font-medium truncate">{srv.name}</div>
+                          <div className="text-xs font-mono text-muted-foreground truncate">
+                            {kex ?? srv.host}
+                          </div>
                         </div>
+                        {isHybridSshKex(kex) ? (
+                          <Badge className="bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30 shrink-0">
+                            {t('settings.pqc.ssh.hybridBadge')}
+                          </Badge>
+                        ) : kex ? (
+                          <Badge variant="outline" className="shrink-0">
+                            {t('settings.pqc.ssh.classicalBadge')}
+                          </Badge>
+                        ) : (
+                          <Badge variant="secondary" className="shrink-0">
+                            {t('settings.pqc.ssh.pendingBadge')}
+                          </Badge>
+                        )}
                       </div>
-                      {isHybridSshKex(kex) ? (
-                        <Badge className="bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30 shrink-0">
-                          {t('settings.pqc.ssh.hybridBadge')}
-                        </Badge>
-                      ) : kex ? (
-                        <Badge variant="outline" className="shrink-0">
-                          {t('settings.pqc.ssh.classicalBadge')}
-                        </Badge>
-                      ) : (
-                        <Badge variant="secondary" className="shrink-0">
-                          {t('settings.pqc.ssh.pendingBadge')}
-                        </Badge>
-                      )}
-                    </div>
-                  )
-                })}
+                    )
+                  })}
+                </div>
               </div>
             )}
           </CardContent>

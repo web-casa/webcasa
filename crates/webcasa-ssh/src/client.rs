@@ -34,13 +34,25 @@ const MAX_TEST_CANDIDATE_ADDRS: usize = 4;
 const MAX_LISTENING_PORTS: usize = 64;
 const MAX_PORT_LINE_BYTES: usize = 256;
 const ACTION_TIMEOUT: Duration = Duration::from_secs(120);
+const COMPOSE_ACTION_TIMEOUT: Duration = Duration::from_secs(600);
 const SHORT_QUEUE_WAIT: Duration = Duration::from_secs(10);
 const TRANSFER_QUEUE_WAIT: Duration = Duration::from_secs(30);
 const STREAM_CHUNK_IDLE_TIMEOUT: Duration = Duration::from_secs(60);
 const STREAM_TOTAL_TIMEOUT: Duration = Duration::from_secs(15 * 60);
 const SSH_STDIN_CHUNK_BYTES: usize = 32 * 1024;
+const LOG_STREAM_MAX_LINE_BYTES: usize = 16 * 1024;
+const INSPECT_MAX_OUTPUT_BYTES: usize = 256 * 1024;
+const MAX_PEM_BLOCK_LINES: usize = 128;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum OutputCaptureMode {
+    Head,
+    Tail,
+}
 pub const MAX_CONCURRENT_SSH_SESSIONS: usize = 8;
 pub const MAX_CONCURRENT_SSH_TRANSFERS: usize = 2;
+pub const MAX_CONCURRENT_LOG_STREAMS: usize = 24;
+pub const MAX_CONCURRENT_LOG_STREAMS_PER_SERVER: usize = 4;
 pub const MAX_CONCURRENT_SSH_PTY_SESSIONS: usize = 4;
 pub const MAX_CONCURRENT_SSH_PTY_PER_USER: usize = 2;
 pub const PTY_MAX_FRAME_BYTES: usize = 64 * 1024;
@@ -405,13 +417,183 @@ pub fn sig_to_posix_exit_code(sig: &russh::Sig) -> i32 {
     128 + signo
 }
 
+pub(crate) fn action_timeout_for(action: &RemoteDockerAction) -> Duration {
+    match action {
+        RemoteDockerAction::ContainerRestart { .. } | RemoteDockerAction::ContainerLogs { .. } => {
+            ACTION_TIMEOUT
+        }
+        RemoteDockerAction::ComposeUp { .. }
+        | RemoteDockerAction::ComposeDown { .. }
+        | RemoteDockerAction::ComposePull { .. } => COMPOSE_ACTION_TIMEOUT,
+    }
+}
+
+struct LogStreamServerGuard {
+    servers: Arc<Mutex<HashMap<i32, Arc<Semaphore>>>>,
+    server_id: i32,
+    permit: Option<tokio::sync::OwnedSemaphorePermit>,
+}
+
+impl Drop for LogStreamServerGuard {
+    fn drop(&mut self) {
+        let mut servers = self.servers.lock().unwrap_or_else(|e| e.into_inner());
+        drop(self.permit.take());
+        if let Some(sem) = servers.get(&self.server_id) {
+            if Arc::strong_count(sem) == 1
+                && sem.available_permits() == MAX_CONCURRENT_LOG_STREAMS_PER_SERVER
+            {
+                servers.remove(&self.server_id);
+            }
+        }
+    }
+}
+
+struct PemLineRedactor {
+    in_pem_block: bool,
+    pem_lines_seen: usize,
+}
+
+impl PemLineRedactor {
+    fn new() -> Self {
+        Self {
+            in_pem_block: false,
+            pem_lines_seen: 0,
+        }
+    }
+
+    fn redact_line(&mut self, line: &str, redactor: &SecretRedactor) -> String {
+        let has_begin = line.contains("-----BEGIN") && line.contains("PRIVATE KEY-----");
+        let has_end = line.contains("-----END") && line.contains("PRIVATE KEY-----");
+
+        if self.in_pem_block {
+            self.pem_lines_seen += 1;
+            if has_end || self.pem_lines_seen >= MAX_PEM_BLOCK_LINES {
+                self.in_pem_block = false;
+                self.pem_lines_seen = 0;
+            }
+            return "[REDACTED PRIVATE KEY]".to_string();
+        }
+
+        if has_begin {
+            if !has_end {
+                self.in_pem_block = true;
+                self.pem_lines_seen = 0;
+            }
+            return redactor.redact(line);
+        }
+
+        redactor.redact(line)
+    }
+}
+
+fn expected_utf8_char_len(lead: u8) -> Option<usize> {
+    match lead {
+        0xC2..=0xDF => Some(2),
+        0xE0..=0xEF => Some(3),
+        0xF0..=0xF4 => Some(4),
+        _ => None,
+    }
+}
+
+struct Utf8LineDecoder {
+    buf: Vec<u8>,
+    max_line_bytes: usize,
+}
+
+impl Utf8LineDecoder {
+    fn new(max_line_bytes: usize) -> Self {
+        Self {
+            buf: Vec::new(),
+            max_line_bytes: max_line_bytes.max(1),
+        }
+    }
+
+    fn push(&mut self, bytes: &[u8]) -> Vec<String> {
+        self.buf.extend_from_slice(bytes);
+        let mut lines = Vec::new();
+        while let Some(pos) = self.buf.iter().position(|&b| b == b'\n') {
+            let mut raw: Vec<u8> = self.buf.drain(..=pos).collect();
+            while matches!(raw.last(), Some(b'\n' | b'\r')) {
+                raw.pop();
+            }
+            lines.push(String::from_utf8_lossy(&raw).into_owned());
+        }
+        while let Some(chunk) = self.flush_oversized_chunk() {
+            lines.push(chunk);
+        }
+        lines
+    }
+
+    fn flush_oversized_chunk(&mut self) -> Option<String> {
+        if self.buf.len() <= self.max_line_bytes {
+            return None;
+        }
+        let split_at = self.safe_utf8_prefix_len(self.max_line_bytes);
+        let split_at = if split_at > 0 {
+            split_at
+        } else {
+            // Only reachable when `max_line_bytes < 4` and a single multi-byte
+            // character spans the cap; wait for remaining bytes if incomplete.
+            match std::str::from_utf8(&self.buf) {
+                Ok(valid) => valid.chars().next()?.len_utf8(),
+                Err(err) if err.valid_up_to() > 0 => err.valid_up_to(),
+                Err(err) => err.error_len()?,
+            }
+        };
+        let raw: Vec<u8> = self.buf.drain(..split_at).collect();
+        Some(String::from_utf8_lossy(&raw).into_owned())
+    }
+
+    fn safe_utf8_prefix_len(&self, limit: usize) -> usize {
+        let candidate = &self.buf[..limit];
+        match std::str::from_utf8(candidate) {
+            Ok(_) => return limit,
+            Err(err) if err.error_len().is_none() => return err.valid_up_to(),
+            Err(_) => {}
+        }
+        // Invalid bytes appear earlier in `candidate`; still avoid splitting an
+        // incomplete multi-byte UTF-8 sequence at the tail of `candidate`.
+        let search_start = limit.saturating_sub(3);
+        for idx in (search_start..limit).rev() {
+            if let Some(expected) = expected_utf8_char_len(candidate[idx]) {
+                let present = limit - idx;
+                if present < expected
+                    && candidate[idx + 1..]
+                        .iter()
+                        .all(|b| (b & 0b1100_0000) == 0b1000_0000)
+                {
+                    return idx;
+                }
+            }
+        }
+        limit
+    }
+
+    fn finish(&mut self) -> Option<String> {
+        if self.buf.is_empty() {
+            return None;
+        }
+        let mut raw = std::mem::take(&mut self.buf);
+        while matches!(raw.last(), Some(b'\n' | b'\r')) {
+            raw.pop();
+        }
+        if raw.is_empty() {
+            None
+        } else {
+            Some(String::from_utf8_lossy(&raw).into_owned())
+        }
+    }
+}
+
 /// Bounded concurrent `russh` client wrapper with isolated concurrency pools
 /// for short control/inspection operations, long image transfer/deploy
-/// operations, and interactive PTY terminal sessions.
+/// operations, live container log streams, and interactive PTY terminal sessions.
 #[derive(Clone)]
 pub struct SshClientPool {
     short_ops: Arc<Semaphore>,
     transfers: Arc<Semaphore>,
+    log_streams: Arc<Semaphore>,
+    log_stream_servers: Arc<Mutex<HashMap<i32, Arc<Semaphore>>>>,
     pty_sessions: Arc<Semaphore>,
     pty_user_counts: Arc<Mutex<HashMap<String, usize>>>,
 }
@@ -427,6 +609,8 @@ impl SshClientPool {
         Self {
             short_ops: Arc::new(Semaphore::new(max_concurrent.max(1))),
             transfers: Arc::new(Semaphore::new(MAX_CONCURRENT_SSH_TRANSFERS)),
+            log_streams: Arc::new(Semaphore::new(MAX_CONCURRENT_LOG_STREAMS)),
+            log_stream_servers: Arc::new(Mutex::new(HashMap::new())),
             pty_sessions: Arc::new(Semaphore::new(MAX_CONCURRENT_SSH_PTY_SESSIONS)),
             pty_user_counts: Arc::new(Mutex::new(HashMap::new())),
         }
@@ -492,6 +676,40 @@ impl SshClientPool {
             })?;
 
         Ok((permit, user_guard))
+    }
+
+    fn acquire_log_stream_slots(
+        &self,
+        server_id: i32,
+    ) -> Result<(tokio::sync::OwnedSemaphorePermit, LogStreamServerGuard), SshServerError> {
+        let server_permit = {
+            let mut servers = self
+                .log_stream_servers
+                .lock()
+                .unwrap_or_else(|e| e.into_inner());
+            let sem = servers
+                .entry(server_id)
+                .or_insert_with(|| Arc::new(Semaphore::new(MAX_CONCURRENT_LOG_STREAMS_PER_SERVER)))
+                .clone();
+            sem.try_acquire_owned()
+                .map_err(|_| SshServerError::ServerLogStreamLimited {
+                    server_id,
+                    limit: MAX_CONCURRENT_LOG_STREAMS_PER_SERVER,
+                })?
+        };
+        let server_guard = LogStreamServerGuard {
+            servers: self.log_stream_servers.clone(),
+            server_id,
+            permit: Some(server_permit),
+        };
+        let global_permit = self
+            .log_streams
+            .clone()
+            .try_acquire_owned()
+            .map_err(|_| SshServerError::ConcurrencyLimited {
+                limit: MAX_CONCURRENT_LOG_STREAMS,
+            })?;
+        Ok((global_permit, server_guard))
     }
 
     async fn acquire_short_slot(&self) -> Result<tokio::sync::OwnedSemaphorePermit, SshServerError> {
@@ -682,6 +900,7 @@ impl SshClientPool {
         stdin_payload: Option<&[u8]>,
         timeout: Duration,
         max_output_bytes: usize,
+        capture_mode: OutputCaptureMode,
         redactor: &SecretRedactor,
     ) -> Result<RemoteCommandResult, SshServerError> {
         let mut channel = tokio::time::timeout(CHANNEL_TIMEOUT, handle.channel_open_session())
@@ -759,17 +978,30 @@ impl SshClientPool {
 
         let mut stdout_buf: Vec<u8> = Vec::new();
         let mut stderr_buf: Vec<u8> = Vec::new();
-        let mut truncated = false;
+        let mut stdout_truncated = false;
+        let mut stderr_truncated = false;
         let mut exit_code: Option<u32> = None;
 
         let read_fut = async {
             while let Some(msg) = channel.wait().await {
                 match msg {
                     ChannelMsg::Data { data } => {
-                        append_capped_limit(&mut stdout_buf, &data, max_output_bytes, &mut truncated);
+                        append_capped_with_mode(
+                            &mut stdout_buf,
+                            &data,
+                            max_output_bytes,
+                            capture_mode,
+                            &mut stdout_truncated,
+                        );
                     }
                     ChannelMsg::ExtendedData { data, .. } => {
-                        append_capped_limit(&mut stderr_buf, &data, max_output_bytes, &mut truncated);
+                        append_capped_with_mode(
+                            &mut stderr_buf,
+                            &data,
+                            max_output_bytes,
+                            capture_mode,
+                            &mut stderr_truncated,
+                        );
                     }
                     ChannelMsg::ExitStatus { exit_status } => {
                         exit_code = Some(exit_status);
@@ -789,14 +1021,22 @@ impl SshClientPool {
             });
         }
 
-        let stdout = redactor.redact(&String::from_utf8_lossy(&stdout_buf));
-        let stderr = redactor.redact(&String::from_utf8_lossy(&stderr_buf));
+        let stdout = redactor.redact(&bytes_to_utf8_with_mode(
+            &stdout_buf,
+            stdout_truncated,
+            capture_mode,
+        ));
+        let stderr = redactor.redact(&bytes_to_utf8_with_mode(
+            &stderr_buf,
+            stderr_truncated,
+            capture_mode,
+        ));
 
         Ok(RemoteCommandResult {
             exit_code: exit_code.unwrap_or(1),
             stdout,
             stderr,
-            truncated,
+            truncated: stdout_truncated || stderr_truncated,
         })
     }
 
@@ -856,6 +1096,7 @@ impl SshClientPool {
                 stdin_payload,
                 timeout,
                 max_output_bytes,
+                OutputCaptureMode::Tail,
                 redactor,
             )
             .await?;
@@ -874,6 +1115,7 @@ impl SshClientPool {
         stdin_payload: Option<&[u8]>,
         timeout: Duration,
         max_output_bytes: usize,
+        capture_mode: OutputCaptureMode,
         redactor: &SecretRedactor,
     ) -> Result<(RemoteCommandResult, Option<String>), SshServerError> {
         let capped_limit = max_output_bytes.clamp(1024, 512 * 1024);
@@ -895,6 +1137,7 @@ impl SshClientPool {
             stdin_payload,
             timeout,
             capped_limit,
+            capture_mode,
             redactor,
         )
         .await;
@@ -937,6 +1180,7 @@ impl SshClientPool {
             stdin_payload,
             timeout,
             MAX_COMMAND_OUTPUT_BYTES,
+            OutputCaptureMode::Tail,
             redactor,
         )
         .await;
@@ -997,7 +1241,8 @@ impl SshClientPool {
 
         let mut stdout_buf: Vec<u8> = Vec::new();
         let mut stderr_buf: Vec<u8> = Vec::new();
-        let mut truncated = false;
+        let mut stdout_truncated = false;
+        let mut stderr_truncated = false;
         let mut exit_code: Option<u32> = None;
 
         let deadline = tokio::time::Instant::now() + STREAM_TOTAL_TIMEOUT;
@@ -1024,10 +1269,10 @@ impl SshClientPool {
                     msg = channel.wait() => {
                         match msg {
                             Some(ChannelMsg::Data { data }) => {
-                                append_capped(&mut stdout_buf, &data, &mut truncated);
+                                append_capped(&mut stdout_buf, &data, &mut stdout_truncated);
                             }
                             Some(ChannelMsg::ExtendedData { data, .. }) => {
-                                append_capped(&mut stderr_buf, &data, &mut truncated);
+                                append_capped(&mut stderr_buf, &data, &mut stderr_truncated);
                             }
                             Some(ChannelMsg::ExitStatus { exit_status }) => {
                                 exit_code = Some(exit_status);
@@ -1107,10 +1352,10 @@ impl SshClientPool {
             } else {
                 match tokio::time::timeout(remaining, channel.wait()).await {
                     Ok(Some(ChannelMsg::Data { data })) => {
-                        append_capped(&mut stdout_buf, &data, &mut truncated);
+                        append_capped(&mut stdout_buf, &data, &mut stdout_truncated);
                     }
                     Ok(Some(ChannelMsg::ExtendedData { data, .. })) => {
-                        append_capped(&mut stderr_buf, &data, &mut truncated);
+                        append_capped(&mut stderr_buf, &data, &mut stderr_truncated);
                     }
                     Ok(Some(ChannelMsg::ExitStatus { exit_status })) => {
                         exit_code = Some(exit_status);
@@ -1143,13 +1388,13 @@ impl SshClientPool {
             .disconnect(russh::Disconnect::ByApplication, "", "en")
             .await;
 
-        let stdout = redactor.redact(&String::from_utf8_lossy(&stdout_buf));
-        let stderr = redactor.redact(&String::from_utf8_lossy(&stderr_buf));
+        let stdout = redactor.redact(&bytes_to_utf8_tail(&stdout_buf, stdout_truncated));
+        let stderr = redactor.redact(&bytes_to_utf8_tail(&stderr_buf, stderr_truncated));
         Ok(RemoteCommandResult {
             exit_code: exit_code.unwrap_or(1),
             stdout,
             stderr,
-            truncated,
+            truncated: stdout_truncated || stderr_truncated,
         })
     }
 
@@ -1167,7 +1412,7 @@ impl SshClientPool {
         max_duration: Duration,
         redactor: SecretRedactor,
     ) -> Result<tokio::sync::mpsc::Receiver<String>, SshServerError> {
-        let permit = self.acquire_short_slot().await?;
+        let (global_permit, server_guard) = self.acquire_log_stream_slots(server_id)?;
         let (mut handle, addr, _, _) = Self::connect_any(
             addresses,
             Some(server_id),
@@ -1204,8 +1449,12 @@ impl SshClientPool {
 
         let (tx, rx) = tokio::sync::mpsc::channel::<String>(128);
         tokio::spawn(async move {
-            let _permit = permit;
-            let mut partial = String::new();
+            let _global_permit = global_permit;
+            let _server_guard = server_guard;
+            let mut stdout_decoder = Utf8LineDecoder::new(LOG_STREAM_MAX_LINE_BYTES);
+            let mut stderr_decoder = Utf8LineDecoder::new(LOG_STREAM_MAX_LINE_BYTES);
+            let mut stdout_pem_redactor = PemLineRedactor::new();
+            let mut stderr_pem_redactor = PemLineRedactor::new();
             let deadline = tokio::time::Instant::now() + max_duration;
 
             'stream: loop {
@@ -1219,22 +1468,19 @@ impl SshClientPool {
                     m = channel.wait() => m,
                 };
                 match msg {
-                    Some(ChannelMsg::Data { data })
-                    | Some(ChannelMsg::ExtendedData { data, .. }) => {
-                        let text = String::from_utf8_lossy(&data);
-                        partial.push_str(&text);
-                        while let Some(pos) = partial.find('\n') {
-                            let line: String = partial.drain(..=pos).collect();
-                            let clean = redactor.redact(line.trim_end_matches(&['\r', '\n'][..]));
+                    Some(ChannelMsg::Data { data }) => {
+                        for line in stdout_decoder.push(&data) {
+                            let clean = stdout_pem_redactor.redact_line(&line, &redactor);
                             match tokio::time::timeout_at(deadline, tx.send(clean)).await {
                                 Ok(Ok(())) => {}
                                 _ => break 'stream,
                             }
                         }
-                        // Prevent unbounded growth on a single line without newline.
-                        if partial.len() > 16 * 1024 {
-                            let chunk = std::mem::take(&mut partial);
-                            match tokio::time::timeout_at(deadline, tx.send(redactor.redact(&chunk))).await {
+                    }
+                    Some(ChannelMsg::ExtendedData { data, .. }) => {
+                        for line in stderr_decoder.push(&data) {
+                            let clean = stderr_pem_redactor.redact_line(&line, &redactor);
+                            match tokio::time::timeout_at(deadline, tx.send(clean)).await {
                                 Ok(Ok(())) => {}
                                 _ => break 'stream,
                             }
@@ -1244,8 +1490,22 @@ impl SshClientPool {
                     Some(_) => {}
                 }
             }
-            if !partial.is_empty() && tokio::time::Instant::now() < deadline {
-                let _ = tokio::time::timeout_at(deadline, tx.send(redactor.redact(&partial))).await;
+            if tokio::time::Instant::now() < deadline {
+                let mut trailing = Vec::new();
+                if let Some(line) = stdout_decoder.finish() {
+                    trailing.push(stdout_pem_redactor.redact_line(&line, &redactor));
+                }
+                if let Some(line) = stderr_decoder.finish() {
+                    trailing.push(stderr_pem_redactor.redact_line(&line, &redactor));
+                }
+                for clean in trailing {
+                    if tokio::time::timeout_at(deadline, tx.send(clean))
+                        .await
+                        .is_err()
+                    {
+                        break;
+                    }
+                }
             }
             let _ = tokio::time::timeout(Duration::from_secs(2), channel.close()).await;
             let _ = tokio::time::timeout(
@@ -1565,10 +1825,18 @@ impl SshClientPool {
                 READ_ONLY_INSPECT_SCRIPT,
                 None,
                 INSPECT_TIMEOUT,
-                MAX_COMMAND_OUTPUT_BYTES,
+                INSPECT_MAX_OUTPUT_BYTES,
+                OutputCaptureMode::Head,
                 redactor,
             )
             .await?;
+        if output.truncated {
+            tracing::warn!(
+                server_id,
+                limit_bytes = INSPECT_MAX_OUTPUT_BYTES,
+                "SSH host inspection output exceeded limit and was head-truncated"
+            );
+        }
         let mut inspection = parse_inspection_output(&output.stdout);
         inspection.ssh_kex_algorithm = negotiated_kex;
         Ok(inspection)
@@ -1708,7 +1976,7 @@ impl SshClientPool {
             credentials,
             &command,
             stdin_bytes.as_deref(),
-            ACTION_TIMEOUT,
+            action_timeout_for(action),
             redactor,
         )
         .await
@@ -1725,17 +1993,103 @@ fn append_capped_limit(
     limit: usize,
     truncated: &mut bool,
 ) {
-    let remaining = limit.saturating_sub(buf.len());
-    if remaining == 0 {
-        *truncated = true;
+    append_capped_with_mode(buf, chunk, limit, OutputCaptureMode::Tail, truncated);
+}
+
+fn append_capped_with_mode(
+    buf: &mut Vec<u8>,
+    chunk: &[u8],
+    limit: usize,
+    mode: OutputCaptureMode,
+    truncated: &mut bool,
+) {
+    if limit == 0 {
+        if !chunk.is_empty() {
+            *truncated = true;
+        }
         return;
     }
-    if chunk.len() > remaining {
-        buf.extend_from_slice(&chunk[..remaining]);
-        *truncated = true;
-    } else {
-        buf.extend_from_slice(chunk);
+    match mode {
+        OutputCaptureMode::Head => {
+            if buf.len() >= limit {
+                if !chunk.is_empty() {
+                    *truncated = true;
+                }
+                return;
+            }
+            let remaining = limit - buf.len();
+            if chunk.len() > remaining {
+                buf.extend_from_slice(&chunk[..remaining]);
+                *truncated = true;
+            } else {
+                buf.extend_from_slice(chunk);
+            }
+        }
+        OutputCaptureMode::Tail => {
+            if chunk.len() > limit || (chunk.len() == limit && !buf.is_empty()) {
+                buf.clear();
+                buf.extend_from_slice(&chunk[chunk.len() - limit..]);
+                *truncated = true;
+            } else if buf.len() > limit - chunk.len() {
+                let overflow = buf.len() - (limit - chunk.len());
+                if overflow >= buf.len() {
+                    buf.clear();
+                } else {
+                    buf.drain(..overflow);
+                }
+                buf.extend_from_slice(chunk);
+                *truncated = true;
+            } else {
+                buf.extend_from_slice(chunk);
+            }
+        }
     }
+}
+
+fn bytes_to_utf8_with_mode(bytes: &[u8], truncated: bool, mode: OutputCaptureMode) -> String {
+    match mode {
+        OutputCaptureMode::Head => bytes_to_utf8_head(bytes, truncated),
+        OutputCaptureMode::Tail => bytes_to_utf8_tail(bytes, truncated),
+    }
+}
+
+fn bytes_to_utf8_head(bytes: &[u8], truncated: bool) -> String {
+    if !truncated {
+        return String::from_utf8_lossy(bytes).into_owned();
+    }
+    let end = match std::str::from_utf8(bytes) {
+        Ok(_) => bytes.len(),
+        Err(err) if err.error_len().is_none() => err.valid_up_to(),
+        Err(_) => {
+            let mut e = bytes.len();
+            let search_start = e.saturating_sub(3);
+            for idx in (search_start..e).rev() {
+                if let Some(expected) = expected_utf8_char_len(bytes[idx]) {
+                    let present = e - idx;
+                    if present < expected
+                        && bytes[idx + 1..]
+                            .iter()
+                            .all(|b| (b & 0b1100_0000) == 0b1000_0000)
+                    {
+                        e = idx;
+                        break;
+                    }
+                }
+            }
+            e
+        }
+    };
+    String::from_utf8_lossy(&bytes[..end]).into_owned()
+}
+
+fn bytes_to_utf8_tail(bytes: &[u8], truncated: bool) -> String {
+    let mut start = 0;
+    if truncated {
+        while start < bytes.len() && start < 3 && (bytes[start] & 0b1100_0000) == 0b1000_0000 {
+            start += 1;
+        }
+    }
+    String::from_utf8_lossy(&bytes[start..]).into_owned()
 }
 
 pub fn parse_inspection_output(stdout: &str) -> ServerInspection {
@@ -2096,5 +2450,334 @@ WEBCASA_PORTS_END
         let parsed: ServerInspection =
             serde_json::from_value(legacy).expect("legacy snapshot without ssh_kex_algorithm");
         assert_eq!(parsed.ssh_kex_algorithm, None);
+    }
+
+    #[tokio::test]
+    async fn log_stream_slots_are_isolated_from_short_ops_and_enforce_per_server_cap() {
+        let pool = SshClientPool::new(1);
+        let mut held = Vec::new();
+        for _ in 0..MAX_CONCURRENT_LOG_STREAMS_PER_SERVER {
+            held.push(pool.acquire_log_stream_slots(10).expect("server 10 stream"));
+        }
+
+        // 5th stream to the same server fails immediately with ServerLogStreamLimited.
+        let err = pool
+            .acquire_log_stream_slots(10)
+            .err()
+            .expect("5th stream on same server must fail");
+        assert!(matches!(
+            err,
+            SshServerError::ServerLogStreamLimited {
+                server_id: 10,
+                limit: MAX_CONCURRENT_LOG_STREAMS_PER_SERVER
+            }
+        ));
+
+        // Short ops pool remains completely unblocked even with log streams saturated.
+        let short = pool
+            .acquire_short_slot()
+            .await
+            .expect("short_ops must remain unblocked");
+        drop(short);
+
+        // Another server can still open a log stream.
+        let other = pool
+            .acquire_log_stream_slots(20)
+            .expect("server 20 stream allowed");
+
+        // Dropping all permits releases both global and per-server slots and prunes the map.
+        drop(held);
+        drop(other);
+        assert_eq!(pool.log_streams.available_permits(), MAX_CONCURRENT_LOG_STREAMS);
+        assert!(pool
+            .log_stream_servers
+            .lock()
+            .expect("lock")
+            .is_empty());
+
+        // Re-acquiring succeeds after release.
+        let (_g, _s) = pool
+            .acquire_log_stream_slots(10)
+            .expect("server 10 stream re-acquired");
+    }
+
+    #[test]
+    fn log_stream_global_cap_rejects_excess_streams_and_releases_server_slot() {
+        let pool = SshClientPool::new(2);
+        let mut held = Vec::new();
+        for i in 0..MAX_CONCURRENT_LOG_STREAMS {
+            let server_id = (i / MAX_CONCURRENT_LOG_STREAMS_PER_SERVER) as i32;
+            held.push(pool.acquire_log_stream_slots(server_id).expect("global stream"));
+        }
+        let err = pool
+            .acquire_log_stream_slots(999)
+            .err()
+            .expect("stream beyond global cap must fail");
+        assert!(matches!(
+            err,
+            SshServerError::ConcurrencyLimited {
+                limit: MAX_CONCURRENT_LOG_STREAMS
+            }
+        ));
+        // Failed global acquisition must not leak an idle entry for server 999.
+        assert!(!pool
+            .log_stream_servers
+            .lock()
+            .expect("lock")
+            .contains_key(&999));
+        drop(held);
+        assert_eq!(pool.log_streams.available_permits(), MAX_CONCURRENT_LOG_STREAMS);
+        assert!(pool
+            .log_stream_servers
+            .lock()
+            .expect("lock")
+            .is_empty());
+    }
+
+    #[test]
+    fn append_capped_limit_preserves_tail_and_skips_split_utf8_prefix() {
+        // Exact boundary does not flag truncation.
+        let mut exact = Vec::new();
+        let mut trunc = false;
+        append_capped_limit(&mut exact, b"12345", 5, &mut trunc);
+        assert_eq!(exact, b"12345");
+        assert!(!trunc);
+
+        // Incremental overflow keeps newest bytes.
+        append_capped_limit(&mut exact, b"67", 5, &mut trunc);
+        assert_eq!(exact, b"34567");
+        assert!(trunc);
+
+        // Single chunk larger than limit keeps its tail.
+        let mut big = Vec::new();
+        let mut big_trunc = false;
+        append_capped_limit(&mut big, b"abcdefghij", 4, &mut big_trunc);
+        assert_eq!(big, b"ghij");
+        assert!(big_trunc);
+
+        // Multi-byte Chinese characters exceeding limit must never emit leading U+FFFD.
+        let text = "旧日志头部的中文内容".repeat(5) + "最新错误：连接被拒绝";
+        let mut utf8_buf = Vec::new();
+        let mut utf8_trunc = false;
+        let limit = 25; // deliberately not a multiple of 3 bytes
+        for chunk in text.as_bytes().chunks(7) {
+            append_capped_limit(&mut utf8_buf, chunk, limit, &mut utf8_trunc);
+        }
+        assert!(utf8_trunc);
+        assert!(utf8_buf.len() <= limit);
+        let decoded = bytes_to_utf8_tail(&utf8_buf, utf8_trunc);
+        assert!(!decoded.contains('\u{FFFD}'), "unexpected U+FFFD: {decoded:?}");
+        assert!(text.ends_with(&decoded), "expected tail of source: {decoded:?}");
+    }
+
+    #[test]
+    fn utf8_line_decoder_handles_split_multibyte_and_interleaved_streams() {
+        let chinese = "部署成功：你好世界\n";
+        let emoji = "🚀启动完成\r\n";
+
+        // Byte-by-byte split across packets.
+        let mut dec = Utf8LineDecoder::new(16 * 1024);
+        let mut out = Vec::new();
+        for b in chinese.as_bytes().iter().chain(emoji.as_bytes().iter()) {
+            out.extend(dec.push(&[*b]));
+        }
+        assert!(dec.finish().is_none());
+        assert_eq!(out, vec!["部署成功：你好世界", "🚀启动完成"]);
+
+        // 2-byte and 3-byte boundary splits.
+        for chunk_size in [2usize, 3usize, 5usize] {
+            let mut d = Utf8LineDecoder::new(16 * 1024);
+            let mut lines = Vec::new();
+            let combined = format!("{chinese}{emoji}最后一行无换行");
+            for chunk in combined.as_bytes().chunks(chunk_size) {
+                lines.extend(d.push(chunk));
+            }
+            if let Some(tail) = d.finish() {
+                lines.push(tail);
+            }
+            assert_eq!(
+                lines,
+                vec!["部署成功：你好世界", "🚀启动完成", "最后一行无换行"]
+            );
+            assert!(lines.iter().all(|l| !l.contains('\u{FFFD}')));
+        }
+
+        // Oversized line without newline must not split trailing incomplete UTF-8 char.
+        let mut capped = Utf8LineDecoder::new(5);
+        let raw = "你好世界".as_bytes(); // 12 bytes
+        let mut emitted = Vec::new();
+        emitted.extend(capped.push(&raw[..7])); // includes complete "你", "好", and 1st byte of "世"
+        emitted.extend(capped.push(&raw[7..]));
+        if let Some(tail) = capped.finish() {
+            emitted.push(tail);
+        }
+        assert_eq!(emitted.concat(), "你好世界");
+        assert!(emitted.iter().all(|l| !l.contains('\u{FFFD}')));
+
+        // Separate stdout and stderr decoders keep interleaved partial lines intact.
+        let mut stdout_dec = Utf8LineDecoder::new(16 * 1024);
+        let mut stderr_dec = Utf8LineDecoder::new(16 * 1024);
+        let mut stdout_lines = Vec::new();
+        let mut stderr_lines = Vec::new();
+        let out_bytes = "标准输出：你好\n".as_bytes();
+        let err_bytes = "错误输出：警告\n".as_bytes();
+        stdout_lines.extend(stdout_dec.push(&out_bytes[..7]));
+        stderr_lines.extend(stderr_dec.push(&err_bytes[..8]));
+        stdout_lines.extend(stdout_dec.push(&out_bytes[7..]));
+        stderr_lines.extend(stderr_dec.push(&err_bytes[8..]));
+        assert_eq!(stdout_lines, vec!["标准输出：你好"]);
+        assert_eq!(stderr_lines, vec!["错误输出：警告"]);
+    }
+
+    #[test]
+    fn pem_line_redactor_masks_multiline_blocks_and_recovers_after_cap() {
+        let redactor = SecretRedactor::new([]);
+        let mut pem = PemLineRedactor::new();
+
+        // Normal lines before PEM block pass through.
+        assert_eq!(pem.redact_line("before line", &redactor), "before line");
+
+        // Multiline PEM private key leaks zero body bytes.
+        let begin_out = pem.redact_line("-----BEGIN OPENSSH PRIVATE KEY-----", &redactor);
+        assert!(!begin_out.contains("OPENSSH"));
+        let body_1 = pem.redact_line("b3BlbnNzaC1rZXktdjEAAAAABG5vbmU=", &redactor);
+        let body_2 = pem.redact_line("SECRETKEYBODYLINE1234567890==", &redactor);
+        let end_out = pem.redact_line("-----END OPENSSH PRIVATE KEY-----", &redactor);
+        assert_eq!(body_1, "[REDACTED PRIVATE KEY]");
+        assert_eq!(body_2, "[REDACTED PRIVATE KEY]");
+        assert_eq!(end_out, "[REDACTED PRIVATE KEY]");
+
+        // Normal line after END passes through intact.
+        assert_eq!(pem.redact_line("after line", &redactor), "after line");
+
+        // Single-line BEGIN+END does not swallow subsequent lines.
+        let inline_out = pem.redact_line(
+            "prefix -----BEGIN PRIVATE KEY-----abc-----END PRIVATE KEY-----",
+            &redactor,
+        );
+        assert!(!inline_out.contains("abc"));
+        assert_eq!(pem.redact_line("still normal", &redactor), "still normal");
+
+        // Unterminated BEGIN recovers after MAX_PEM_BLOCK_LINES (128).
+        let _ = pem.redact_line("-----BEGIN RSA PRIVATE KEY-----", &redactor);
+        for i in 0..MAX_PEM_BLOCK_LINES {
+            let line = format!("body-line-{i}");
+            let out = pem.redact_line(&line, &redactor);
+            assert_eq!(out, "[REDACTED PRIVATE KEY]", "line {i} must be redacted");
+        }
+        assert_eq!(
+            pem.redact_line("recovered normal log line", &redactor),
+            "recovered normal log line"
+        );
+    }
+
+    #[test]
+    fn append_capped_with_mode_head_keeps_oldest_and_tail_keeps_newest() {
+        let mut head_buf = Vec::new();
+        let mut head_trunc = false;
+        append_capped_with_mode(
+            &mut head_buf,
+            b"WEBCASA_HOSTNAME=edge-01\n",
+            16,
+            OutputCaptureMode::Head,
+            &mut head_trunc,
+        );
+        append_capped_with_mode(
+            &mut head_buf,
+            b"MORE_VERBOSE_OUTPUT=12345\n",
+            16,
+            OutputCaptureMode::Head,
+            &mut head_trunc,
+        );
+        assert!(head_trunc);
+        assert_eq!(head_buf, b"WEBCASA_HOSTNAME");
+
+        let mut tail_buf = Vec::new();
+        let mut tail_trunc = false;
+        append_capped_with_mode(
+            &mut tail_buf,
+            b"OLD_HEADER=abc\n",
+            10,
+            OutputCaptureMode::Tail,
+            &mut tail_trunc,
+        );
+        append_capped_with_mode(
+            &mut tail_buf,
+            b"NEW_TAIL=9",
+            10,
+            OutputCaptureMode::Tail,
+            &mut tail_trunc,
+        );
+        assert!(tail_trunc);
+        assert_eq!(tail_buf, b"NEW_TAIL=9");
+
+        // Head UTF-8 boundary truncation drops incomplete trailing char instead of emitting U+FFFD.
+        let zh = "主机名：节点一二三四";
+        let mut zh_head = Vec::new();
+        let mut zh_trunc = false;
+        append_capped_with_mode(&mut zh_head, zh.as_bytes(), 10, OutputCaptureMode::Head, &mut zh_trunc);
+        assert!(zh_trunc);
+        let decoded = bytes_to_utf8_with_mode(&zh_head, zh_trunc, OutputCaptureMode::Head);
+        assert!(!decoded.contains('\u{FFFD}'), "unexpected U+FFFD: {decoded:?}");
+        assert!(zh.starts_with(&decoded), "expected prefix of source: {decoded:?}");
+    }
+
+    #[test]
+    fn log_stream_slots_recover_from_poisoned_mutex() {
+        let pool = SshClientPool::new(1);
+        let servers = pool.log_stream_servers.clone();
+        let _ = std::panic::catch_unwind(move || {
+            let _guard = servers.lock().expect("lock");
+            panic!("intentional poison");
+        });
+        assert!(pool.log_stream_servers.is_poisoned());
+
+        let (global, server_guard) = pool
+            .acquire_log_stream_slots(42)
+            .expect("must recover from poisoned mutex");
+        drop((global, server_guard));
+
+        let remaining = pool
+            .log_stream_servers
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        assert!(remaining.is_empty());
+    }
+
+    #[test]
+    fn action_timeout_for_uses_600s_for_compose_and_120s_for_fast_actions() {
+        assert_eq!(
+            action_timeout_for(&RemoteDockerAction::ContainerRestart {
+                container: "web".to_string(),
+            }),
+            Duration::from_secs(120)
+        );
+        assert_eq!(
+            action_timeout_for(&RemoteDockerAction::ContainerLogs {
+                container: "web".to_string(),
+                tail: 100,
+            }),
+            Duration::from_secs(120)
+        );
+        assert_eq!(
+            action_timeout_for(&RemoteDockerAction::ComposeUp {
+                project_slug: "demo".to_string(),
+                compose_yaml: "services: {}".to_string(),
+            }),
+            Duration::from_secs(600)
+        );
+        assert_eq!(
+            action_timeout_for(&RemoteDockerAction::ComposeDown {
+                project_slug: "demo".to_string(),
+            }),
+            Duration::from_secs(600)
+        );
+        assert_eq!(
+            action_timeout_for(&RemoteDockerAction::ComposePull {
+                project_slug: "demo".to_string(),
+                compose_yaml: "services: {}".to_string(),
+            }),
+            Duration::from_secs(600)
+        );
     }
 }

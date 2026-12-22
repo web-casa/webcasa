@@ -216,12 +216,39 @@ impl WeeklyDigestData {
         }
     }
 
-    /// Check if any data is available for the digest
+    /// Check whether any section recorded activity for the digest window.
+    ///
+    /// Queries on an empty database still return `Some(...)` structs filled
+    /// with zeroes, so presence alone must not be treated as activity.
     pub fn has_data(&self) -> bool {
-        self.performance.is_some()
-            || self.deployments.is_some()
-            || self.errors.is_some()
-            || self.funnels.is_some()
+        let has_performance = self.performance.as_ref().is_some_and(|p| {
+            p.total_visitors > 0
+                || p.page_views > 0
+                || !p.top_pages.is_empty()
+                || !p.geographic_distribution.is_empty()
+                || !p.visitor_trend.is_empty()
+        });
+        let has_deployments = self
+            .deployments
+            .as_ref()
+            .is_some_and(|d| d.total_deployments > 0 || !d.deployment_trend.is_empty());
+        let has_errors = self.errors.as_ref().is_some_and(|e| {
+            e.total_errors > 0
+                || e.new_error_types > 0
+                || e.failed_health_checks > 0
+                || e.uptime_percentage.is_some()
+                || !e.most_common_errors.is_empty()
+                || !e.error_trend.is_empty()
+        });
+        let has_funnels = self.funnels.as_ref().is_some_and(|f| {
+            f.funnel_stats
+                .iter()
+                .any(|stat| stat.total_entries > 0 || stat.total_completions > 0)
+        });
+        has_performance
+            || has_deployments
+            || has_errors
+            || has_funnels
             || !self.projects.is_empty()
     }
 }
