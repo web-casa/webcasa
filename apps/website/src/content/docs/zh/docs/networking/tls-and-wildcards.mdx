@@ -1,0 +1,140 @@
+---
+title: 自动 HTTPS、Let's Encrypt 与泛域名证书
+description: 配置 Web.Casa 2.0 自动化 Let's Encrypt HTTP-01 与 DNS-01 泛域名（*.apps.example.com）证书、Staging 预演防限流、AES-256-GCM 加密 DNS 凭据、到期前 30 天主动续签及自定义 PEM 证书上传。
+---
+
+import { Aside, Badge, Card, CardGrid, LinkCard, Steps, TabItem, Tabs } from '@astrojs/starlight/components';
+
+Web.Casa 2.0 在单个 Rust 二进制内核中完整闭环管理 X.509 证书的全生命周期。无论你是为生产单域名（`app.example.com`）一键开启自动 HTTPS、为海量 PR 预览环境签发泛域名证书（`*.apps.example.com`），还是上传企业私有 PKI / 云厂商源站 PEM 证书，证书链都会直接热加载进 [Pingora 无锁内存 SNI 映射表](/zh/docs/networking/pingora-routing/)，无需重启网关进程，也不会中断任何存量 TLS 握手。
+
+![Web.Casa 2.0 域名与 TLS 证书管理界面：展示 Let's Encrypt 签发状态、泛域名 DNS-01 绑定与 Staging 预演开关](/product/domains-tls-zh-light.webp)
+
+## 三种证书交付模式选型
+
+| 证书获取方式 | 支持的域名范围 | 是否依赖公网开放 `80` 端口？ | 典型适用场景 |
+| :--- | :--- | :--- | :--- |
+| **ACME HTTP-01 自动签发** | 精确单域名（`example.com`、`app.example.com`） | **需要**（公网 TCP `80` 需直达 Pingora） | 直接解析至 VPS 公网 IP（如 `203.0.113.10`）的生产站点与静态门户 |
+| **ACME DNS-01 自动签发** | 泛域名（`*.apps.example.com`）及任意精确域名 | **不需要**（支持纯内网、NAT 后或封禁 80 端口环境） | 自动化 PR 预览子域名、企业内网私有服务、多租户 SaaS 动态子域名 |
+| **自定义 PEM 证书上传** | 终端证书 SAN 扩展所覆盖的全部域名 | **不需要** | 企业内部 CA 签发证书、商业 OV/EV 证书、Cloudflare Origin CA 源站证书 |
+
+## DNS 解析前置预检（DNS Preflight）
+
+Let's Encrypt 官方生产接口实施严格的失败速率限制（单账号单域名每小时最多允许 5 次验证失败）。在 DNS 记录尚未全球生效前盲目发起签发请求，极易触发长达一小时的锁定期。
+
+在发起 HTTP-01 正式挑战前，Web.Casa 会自动执行 **DNS 前置预检**：
+
+1. 向公共与权威 DNS 服务器实时查询目标域名的 `A`、`AAAA` 及 `CNAME` 解析结果。
+2. 比对解析出的目标 IP 是否与当前边缘服务器地址（例如 `203.0.113.10`）一致。
+3. 若解析尚未生效或指向了旧服务器，**域名与证书**面板会清晰提示期望的 DNS 记录值并暂缓提交 ACME 订单，从源头保护你的域名签发配额。
+
+## HTTP-01 零配置签发与到期前 30 天主动续签
+
+当 `app.example.com` 等精确域名通过 DNS 前置预检后，签发与续期全程无需人工干预：
+
+- **纯内存 ACME 挑战响应**：Pingora 在 `80` 端口直接从内存拦截并响应 `GET /.well-known/acme-challenge/{token}`，无需往业务容器内部写任何临时文件，更不会干扰你原有的容器路由规则。
+- **私钥落盘强加密**：自动生成的 ECDSA P-256 / RSA 证书私钥全程经 **AES-256-GCM**（`EncryptionService`）加密存储于本地嵌入式 Turso 数据库。
+- **提前 30 天主动续期调度**：内置定时巡检任务每日扫描证书有效期，在**距离过期还有 30 天时**（即 Let's Encrypt 90 天证书周期的第 60 天）自动触发无感续签。
+- **零断流内存热替换与异常预警**：新证书签发成功后通过 `ArcSwap` 瞬时替换 Pingora 内存证书链。若因后续 DNS 被误改导致续签受阻，系统会按指数退避策略自动重试，并提前数周在控制台顶部 **行动中心（Action Center）** 推送醒目告警。
+
+## AES-256-GCM 静态加密 DNS 服务商凭据
+
+泛域名证书（`*.apps.example.com`）按 ACME 规范必须走 **DNS-01** 验证协议：由 Web.Casa 调用 DNS 服务商 API 自动写入临时 `_acme-challenge.apps.example.com` `TXT` 记录，待权威域名服务器验证通过后自动清理该记录。
+
+### 原生支持的 DNS 服务商与最小权限建议
+
+请始终在云厂商后台创建**仅限目标域名解析读写权限的子账号或精细作用域 Token**，切勿直接填入云账号全局主密钥：
+
+| DNS 服务商 | 需填写凭据项 | 推荐最小权限范围（Least Privilege） |
+| :--- | :--- | :--- |
+| **Cloudflare** | Scoped API Token | 限定目标域名 `example.com` 的 `Zone -> DNS -> Edit` 与 `Zone -> Zone -> Read` |
+| **阿里云解析（Aliyun DNS）** | RAM 子账号 AccessKey ID + Secret | 授予 `AliyunDNSFullAccess` 或仅包含 `alidns:AddDomainRecord` / `DeleteDomainRecord` 的自定义策略 |
+| **腾讯云 DNSPod** | API 密钥对或 CAM 子账号凭据 | 限定 `dnspod:CreateRecord`、`dnspod:DeleteRecord`、`dnspod:DescribeRecordList` 权限 |
+| **AWS Route 53** | IAM Access Key ID + Secret Access Key | 限定目标 Hosted Zone 的 `route53:ChangeResourceRecordSets`、`route53:GetChange`、`route53:ListHostedZonesByName` |
+| **DigitalOcean** | Scoped Personal Access Token | 勾选 `domain:read` 与 `domain:update` 作用域 |
+| **Azure DNS / PowerDNS** | 服务主体凭据 / PowerDNS API Key | 目标资源组 DNS Zone Contributor 或对应自建权威域写权限 |
+
+<Aside type="note" title="只写脱敏保护：API 与 AI 工具永不回传明文密钥">
+  在 **设置 -> DNS 凭据** 中保存令牌的那一刻起，明文即通过 AES-256-GCM 静态加密落盘。后续无论是控制台刷新还是调用 `GET /api/dns-credentials` 接口，均仅返回凭据别名与 `has_secret: true` 布尔掩码，浏览器网络面板与 [MCP AI 诊断接口](/zh/docs/ai-mcp/tools-and-approvals/)均无法读取原始令牌。
+</Aside>
+
+## 签发 `*.apps.example.com` 泛域名证书实战
+
+拥有一张泛域名证书后，新增任何业务子域名或自动化 PR 预览环境（如 `api.apps.example.com`、`pr-42.apps.example.com`、`grafana.apps.example.com`）均可即刻启用 HTTPS，无需每次部署都重新排队申请单域名证书。
+
+<Steps>
+1. **添加泛域名 DNS 解析记录**
+
+   前往你的域名解析控制台，添加一条将 `*.apps.example.com`（如需根子域访问可同时添加 `apps.example.com`）指向 Web.Casa 服务器 IP（如 `203.0.113.10`）的 `A` 或 `AAAA` 记录。
+
+2. **录入并预检 DNS 服务商加密凭据**
+
+   在 Web.Casa 控制台进入 **域名与证书 -> DNS 凭据**，选择服务商（如 Cloudflare、阿里云或 DNSPod），填入最小权限 API 令牌并点击 **验证域名区域（Verify Zone）**。系统会先行完成一次无损的权威域读取核验，确认权限无误后再保存。
+
+3. **执行 Let's Encrypt Staging 预演签发（强烈推荐）**
+
+   新建域名 `*.apps.example.com`，关联刚刚保存的 DNS 凭据，并勾选 **Let's Encrypt Staging 预演模式**。Web.Casa 会自动写入 `_acme-challenge.apps.example.com` `TXT` 记录、等待权威 DNS 同步确认、签发测试环境证书并自动清理临时 `TXT` 记录。
+
+4. **一键升级为正式生产证书**
+
+   确认 Staging 预演状态显示已通过（`Verified`）后，点击 **签发正式生产证书（Promote to Production）**，毫秒级切换为全球浏览器受信任的正式泛域名 TLS 证书。
+</Steps>
+
+## Let's Encrypt Staging 预演模式（防触发限流）
+
+Let's Encrypt 生产环境对单个注册主域名设有**每周最多签发 50 张证书**、**相同域名集合每周最多重复签发 5 次**的硬性配额。在首次调试阿里云 RAM / AWS IAM 权限策略、配置跨域名 CNAME 验证委托或批量上线新业务域时，先走 **Staging 预演模式**具有显著工程优势：
+
+- 对接 Let's Encrypt 官方高配额测试目录（Staging Environment），真实跑通从 API 写 `TXT` 记录、权威 NS 传播等待到清理回收的完整链路。
+- 即使因 RAM 权限漏配连续调试十几次，也**零消耗正式生产环境签发配额**。
+- 状态清晰隔离：界面明确标识当前为预演证书（避免误将不可信测试根证书直接投产），验收通过后一键平滑换发正式证书。
+
+## 上传自定义 PEM 证书链
+
+如果你使用 Cloudflare Full (Strict) 15 年有效期源站证书（Origin CA）、企业内网私有 CA 证书或商业机构签发的 OV/EV 证书，可直接上传自定义 PEM 文件：
+
+<Tabs>
+  <TabItem label="控制台导入规范">
+    进入 **域名与证书 -> 添加域名 -> 自定义 PEM 证书**，分别粘贴或上传：
+
+    1. **完整证书链（Fullchain PEM）**：终端域名证书置于最上方，紧接中间 CA 证书链（`-----BEGIN CERTIFICATE-----`）。
+    2. **证书私钥（Private Key PEM）**：与终端证书公钥配对的无口令 PKCS#8（`-----BEGIN PRIVATE KEY-----`）或 EC/RSA 私钥（落盘即经 AES-256-GCM 加密）。
+  </TabItem>
+
+  <TabItem label="离线密码学校验与到期提醒">
+    在写入路由表之前，Web.Casa 会在本地纯离线完成四项严格密码学校验：
+
+    - **公私钥配对核验**：从数学签名层验证所传私钥与终端证书公钥严格匹配，彻底杜绝贴错私钥导致的握手崩溃。
+    - **SAN 域名覆盖检查**：核验目标绑定域名（如 `app.example.com` 或 `*.apps.example.com`）确实包含在证书的 `Subject Alternative Name` 扩展列表中。
+    - **证书链顺序与有效期熔断**：自动拒绝已过期或中间证书顺序颠倒的异常 PEM，并在证书到期前 **30 天、14 天与 7 天**向控制台 **行动中心** 推送轮换提醒。
+  </TabItem>
+</Tabs>
+
+```bash
+# 在本地终端核验线上域名的 TLS 1.3 证书链、有效期及 HTTP/2 ALPN 协商结果
+openssl s_client -connect app.example.com:443 -servername app.example.com -alpn h2 </dev/null 2>/dev/null \
+  | openssl x509 -noout -subject -issuer -dates -ext subjectAltName
+```
+
+## 下一步阅读
+
+<CardGrid>
+  <LinkCard
+    title="Pingora 边缘网关与路由"
+    description="深入配置 HSTS、HTTP/2 与 HTTP/3、路由级原子限流与 IP Shield 访问护盾。"
+    href="/zh/docs/networking/pingora-routing/"
+  />
+  <LinkCard
+    title="Git 仓库与 PR 预览环境部署"
+    description="将 *.apps.example.com 泛域名证书与自动化分支预览部署无缝结合。"
+    href="/zh/docs/deployments/git-and-dockerfile/"
+  />
+  <LinkCard
+    title="平台安全加固指南"
+    description="为 Web.Casa 管理控制台绑定受信任 HTTPS 域名并配置可信代理边界。"
+    href="/zh/docs/operations/security-hardening/"
+  />
+  <LinkCard
+    title="CLI 命令、环境变量与排障参考"
+    description="快速排查 DNS 传播延迟、云安全组 80/443 端口拦截与 ACME 挑战日志。"
+    href="/zh/docs/reference/cli-env-and-troubleshooting/"
+  />
+</CardGrid>

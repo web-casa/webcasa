@@ -1,0 +1,261 @@
+---
+title: Connecting Claude Code, Codex & Cursor to /mcp
+description: Connect Claude Code, OpenAI Codex, and Cursor directly to the built-in Web.Casa 2.0 Streamable HTTP /mcp endpoint using project-scoped, least-privilege tokens.
+---
+
+import { Aside, Badge, Card, CardGrid, LinkCard, Steps, TabItem, Tabs } from '@astrojs/starlight/components';
+
+Web.Casa 2.0 embeds a native Model Context Protocol (MCP) server inside the single Rust binary at `/mcp`. Instead of installing external Node.js or Python wrapper scripts or handing raw SSH private keys to autonomous coding agents, your team connects **Claude Code**, **OpenAI Codex**, or **Cursor / Windsurf** directly over **Streamable HTTP** with project-scoped RBAC tokens.
+
+![Web.Casa 2.0 MCP AI Operations Console](/product/mcp-ops-en-light.webp)
+
+## Architecture Overview
+
+Unlike external bridge servers that translate CLI calls into shell sessions, Web.Casa implements the MCP transport natively inside `crates/webcasa-mcp`:
+
+<CardGrid>
+  <Card title="Built-in Streamable HTTP" icon="rocket">
+    Served directly from the control plane at `/mcp` over a single stateless/session-aware HTTP endpoint. No local stdio wrapper binary or sidecar container is required on developer laptops.
+  </Card>
+  <Card title="Project-Scoped Least Privilege" icon="approve-check-circle">
+    Every MCP API token binds to explicit project scopes and role permissions (`Read`, `Diagnose`, or `Propose`), blocking cross-project lateral movement with HTTP `403` Problem responses.
+  </Card>
+  <Card title="One-Time Token Minting" icon="setting">
+    Tokens are minted with `Cache-Control: no-store`, displayed in plaintext exactly once, and stored only as cryptographic hashes alongside AES-256-GCM protected metadata.
+  </Card>
+  <Card title="Non-Bypassable Human Gate" icon="warning">
+    Read and diagnostic tools return secret-scrubbed telemetry immediately, while remote SSH or destructive proposals queue in Action Center for human approval.
+  </Card>
+</CardGrid>
+
+## Enabling `/mcp` and Choosing a Transport Topology
+
+By default, the Web.Casa 2.0 console and its `/mcp` endpoint listen on `127.0.0.1:3000` so a fresh Linux host never exposes its control plane to the public internet unauthenticated. You can connect AI coding clients using two supported network topologies:
+
+| Topology | Endpoint URL | Best For | Transport Security |
+| :--- | :--- | :--- | :--- |
+| **Local SSH Loopback Tunnel** | `http://127.0.0.1:3000/mcp` | Solo engineers, small teams, zero public control-plane attack surface | Encrypted end-to-end by SSH (`ed25519`); port `3000` stays closed on public firewall |
+| **HTTPS Reverse Proxy Domain** | `https://ops.example.com/mcp` | Multi-developer teams, cloud workspaces, persistent CI diagnostic agents | Automated Let's Encrypt TLS 1.3 via Pingora + Trusted Proxy CIDR + IP Access Control |
+
+<Aside type="tip" title="Verify /mcp is enabled">
+Open **Platform Settings -> AI & MCP Operations** in the console and confirm **Streamable HTTP `/mcp` Listener** shows <Badge text="Active" variant="success" />. You can disable `/mcp` globally at any time with a single toggle without revoking stored tokens; when disabled, `/mcp` immediately rejects requests with RFC 7807 `503 Service Unavailable`.
+</Aside>
+
+## Minting a Least-Privilege Project-Scoped Token
+
+Never share an interactive administrator session cookie or an unrestricted wildcard API key with a coding agent. Mint a dedicated MCP token per developer workstation and per repository or project.
+
+<Steps>
+1. **Open the MCP Tokens view**
+
+   Sign in to the Web.Casa console as an operator with `ApiKeysCreate` permission, then navigate to **Settings -> AI & MCP -> Access Tokens** (or open a specific project and choose **Project Settings -> MCP Tokens**).
+
+2. **Scope the token to specific projects and capabilities**
+
+   Click **Mint MCP Token** and configure the minimum scope required for your coding agent:
+   - **Token Label**: Descriptive workstation and project identifier, such as `cursor-billing-api-laptop`.
+   - **Project Scope**: Select a single project (for example, `billing-api`) rather than `All Projects` so an agent working in one repository cannot query unrelated workloads.
+   - **Capability Tier**:
+     - `Read & Diagnose` (recommended default): Grants server/project inspection, health checks, deploy plan previews, and Turso vector incident search.
+     - `Diagnose + Propose Actions`: Adds permission to record operational postmortems and submit SSH action proposals into Action Center (still requires human approval before execution).
+   - **Expiration**: Set a bounded TTL (`7d`, `30d`, or `90d`) so stale laptop configs expire automatically.
+
+3. **Copy the one-time secret immediately**
+
+   When you submit the form, the server responds with `Cache-Control: no-store` and displays the token (`wc_mcp_live_xxxxxxxxxxxx`) **once**. Web.Casa stores only a salted cryptographic digest and a short prefix (`wc_mcp_live_xxxx...`) for audit correlation; if lost, revoke the old entry and mint a replacement.
+
+4. **Verify connectivity with a dry-run handshake**
+
+   Before configuring your IDE, test the token against `/mcp` using `curl`:
+
+   ```bash
+   curl -fsS -X POST http://127.0.0.1:3000/mcp \
+     -H "Authorization: Bearer wc_mcp_live_xxxxxxxxxxxx" \
+     -H "Content-Type: application/json" \
+     -H "Accept: application/json, text/event-stream" \
+     -d '{
+       "jsonrpc": "2.0",
+       "id": 1,
+       "method": "initialize",
+       "params": {
+         "protocolVersion": "2025-03-26",
+         "capabilities": {},
+         "clientInfo": { "name": "cli-smoke-test", "version": "1.0.0" }
+       }
+     }'
+   ```
+</Steps>
+
+<Aside type="caution" title="Store tokens outside version control">
+Never commit `wc_mcp_live_xxxxxxxxxxxx` into `.mcp.json` or repository dotfiles unless interpolated from a local environment variable (`$WEBCASA_MCP_TOKEN`). Add `.cursor/mcp.json` to `.gitignore` when embedding literal tokens.
+</Aside>
+
+## Client Configurations: Local SSH Loopback Tunnel
+
+If your Web.Casa control plane remains safely bound to `127.0.0.1:3000` on `203.0.113.10`, open a local port-forward tunnel from your developer workstation first:
+
+```bash
+ssh -N -L 3000:127.0.0.1:3000 ubuntu@203.0.113.10
+```
+
+While the SSH tunnel is active, configure your AI coding client against `http://127.0.0.1:3000/mcp`:
+
+<Tabs syncKey="mcp-client">
+  <TabItem label="Claude Code">
+    Register the Streamable HTTP server scoped to your current project or user profile using `claude mcp add`:
+
+    ```bash
+    export WEBCASA_MCP_TOKEN="wc_mcp_live_xxxxxxxxxxxx"
+
+    claude mcp add --transport http webcasa http://127.0.0.1:3000/mcp \
+      --header "Authorization: Bearer ${WEBCASA_MCP_TOKEN}"
+    ```
+
+    Verify the server handshake and discovered 8 tools inside Claude Code:
+
+    ```bash
+    claude mcp list
+    # Inside an interactive Claude Code session:
+    # /mcp
+    ```
+  </TabItem>
+
+  <TabItem label="OpenAI Codex">
+    Add a `[mcp_servers.webcasa]` block to `~/.codex/config.toml`. Codex reads the bearer token from your shell environment variable so secrets stay out of plain config files where desired, or via `http_headers`:
+
+    ```toml
+    # ~/.codex/config.toml
+    [mcp_servers.webcasa]
+    url = "http://127.0.0.1:3000/mcp"
+    bearer_token_env_var = "WEBCASA_MCP_TOKEN"
+    startup_timeout_sec = 15
+    tool_timeout_sec = 60
+    ```
+
+    Export your token before launching `codex`:
+
+    ```bash
+    export WEBCASA_MCP_TOKEN="wc_mcp_live_xxxxxxxxxxxx"
+    codex
+    ```
+  </TabItem>
+
+  <TabItem label="Cursor & Windsurf">
+    Create `.cursor/mcp.json` (workspace-scoped, gitignored) or `~/.cursor/mcp.json` (global) using the Streamable HTTP `url` and `headers` schema. Windsurf uses the same structure in `~/.codeium/windsurf/mcp_config.json`:
+
+    ```json
+    {
+      "mcpServers": {
+        "webcasa": {
+          "url": "http://127.0.0.1:3000/mcp",
+          "headers": {
+            "Authorization": "Bearer wc_mcp_live_xxxxxxxxxxxx"
+          }
+        }
+      }
+    }
+    ```
+
+    Open **Cursor Settings -> Tools & MCP** and confirm `webcasa` shows a green indicator with 8 tools registered.
+  </TabItem>
+</Tabs>
+
+## Client Configurations: Behind an HTTPS Reverse Proxy
+
+When multiple engineers or remote cloud IDEs connect without maintaining individual SSH tunnels, expose the Web.Casa console on a dedicated administrative domain such as `https://ops.example.com` fronted by TLS 1.3, Trusted Proxy CIDRs, and IP allowlists (see [Production Security Hardening](/en/docs/operations/security-hardening/)).
+
+<Aside type="note" title="SSE and Streamable HTTP proxy buffering">
+Web.Casa's built-in Pingora gateway handles `/mcp` streaming out of the box with zero extra tuning. If you place an external upstream proxy or WAF (such as Cloudflare or Nginx) in front of `ops.example.com`, disable response buffering on `/mcp` and keep idle read timeouts at `120s` or higher so long-running diagnostic checks do not truncate mid-stream.
+</Aside>
+
+<Tabs syncKey="mcp-client">
+  <TabItem label="Claude Code">
+    Point `claude mcp add` to your HTTPS control-plane URL:
+
+    ```bash
+    export WEBCASA_MCP_TOKEN="wc_mcp_live_xxxxxxxxxxxx"
+
+    claude mcp add --transport http webcasa-prod https://ops.example.com/mcp \
+      --header "Authorization: Bearer ${WEBCASA_MCP_TOKEN}"
+    ```
+
+    If your team commits a shared `.mcp.json` in the repository root, interpolate the token via environment expansion so every developer uses their own auditable credential:
+
+    ```json
+    {
+      "mcpServers": {
+        "webcasa-prod": {
+          "type": "http",
+          "url": "https://ops.example.com/mcp",
+          "headers": {
+            "Authorization": "Bearer ${WEBCASA_MCP_TOKEN}"
+          }
+        }
+      }
+    }
+    ```
+  </TabItem>
+
+  <TabItem label="OpenAI Codex">
+    Configure `~/.codex/config.toml` against your HTTPS endpoint:
+
+    ```toml
+    # ~/.codex/config.toml
+    [mcp_servers.webcasa_prod]
+    url = "https://ops.example.com/mcp"
+    bearer_token_env_var = "WEBCASA_MCP_TOKEN"
+    startup_timeout_sec = 15
+    tool_timeout_sec = 90
+    ```
+
+    If you also pass custom edge access headers (for example, Zero Trust service tokens), attach `env_http_headers` alongside `bearer_token_env_var`:
+
+    ```toml
+    [mcp_servers.webcasa_prod.env_http_headers]
+    "X-Ops-Client-Id" = "OPS_EDGE_CLIENT_ID"
+    ```
+  </TabItem>
+
+  <TabItem label="Cursor & Windsurf">
+    Configure `.cursor/mcp.json` (or `~/.codeium/windsurf/mcp_config.json`) against `https://ops.example.com/mcp`:
+
+    ```json
+    {
+      "mcpServers": {
+        "webcasa-prod": {
+          "url": "https://ops.example.com/mcp",
+          "headers": {
+            "Authorization": "Bearer wc_mcp_live_xxxxxxxxxxxx"
+          }
+        }
+      }
+    }
+    ```
+  </TabItem>
+</Tabs>
+
+## Auditing and Revoking MCP Sessions
+
+Every `/mcp` tool invocation writes a structured audit entry in the embedded Turso database containing:
+
+- Token ID and display prefix (`wc_mcp_live_xxxx`)
+- Source client IP (resolved accurately via Trusted Proxy CIDR validation)
+- Invoked MCP tool name, target `project_id` or `server_id`, and execution latency
+- Decision outcome (`allowed`, `denied_rbac`, or `queued_for_human_approval`)
+
+To rotate or revoke a compromised laptop token immediately, open **Settings -> AI & MCP -> Access Tokens** and click **Revoke**. In-flight and subsequent `/mcp` calls with that token fail immediately with HTTP `401 Unauthorized`.
+
+## Next Steps
+
+<CardGrid>
+  <LinkCard
+    title="8 Built-in MCP Tools & Human Approval Gate"
+    description="Inspect every tool schema, automatic secret scrubbing rules, Turso F32_BLOB(384) vector memory, and Action Center sign-off."
+    href="/en/docs/ai-mcp/tools-and-approvals/"
+  />
+  <LinkCard
+    title="Projects & RBAC Permissions"
+    description="Understand how project scopes and role permissions isolate workloads across operators and API tokens."
+    href="/en/docs/concepts/projects-and-rbac/"
+  />
+</CardGrid>

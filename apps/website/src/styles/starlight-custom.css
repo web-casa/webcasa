@@ -1,0 +1,737 @@
+/* SPDX-FileCopyrightText: 2024-2026 Temps Contributors */
+/* SPDX-License-Identifier: MIT OR Apache-2.0 */
+
+/*
+ * Web.Casa 2.0 Starlight Documentation Theme (Atelier Light + Atelier Dark)
+ * STRICT ISOLATION RULE: Never import global.css or tailwindcss here so Tailwind Preflight
+ * never resets Starlight's Markdown typography, tables, Steps, Tabs, or Expressive Code.
+ */
+@import '@fontsource-variable/geist';
+@import '@fontsource-variable/geist-mono';
+@import '@fontsource-variable/newsreader';
+
+:root {
+  --sl-font: 'Geist Variable', 'PingFang SC', 'HarmonyOS Sans SC', 'Noto Sans CJK SC',
+    'Microsoft YaHei', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  --sl-font-mono: 'Geist Mono Variable', ui-monospace, SFMono-Regular, Menlo, Monaco,
+    Consolas, monospace;
+  --sl-content-width: 50rem;
+  --sl-sidebar-width: 17.25rem;
+  --sl-nav-height: 4.25rem;
+  --sl-menu-button-size: 2.25rem;
+  --sl-text-base: 0.9375rem; /* 15px crisp editorial docs size */
+  --sl-line-height: 1.72;
+}
+
+@media (min-width: 50em) {
+  :root {
+    --sl-nav-height: 4.25rem;
+  }
+}
+
+/* Dark theme - Atelier Graphite Night + Cobalt */
+:root,
+:root[data-theme='dark'] {
+  --sl-color-accent-low: rgba(91, 120, 255, 0.14);
+  --sl-color-accent: #5b78ff;
+  --sl-color-accent-high: #b8c6ff;
+  --sl-color-white: #f3f5f9;
+  --sl-color-gray-1: #e1e5ef;
+  --sl-color-gray-2: #b9c0cf;
+  --sl-color-gray-3: #8790a3;
+  --sl-color-gray-4: #4d5566;
+  --sl-color-gray-5: #232834;
+  --sl-color-gray-6: #161a23;
+  --sl-color-black: #0f1116;
+  --sl-color-bg: #0f1116;
+  --sl-color-bg-nav: rgba(15, 17, 22, 0.88);
+  --sl-color-bg-sidebar: #0c0e13;
+  --sl-color-bg-inline-code: rgba(243, 245, 249, 0.08);
+  --sl-color-hairline-light: rgba(243, 245, 249, 0.07);
+  --sl-color-hairline: rgba(243, 245, 249, 0.1);
+  --sl-color-hairline-shade: rgba(243, 245, 249, 0.07);
+  --sl-color-text-accent: #829bff;
+
+  /* Surface & component tokens (Dark) */
+  --wc-doc-card-bg: #141821;
+  --wc-doc-card-hover-bg: #181d28;
+  --wc-doc-card-border: rgba(243, 245, 249, 0.09);
+  --wc-doc-card-hover-border: rgba(130, 155, 255, 0.35);
+  --wc-doc-icon-bg: rgba(91, 120, 255, 0.12);
+  --wc-doc-icon-fg: #93a8ff;
+  --wc-doc-sidebar-active-bg: rgba(91, 120, 255, 0.14);
+  --wc-doc-sidebar-active-fg: #a8b9ff;
+  --wc-doc-code-inline-fg: #e6ebf5;
+  --wc-doc-shadow: 0 14px 36px -18px rgba(0, 0, 0, 0.65);
+  --wc-doc-hero-glow-color: rgba(91, 120, 255, 0.14);
+  --wc-doc-grid-line: rgba(243, 245, 249, 0.035);
+  --wc-doc-tab-rail-bg: rgba(243, 245, 249, 0.05);
+  --wc-doc-tab-active-bg: #1d2230;
+  --wc-doc-step-ring: rgba(91, 120, 255, 0.2);
+
+  /* Unified 68px Header tokens (Dark) */
+  --wc-nav-border: rgba(243, 245, 249, 0.08);
+  --wc-nav-ink: #f3f5f9;
+  --wc-nav-muted: #c6cddb;
+  --wc-nav-sub: #9ea6b8;
+  --wc-nav-active: #7a93ff;
+  --wc-nav-hover-bg: rgba(243, 245, 249, 0.07);
+  --wc-nav-pill-bg: rgba(22, 25, 33, 0.88);
+  --wc-nav-pill-border: rgba(243, 245, 249, 0.12);
+  --wc-nav-kbd-bg: rgba(243, 245, 249, 0.08);
+  --wc-cta-bg: #f3f5f9;
+  --wc-cta-bg-hover: #ffffff;
+  --wc-cta-text: #15171c;
+  --wc-cta-bolt: #3b5bfd;
+}
+
+/* Light theme - Pure White Reading Canvas + Soft Atelier Sidebar + Cobalt */
+:root[data-theme='light'] {
+  --sl-color-accent-low: rgba(59, 91, 253, 0.08);
+  --sl-color-accent: #3b5bfd;
+  --sl-color-accent-high: #1d35a8;
+  --sl-color-white: #14171f;
+  --sl-color-gray-1: #1f2430;
+  --sl-color-gray-2: #4b5263;
+  --sl-color-gray-3: #687082;
+  --sl-color-gray-4: #949cb0;
+  --sl-color-gray-5: #e4e7ef;
+  --sl-color-gray-6: #f5f7fa;
+  --sl-color-gray-7: #f8f9fb;
+  --sl-color-black: #ffffff;
+  --sl-color-bg: #ffffff;
+  --sl-color-bg-nav: rgba(255, 255, 255, 0.88);
+  --sl-color-bg-sidebar: #f8f9fb;
+  --sl-color-bg-inline-code: #f1f3f8;
+  --sl-color-hairline-light: #edf0f5;
+  --sl-color-hairline: #e4e7ef;
+  --sl-color-hairline-shade: rgba(20, 23, 31, 0.06);
+  --sl-color-text-accent: #3352ed;
+
+  /* Surface & component tokens (Light) */
+  --wc-doc-card-bg: #ffffff;
+  --wc-doc-card-hover-bg: #fafbff;
+  --wc-doc-card-border: #e6e9f0;
+  --wc-doc-card-hover-border: #c5d0fe;
+  --wc-doc-icon-bg: #f2f4fa;
+  --wc-doc-icon-fg: #3352ed;
+  --wc-doc-sidebar-active-bg: rgba(59, 91, 253, 0.085);
+  --wc-doc-sidebar-active-fg: #2b49de;
+  --wc-doc-code-inline-fg: #1f2430;
+  --wc-doc-shadow: 0 14px 32px -18px rgba(15, 23, 42, 0.18);
+  --wc-doc-hero-glow-color: rgba(59, 91, 253, 0.075);
+  --wc-doc-grid-line: rgba(20, 23, 31, 0.032);
+  --wc-doc-tab-rail-bg: #f3f5f9;
+  --wc-doc-tab-active-bg: #ffffff;
+  --wc-doc-step-ring: rgba(59, 91, 253, 0.14);
+
+  /* Unified 68px Header tokens (Light) */
+  --wc-nav-border: rgba(20, 23, 31, 0.07);
+  --wc-nav-ink: #14171f;
+  --wc-nav-muted: #3a3f4b;
+  --wc-nav-sub: #586070;
+  --wc-nav-active: #3b5bfd;
+  --wc-nav-hover-bg: rgba(20, 23, 31, 0.045);
+  --wc-nav-pill-bg: #ffffff;
+  --wc-nav-pill-border: rgba(20, 23, 31, 0.1);
+  --wc-nav-kbd-bg: #f1f3f7;
+  --wc-cta-bg: #14171f;
+  --wc-cta-bg-hover: #272b35;
+  --wc-cta-text: #ffffff;
+  --wc-cta-bolt: #8ea2ff;
+}
+
+/* ==========================================================================
+ * 1. Header & Search Bar
+ * ========================================================================== */
+header.header {
+  padding: 0 !important;
+  border-bottom: 1px solid var(--wc-nav-border) !important;
+  background-color: var(--sl-color-bg-nav) !important;
+  -webkit-backdrop-filter: blur(20px);
+  backdrop-filter: blur(20px);
+}
+
+button.sl-menu-button {
+  inset-inline-end: 1rem !important;
+  border-radius: 9px !important;
+  border: 1px solid var(--wc-nav-pill-border) !important;
+  background-color: var(--wc-nav-pill-bg) !important;
+  color: var(--wc-nav-ink) !important;
+  box-shadow: none !important;
+}
+
+.wc-search-slot site-search button[data-open-modal] {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.42rem;
+  height: 2.125rem;
+  width: 2.125rem;
+  padding: 0;
+  border-radius: 9px;
+  border: 1px solid var(--wc-nav-pill-border);
+  background-color: var(--wc-nav-pill-bg);
+  color: var(--wc-nav-sub);
+  font-size: 13px;
+  font-weight: 500;
+  transition: border-color 0.15s ease, color 0.15s ease, background-color 0.15s ease;
+}
+
+.wc-search-slot site-search button[data-open-modal]:hover {
+  border-color: var(--wc-nav-sub);
+  color: var(--wc-nav-ink);
+}
+
+.wc-search-slot site-search button[data-open-modal] svg {
+  width: 0.95rem;
+  height: 0.95rem;
+  flex-shrink: 0;
+}
+
+@media (max-width: 63.999rem) {
+  .wc-search-slot site-search button[data-open-modal] > span,
+  .wc-search-slot site-search button[data-open-modal] > kbd {
+    display: none !important;
+  }
+}
+
+@media (min-width: 64rem) {
+  .wc-search-slot site-search button[data-open-modal] {
+    width: auto;
+    max-width: none;
+    padding-inline: 0.68rem 0.5rem;
+  }
+
+  .wc-search-slot site-search button[data-open-modal] > kbd {
+    margin-inline-start: 0.2rem;
+    padding: 0.1rem 0.35rem;
+    border-radius: 5px;
+    background-color: var(--wc-nav-kbd-bg);
+    color: var(--wc-nav-sub);
+    font-family: var(--sl-font-mono);
+    font-size: 11px;
+  }
+}
+
+/* ==========================================================================
+ * 2. Sidebar & Right TOC — Linear / Vercel / Fumadocs Minimalism
+ * ========================================================================== */
+.sidebar-pane {
+  border-inline-end: 1px solid var(--sl-color-hairline-light) !important;
+}
+
+.sidebar-content {
+  padding: 1.15rem 0.85rem 2.5rem !important;
+}
+
+.sidebar-content summary {
+  padding: 0.38rem 0.6rem;
+  border-radius: 7px;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--sl-color-white);
+}
+
+.sidebar-content .top-level > li + li {
+  margin-top: 0.9rem;
+}
+
+.sidebar-content ul ul {
+  margin-top: 0.2rem;
+  padding-inline-start: 0.55rem;
+  border-inline-start: 1px solid var(--sl-color-hairline-light);
+  margin-inline-start: 0.65rem;
+}
+
+.sidebar-content a {
+  padding: 0.36rem 0.65rem !important;
+  border-radius: 7px !important;
+  font-size: 0.845rem !important;
+  line-height: 1.45 !important;
+  color: var(--sl-color-gray-2);
+  transition: background-color 0.14s ease, color 0.14s ease;
+}
+
+.sidebar-content a:hover {
+  background-color: var(--wc-nav-hover-bg);
+  color: var(--sl-color-white);
+}
+
+/* Replace harsh solid-blue Starlight pill with refined soft-tint cobalt pill */
+.sidebar-content a[aria-current='page'],
+.sidebar-content a[aria-current='page']:hover,
+.sidebar-content a[aria-current='page']:focus {
+  background-color: var(--wc-doc-sidebar-active-bg) !important;
+  color: var(--wc-doc-sidebar-active-fg) !important;
+  font-weight: 600 !important;
+}
+
+/* Right Table of Contents */
+.right-sidebar {
+  border-inline-start: 1px solid var(--sl-color-hairline-light) !important;
+}
+
+.right-sidebar-panel {
+  padding-top: 1.5rem !important;
+}
+
+.right-sidebar-panel h2 {
+  font-size: 0.75rem !important;
+  font-weight: 600 !important;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--sl-color-gray-3) !important;
+  margin-bottom: 0.65rem !important;
+}
+
+starlight-toc a {
+  font-size: 0.8125rem !important;
+  line-height: 1.45 !important;
+  padding: 0.26rem 0.65rem !important;
+  border-inline-start: 1.5px solid var(--sl-color-hairline-light);
+  color: var(--sl-color-gray-3);
+  transition: color 0.14s ease, border-color 0.14s ease;
+}
+
+starlight-toc a:hover {
+  color: var(--sl-color-white);
+}
+
+starlight-toc a[aria-current='true'] {
+  color: var(--wc-doc-sidebar-active-fg) !important;
+  border-inline-start-color: var(--sl-color-accent) !important;
+  font-weight: 550 !important;
+}
+
+/* ==========================================================================
+ * 3. Typography & Reading Rhythm
+ * ========================================================================== */
+.content-panel {
+  padding-inline: clamp(1.25rem, 3.2vw, 2.75rem) !important;
+  border-top: none !important;
+}
+
+.content-panel + .content-panel {
+  padding-top: 0.5rem !important;
+}
+
+.sl-markdown-content {
+  font-size: var(--sl-text-base);
+  line-height: var(--sl-line-height);
+  color: var(--sl-color-gray-1);
+}
+
+.sl-markdown-content h1,
+.content-panel h1 {
+  font-size: clamp(1.5rem, 2.6vw, 2rem) !important;
+  font-weight: 680 !important;
+  letter-spacing: -0.028em !important;
+  line-height: 1.24 !important;
+  text-wrap: balance;
+  color: var(--sl-color-white);
+}
+
+.sl-markdown-content h2 {
+  font-size: 1.32rem !important;
+  font-weight: 640 !important;
+  letter-spacing: -0.02em !important;
+  line-height: 1.32 !important;
+  margin-top: 2.5rem !important;
+  margin-bottom: 0.85rem !important;
+  padding-bottom: 0.5rem;
+  border-bottom: 1px solid var(--sl-color-hairline-light);
+  text-wrap: balance;
+  color: var(--sl-color-white);
+}
+
+.sl-markdown-content h3 {
+  font-size: 1.06rem !important;
+  font-weight: 620 !important;
+  letter-spacing: -0.014em !important;
+  line-height: 1.4 !important;
+  margin-top: 1.75rem !important;
+  text-wrap: balance;
+  color: var(--sl-color-white);
+}
+
+.sl-markdown-content p {
+  color: var(--sl-color-gray-2);
+  text-wrap: pretty;
+}
+
+.sl-markdown-content strong {
+  color: var(--sl-color-white);
+  font-weight: 600;
+}
+
+.sl-markdown-content hr {
+  border-bottom-color: var(--sl-color-hairline-light);
+  margin: 2rem 0;
+}
+
+/* Subtle, borderless inline code — no noisy gray boxes breaking reading flow */
+.sl-markdown-content code:not(pre code) {
+  border-radius: 0.34rem;
+  padding: 0.12rem 0.38rem;
+  font-size: 0.84em;
+  font-weight: 480;
+  background-color: var(--sl-color-bg-inline-code);
+  color: var(--wc-doc-code-inline-fg);
+  border: none;
+}
+
+/* ==========================================================================
+ * 4. Cards & LinkCards — Monochrome Atelier Polish (No Rainbow Boxes)
+ * ========================================================================== */
+.sl-markdown-content .card-grid {
+  gap: 0.875rem !important;
+  margin-top: 1.25rem !important;
+  margin-bottom: 1.5rem !important;
+}
+
+.sl-markdown-content .card {
+  background-color: var(--wc-doc-card-bg) !important;
+  border: 1px solid var(--wc-doc-card-border) !important;
+  border-radius: 12px !important;
+  padding: 1.15rem 1.25rem !important;
+  gap: 0.65rem !important;
+  transition: border-color 0.16s ease, box-shadow 0.16s ease, background-color 0.16s ease;
+}
+
+.sl-markdown-content .card:hover {
+  border-color: var(--wc-doc-card-hover-border) !important;
+  background-color: var(--wc-doc-card-hover-bg) !important;
+  box-shadow: var(--wc-doc-shadow);
+}
+
+/* Override Starlight's 4-color rainbow icon boxes with unified Atelier cobalt-tinted badge */
+.sl-markdown-content .card .title {
+  gap: 0.65rem !important;
+  font-size: 0.95rem !important;
+  font-weight: 620 !important;
+  line-height: 1.38 !important;
+  letter-spacing: -0.012em;
+  color: var(--sl-color-white) !important;
+  align-items: center !important;
+}
+
+.sl-markdown-content .card .icon {
+  background-color: var(--wc-doc-icon-bg) !important;
+  border: 1px solid var(--wc-doc-card-border) !important;
+  color: var(--wc-doc-icon-fg) !important;
+  border-radius: 8px !important;
+  padding: 0.3rem !important;
+  width: 1.9rem !important;
+  height: 1.9rem !important;
+  flex-shrink: 0;
+}
+
+.sl-markdown-content .card .body {
+  font-size: 0.855rem !important;
+  line-height: 1.62 !important;
+  color: var(--sl-color-gray-2) !important;
+}
+
+.sl-markdown-content .card .body p {
+  font-size: inherit;
+  line-height: inherit;
+}
+
+/* LinkCard polish */
+.sl-markdown-content .sl-link-card {
+  background-color: var(--wc-doc-card-bg) !important;
+  border: 1px solid var(--wc-doc-card-border) !important;
+  border-radius: 12px !important;
+  padding: 1rem 1.15rem !important;
+  box-shadow: none !important;
+  transition: border-color 0.16s ease, box-shadow 0.16s ease, transform 0.16s ease,
+    background-color 0.16s ease;
+}
+
+.sl-markdown-content .sl-link-card:hover {
+  border-color: var(--wc-doc-card-hover-border) !important;
+  background-color: var(--wc-doc-card-hover-bg) !important;
+  box-shadow: var(--wc-doc-shadow) !important;
+  transform: translateY(-1px);
+}
+
+.sl-markdown-content .sl-link-card .title {
+  font-size: 0.94rem !important;
+  font-weight: 620 !important;
+  color: var(--sl-color-white) !important;
+}
+
+.sl-markdown-content .sl-link-card .description {
+  font-size: 0.84rem !important;
+  line-height: 1.55 !important;
+  color: var(--sl-color-gray-3) !important;
+}
+
+.sl-markdown-content .sl-link-card .icon {
+  color: var(--sl-color-gray-3);
+  transition: color 0.15s ease, transform 0.15s ease;
+}
+
+.sl-markdown-content .sl-link-card:hover .icon {
+  color: var(--sl-color-accent);
+  transform: translateX(2px);
+}
+
+/* ==========================================================================
+ * 5. Aside Callouts, Tabs, Steps, Blockquote, Badges & Expressive Code
+ * ========================================================================== */
+.sl-markdown-content blockquote {
+  border-inline-start: 2.5px solid var(--sl-color-accent) !important;
+  background: var(--wc-doc-sidebar-active-bg);
+  border-radius: 0 10px 10px 0;
+  padding: 0.75rem 1.1rem !important;
+  color: var(--sl-color-gray-1);
+}
+
+.sl-markdown-content .starlight-aside {
+  border-radius: 12px !important;
+  border: 1px solid var(--sl-color-hairline) !important;
+  border-inline-start-width: 3px !important;
+  padding: 0.95rem 1.15rem !important;
+  font-size: 0.875rem !important;
+}
+
+.sl-markdown-content .starlight-aside__title {
+  font-size: 0.875rem !important;
+  font-weight: 620 !important;
+}
+
+/* Modern Segmented Pill Tabs */
+.sl-markdown-content starlight-tabs [role='tablist'] {
+  display: inline-flex !important;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  padding: 0.25rem !important;
+  border-bottom: none !important;
+  border-radius: 10px;
+  background: var(--wc-doc-tab-rail-bg);
+  border: 1px solid var(--sl-color-hairline-light);
+}
+
+.sl-markdown-content starlight-tabs [role='tab'] {
+  font-size: 0.82rem !important;
+  font-weight: 500;
+  padding: 0.36rem 0.78rem !important;
+  border-radius: 7px !important;
+  border: none !important;
+  margin-bottom: 0 !important;
+  color: var(--sl-color-gray-3);
+  transition: background-color 0.16s ease, color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.sl-markdown-content starlight-tabs [role='tab']:hover {
+  color: var(--sl-color-white);
+}
+
+.sl-markdown-content starlight-tabs [role='tab'][aria-selected='true'] {
+  background: var(--wc-doc-tab-active-bg) !important;
+  color: var(--sl-color-white) !important;
+  font-weight: 600 !important;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08), 0 0 0 1px var(--sl-color-hairline-light);
+}
+
+/* Refined Double-Ring Cobalt Steps */
+.sl-markdown-content .sl-steps > li::before {
+  background-color: var(--wc-doc-card-bg) !important;
+  color: var(--wc-doc-sidebar-active-fg) !important;
+  font-weight: 650 !important;
+  font-family: var(--sl-font-mono);
+  font-size: 0.78rem !important;
+  box-shadow:
+    inset 0 0 0 1.5px var(--sl-color-accent),
+    0 0 0 4px var(--wc-doc-step-ring) !important;
+}
+
+.sl-markdown-content .sl-steps > li::after {
+  background-color: var(--sl-color-hairline) !important;
+}
+
+.sl-markdown-content .expressive-code {
+  margin-block: 1.15rem !important;
+}
+
+.sl-markdown-content .expressive-code .frame {
+  border-radius: 11px !important;
+  overflow: hidden;
+  border: 1px solid var(--wc-doc-card-border);
+  box-shadow: 0 8px 24px -18px rgba(15, 23, 42, 0.22) !important;
+}
+
+.sl-markdown-content .expressive-code .frame.is-terminal .header {
+  border-bottom: 1px solid var(--sl-color-hairline-light) !important;
+}
+
+.sl-markdown-content .expressive-code .frame.is-terminal .header::before {
+  opacity: 0.55 !important;
+}
+
+.sl-markdown-content .sl-badge {
+  border-radius: 999px !important;
+  font-size: 0.72rem !important;
+  font-weight: 550 !important;
+  padding: 0.15rem 0.55rem !important;
+}
+
+/* ==========================================================================
+ * 6. Product & Quick Start Screenshots + Click-to-Zoom Lightbox
+ * ========================================================================== */
+.sl-markdown-content img[src^='/product/'],
+.sl-markdown-content img[src^='/docs/'] {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin: 1.35rem 0 1.65rem;
+  border-radius: 12px;
+  border: 1px solid var(--wc-doc-card-border);
+  box-shadow: var(--wc-doc-shadow);
+  cursor: zoom-in;
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 0.2s ease,
+    box-shadow 0.22s ease;
+}
+
+.sl-markdown-content img[src^='/product/']:hover,
+.sl-markdown-content img[src^='/docs/']:hover {
+  border-color: var(--wc-doc-card-hover-border);
+  transform: translateY(-1px);
+  box-shadow: 0 20px 44px -22px rgba(15, 23, 42, 0.28);
+}
+
+.wc-lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2rem;
+  background: rgba(10, 12, 18, 0.82);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.wc-lightbox.is-open {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.wc-lightbox-close {
+  position: fixed;
+  top: 1.25rem;
+  right: 1.25rem;
+  width: 2.4rem;
+  height: 2.4rem;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: rgba(20, 23, 31, 0.75);
+  color: #ffffff;
+  font-size: 1.4rem;
+  line-height: 1;
+  cursor: pointer;
+  transition: background-color 0.15s ease, transform 0.15s ease;
+}
+
+.wc-lightbox-close:hover {
+  background: rgba(59, 91, 253, 0.85);
+  transform: scale(1.05);
+}
+
+.wc-lightbox-figure {
+  margin: 0;
+  max-width: min(92vw, 1360px);
+  max-height: 88vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.75rem;
+  transform: scale(0.96);
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.wc-lightbox.is-open .wc-lightbox-figure {
+  transform: scale(1);
+}
+
+.wc-lightbox-img {
+  max-width: 100%;
+  max-height: 80vh;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 28px 64px -20px rgba(0, 0, 0, 0.7);
+}
+
+.wc-lightbox-caption {
+  color: rgba(243, 245, 249, 0.85);
+  font-size: 0.85rem;
+  text-align: center;
+}
+
+/* ==========================================================================
+ * 7. Clean Responsive Tables + Row Hover
+ * ========================================================================== */
+.sl-markdown-content tbody tr {
+  transition: background-color 0.12s ease;
+}
+
+.sl-markdown-content tbody tr:hover {
+  background-color: var(--sl-color-gray-6);
+}
+.sl-markdown-content table {
+  display: block;
+  width: max-content;
+  min-width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 0.865rem;
+  border: 1px solid var(--sl-color-hairline);
+  border-radius: 10px;
+}
+
+.sl-markdown-content th {
+  background: var(--sl-color-gray-6);
+  font-weight: 600;
+  font-size: 0.8rem;
+  letter-spacing: 0.01em;
+  color: var(--sl-color-gray-2);
+  text-align: left;
+  border-bottom: 1px solid var(--sl-color-hairline);
+}
+
+.sl-markdown-content th,
+.sl-markdown-content td {
+  padding: 0.62rem 0.9rem;
+  border: none;
+  border-bottom: 1px solid var(--sl-color-hairline-light);
+}
+
+.sl-markdown-content tr:last-child td {
+  border-bottom: none;
+}
+
+/* Refined prev/next pagination links */
+.pagination-links a {
+  border-radius: 10px !important;
+  border: 1px solid var(--wc-doc-card-border) !important;
+  background-color: var(--wc-doc-card-bg) !important;
+  box-shadow: none !important;
+  padding: 0.85rem 1.05rem !important;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.pagination-links a:hover {
+  border-color: var(--wc-doc-card-hover-border) !important;
+  box-shadow: var(--wc-doc-shadow) !important;
+}

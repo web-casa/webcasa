@@ -1,0 +1,220 @@
+---
+title: 零容器静态站点托管
+description: 通过 Web.Casa 内置 Pingora 高速静态资源处理器直出 Astro、Vite、Next.js 静态导出、Hugo 与 SPA 前端产物，常驻容器内存开销为 0 MB，支持原子软链无损切流。
+---
+
+import { Aside, Badge, Card, CardGrid, FileTree, LinkCard, Steps, TabItem, Tabs } from '@astrojs/starlight/components';
+
+在大多数传统自托管 PaaS 平台中，即便只是部署一个纯静态博客或前端单页应用（SPA），系统也会为其单独拉起一个常驻的 Nginx 或 Caddy Docker 容器。当你托管十几个文档站、产品落地页和管理后台时，仅这些空转的静态 Web 容器就会白白吃掉 **300 MB 至 800 MB 内存**。
+
+Web.Casa 2.0 将静态站点设计为一等公民运行时（`ProjectType::Static`）。构建阶段在隔离的临时构建容器中完成，编译产物落盘后立即销毁构建容器，直接由单二进制内置的 **Cloudflare Pingora 高速静态资源处理器**接管分发。发布完成后，**业务侧常驻容器数量为 0**。
+
+<CardGrid>
+  <Card title="0 MB 常驻容器内存开销" icon="rocket">
+    静态文件由 Pingora 异步文件管线直接从磁盘流式响应。在 1 vCPU / 2 GB 的轻量 VPS 上托管数十个前端站点也毫无容器膨胀压力。
+  </Card>
+  <Card title="目录原子软链切流" icon="approve-check-circle">
+    每次构建写入独立不可变的版本目录，就绪后通过 POSIX 原子重命名瞬时切换 `current` 软链接，彻底消除发版瞬间的 JS 分包 `404` 报错。
+  </Card>
+  <Card title="智能分级缓存头策略" icon="setting">
+    带内容哈希的资源路径（`/_astro/*`、`/assets/*`、`/_next/static/*`）自动注入 1 年 `immutable` 强缓存；HTML 入口走 `ETag` 协商缓存即时生效。
+  </Card>
+  <Card title="Brotli/Gzip 压缩与 SPA 回退" icon="document">
+    自动协商 Brotli（`br`）与 Gzip（`gzip`）压缩，内置严格的路径穿越防护，并支持面向前端路由的 `index.html` 智能回退。
+  </Card>
+</CardGrid>
+
+## `ProjectType::Static` 工作机制
+
+当项目采用 `ProjectType::Static`（在新建向导中选择静态预设，或在仓库 `webcasa.json` 中声明 `"preset": "static"` / `"preset": "astro"`）时，Web.Casa 会将**构建期执行**与**运行期分发**彻底解耦：
+
+<Steps>
+1. **隔离的临时容器构建**
+
+   Web.Casa 检出目标 Commit SHA，在受 CPU、内存与网络策略约束的临时构建容器内执行 `install_command` 与 `build_command`。前端公开构建变量（例如 `PUBLIC_API_ORIGIN` 或 `VITE_API_URL`）仅在编译阶段注入。
+
+2. **产物提取与目录边界安全校验**
+
+   构建容器内的 `output_directory`（如 `dist`、`out` 或 `public`）被提取至宿主机独立版本目录。提取器会强制拒绝逃逸出产物根目录的软链接、特殊设备节点以及包含 `..` 的非法路径。
+
+3. **预压缩伴生文件与摘要索引**
+
+   系统为文本类静态资源（`.html`、`.css`、`.js`、`.mjs`、`.json`、`.svg`、`.xml`、`.wasm`）生成确定性 `ETag` 元数据，并自动识别构建工具生成的 `.br` 或 `.gz` 预压缩伴生文件。
+
+4. **原子软链切换与 `ArcSwap` 路由热更新**
+
+   Web.Casa 通过原子替换操作将该环境的 `current` 软链接指向新版本目录，并通过无锁 `ArcSwap` 刷新 Pingora 内存路由表。随后临时构建容器立即清理销毁，运行期零容器残留。
+</Steps>
+
+### 磁盘版本目录结构
+
+保留历史不可变版本目录的设计，使得静态站点配合[版本固定与还原方案预检](/zh/docs/operations/pinning-and-rollback/)时可以在毫秒级完成确定性回滚：
+
+<FileTree>
+- /var/lib/webcasa/
+  - sites/
+    - docs-portal/
+      - production/
+        - current -> releases/dep_01J9X8K2M/
+        - releases/
+          - dep_01J9X8K2M/
+            - index.html
+            - 404.html
+            - _astro/
+              - client.8f3a91c2.js
+              - theme.4d12b0e7.css
+          - dep_01J9W4P7Q/
+            - index.html
+</FileTree>
+
+## 主流前端框架配置示例
+
+在下方切换你使用的前端框架，核对构建命令、产物目录以及对应的 `webcasa.json` 声明写法。
+
+<Tabs>
+  <TabItem label="Astro (SSG)">
+    Astro 默认编译为纯静态 HTML（`output: 'static'`）。你可以在代码库根目录提交 `webcasa.json`，或直接使用控制台向导自动识别的 Astro 预设：
+
+    ```json
+    {
+      "preset": "astro",
+      "install_command": "npm ci",
+      "build_command": "npm run build",
+      "output_directory": "dist",
+      "env": [
+        {
+          "key": "PUBLIC_SITE_URL",
+          "required": false,
+          "description": "用于生成 Sitemap 与规范链接的公开站点域名"
+        }
+      ]
+    }
+    ```
+  </TabItem>
+
+  <TabItem label="Next.js (静态导出)">
+    若希望在不运行 Node.js 服务端容器的前提下托管 Next.js，请在 `next.config.mjs` 中启用 `output: 'export'`。编译产物默认输出至 `out` 目录：
+
+    ```javascript
+    // next.config.mjs
+    /** @type {import('next').NextConfig} */
+    const nextConfig = {
+      output: 'export',
+      images: {
+        unoptimized: true,
+      },
+      trailingSlash: true,
+    };
+
+    export default nextConfig;
+    ```
+
+    同时在仓库根目录配置 `webcasa.json`，将 `output_directory` 指向 `out`：
+
+    ```json
+    {
+      "preset": "static",
+      "install_command": "npm ci",
+      "build_command": "npm run build",
+      "output_directory": "out"
+    }
+    ```
+  </TabItem>
+
+  <TabItem label="Vite / React / Vue SPA">
+    基于 Vite 构建的客户端单页应用通常将带哈希指纹的资源输出至 `dist/assets/*`，并依赖 `index.html` 回退机制处理 `/settings/profile` 等前端路由：
+
+    ```json
+    {
+      "preset": "vite",
+      "install_command": "npm ci",
+      "build_command": "npm run build",
+      "output_directory": "dist",
+      "env": [
+        {
+          "key": "VITE_API_BASE_URL",
+          "required": true,
+          "description": "浏览器前端请求后端接口的 HTTPS 基础地址"
+        }
+      ]
+    }
+    ```
+  </TabItem>
+
+  <TabItem label="Hugo 与纯 HTML">
+    Hugo 可在毫秒级将 Markdown 编译至 `public/` 目录。对于无需构建步骤的纯 HTML 仓库，省略 `build_command` 并将 `output_directory` 指向静态目录（如 `.` 或 `public`）即可：
+
+    ```json
+    {
+      "preset": "static",
+      "build_command": "hugo --minify",
+      "output_directory": "public"
+    }
+    ```
+  </TabItem>
+</Tabs>
+
+<Aside type="caution" title="切勿向静态站点注入服务端私密凭据">
+  静态构建产物最终在访客的浏览器中明文运行。任何带有 `PUBLIC_`、`VITE_` 或 `NEXT_PUBLIC_` 前缀的变量都会被打包进公开的 JavaScript 文件中。如果你的业务需要安全持有数据库密码或私钥令牌，请改用 [Git 仓库与 Dockerfile 容器构建](/zh/docs/deployments/git-and-dockerfile/)或 [Docker Compose 多服务栈](/zh/docs/deployments/docker-compose/)部署。
+</Aside>
+
+## SPA 前端路由回退与多页 SSG 模式
+
+客户端路由（React Router、TanStack Router、Vue Router）与静态站点生成器（Astro、Hugo、Starlight）在收到诸如 `https://app.example.com/projects/42` 的深层路径请求时，需要截然不同的寻址策略：
+
+| 路由模式 | Pingora 静态寻址优先级 | 适用场景 |
+| :--- | :--- | :--- |
+| **开启 SPA 回退（SPA Fallback）** | 1. 精确文件匹配（`/assets/app.a1b2c3.js`）<br/>2. 目录索引匹配（`/projects/42/index.html`）<br/>3. 对 `Accept: text/html` 的 GET/HEAD 导航请求回退返回根目录 `/index.html`（`200 OK`） | React、Vue、Svelte、Solid 与 Angular 单页应用 |
+| **严格 SSG 多页模式** | 1. 精确文件匹配<br/>2. 干净 URL 匹配（`/about/index.html` 或 `/about.html`）<br/>3. 若存在自定义 `/404.html` 则返回该页面（状态码 `404 Not Found`），否则返回标准 `404` | Astro、Starlight、Hugo、Next.js 静态导出与注重 SEO 的内容门户 |
+
+<Aside type="tip" title="缺失的静态分包绝不会误返回 HTML">
+  即使开启了 **SPA 回退**，Pingora 也仅对无静态资源后缀的页面导航请求回退 `/index.html`。如果未刷新的旧浏览器标签页请求了已下线的 `/assets/chunk.oldhash.js`，Pingora 会准确返回 `404 Not Found`，绝不会错误返回 `text/html` 内容（从而避免浏览器控制台抛出难以排查的 `Unexpected token '<'` 脚本解析异常）。
+</Aside>
+
+## 不可变缓存头与版本一致性
+
+高性能静态托管的核心在于：对带哈希指纹的资源启用永久强缓存，同时确保 HTML 入口在发版后第一时间命中最新分包。Web.Casa 在 Pingora 边缘层自动执行分级 `Cache-Control` 策略：
+
+| 资源分类 | 路径匹配模式示例 | 自动生成的 `Cache-Control` 响应头 | 浏览器与 CDN 验证行为 |
+| :--- | :--- | :--- | :--- |
+| **带哈希不可变分包** | `/_astro/*`、`/assets/*`、`/_next/static/*`，或文件名含 `[.-][0-9a-f]{8,}\.(js\|css\|woff2)` | `public, max-age=31536000, immutable` | 浏览器与前置 CDN 强缓存 365 天，零二次校验往返开销 |
+| **HTML 入口文档** | `/index.html`、`/404.html`、`/*.html` 及无后缀 SPA 回退响应 | `public, max-age=0, must-revalidate` | 每次导航携带 `If-None-Match` 校验 `ETag`；未发版时亚毫秒级返回 `304 Not Modified` |
+| **站点元数据与媒体** | `/favicon.svg`、`/robots.txt`、`/sitemap*.xml`、`/images/*.webp` | `public, max-age=3600` | 默认 1 小时平衡缓存周期，同时提供 `ETag` 与 `Last-Modified` 协商支持 |
+
+如需为站点附加自定义安全响应头（例如 `Content-Security-Policy`、`X-Frame-Options` 或 `Permissions-Policy`），可在 [Pingora 边缘网关与路由](/zh/docs/networking/pingora-routing/)中按域名或路由规则灵活配置。
+
+## Brotli 与 Gzip 压缩机制
+
+Pingora 在处理静态请求时会自动解析客户端 `Accept-Encoding` 请求头，通过两级压缩管线在小规格 VPS 上兼顾极致传输体积与超低 CPU 占用：
+
+1. **零 CPU 预压缩伴生直出**：若你的构建链路已预先产出 `.br` 或 `.gz` 文件（如 `client.8f3a91c2.js.br`），Pingora 会直接从磁盘流式发送预压缩文件，并附上 `Content-Encoding: br` 与 `Vary: Accept-Encoding`，运行期压缩 CPU 消耗为零。
+2. **动态流式压缩兜底**：当不存在预压缩文件时，Pingora 对大于 `1024` 字节的文本类 MIME 类型（`text/html`、`text/css`、`application/javascript`、`application/json`、`image/svg+xml`、`application/wasm`）执行动态流式压缩，在客户端支持时优先协商压缩率更高的 Brotli。对于 `.webp`、`.avif`、`.png`、`.woff2` 等已压缩二进制格式则自动跳过二次压缩。
+
+## 结合远端 SSH 构建节点运行
+
+由于 `ProjectType::Static` 直接由 Web.Casa 控制面内置的 Pingora 引擎分发，一旦构建完成便不再需要本机运行 Docker。如果你以无本机容器引擎的 **`control-plane` 模式**启动 Web.Casa，并将环境绑定至[远端 SSH 部署主机](/zh/docs/ssh-fleet/remote-deployments/)，系统会在远端 SSH 节点上完成隔离构建，随后根据你的环境放置策略将校验通过的静态产物同步回 Pingora 边缘直接托管，或在目标节点以只读轻量模式交付。
+
+## 下一步阅读
+
+<CardGrid>
+  <LinkCard
+    title="声明式 webcasa.json 配置参考"
+    description="在代码仓库中锁定 preset、build_command 与 output_directory 建议。"
+    href="/zh/docs/deployments/webcasa-json/"
+  />
+  <LinkCard
+    title="自动 HTTPS 与泛域名证书"
+    description="为你的静态站点绑定自定义域名并自动签发 Let's Encrypt TLS 证书。"
+    href="/zh/docs/networking/tls-and-wildcards/"
+  />
+  <LinkCard
+    title="Pingora 边缘网关与路由"
+    description="配置自定义安全响应头、HSTS、域名重定向与路由级速率限制。"
+    href="/zh/docs/networking/pingora-routing/"
+  />
+  <LinkCard
+    title="版本固定与还原方案预检"
+    description="固定关键静态发布版本，并在异常时实现毫秒级原子回滚。"
+    href="/zh/docs/operations/pinning-and-rollback/"
+  />
+</CardGrid>

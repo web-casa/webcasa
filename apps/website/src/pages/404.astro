@@ -1,0 +1,64 @@
+---
+import BaseLayout from '@/layouts/BaseLayout.astro';
+import { AtelierHeader, AtelierFooter } from '@/components/atelier/AtelierChrome';
+---
+
+<BaseLayout
+  locale="en"
+  title="404 Not Found | Web.Casa 2.0"
+  description="The requested page or documentation route does not exist on Web.Casa 2.0."
+  canonicalPath="/404/"
+  noindex={true}
+>
+  <AtelierHeader locale="en" currentPath="/404/" client:load />
+
+  <main class="mx-auto flex min-h-[68vh] max-w-[880px] flex-col items-center justify-center px-6 py-24 text-center">
+    <span class="inline-flex items-center gap-2 rounded-full border border-[#E4E6EC] bg-white px-3.5 py-1 font-mono text-[11.5px] font-medium text-[#525866]">
+      HTTP 404 · ROUTE NOT FOUND
+    </span>
+
+    <h1 id="wc-404-title" class="mt-6 text-[34px] font-semibold tracking-[-0.025em] text-[#15171C] sm:text-[44px]">
+      Page Not Found / 页面未找到
+    </h1>
+
+    <p id="wc-404-desc" class="mt-4 max-w-[560px] text-[15.5px] leading-[1.7] text-[#525866]">
+      The link you followed may have moved during the Web.Casa 2.0 single-binary documentation upgrade. Jump back to the main site or search the documentation center.
+    </p>
+
+    <div class="mt-8 flex flex-wrap items-center justify-center gap-3">
+      <a
+        id="wc-404-docs"
+        href="/en/docs/"
+        class="inline-flex items-center gap-2 rounded-full bg-[#15171C] px-5 py-2.5 text-[13.5px] font-medium text-white transition-colors hover:bg-[#3B5BFD]"
+      >
+        Open Documentation / 浏览帮助文档
+      </a>
+      <a
+        id="wc-404-home"
+        href="/en/"
+        class="inline-flex items-center gap-2 rounded-full border border-[#D8DCE6] bg-white px-5 py-2.5 text-[13.5px] font-medium text-[#15171C] transition-colors hover:border-[#15171C]"
+      >
+        Back to Homepage / 返回官网首页
+      </a>
+    </div>
+  </main>
+
+  <AtelierFooter locale="en" />
+
+  <script is:inline>
+    (function () {
+      var path = window.location.pathname || '';
+      var isZh = path.indexOf('/zh/') === 0 || (path.indexOf('/en/') !== 0 && (navigator.language || '').toLowerCase().indexOf('zh') === 0);
+      if (isZh) {
+        var docsLink = document.getElementById('wc-404-docs');
+        var homeLink = document.getElementById('wc-404-home');
+        var desc = document.getElementById('wc-404-desc');
+        if (docsLink) docsLink.setAttribute('href', '/zh/docs/');
+        if (homeLink) homeLink.setAttribute('href', '/zh/');
+        if (desc) {
+          desc.textContent = '您访问的页面或旧版链接已迁移。您可以前往 Web.Casa 2.0 帮助文档中心检索，或返回官网首页。';
+        }
+      }
+    })();
+  </script>
+</BaseLayout>

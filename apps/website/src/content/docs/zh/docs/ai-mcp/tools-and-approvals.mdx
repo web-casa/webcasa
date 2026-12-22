@@ -1,0 +1,141 @@
+---
+title: 8 大内置 MCP 工具、自动脱敏与人工审批门禁
+description: 全面解析 Web.Casa 2.0 内置的 8 个原生 MCP 运维工具、Turso F32_BLOB(384) 向量故障记忆、出站敏感数据自动清洗以及不可绕过的行动中心人工审批门禁。
+---
+
+import { Aside, Badge, Card, CardGrid, LinkCard, Steps } from '@astrojs/starlight/components';
+
+如果把生产服务器的 root SSH 私钥直接交给自动化编程 Agent，一次大模型幻觉拼错的清理参数就可能导致数据卷被删或防火墙锁死。Web.Casa 2.0 在内核层将 **高可见度的排障视野** 与 **高权限的变更执行** 彻底解耦：`crates/webcasa-mcp` 原生提供 8 个专为自托管 PaaS 打造的运维工具，所有出站负载自动清洗敏感凭据，而涉及远端 SSH 或生产状态变更的操作必须进入 **行动中心（Action Center）** 由人类管理员签批放行。
+
+![Web.Casa 2.0 全局行动中心与人工审批门禁](/product/action-center-zh-light.webp)
+
+## 8 大内置 MCP 工具完整参考表
+
+所有 MCP 工具均在当前令牌绑定的项目级 RBAC 边界内运行。任何试图访问授权范围之外 `project_id` 或 `server_id` 的请求，都会在权限守卫层立即返回符合 RFC 7807 标准的 `403 Forbidden` 响应。
+
+| 序号 | MCP 工具名称 | 执行安全分级 | 核心职责与返回上下文内容 |
+| :--- | :--- | :--- | :--- |
+| `1` | `webcasa_project_diagnose` | <Badge text="只读诊断" variant="note" /> | 巡检项目与子服务拓扑、最新部署状态机、容器异常重启计数、已脱敏环境变量配置状态（`has_secret`）以及结构化 JSONL 构建/运行日志尾部摘要。 |
+| `2` | `webcasa_verify_production` | <Badge text="只读探针" variant="note" /> | 对生产链路执行端到端健康核验：覆盖 Pingora 活跃路由表、TLS 证书剩余有效期、上游容器端口绑定一致性以及实时 HTTP 就绪探针响应。 |
+| `3` | `webcasa_ssh_list_servers` | <Badge text="只读清单" variant="note" /> | 列出当前项目作用域可见的本机及已纳管远端 SSH 节点，包含 TOFU 主机指纹锁定状态、最近一次 60 秒健康巡检时间戳与承载服务数。 |
+| `4` | `webcasa_ssh_inspect_server` | <Badge text="只读遥测" variant="note" /> | 通过纯 Rust `russh` 采集远端主机无损实时指标：CPU 负载、内存水位、磁盘剩余空间、Docker 守护进程状态及容器动态映射端口表。 |
+| `5` | `webcasa_memory_search` | <Badge text="向量检索" variant="tip" /> | 基于嵌入式 Turso 的 `F32_BLOB(384)` 384 维浮点向量列，在 10 毫秒内通过余弦相似度召回历史故障复盘记录与排障手册。 |
+| `6` | `webcasa_memory_record` | <Badge text="作用域写入" variant="caution" /> | 将已验证的故障根因、报错特征签名与修复方案写入当前项目的 Turso `F32_BLOB(384)` 运维向量记忆库，沉淀团队排障经验。 |
+| `7` | `webcasa_deploy_plan` | <Badge text="预演与比对" variant="tip" /> | 在不改动线上容器的前提下，预演部署/重部署参数、比对环境变量键名变更、校验 `webcasa.json` 端口匹配度或生成回滚 `Restore Plan` 差异报告。 |
+| `8` | `webcasa_ssh_request_action` | <Badge text="强制人工审批" variant="danger" /> | 向全局行动中心提交高风险变更工单（远端 SSH 命令请求、触发重部署、环境变量变更提案或回滚/恢复申请），初始状态锁定为 `pending_approval`。 |
+
+## 基于 Turso `F32_BLOB(384)` 的本地运维向量记忆
+
+在实际生产运维中，许多棘手故障往往会反复出现相似征兆：例如前端构建阶段触发容器内存上限（OOM）、`Dockerfile` 的 `EXPOSE` 端口与反代健康检查端口不一致，或是宿主机意外重启后遗留陈旧锁文件。
+
+Web.Casa 2.0 无需你额外部署和维护 Qdrant、Milvus 或 `pgvector` 服务，而是直接利用嵌入式 Turso（`<data_dir>/data/webcasa.db`）原生的 `F32_BLOB(384)` 向量列保存排障知识库：
+
+- **零外部向量数据库开销**：每条 384 维 `float32` 向量仅占 `1,536 字节`，与控制面业务表共处于同一个开启 WAL 持久化的本地数据库文件内，2 GB 内存轻量 VPS 亦可零负担运行。
+- **严格的项目级检索隔离**：当 Claude Code 或 Codex 调用 `webcasa_memory_search` 时，查询引擎会先按当前令牌获批的 `project_id` 列表做硬过滤，再执行向量余弦相似度排序，绝不会发生跨项目信息串扰。
+- **复利式故障经验沉淀**：每次排障闭环后，让 Agent 调用 `webcasa_memory_record` 记录故障现象、关键日志摘要与最终解法；下次遇到同类告警时，10 毫秒内即可精准召回历史处置步骤。
+
+```json
+{
+  "tool": "webcasa_memory_search",
+  "arguments": {
+    "project_id": 4,
+    "query": "容器重启后动态端口变更导致上游瞬时 502 排查",
+    "top_k": 3
+  }
+}
+```
+
+## 出站负载全自动敏感信息脱敏
+
+在 `webcasa_project_diagnose`、`webcasa_deploy_plan` 或 `webcasa_ssh_inspect_server` 的响应数据离开 `/mcp` 发往外部大模型 API 之前，所有字段均会强制流经确定性的敏感脱敏流水线：
+
+<CardGrid>
+  <Card title="加密环境变量零明文出站" icon="approve-check-circle">
+    所有经 `EncryptionService`（AES-256-GCM）加密存储或在 `webcasa.json` 中标记为敏感的环境变量，绝不会进入 MCP 序列化器明文流；Agent 仅能看到 `{ "key": "DATABASE_URL", "is_secret": true, "value": "***" }`。
+  </Card>
+  <Card title="数据库连接串密码自动剥离" icon="setting">
+    构建与运行日志中出现的 `postgres://`、`mysql://`、`redis://`、`mongodb://` 或 `https://user:pass@host` 连接串会自动重写为 `scheme://user:***@host`。
+  </Card>
+  <Card title="令牌前缀与私钥块深度清洗" icon="warning">
+    日志尾部若包含常见密钥特征（如 `wc_mcp_`、`sk-`、`ghp_`、`github_pat_`、`AKIA`、`Authorization: Bearer ...`）或 PEM 私钥块（`-----BEGIN ... PRIVATE KEY-----`），将统一替换为 `[REDACTED]`。
+  </Card>
+  <Card title="Compose /run/secrets 隔离" icon="document">
+    服务级 Compose 密钥文件挂载（权限 `0400`）仅展示挂载目标名与哈希指纹校验值，任何只读诊断工具均无法导出密钥文件原文。
+  </Card>
+</CardGrid>
+
+<Aside type="note" title="兼顾零泄密与高效结构化排障">
+由于脱敏后的负载完整保留了环境变量的 **键名（Key Name）**、是否已配置布尔标识（`is_configured: true`）以及清洗后的错误上下文，AI 依然能够精准定位“漏配了某个必需环境变量”或“变量名拼写错误”，同时确保真实生产密码永不触达外部模型。
+</Aside>
+
+## 全局行动中心与禁止令牌自批的密码学边界
+
+当 AI Agent 需要从 **只读观察** 跨越到 **状态变更**（例如在远端节点执行自定义 SSH 维护命令、触发生产环境重部署或回滚、提交环境变量更新方案）时，必须通过 `webcasa_ssh_request_action` 发起变更提案。
+
+### 为什么 MCP 令牌在架构上绝对无法“自批自执行”
+
+许多自建运维机器人的致命隐患在于：提交提案与批准执行共用同一套 API Key 权限表。一旦 Agent 遭遇提示词注入（Prompt Injection）并探测到审批 REST 接口，就能携带自己的 Bearer 令牌调用 `POST /api/action-center/{id}/approve` 绕过人工审核。
+
+Web.Casa 2.0 在身份提取器（Auth Extractor）底层彻底封死了这一路径：
+
+1. **强类型身份主体分离**：服务端将认证主体严格区分为两类不相交枚举：`AuthPrincipal::InteractiveSession`（由管理员通过浏览器登录并经 `CookieCrypto` 签名的交互会话）与 `AuthPrincipal::ApiToken`（涵盖所有 `wc_mcp_*` 令牌与自动化密钥）。
+2. **审批端点硬性拦截 API 令牌**：行动中心的批准与下发执行处理器在守卫层硬编码拒绝一切 `AuthPrincipal::ApiToken`，无论该令牌绑定了多高的角色权限，一律直接返回 HTTP `403 Forbidden`（错误类型 `https://web.casa/probs/mcp-self-approval-prohibited`）。
+3. **提案负载不可篡改哈希锁定**：工单入队瞬间会对目标服务器、工作目录、完整命令或回滚参数计算 SHA-256 摘要。管理员在界面上看到的预览内容与点击批准后实际下发的指令严格一一对应，杜绝审批与执行之间的竞态篡改（TOCTOU）。
+
+### 人机协同审批标准闭环
+
+<Steps>
+1. **Agent 使用只读工具快速锁定根因**
+
+   Claude Code 或 Codex 依次调用 `webcasa_project_diagnose`、`webcasa_verify_production` 与 `webcasa_memory_search`，定位出 `checkout-api` 在最新一次提交后因配置端口异常触发健康检查失败。
+
+2. **Agent 预演还原方案并提交变更申请**
+
+   Agent 先通过 `webcasa_deploy_plan` 核验已固定的黄金版本 `#18` 的 `Restore Plan` 差异，确认无误后调用 `webcasa_ssh_request_action` 提交回滚或远端修复提案。接口立即返回 `{ "action_id": "act_01J9...", "status": "pending_human_approval" }`。
+
+3. **人类管理员在控制台行动中心审阅详情**
+
+   Web.Casa 控制台顶部导航栏的 **行动中心（Action Center）** 角标实时亮起。展开全局抽屉即可清晰核对：
+   - 发起请求的 MCP 令牌标识（如 `cursor-checkout-api-macbook`）与申请时间
+   - 目标项目、所属环境及已完成 TOFU 指纹校验的 SSH 主机（如 `203.0.113.10`）
+   - 完整的待执行命令或版本回滚配置差异，以及 Agent 附上的排障依据说明
+
+4. **一键批准下发或驳回反馈**
+
+   真实登录的运维管理员确认安全后点击 **批准并执行（Approve & Execute）**（或点击 **驳回** 并填写原因反馈给 Agent）。Web.Casa 随即通过 `russh` 或部署编排器原子执行该工单，将全过程 JSONL 日志写入审计库，Agent 在下一轮状态查询中即可读取最终执行结果。
+</Steps>
+
+<Aside type="tip" title="超时未审批工单自动失效">
+进入行动中心的待审批请求默认具备严格的存活周期（默认 `30 分钟`）。超时未处理的旧提案会自动标记为已过期，防止隔天误点陈旧指令对当前集群状态造成意外冲击。
+</Aside>
+
+## 自托管 DBaaS 的 MCP 虚拟 CLI 操作与四级风险分级
+
+除上述核心运维工具外，Web.Casa MCP 的虚拟 CLI（`webcasa` 只读 / `webcasa_write` 写入）已原生接入 **DBaaS Phase 1 & Phase 2** 的受控数据库操作，并由 `webcasa-ai-api-tools` 执行严格的四级风险分级（`Read` / `SafeWrite` / `GuardedWrite` / `Forbidden`）：
+
+| OpenAPI 操作 ID | MCP 通道 | 风险分级 | 用途与安全边界 |
+| :--- | :--- | :--- | :--- |
+| `get_public_endpoint` / `download_public_endpoint_ca` | `webcasa` | <Badge text="Read" variant="note" /> | 查看公网 TLS 端点、PgDog 连接池、CIDR 白名单、自定义 DNS 绑定状态及公共 CA 证书（绝不返回数据库密码）。 |
+| `get_service_branches` / `get_service_schema_overview` | `webcasa` | <Badge text="Read" variant="note" /> | 列出数据库分支血缘与 TTL 倒计时，或拉取 PostgreSQL / MariaDB 表与列元数据。 |
+| `execute_readonly_query` | `webcasa` | <Badge text="Read (Safe POST)" variant="note" /> | 执行引擎级强制只读 SQL：使用最小权限 `SELECT`-only 角色、`TRANSACTION READ ONLY`、扩展查询单语句协议、5 秒超时与 200 行 / 64 KiB 截断。 |
+| `create_service_branch` / `extend_service_branch_ttl` | `webcasa_write` | <Badge text="SafeWrite" variant="tip" /> | 不可破坏原库的隔离克隆（支持 `full` / `schema_only` 与自动 TTL）及延长分支有效期，可直接执行并记入完整审计日志。 |
+| `promote_service_branch` / `update_public_endpoint` / `enable_pgvector_extension` | `webcasa_write` | <Badge text="GuardedWrite" variant="caution" /> | 将临时分支转正为永久实例、开关公网 TLS / 连接池 / CIDR 白名单或开启 `pgvector`，默认进入行动中心等待人工审批（或由全自助 Key 放行）。 |
+| `bind_public_endpoint_dns` / `unbind_public_endpoint_dns` | `webcasa_write` | <Badge text="GuardedWrite" variant="caution" /> | 绑定或解绑自定义数据库 DNS-Only（灰云）域名并更新网关 TLS SAN（同时要求 `PlatformAdmin` 权限）。 |
+| `get_service_api_gateway` / `get_service_performance_advisor` | `webcasa` | <Badge text="Read" variant="note" /> | 查看 PostgREST / Edge HTTP SQL 网关状态与 PostgreSQL 性能/索引体检报告（不含密码、令牌或原始 SQL 文本）。 |
+| `update_service_api_gateway` | `webcasa_write` | <Badge text="GuardedWrite" variant="caution" /> | 开关或调整 PostgREST / Edge HTTP SQL 配置（默认需人工审批；`read_write` 模式或匿名访问另要求管理员角色）。 |
+| `mint_public_postgres_credential` / `mint_postgrest_tokens` / `mint_http_sql_token` / Studio 行级编辑 | — | <Badge text="Forbidden" variant="danger" /> | **禁止暴露给 MCP**：涉及一次性明文密码/JWT/Bearer 令牌签发或控制台单行表数据直写，仅限人类管理员交互操作。 |
+
+## 下一步阅读
+
+<CardGrid>
+  <LinkCard
+    title="黄金版本固定（Pinning）与还原方案预检"
+    description="了解如何保护线上稳定镜像免遭自动清理，并在回滚前完整预览镜像、端口与密钥差异。"
+    href="/zh/docs/operations/pinning-and-rollback/"
+  />
+  <LinkCard
+    title="服务生命周期与浏览器 WebSocket 容器终端"
+    description="在需要人工深度介入排障时，直接从浏览器进入本机或远端 SSH 容器交互式 PTY Shell。"
+    href="/zh/docs/ssh-fleet/lifecycle-and-pty/"
+  />
+</CardGrid>

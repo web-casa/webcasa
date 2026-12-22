@@ -1,0 +1,122 @@
+---
+title: "Projects, Environments & RBAC"
+description: "Resource hierarchy, fine-grained {Domain}{Read|Write|Create|Delete} RBAC permission guards, project-scoped API keys, and structured JSONL/Turso audit trails in Web.Casa 2.0."
+---
+
+import { Aside, Card, CardGrid } from '@astrojs/starlight/components';
+
+Web.Casa 2.0 organizes every application, managed database, secret variable, custom domain, and AI automation token inside a deterministic resource hierarchy enforced by typed Role-Based Access Control (RBAC) guards and an immutable audit log.
+
+![Atelier Projects Console in Dark Theme](/product/projects-en-dark.webp)
+
+## Resource Hierarchy
+
+Every entity inside Web.Casa 2.0 belongs to a strict five-level ownership tree:
+
+```text
+Workspace
+ └── Project (e.g., "billing-platform")
+      └── Environment (e.g., "production", "staging", "preview-pr-42")
+           ├── Workload / Managed Service (Web App, Worker, Static Site, Postgres, Redis)
+           │    └── Deployment (Immutable build artifact, container digest, pinned status)
+           └── Environment Secrets & Domains (AES-256-GCM variables, Pingora TLS routes)
+```
+
+| Hierarchy Level | Scope & Isolation Boundary | Typical Examples |
+| :--- | :--- | :--- |
+| **Workspace** | Root organizational boundary on a Web.Casa instance; owns global users, SSH server inventory, S3 backup destinations, and global RBAC roles. | `Acme Infrastructure` |
+| **Project** | Logical product or microservice grouping; primary scope boundary for team grants, project-scoped API keys, and MCP client tokens. | `marketing-site`, `checkout-api` |
+| **Environment** | Isolated runtime stage within a project with its own Docker bridge network, AES-256-GCM encrypted environment variables, and domain bindings. | `production`, `staging` |
+| **Workload / Service** | A deployable compute unit (Static Site, Dockerfile/Git app, Compose stack) or a [Managed Database](/en/docs/databases/provisioning/) placed on a local or remote SSH server. | `api-server`, `primary-postgres` |
+| **Deployment** | Point-in-time immutable release record tracking Git SHA or image digest, structured JSONL build logs, health status, and [Pinning & Rollback](/en/docs/operations/pinning-and-rollback/) state. | `dep_01J9X8...` (Pinned) |
+
+## Fine-Grained RBAC Permission Model
+
+Every HTTP handler and MCP tool invocation in Web.Casa 2.0 passes through a compile-time authorization guard before reaching any domain service. Permissions follow a consistent `{Domain}{Read|Write|Create|Delete}` naming convention so operators can grant least-privilege access without ambiguity.
+
+### Permission Domains
+
+| Domain Prefix | `Read` | `Create` | `Write` | `Delete` |
+| :--- | :--- | :--- | :--- | :--- |
+| `Projects` | View project metadata and topology | Create new projects | Rename or update project settings | Delete projects and Tear down resources |
+| `Environments` | List environments and non-secret config | Provision new environments (`staging`) | Update runtime limits and scaling | Remove non-production environments |
+| `Secrets` | View secret keys and masked `***` flags | Add encrypted AES-256-GCM variables | Rotate encrypted variable values | Delete secret keys |
+| `Deployments` | Inspect deployments and JSONL logs | Trigger builds, redeploys, or rollbacks | Pin/unpin immutable releases | Prune historical deployment records |
+| `Domains` | View Pingora routes and TLS status | Bind custom domains and issue ACME TLS | Toggle HTTPS redirects or upstreams | Remove domain routes |
+| `Servers` | View SSH host status and telemetry | Onboard remote SSH nodes (TOFU) | Edit SSH labels, ports, or PTY access | Detach remote SSH servers |
+| `Databases` | View managed DB status and metrics | Provision PostgreSQL/MySQL/Redis | Resize or rotate internal credentials | Destroy managed database instances |
+| `Backups` | View backup schedules and run history | Trigger on-demand S3 backups/restores | Update S3 retention policies | Delete backup policies or snapshots |
+| `Audit` | Query structured audit logs (`AuditRead`) | *(System-generated only)* | *(Immutable)* | *(Immutable)* |
+
+<Aside type="note" title="Secrets are write-only at the API boundary">
+  Even administrators holding `SecretsRead` and `SecretsWrite` never receive stored secret values back in plaintext over REST or MCP responses. Stored credentials are encrypted with **AES-256-GCM** inside Turso and returned exclusively as masked `***` placeholders or `has_secret: true` flags.
+</Aside>
+
+### Built-In Role Presets
+
+| Built-In Role | Intended Persona | Granted Capabilities |
+| :--- | :--- | :--- |
+| **Owner** | Bootstrap administrator | Full workspace authority, including user management, master security settings, SSH server deletion, and API key revocation. |
+| **Admin** | Platform / SRE lead | Full `Read`/`Create`/`Write`/`Delete` across projects, SSH servers, domains, databases, and S3 backups. |
+| **Developer** | Application engineer | Scoped to assigned `project_id`s: `DeploymentsCreate`, `DeploymentsWrite`, `DomainsCreate`, `SecretsWrite`, and `EnvironmentsRead` without host-level `ServersDelete`. |
+| **MCP Operator** | Claude Code / Cursor / CI | Project-scoped token pairing `*Read` telemetry permissions with policy-gated `DeploymentsCreate` (subject to [MCP Approval Gates](/en/docs/ai-mcp/tools-and-approvals/)). |
+| **Auditor** | Security & compliance reviewer | Read-only `*Read` and `AuditRead` visibility across projects, deployments, and audit trails; zero mutation or PTY execution rights. |
+
+## Project-Scoped API Keys
+
+Automation pipelines (GitHub Actions, GitLab CI) and AI coding agents should never authenticate with your root administrator password. Web.Casa 2.0 supports **project-scoped API keys** with strict lifecycle controls:
+
+1. **Explicit Project & Permission Scope**: Bind a key to a single `project_id` (or an explicit allowlist of projects), an exact subset of `{Domain}{Action}` permissions, and a mandatory expiration timestamp (`DateTime<Utc>` in ISO 8601 `Z` format).
+2. **Minted Once, Never Retrievable**: When created, the plaintext bearer token (`wc_live_...`) is returned **exactly once** with `Cache-Control: no-store`. Only its cryptographic digest and metadata prefix are persisted in Turso.
+3. **Instant Revocation**: Deleting or revoking an API key invalidates active REST and MCP requests immediately and emits a `DELETE` audit event.
+
+```bash
+# Authenticate an automation check scoped to a single project
+curl -fsS http://127.0.0.1:3000/api/v1/projects/proj_01J9X/deployments?limit=20 \
+  -H "Authorization: Bearer wc_live_example_scoped_token"
+```
+
+All list endpoints enforce bounded pagination (`limit` default `20`, maximum `100`, ordered by `created_at DESC`) with UTC timestamps suffixed with `Z`.
+
+## Structured Audit Trails (Turso + JSONL)
+
+Every state-changing operation (`CREATE`, `UPDATE`, `DELETE`) across Atelier, the REST API, the CLI, and the MCP server writes an immutable audit record inside embedded Turso and optionally streams structured JSONL entries to `/var/lib/webcasa/logs/` for external SIEM ingestion.
+
+```json
+{
+  "timestamp": "2026-04-15T09:42:18.412Z",
+  "event_id": "aud_01J9X9K4R2M8P",
+  "action": "DeploymentsWrite",
+  "operation": "UPDATE",
+  "actor": {
+    "type": "api_key",
+    "id": "key_01J9X1A",
+    "prefix": "wc_live_7f3a"
+  },
+  "scope": {
+    "project_id": "proj_01J9X",
+    "environment": "production",
+    "resource_id": "dep_01J9X8Z"
+  },
+  "changes": {
+    "pinned": { "from": false, "to": true },
+    "secret_env_updated": "***"
+  },
+  "client_ip": "127.0.0.1"
+}
+```
+
+<CardGrid>
+  <Card title="Zero Plaintext Leakage" icon="warning">
+    Secret values, minted API tokens, SSH private keys, and S3 credentials are stripped before audit serialization so log archives remain safe to ship to centralized log collectors.
+  </Card>
+  <Card title="Degrade-Safe Resilience" icon="approve-check-circle">
+    Audit writes execute inside the control-plane request lifecycle with structured `error!` telemetry alerting operators immediately if disk exhaustion threatens log persistence.
+  </Card>
+</CardGrid>
+
+## Next Steps
+
+- Start deploying workloads into your project environments with [Static Sites](/en/docs/deployments/static-sites/), [Git & Dockerfile Builds](/en/docs/deployments/git-and-dockerfile/), or [Docker Compose](/en/docs/deployments/docker-compose/).
+- Configure scoped tokens and human-in-the-loop gates for AI assistants in [MCP Tools & Human Approvals](/en/docs/ai-mcp/tools-and-approvals/).
+- Review production access controls in [Security Hardening](/en/docs/operations/security-hardening/).

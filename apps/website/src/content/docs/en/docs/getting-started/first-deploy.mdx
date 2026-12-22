@@ -1,0 +1,85 @@
+---
+title: Your First 5-Minute Deploy
+description: Step-by-step walkthrough to access Atelier over an SSH loopback tunnel, initialize admin credentials, deploy a workload, and issue automatic Let's Encrypt HTTPS.
+---
+
+import { Aside, Steps } from '@astrojs/starlight/components';
+
+Once `webcasa.service` is active and `http://127.0.0.1:3001/readyz` returns `200 OK`, you can take a clean Linux VPS (`203.0.113.10`) from zero to a live TLS 1.3 web service at `https://app.example.com` in under five minutes.
+
+## Before You Begin
+
+- Web.Casa 2.0 (`v2.0.0-rc.10`) is installed on your server (`203.0.113.10`) via the [Installation Guide](/en/docs/getting-started/installation/).
+- You have SSH access from your workstation (`ubuntu@203.0.113.10`).
+- *(Optional for Step 4)* A DNS `A` record for `app.example.com` points to `203.0.113.10`, and inbound ports `80/tcp` and `443/tcp` are open in your cloud firewall so Let's Encrypt can validate your domain.
+
+![Creating a new project in the Web.Casa 2.0 Atelier console](/product/new-project-en-light.webp)
+
+## Step-by-Step Walkthrough
+
+<Steps>
+1. **Open the Atelier Console via an SSH Loopback Tunnel**
+
+   By default, Web.Casa binds its embedded **Atelier** React console, REST API, and MCP endpoint exclusively to `127.0.0.1:3000`. Run an SSH local port forward from your laptop or workstation terminal without exposing port `3000` to the public internet:
+
+   ```bash
+   ssh -N -L 3000:127.0.0.1:3000 ubuntu@203.0.113.10
+   ```
+
+   Leave that terminal session running and open `http://127.0.0.1:3000` in your local browser. Because the Atelier UI bundle is compiled directly into the Rust binary, every stylesheet, font, and script loads 100% offline with zero external CDN calls.
+
+2. **Initialize the First-Boot Admin Account & Encryption Key**
+
+   On first boot, Web.Casa verifies that `/var/lib/webcasa/master.key` has been generated with `0600` permissions to power **AES-256-GCM** at-rest encryption inside the embedded Turso database, then presents the one-time **Bootstrap Administrator** screen:
+
+   - Enter your operator email (for example, `ops@example.com`) and a strong passphrase.
+   - Submit the form to create the root workspace owner account. Once the first administrator exists in Turso, the bootstrap endpoint permanently locks itself and records an initial `CREATE` entry in the structured audit trail.
+
+3. **Create Your First Project and Deploy a Workload**
+
+   Click **New Project** in the Atelier sidebar:
+
+   - **Project Name**: Enter `hello-webcasa` and keep the default `production` environment.
+   - **Target Host**: Choose **Local Host (Docker)** if you installed `WEBCASA_PROFILE=full`, or select an onboarded remote worker if you installed `control-plane` mode (see [Onboarding Remote SSH Servers](/en/docs/ssh-fleet/onboarding-tofu/)).
+   - **Workload Source**: Pick either a public/private **Git Repository** (auto-detected Dockerfile or static output) or **Container Image**. For an instant 10-second smoke test, select **Container Image**, enter `nginxdemos/hello:plain-text` (or your own `ghcr.io/example/web:latest` image), and set the container listening port to `80` (or your app's internal port such as `3000` or `8000`).
+   - Click **Deploy**. Watch the real-time structured **JSONL deployment log** stream container pull, creation, and health-probe events directly into your browser.
+
+4. **Attach `app.example.com` with Automatic Let's Encrypt HTTPS**
+
+   Open the **Domains & Routing** tab inside your `hello-webcasa` project:
+
+   - Click **Add Domain**, enter `app.example.com`, and map it to your new service port.
+   - Keep **Automatic HTTPS (Let's Encrypt HTTP-01)** and **Force HTTPS Redirect** enabled, then click **Save & Issue Certificate**.
+   - Cloudflare Pingora solves the ACME HTTP-01 challenge on port `80/tcp`, encrypts and persists the issued TLS certificate chain, and atomically swaps the live route table via lock-free `ArcSwap` in **~4.2 ms** with zero dropped connections.
+
+5. **Verify Live HTTPS Traffic and Route Latency**
+
+   From your workstation, verify TLS 1.3 negotiation, HTTP/2 response headers, and live application output:
+
+   ```bash
+   # Inspect HTTPS headers and certificate status
+   curl -fsSI https://app.example.com
+
+   # Fetch the live response body through Cloudflare Pingora
+   curl -fsS https://app.example.com | head -n 10
+   ```
+</Steps>
+
+<Aside type="tip" title="Testing without a domain or DNS record?">
+  If you are evaluating Web.Casa 2.0 on a scratch VM before pointing DNS, bind your route to a wildcard loopback/IP testing hostname or test locally on the server with a custom `Host` header:
+  `curl -fsS -H "Host: app.example.com" http://127.0.0.1/`
+</Aside>
+
+## What Happens Under the Hood?
+
+When you clicked **Deploy** and **Save & Issue Certificate**, no external Nginx reload or Redis job queue ran:
+
+1. The `Axum` handler validated your session and `DeploymentsCreate` permission, wrote the deployment state into embedded **Turso (`webcasa.db`)**, and encrypted any secret environment variables with **AES-256-GCM**.
+2. The orchestration service invoked the Docker Engine API (locally over `/var/run/docker.sock` or remotely over pure-Rust `russh`), waited for the container health probe to pass, and appended structured JSONL logs.
+3. The routing controller built a new immutable route snapshot and published it into **Cloudflare Pingora** via `ArcSwap` (~4.2 ms), immediately directing `app.example.com` traffic to the healthy container upstream.
+
+## Next Steps
+
+- Understand how the single binary coordinates Axum, Pingora, Turso, and `russh` in [Single-Binary Architecture](/en/docs/concepts/architecture/).
+- Organize environments, team roles, API keys, and audit trails in [Projects, Environments & RBAC](/en/docs/concepts/projects-and-rbac/).
+- Deploy real production stacks with [Git & Dockerfile Builds](/en/docs/deployments/git-and-dockerfile/), [Docker Compose](/en/docs/deployments/docker-compose/), or declarative [`webcasa.json`](/en/docs/deployments/webcasa-json/).

@@ -1,0 +1,180 @@
+---
+title: Installation & Upgrades
+description: Install Web.Casa 2.0 in Full Mode, zero-Docker Control-Plane Mode, or via official GHCR containers with fail-closed SHA-256 verification and atomic upgrades.
+---
+
+import { Aside, FileTree, Steps, TabItem, Tabs } from '@astrojs/starlight/components';
+
+Web.Casa 2.0 distributes as a single stripped Rust executable (`v2.0.0-rc.10`, ~50-55 MB) and as a multi-architecture OCI container image on GitHub Container Registry (`x86_64` and `aarch64`). Every bare-metal install validates cryptographic SHA-256 digests **before** extracting archives or starting `systemd` units.
+
+<Aside type="tip" title="Interactive Command Builder">
+  Want to toggle profiles and copy ready-to-run commands visually? You can also use the standalone [Interactive Installer Page](/en/install/) alongside this reference guide.
+</Aside>
+
+## Choose Your Installation Mode
+
+Select the topology that fits your server role:
+
+<Tabs>
+  <TabItem label="Full Single-Host Mode">
+    Installs the Web.Casa 2.0 binary on `systemd`, verifies or configures the local Docker Engine socket, binds Pingora to `80/443`, and locks the admin console to `127.0.0.1:3000`. Recommended when running both Web.Casa and your application containers on the same VPS.
+
+    ```bash
+    curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/v2/scripts/install.sh \
+      | sudo WEBCASA_VERSION=v2.0.0-rc.10 bash
+    ```
+  </TabItem>
+
+  <TabItem label="Control-Plane Mode (No Local Docker)">
+    Installs **only** the Web.Casa 2.0 binary (~58 MB RSS) without installing or requiring a local Docker daemon on the controller host. Ideal for a dedicated **1 vCPU / 2 GB RAM** controller that orchestrates workloads across remote servers via [Agentless Multi-Server SSH](/en/docs/ssh-fleet/onboarding-tofu/).
+
+    ```bash
+    curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/v2/scripts/install.sh \
+      | sudo WEBCASA_PROFILE=control-plane WEBCASA_VERSION=v2.0.0-rc.10 bash
+    ```
+  </TabItem>
+
+  <TabItem label="GHCR Container Mode">
+    Runs Web.Casa 2.0 inside an isolated container from GitHub Container Registry (`ghcr.io/web-casa/webcasa:v2.0.0-rc.10`), persisting the embedded Turso WAL database and encrypted secrets inside a named volume (`webcasa_data`). In container mode, Pingora listens on port `8080` by default while the console stays bound to `127.0.0.1:3000`.
+
+    ```bash
+    docker run -d --name webcasa --restart unless-stopped \
+      -p 127.0.0.1:3000:3000 -p 8080:8080 \
+      -v webcasa_data:/app/data \
+      ghcr.io/web-casa/webcasa:v2.0.0-rc.10
+    ```
+  </TabItem>
+</Tabs>
+
+## Manual Two-Step SHA-256 Verification Workflow
+
+While `install.sh` performs fail-closed SHA-256 verification automatically before unpacking the release tarball, security-conscious operators often prefer to download, inspect, and cryptographically verify every artifact prior to running with `sudo`.
+
+<Steps>
+1. **Download the installer script and release checksum manifest**
+
+   Fetch `install.sh` and the official `.sha256` manifest for your CPU architecture (`x86_64` or `aarch64`) into a clean temporary directory:
+
+   ```bash
+   mkdir -p /tmp/webcasa-install && cd /tmp/webcasa-install
+   ARCH="$(uname -m)"
+   VERSION="v2.0.0-rc.10"
+
+   curl -fsSLO "https://raw.githubusercontent.com/web-casa/webcasa/v2/scripts/install.sh"
+   curl -fsSLO "https://github.com/web-casa/webcasa/releases/download/${VERSION}/webcasa-linux-${ARCH}.tar.gz"
+   curl -fsSLO "https://github.com/web-casa/webcasa/releases/download/${VERSION}/webcasa-linux-${ARCH}.tar.gz.sha256"
+   ```
+
+2. **Audit the checksum and review the script**
+
+   Verify the tarball against its published SHA-256 digest using `sha256sum -c` and inspect `install.sh` before granting root privileges:
+
+   ```bash
+   sha256sum -c "webcasa-linux-${ARCH}.tar.gz.sha256"
+   less install.sh
+   ```
+
+3. **Execute the installer pinned to the verified SHA-256 digest**
+
+   Pass the verified 64-character digest explicitly via `WEBCASA_SHA256` so the installer refuses to proceed if any byte differs:
+
+   ```bash
+   EXPECTED_SHA="$(awk '{print $1}' "webcasa-linux-${ARCH}.tar.gz.sha256")"
+   sudo WEBCASA_VERSION="${VERSION}" WEBCASA_SHA256="${EXPECTED_SHA}" bash ./install.sh
+   ```
+</Steps>
+
+## Installer Environment Options
+
+Customize `install.sh` behavior by passing environment variables to `sudo`:
+
+| Variable | Default Value | Description |
+| :--- | :--- | :--- |
+| `WEBCASA_VERSION` | `v2.0.0-rc.10` | Exact GitHub Release tag to install or upgrade to. |
+| `WEBCASA_PROFILE` | `full` | `full` (local Docker + SSH fleet) or `control-plane` (zero local Docker, SSH fleet only). |
+| `WEBCASA_DATA_DIR` | `/var/lib/webcasa` | Persistent state directory for Turso WAL database, encryption master key, and TLS certificates. |
+| `WEBCASA_CONSOLE_ADDRESS` | `127.0.0.1:3000` | Bind address for the Atelier UI, REST API, and MCP endpoint. Keep on `127.0.0.1` unless behind an authenticated proxy. |
+| `WEBCASA_SHA256` | Fetched from `.sha256` | Explicit 64-character hex SHA-256 digest enforced before binary extraction. |
+
+## Host Directory Layout
+
+A bare-metal `systemd` installation keeps the filesystem clean and self-contained across three predictable locations:
+
+<FileTree>
+- usr/
+  - local/
+    - bin/
+      - **webcasa** Single stripped Rust binary (~50-55 MB)
+      - webcasa.prev Previous binary retained automatically for instant rollback
+- etc/
+  - systemd/
+    - system/
+      - **webcasa.service** Hardened systemd unit with automatic restart and readiness checks
+- var/
+  - lib/
+    - webcasa/
+      - **webcasa.db** Embedded Turso (libSQL) primary database file
+      - webcasa.db-wal Write-Ahead Log journal for concurrent reads and crash safety
+      - webcasa.db-shm Shared-memory WAL index (requires local POSIX SSD)
+      - master.key AES-256-GCM root key material (`0600` permissions)
+      - certs/ Automated Let's Encrypt ACME account keys and TLS certificate chains
+      - logs/ Structured JSONL build and deployment log archives
+      - backups/ Local pre-upgrade database snapshots
+</FileTree>
+
+## Post-Install Verification
+
+Immediately after `install.sh` finishes, confirm that the `systemd` unit is active and the internal readiness probe on `127.0.0.1:3001` reports healthy Turso and Pingora initialization:
+
+```bash
+# 1. Confirm systemd service state
+systemctl is-active webcasa.service
+
+# 2. Query the loopback readiness probe (returns HTTP 200 OK when Turso + Pingora are ready)
+curl -fsS http://127.0.0.1:3001/readyz
+
+# 3. Check installed binary version
+/usr/local/bin/webcasa --version
+```
+
+If you deployed using **GHCR Container Mode**, verify container health and readiness with:
+
+```bash
+docker ps --filter "name=webcasa"
+docker exec webcasa curl -fsS http://127.0.0.1:3001/readyz
+```
+
+## In-Place Atomic Upgrades & Rollback
+
+Upgrading Web.Casa 2.0 preserves your existing `WEBCASA_PROFILE`, `WEBCASA_DATA_DIR`, custom domains, TLS certificates, and running application containers. Because application workloads run as independent Docker containers (locally or on remote SSH hosts), restarting the `webcasa.service` binary takes milliseconds and does not terminate active workload containers.
+
+### Upgrading to a New Release
+
+Re-run the installer with the target `WEBCASA_VERSION` tag:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/v2/scripts/install.sh \
+  | sudo WEBCASA_VERSION=v2.0.0-rc.10 bash
+```
+
+Under the hood, the installer executes an atomic upgrade sequence:
+1. Downloads the new release archive to a staging path and verifies its `.sha256` checksum.
+2. Creates a consistent online snapshot of `/var/lib/webcasa/webcasa.db` inside `/var/lib/webcasa/backups/` and copies `/usr/local/bin/webcasa` to `/usr/local/bin/webcasa.prev`.
+3. Atomically swaps `/usr/local/bin/webcasa` via POSIX `mv` (preventing `ETXTBSY` text-file-busy errors), restarts `webcasa.service`, and polls `http://127.0.0.1:3001/readyz`.
+
+### Instant Binary Rollback
+
+If a custom pre-release fails its post-restart `/readyz` check or you need to revert immediately:
+
+```bash
+sudo systemctl stop webcasa.service
+sudo cp -a /usr/local/bin/webcasa.prev /usr/local/bin/webcasa
+sudo systemctl start webcasa.service
+curl -fsS http://127.0.0.1:3001/readyz
+```
+
+<Aside type="caution" title="Restoring pre-migration database snapshots">
+  If an upgrade applied forward schema migrations to `webcasa.db` and you downgrade to an older binary version, restore the matching pre-upgrade database backup from `/var/lib/webcasa/backups/` while `webcasa.service` is stopped, removing stale `webcasa.db-wal` and `webcasa.db-shm` files before starting the service again.
+</Aside>
+
+Next, tunnel into your new instance and ship a live HTTPS service in [Your First 5-Minute Deploy](/en/docs/getting-started/first-deploy/).

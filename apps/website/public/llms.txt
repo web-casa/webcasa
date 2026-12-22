@@ -1,0 +1,70 @@
+# Web.Casa 2.0
+
+> Single-binary self-hosted PaaS in Rust with an embedded Turso database, Pingora reverse proxy, agentless SSH multi-host deployments, and a built-in 8-tool MCP AI Ops server.
+
+## Official Documentation Center (English & Simplified Chinese)
+- Documentation Home: https://web.casa/en/docs/ | https://web.casa/zh/docs/
+- Getting Started:
+  - System Requirements & 2GB RAM Budget: https://web.casa/en/docs/getting-started/requirements/ | https://web.casa/zh/docs/getting-started/requirements/
+  - Installation & Upgrades (`install.sh` & GHCR): https://web.casa/en/docs/getting-started/installation/ | https://web.casa/zh/docs/getting-started/installation/
+  - First 5-Minute Deployment via SSH Tunnel: https://web.casa/en/docs/getting-started/first-deploy/ | https://web.casa/zh/docs/getting-started/first-deploy/
+- Core Concepts:
+  - Single-Binary Architecture (Pingora + Turso + russh): https://web.casa/en/docs/concepts/architecture/ | https://web.casa/zh/docs/concepts/architecture/
+  - Projects, Environments, RBAC & Audit Logs: https://web.casa/en/docs/concepts/projects-and-rbac/ | https://web.casa/zh/docs/concepts/projects-and-rbac/
+- Deploying Workloads:
+  - Zero-Container Static Sites (`ProjectType::Static`): https://web.casa/en/docs/deployments/static-sites/ | https://web.casa/zh/docs/deployments/static-sites/
+  - Git Repositories & Dockerfile Builds: https://web.casa/en/docs/deployments/git-and-dockerfile/ | https://web.casa/zh/docs/deployments/git-and-dockerfile/
+  - Multi-Service Docker Compose & `/run/secrets` Isolation: https://web.casa/en/docs/deployments/docker-compose/ | https://web.casa/zh/docs/deployments/docker-compose/
+  - Declarative `webcasa.json` Schema Reference: https://web.casa/en/docs/deployments/webcasa-json/ | https://web.casa/zh/docs/deployments/webcasa-json/
+- Pingora Edge Gateway & HTTPS:
+  - Pingora Reverse Proxy & `ArcSwap` Hot Reload: https://web.casa/en/docs/networking/pingora-routing/ | https://web.casa/zh/docs/networking/pingora-routing/
+  - Automatic Let's Encrypt TLS & Wildcard DNS-01: https://web.casa/en/docs/networking/tls-and-wildcards/ | https://web.casa/zh/docs/networking/tls-and-wildcards/
+- Agentless Multi-Server SSH Fleet:
+  - Onboarding Hosts & Two-Stage TOFU Key Pinning: https://web.casa/en/docs/ssh-fleet/onboarding-tofu/ | https://web.casa/zh/docs/ssh-fleet/onboarding-tofu/
+  - Remote SSH Deployments & 60s Port-Drift Self-Healing: https://web.casa/en/docs/ssh-fleet/remote-deployments/ | https://web.casa/zh/docs/ssh-fleet/remote-deployments/
+  - Node Lifecycle, Deletion Preview & Browser Container PTY: https://web.casa/en/docs/ssh-fleet/lifecycle-and-pty/ | https://web.casa/zh/docs/ssh-fleet/lifecycle-and-pty/
+- Managed Databases & Backups:
+  - Provisioning Postgres 18, Redis 7, MongoDB 7 & MariaDB 11: https://web.casa/en/docs/databases/provisioning/ | https://web.casa/zh/docs/databases/provisioning/
+  - S3/R2/MinIO Encrypted Backups & Guided Restore: https://web.casa/en/docs/databases/s3-backups-restore/ | https://web.casa/zh/docs/databases/s3-backups-restore/
+- MCP AI Operations & Production Reference:
+  - Connecting Claude Code, Codex & Cursor to `/mcp`: https://web.casa/en/docs/ai-mcp/connecting-clients/ | https://web.casa/zh/docs/ai-mcp/connecting-clients/
+  - 8 Built-in MCP Tools, Secret Scrubbing & Human Approval Gate: https://web.casa/en/docs/ai-mcp/tools-and-approvals/ | https://web.casa/zh/docs/ai-mcp/tools-and-approvals/
+  - Golden Deployment Pinning & Restore Plans: https://web.casa/en/docs/operations/pinning-and-rollback/ | https://web.casa/zh/docs/operations/pinning-and-rollback/
+  - Production Security Hardening & Cold Migration: https://web.casa/en/docs/operations/security-hardening/ | https://web.casa/zh/docs/operations/security-hardening/
+  - CLI Flags, Bootstrap Variables & Troubleshooting: https://web.casa/en/docs/reference/cli-env-and-troubleshooting/ | https://web.casa/zh/docs/reference/cli-env-and-troubleshooting/
+
+## Canonical Marketing & Architecture Pages (English & Simplified Chinese)
+- Homepage: https://web.casa/en/ | https://web.casa/zh/
+- Linux Install & Hardening Guide: https://web.casa/en/install/ | https://web.casa/zh/install/
+- Core Capabilities Hub: https://web.casa/en/features/ | https://web.casa/zh/features/
+  - Single-Binary & Embedded Turso: https://web.casa/en/features/single-binary-turso/
+  - Air-Gapped Bilingual Console & AES-256-GCM Security: https://web.casa/en/features/security-and-offline-console/
+  - Pingora Reverse Proxy & Automated Let's Encrypt TLS: https://web.casa/en/features/pingora-reverse-proxy/
+  - Agentless SSH Multi-Host & 60s Port-Drift Healing: https://web.casa/en/features/agentless-ssh/
+  - Built-in 8-Tool MCP AI Ops & Human Approval Gate: https://web.casa/en/features/mcp-ai-ops/
+  - Git, Dockerfile, Docker Compose & webcasa.json: https://web.casa/en/features/compose-and-git/
+  - 1-Click Managed Databases (Postgres, Redis, Mongo, MariaDB): https://web.casa/en/features/managed-databases/
+  - Golden Deployment Pinning & Restore Plan Diffs: https://web.casa/en/features/restore-plan-and-pinning/
+  - Browser WebSocket PTY Terminal & Action Center: https://web.casa/en/features/browser-pty-and-action-center/
+- Deployment Solutions: https://web.casa/en/solutions/ | https://web.casa/zh/solutions/
+  - Self-Hosted PaaS for 2GB RAM VPS: https://web.casa/en/solutions/low-memory-vps-paas/
+  - Agentless Multi-Server Docker over SSH: https://web.casa/en/solutions/agentless-multi-server-docker/
+  - Safe MCP Server for Claude Code & Codex DevOps: https://web.casa/en/solutions/ai-agent-mcp-devops/
+  - Open-Source Self-Hosted Vercel & Railway Alternative: https://web.casa/en/solutions/self-hosted-vercel-railway-alternative/
+- Architecture Comparisons: https://web.casa/en/compare/ | https://web.casa/zh/compare/
+  - Web.Casa 2.0 vs Coolify: https://web.casa/en/compare/coolify-alternative/
+  - Web.Casa 2.0 vs Dokploy: https://web.casa/en/compare/dokploy-alternative/
+  - Web.Casa 2.0 vs Dokku & CapRover: https://web.casa/en/compare/caprover-dokku-alternative/
+  - Web.Casa 2.0 vs Nginx Proxy Manager & Web.Casa v1: https://web.casa/en/compare/nginx-proxy-manager-caddy-upgrade/
+
+## Release & Source
+- Latest Release: `v2.0.0-rc.10` (MIT OR Apache-2.0 dual-licensed)
+- Repository: https://github.com/web-casa/webcasa
+- Releases: https://github.com/web-casa/webcasa/releases/tag/v2.0.0-rc.10
+- Container Image: `ghcr.io/web-casa/webcasa:v2.0.0-rc.10` (`linux/amd64`, `linux/arm64`)
+- Archived v1 (Caddy Panel & Legacy Docs): https://v1.web.casa | https://v1.web.casa/docs
+
+## Quick Install (Ubuntu 24.04+ / Debian 13+)
+```bash
+curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/v2/scripts/install.sh | sudo WEBCASA_VERSION=v2.0.0-rc.10 bash
+```

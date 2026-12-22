@@ -44,8 +44,9 @@ target_old
 promptfoo.db
 promptfoo-output/
 
-# Content / blog drafts
+# Content / blog drafts (keep Starlight docs & i18n inside apps/website/src/content/)
 content/
+!apps/website/src/content/
 
 __pycache__
 
@@ -101,3 +102,7 @@ ci-build-cache/
 
 # claude plugin eval output (transcripts, reports)
 evals/results/
+
+# Astro & Cloudflare CLI build/state caches (apps/website)
+.astro/
+.cloudflare/

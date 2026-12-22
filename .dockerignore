@@ -34,6 +34,7 @@ bun.lockb
 
 # Docs and examples
 docs/
+apps/website/
 README.md
 CHANGELOG.md
 *.md

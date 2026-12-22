@@ -1,0 +1,180 @@
+---
+title: 安装、校验与平滑升级
+description: 使用完整单机模式、零 Docker 纯控制面模式或 GHCR 官方容器镜像部署 Web.Casa 2.0，涵盖 SHA-256 闭环校验、目录结构与原子级升级回滚。
+---
+
+import { Aside, FileTree, Steps, TabItem, Tabs } from '@astrojs/starlight/components';
+
+Web.Casa 2.0 同时提供静态裁剪的单二进制发行包（`v2.0.0-rc.10`，约 50-55 MB）以及托管在 GitHub Container Registry 的多架构容器镜像（原生支持 `x86_64` 与 `aarch64`）。所有裸机安装流程均采用**失败即中止（Fail-Closed）的 SHA-256 哈希强校验**，在解压归档与启动 `systemd` 服务前严格核对二进制完整性。
+
+<Aside type="tip" title="可视化安装命令生成器">
+  如果您希望在网页上交互式切换拓扑并一键复制命令，也可以配合本手册随时使用独立的[交互式安装指南页](/zh/install/)。
+</Aside>
+
+## 选择部署拓扑模式
+
+请根据目标主机的角色选择对应的安装方式：
+
+<Tabs>
+  <TabItem label="完整单机模式 (Full)">
+    在宿主机配置 `systemd` 守护进程，自动关联本机 Docker Engine 套接字，由 Pingora 监听公网 `80/443` 端口，并将管理控制台安全锁定在 `127.0.0.1:3000`。适合在同一台云主机上同时运行 Web.Casa 与业务容器的典型场景。
+
+    ```bash
+    curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/v2/scripts/install.sh \
+      | sudo WEBCASA_VERSION=v2.0.0-rc.10 bash
+    ```
+  </TabItem>
+
+  <TabItem label="纯控制面模式 (零本机 Docker)">
+    **仅安装** Web.Casa 2.0 单二进制（常驻内存约 58 MB RSS），控制节点无需安装或运行任何本机 Docker 守护进程。非常适合在 **1 vCPU / 2 GB 内存**的轻量主控节点上运行控制面与边缘网关，再通过[无 Agent 多机 SSH](/zh/docs/ssh-fleet/onboarding-tofu/) 跨机调度远程服务器集群。
+
+    ```bash
+    curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/v2/scripts/install.sh \
+      | sudo WEBCASA_PROFILE=control-plane WEBCASA_VERSION=v2.0.0-rc.10 bash
+    ```
+  </TabItem>
+
+  <TabItem label="GHCR 官方容器镜像">
+    使用 GitHub Container Registry 官方镜像（`ghcr.io/web-casa/webcasa:v2.0.0-rc.10`）在隔离容器中运行 Web.Casa 2.0，并通过命名卷 `webcasa_data` 持久化嵌入式 Turso 数据库与加密凭据。容器模式下 Pingora 默认监听 `8080` 端口，管理控制台依然安全映射在宿主机回环 `127.0.0.1:3000`。
+
+    ```bash
+    docker run -d --name webcasa --restart unless-stopped \
+      -p 127.0.0.1:3000:3000 -p 8080:8080 \
+      -v webcasa_data:/app/data \
+      ghcr.io/web-casa/webcasa:v2.0.0-rc.10
+    ```
+  </TabItem>
+</Tabs>
+
+## 分步离线审计与 SHA-256 手动校验流程
+
+尽管 `install.sh` 内置了自动下载与 SHA-256 比对机制，在生产环境中，您也可以采用“先下载审计脚本与哈希签名、再授权执行”的分步零信任流程：
+
+<Steps>
+1. **下载安装脚本、发行归档包与官方 `.sha256` 签名清单**
+
+   在临时目录中拉取对应 CPU 架构（`x86_64` 或 `aarch64`）的二进制包与校验文件：
+
+   ```bash
+   mkdir -p /tmp/webcasa-install && cd /tmp/webcasa-install
+   ARCH="$(uname -m)"
+   VERSION="v2.0.0-rc.10"
+
+   curl -fsSLO "https://raw.githubusercontent.com/web-casa/webcasa/v2/scripts/install.sh"
+   curl -fsSLO "https://github.com/web-casa/webcasa/releases/download/${VERSION}/webcasa-linux-${ARCH}.tar.gz"
+   curl -fsSLO "https://github.com/web-casa/webcasa/releases/download/${VERSION}/webcasa-linux-${ARCH}.tar.gz.sha256"
+   ```
+
+2. **本地核验 SHA-256 摘要并审阅脚本源码**
+
+   执行 `sha256sum -c` 验证归档未被篡改，并在提权前审阅 `install.sh` 内容：
+
+   ```bash
+   sha256sum -c "webcasa-linux-${ARCH}.tar.gz.sha256"
+   less install.sh
+   ```
+
+3. **显式锁定 `WEBCASA_SHA256` 执行安装**
+
+   将通过核验的 64 位十六进制哈希注入 `WEBCASA_SHA256`，任何字节不匹配都会立即中止安装：
+
+   ```bash
+   EXPECTED_SHA="$(awk '{print $1}' "webcasa-linux-${ARCH}.tar.gz.sha256")"
+   sudo WEBCASA_VERSION="${VERSION}" WEBCASA_SHA256="${EXPECTED_SHA}" bash ./install.sh
+   ```
+</Steps>
+
+## 安装脚本环境变量参数表
+
+向 `sudo` 传入以下环境变量可按需定制安装行为：
+
+| 环境变量 | 默认值 | 用途说明 |
+| :--- | :--- | :--- |
+| `WEBCASA_VERSION` | `v2.0.0-rc.10` | 指定安装或原地升级的目标 GitHub Release 版本标签。 |
+| `WEBCASA_PROFILE` | `full` | `full`（启用本机 Docker + 多机 SSH）或 `control-plane`（零本机 Docker 纯控制面）。 |
+| `WEBCASA_DATA_DIR` | `/var/lib/webcasa` | 持久化数据目录，存放 Turso WAL 数据库、主密钥与 ACME 证书。 |
+| `WEBCASA_CONSOLE_ADDRESS` | `127.0.0.1:3000` | Atelier 控制台、REST API 与 MCP 端点监听地址，默认锁定本地回环。 |
+| `WEBCASA_SHA256` | 自动拉取 `.sha256` | 显式锁定 64 位 SHA-256 校验值，跳过在线 `.sha256` 文件拉取并强制比对。 |
+
+## 宿主机标准目录结构
+
+裸机 `systemd` 安装不会污染系统目录，所有运行产物严格收敛在以下三个路径：
+
+<FileTree>
+- usr/
+  - local/
+    - bin/
+      - **webcasa** 静态裁剪的 Web.Casa 2.0 单一 Rust 可执行文件（约 50-55 MB）
+      - webcasa.prev 升级时自动保留的上一版本二进制备份（用于秒级回退）
+- etc/
+  - systemd/
+    - system/
+      - **webcasa.service** 启用安全沙箱与自动重启策略的 systemd 服务单元
+- var/
+  - lib/
+    - webcasa/
+      - **webcasa.db** 嵌入式 Turso (libSQL) 主数据库文件
+      - webcasa.db-wal WAL 预写式日志（保障高并发读写与断电崩溃一致性）
+      - webcasa.db-shm WAL 共享内存索引（必须位于本地 POSIX SSD 文件系统）
+      - master.key AES-256-GCM 字段级加密根密钥（`0600` 严格权限）
+      - certs/ Let's Encrypt ACME 账户密钥与自动续期证书链
+      - logs/ 结构化 JSONL 构建与部署日志归档
+      - backups/ 每次升级前自动生成的本地一致性数据库快照
+</FileTree>
+
+## 安装后服务与健康探针核验
+
+安装脚本执行完毕后，运行以下命令确认 `systemd` 服务已激活，且内部健康检查端口 `127.0.0.1:3001/readyz` 返回就绪状态：
+
+```bash
+# 1. 检查 systemd 服务是否处于 active 状态
+systemctl is-active webcasa.service
+
+# 2. 请求内置就绪探针（Turso 存储引擎与 Pingora 网关均初始化成功时返回 HTTP 200）
+curl -fsS http://127.0.0.1:3001/readyz
+
+# 3. 核对当前生效的二进制版本号
+/usr/local/bin/webcasa --version
+```
+
+若使用 **GHCR 官方容器镜像**部署，可通过以下命令校验容器与内部探针：
+
+```bash
+docker ps --filter "name=webcasa"
+docker exec webcasa curl -fsS http://127.0.0.1:3001/readyz
+```
+
+## 原地原子升级与快速回退
+
+升级 Web.Casa 2.0 时，您原有的 `WEBCASA_PROFILE`、`WEBCASA_DATA_DIR`、域名路由、HTTPS 证书以及正在运行的业务容器均会完整保留。由于业务负载以独立 Docker 容器进程运行在本机或远程 SSH 节点上，重启 `webcasa.service` 控制二进制仅需毫秒级时间，不会中断存量业务容器进程。
+
+### 原地平滑升级
+
+只需指定目标 `WEBCASA_VERSION` 重新运行同一条安装命令：
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/v2/scripts/install.sh \
+  | sudo WEBCASA_VERSION=v2.0.0-rc.10 bash
+```
+
+安装脚本会自动完成以下闭环保护动作：
+1. 将新版归档下载至临时暂存区并完成 `.sha256` 强校验。
+2. 对 `/var/lib/webcasa/webcasa.db` 生成一致性在线备份快照存入 `/var/lib/webcasa/backups/`，并将当前 `/usr/local/bin/webcasa` 备份为 `/usr/local/bin/webcasa.prev`。
+3. 通过 POSIX `mv` 原子替换 `/usr/local/bin/webcasa`（避免覆盖运行中二进制引发 `ETXTBSY` 错误），重启 `webcasa.service`，并轮询等待 `http://127.0.0.1:3001/readyz` 就绪。
+
+### 秒级二进制回退
+
+如果测试预览版本在升级后未能通过 `/readyz` 自检或需要立即回退至上一版本：
+
+```bash
+sudo systemctl stop webcasa.service
+sudo cp -a /usr/local/bin/webcasa.prev /usr/local/bin/webcasa
+sudo systemctl start webcasa.service
+curl -fsS http://127.0.0.1:3001/readyz
+```
+
+<Aside type="caution" title="跨数据库迁移版本的回退注意事项">
+  如果新版本启动时对 `webcasa.db` 执行了向前数据结构迁移（Migration），在回退至旧版二进制前，请先停止 `webcasa.service`，从 `/var/lib/webcasa/backups/` 还原升级前自动保存的数据库快照，并清理旧的 `webcasa.db-wal` 与 `webcasa.db-shm` 文件后再启动服务。
+</Aside>
+
+安装就绪后，请继续阅读[5 分钟完成首次部署](/zh/docs/getting-started/first-deploy/)，通过 SSH 隧道登录控制台并上线您的第一个 HTTPS 服务。

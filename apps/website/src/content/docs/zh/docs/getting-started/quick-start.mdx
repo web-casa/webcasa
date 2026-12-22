@@ -1,0 +1,406 @@
+---
+title: 快速开始（10 分钟全链路上手）
+description: 通过图文与可复制代码，10 分钟完成 Web.Casa 2.0 安装、默认安全与后量子 TLS 加固、托管数据库创建、应用部署，以及 Claude Code / Cursor / Codex / Pi CLI 的 AI 安全调度闭环。
+---
+
+import { Aside, Badge, Card, CardGrid, LinkCard, Steps, TabItem, Tabs } from '@astrojs/starlight/components';
+
+本指南将带你用约 **10 分钟** 完成 Web.Casa 2.0 的端到端落地：从一台干净的 Linux 服务器开始，依次完成 **安装与初始化 → 默认安全与后量子 TLS 加固 → 创建托管数据库 → 部署首个应用 → 接入 AI 自动化运维与人工审批闭环**。
+
+<CardGrid>
+  <Card title="单二进制 · 零外置依赖" icon="rocket">
+    内置 Pingora 边缘网关、OpenSSL 4.1.1（原生 ML-KEM 后量子 TLS）与嵌入式 Turso 数据库，启动即用，空闲常驻内存仅约 60–140 MB。
+  </Card>
+  <Card title="无感默认安全" icon="approve-check-circle">
+    控制台默认锁定本地回环，内置 5 项安全基线一键加固与 2027-03 后量子 HTTPS 护盾。
+  </Card>
+  <Card title="全引擎托管数据库" icon="setting">
+    开箱即用 PostgreSQL 17/18/19、MariaDB 11.4–12.3、MySQL 8.4–9.7、Redis 7.4–8.12、Valkey 7.2–9.2、MongoDB 与 TursoDB。
+  </Card>
+  <Card title="AI 可调度 · 人类有兜底" icon="warning">
+    原生内置 Streamable HTTP MCP 服务端，只读排障自动脱敏放行，受控写操作强制进入人工审批队列。
+  </Card>
+</CardGrid>
+
+---
+
+## 第一步：安装与启动 Web.Casa 2.0
+
+Web.Casa 2.0 支持 `linux/amd64`（`x86_64`）与 `linux/arm64`（`aarch64`），推荐最低配置 **1 vCPU / 2 GB 内存**（单机同时跑多套业务容器建议 2 vCPU / 4 GB 以上）。
+
+### 1. 选择安装方式
+
+<Tabs syncKey="install-mode">
+  <TabItem label="一键脚本（完整单机）">
+    在宿主机安装静态裁剪单二进制至 `/usr/local/bin/webcasa`，自动校验官方 `.sha256` 清单并注册 `systemd` 服务，关联本机 Docker 运行应用与数据库容器：
+
+    ```bash
+    curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/v2/scripts/install.sh \
+      | sudo bash
+    ```
+
+    如需锁定特定发行版本（例如 `v2.0.0-rc.10`）：
+
+    ```bash
+    curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/v2/scripts/install.sh \
+      | sudo WEBCASA_VERSION=v2.0.0-rc.10 bash
+    ```
+  </TabItem>
+
+  <TabItem label="纯控制面（零本机 Docker）">
+    控制节点无需安装 Docker，仅运行控制面与 Pingora 反向代理，再通过[无 Agent SSH](/zh/docs/ssh-fleet/onboarding-tofu/) 纳管远端业务服务器：
+
+    ```bash
+    curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/v2/scripts/install.sh \
+      | sudo WEBCASA_PROFILE=control-plane bash
+    ```
+  </TabItem>
+
+  <TabItem label="Docker Compose / GHCR 镜像">
+    适合已有容器编排环境，使用官方多架构镜像并挂载命名卷持久化 Turso 数据库、主加密密钥与 TLS 证书：
+
+    ```yaml
+    # docker-compose.yml
+    services:
+      webcasa:
+        image: ghcr.io/web-casa/webcasa:v2.0.0-rc.10
+        container_name: webcasa
+        restart: unless-stopped
+        ports:
+          - "127.0.0.1:3000:3000"   # 控制台与 API（默认仅本机回环）
+          - "80:8080"               # Pingora HTTP 入口
+          - "443:8443"              # Pingora HTTPS / PQC TLS 入口
+        volumes:
+          - webcasa_data:/app/data
+          - /var/run/docker.sock:/var/run/docker.sock
+
+    volumes:
+      webcasa_data:
+    ```
+
+    启动并查看就绪状态：
+
+    ```bash
+    docker compose up -d
+    curl -fsS http://127.0.0.1:3000/readyz
+    ```
+  </TabItem>
+</Tabs>
+
+### 2. 验证服务运行并安全访问控制台
+
+安装完成后，验证 `systemd` 服务状态与健康探针：
+
+```bash
+sudo systemctl status webcasa --no-pager
+curl -fsS http://127.0.0.1:3000/readyz
+webcasa --version
+```
+
+出于零信任安全设计，新装实例的控制台默认仅监听 `127.0.0.1:3000`。推荐在本地开发机通过 SSH 端口转发打开控制台：
+
+```bash
+ssh -N -L 3000:127.0.0.1:3000 ubuntu@203.0.113.10
+```
+
+随后在浏览器访问 `http://127.0.0.1:3000`，完成首个管理员账号初始化并登录：
+
+![Web.Casa 2.0 控制台登录页](/docs/quickstart/zh/01-login.webp)
+
+登录进入项目首页后，顶部的 **3 秒状态条** 会即时汇总当前实例的安全基线得分、待处理 AI 审批数量、后量子 TLS 护盾状态与托管数据库入口：
+
+![Web.Casa 2.0 首页 3 秒全局状态条](/docs/quickstart/zh/02-status-bar.webp)
+
+---
+
+## 第二步：完成面板安全基线与后量子 TLS 配置
+
+Web.Casa 2.0 将高危安全配置收敛为“无感默认安全”，无需手改 Nginx 配置或记忆复杂的 OpenSSL 参数。
+
+<Steps>
+1. **一键加固 5 项核心安全基线**
+
+   点击首页状态条的 **安全基线**，或前往 **设置 → 安全防护**。面板会自动巡检：
+   - HTTP 安全响应头（HSTS / X-Frame-Options / `nosniff`）
+   - TLS 1.3 混合后量子密钥交换（`pqc_preferred`）
+   - 隐藏平台指纹响应头
+   - 全局请求限流防护
+   - MCP 写模式与 AI 审批队列防护
+
+   所有零停机项均可点击右侧按钮 **一键加固至 100 / 100**，同时可在下方配置管理后台访问闸门（限定允许登录控制台的域名或 IP/CIDR）：
+
+   ![安全基线一键加固至 100/100](/docs/quickstart/zh/03-security-baseline.webp)
+
+2. **确认 OpenSSL 4.1.1 后量子 TLS（PQC）状态**
+
+   前往 **设置 → 后量子安全 (PQC)**，可直接看到当前静态内嵌的 **OpenSSL 4.1.1** 运行时版本以及默认开启的混合密钥交换组 `X25519MLKEM768:SecP256r1MLKEM768:X25519:P-256:P-384:P-521`：
+
+   ![后量子安全 PQC 运行时与策略配置](/docs/quickstart/zh/04-pqc-settings.webp)
+
+   也可以在服务器或支持 OpenSSL 3.5+/4.1 的终端直接执行实测握手：
+
+   ```bash
+   openssl s_client -connect app.example.com:443 -servername app.example.com \
+     -tls1_3 -groups X25519MLKEM768:X25519 </dev/null 2>&1 \
+     | grep -E "Protocol|Cipher|Peer temp key|Negotiated TLS1.3 group|Verify return code"
+   ```
+
+   正常情况下会看到协商出的后量子混合组 `X25519MLKEM768` 与 `Verify return code: 0 (ok)`。
+
+3. **配置域名与自动 HTTPS**
+
+   前往 **服务器 → 域名** 添加公网域名（支持 HTTP-01 自动签发及 Cloudflare / 常见 DNS 服务商 DNS-01 泛域名证书）。页面顶部的 **2027-03 后量子 HTTPS 护盾** 会持续巡检全站域名的混合 ML-KEM 协商状态与 47 天短周期证书合规性：
+
+   ![域名管理与 2027-03 后量子 HTTPS 护盾](/docs/quickstart/zh/05-domains-pqc-shield.webp)
+</Steps>
+
+---
+
+## 第三步：创建托管数据库与缓存服务
+
+在部署业务应用前，可以先在控制台创建所需的托管数据库或缓存实例。前往 **服务器 → 数据库 → 创建服务**，选择所需引擎：
+
+![Web.Casa 2.0 托管数据库引擎目录](/docs/quickstart/zh/06-database-catalog.webp)
+
+目前内置开箱即用的版本矩阵：
+
+| 引擎 | 支持版本 | 典型用途 |
+| :--- | :--- | :--- |
+| **PostgreSQL** | `17` / `18` / `19`（含 WAL-G 与 pgvector 选项） | 主业务关系型数据库、AI 向量检索 |
+| **MariaDB** | `11.4` / `11.8` / `12.3` | WordPress、传统 PHP / 企业应用 |
+| **MySQL** | `8.4` / `9.7` / `26.10` | Ghost、通用 Web 应用 |
+| **Redis** | `7.4` / `8.2` / `8.12` | 会话缓存、对象缓存、消息队列 |
+| **Valkey** | `7.2` / `8.1` / `9.2` | 高性能开源内存缓存（Redis 兼容替代） |
+| **MongoDB** | `8` / `9` | 文档型数据存储 |
+| **TursoDB** | `libSQL` | 轻量边缘 SQLite 兼容库 |
+
+每个托管实例默认启用：
+- **强制镜像仓库白名单校验**与 `no-new-privileges:true` + `pids_limit: 512` 容器安全隔离；
+- **内部容器网络直连**（不向公网裸露数据库端口）；
+- **删除保护锁**，防止误操作或自动化脚本意外删除生产库。
+
+创建完成后，所有数据库实例的状态、端口与健康探针都会统一汇总在数据库列表中：
+
+![多引擎托管数据库运行列表](/docs/quickstart/zh/07-database-list.webp)
+
+---
+
+## 第四步：部署你的第一个应用
+
+Web.Casa 2.0 提供三种主流部署方式，可按项目形态自由选择：
+
+### 方式 A：使用「快速部署意图卡片」一键解析 Compose / Git / 镜像
+
+在项目列表页展开 **快速部署意图** 卡片，直接粘贴 Git 仓库地址、`docker-compose.yml` 片段或 Docker 镜像名，面板会自动识别运行时、监听端口、所需数据库及可复用的现有托管数据库实例：
+
+![快速部署意图识别 Docker Compose](/docs/quickstart/zh/08-quick-deploy-intent.webp)
+
+点击 **继续创建项目** 后，识别出的项目名、端口、镜像地址会自动预填进配置表单，绑定上一步创建的托管数据库即可一键发布。
+
+### 方式 B：通过 `webcasa.json` 声明式部署 Git 仓库
+
+在代码仓库根目录添加 `webcasa.json`（类似 `vercel.json` / `railway.toml`），提交推送后即可自动构建、零停机切换流量并签发 HTTPS 证书：
+
+```json
+{
+  "$schema": "https://web.casa/schemas/webcasa.json",
+  "name": "my-fullstack-app",
+  "build": {
+    "strategy": "dockerfile",
+    "dockerfilePath": "Dockerfile"
+  },
+  "runtime": {
+    "port": 3000,
+    "healthcheck": {
+      "path": "/healthz",
+      "intervalSeconds": 15
+    }
+  },
+  "services": [
+    { "type": "postgres", "version": "19" },
+    { "type": "valkey", "version": "9.2" }
+  ]
+}
+```
+
+### 方式 C：使用 CLI 一条命令触发部署
+
+安装官方客户端 CLI 后，在项目目录直接登录并发布：
+
+```bash
+npm i -g @webcasa/cli
+
+# 通过浏览器设备码完成安全登录（无需手抄密码）
+webcasa login --url https://panel.example.com
+
+# 查看项目与部署状态
+webcasa projects list
+webcasa deploy --project my-fullstack-app --env production
+```
+
+部署完成后，在项目总览页可实时看到所有已上线应用的健康状态、域名入口与最近发布记录：
+
+![Web.Casa 2.0 多应用上线运行总览](/docs/quickstart/zh/09-projects-running.webp)
+
+---
+
+## 第五步：接入 AI 自动化调度（MCP + Skills + 人工审批闭环）
+
+Web.Casa 2.0 原生内置 **Streamable HTTP MCP 服务端**，让 **Claude Code、Cursor、OpenAI Codex、Pi CLI** 等主流 AI 编程助手能够安全地协助你排查故障、规划部署与变更配置——同时用 **作用域 API Key + 自动脱敏 + 不可绕过的人工审批门禁** 守住生产安全底线。
+
+### 1. 开启内置 MCP 服务端
+
+前往 **设置 → AI 连接（MCP Server）**，确认 MCP 监听状态已启用。控制台会直接展示当前实例的 MCP 端点地址、安全边界说明，以及可直接复制给不同 AI 客户端的配置模板：
+
+![Web.Casa 2.0 MCP Server 设置与接入信息](/docs/quickstart/zh/10-mcp-settings.webp)
+
+### 2. 使用预设模板签发最小权限 AI API Key
+
+前往 **设置 → API 密钥**，不要把超级管理员通配密钥交给 AI。使用内置的 **AI 场景预设模板** 按需签发：
+
+- **`AI 只读巡检（read-only）`**：仅允许查看状态、日志、健康检查与部署规划，无法修改任何配置；
+- **`AI 仅部署与发版（deploy-only）`**：限定单个项目作用域，允许触发构建、预览与提交受控变更提案；
+- **`默认审批模式（guarded）`**：只读与可逆部署（`SafeWrite`）自动执行，敏感写与删除操作必须人工在审批队列确认；
+- **`全自助 · 禁止自动删除（autonomous_no_delete）`**：适合**新业务全新上架开荒**——创建项目/数据库、配置环境变量、绑定域名与部署全部自动执行，仅 `DELETE` 删除动作仍强制人工审批，支持默认 **24 小时后自动降级回审批模式**；
+- **`完全全自助 · 含删除（autonomous_full）`**：适合隔离测试或深度自动化场景，允许自动执行包含 `DELETE` 在内的全部白名单写操作（创建时需弹窗二次确认，依然受删除保护锁与 RBAC 约束）。
+
+> **上线后零改动一键收权**：业务部署稳定后，直接在 API 密钥列表点击 **「一键转为审批模式」** 或 **「一键降为只读」**，原密钥字符串保持不变，AI 客户端无需修改任何配置即可完成权限收敛。
+
+![AI 场景最小权限 API Key 预设模板](/docs/quickstart/zh/11-ai-key-presets.webp)
+
+<Aside type="caution" title="切勿将密钥硬编码提交到 Git">
+  令牌明文仅在签发弹窗展示一次（响应头强制 `Cache-Control: no-store`）。请在本地使用环境变量 `WEBCASA_MCP_TOKEN` 注入，切勿写入受版本控制跟踪的配置文件。
+</Aside>
+
+### 3. 连接你的 AI 编程助手
+
+先在终端导出刚签发的令牌（如通过 SSH 隧道连接则端点为 `http://127.0.0.1:3000/api/mcp`，若已绑定控制台 HTTPS 域名则为 `https://panel.example.com/api/mcp`）：
+
+```bash
+export WEBCASA_URL="http://127.0.0.1:3000"
+export WEBCASA_MCP_TOKEN="wc_your_scoped_token_here"
+```
+
+<Tabs syncKey="ai-client">
+  <TabItem label="Claude Code">
+    一条命令注册 Streamable HTTP MCP 服务：
+
+    ```bash
+    claude mcp add --transport http webcasa "${WEBCASA_URL}/api/mcp" \
+      --header "Authorization: Bearer ${WEBCASA_MCP_TOKEN}"
+
+    # 验证连通性与工具发现
+    claude mcp list
+    ```
+  </TabItem>
+
+  <TabItem label="Cursor">
+    在 `~/.cursor/mcp.json`（或加入 `.gitignore` 的项目级 `.cursor/mcp.json`）中添加：
+
+    ```json
+    {
+      "mcpServers": {
+        "webcasa": {
+          "url": "http://127.0.0.1:3000/api/mcp",
+          "headers": {
+            "Authorization": "Bearer wc_your_scoped_token_here"
+          }
+        }
+      }
+    }
+    ```
+  </TabItem>
+
+  <TabItem label="Codex / Pi CLI">
+    在 `~/.codex/config.toml` 或 Pi CLI MCP 配置中注册 HTTP MCP 端点：
+
+    ```toml
+    [mcp_servers.webcasa]
+    url = "http://127.0.0.1:3000/api/mcp"
+    bearer_token_env_var = "WEBCASA_MCP_TOKEN"
+    ```
+
+    使用 `curl` 快速测试 MCP 协议握手与工具列表：
+
+    ```bash
+    curl -fsS -X POST "${WEBCASA_URL}/api/mcp" \
+      -H "Authorization: Bearer ${WEBCASA_MCP_TOKEN}" \
+      -H "Content-Type: application/json" \
+      -H "Accept: application/json, text/event-stream" \
+      -d '{
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "initialize",
+        "params": {
+          "protocolVersion": "2025-03-26",
+          "capabilities": {},
+          "clientInfo": { "name": "quickstart-check", "version": "1.0.0" }
+        }
+      }'
+    ```
+  </TabItem>
+</Tabs>
+
+### 4. 体验完整的「AI 发起 → 人工审批 → 自动执行」安全闭环
+
+连接成功后，你可以直接在 Claude Code / Cursor / Pi CLI 中用自然语言驱动 Web.Casa：
+
+```text
+请帮我检查项目 #1 的生产环境健康状态，规划一次新的发布，
+并为它新增一条环境变量 CACHE_TTL=300（不要直接覆盖已有密钥）。
+```
+
+背后的执行链路如下：
+
+<Steps>
+1. **只读巡检与规划即时返回（自动脱敏）**
+
+   AI 调用只读工具检查容器健康、端口与数据库依赖；所有返回值都会经过双层脱敏引擎，自动屏蔽数据库密码、API Key、JWT 与私密凭据。
+
+2. **敏感写操作自动挂起进入「AI 操作审批队列」**
+
+   当 AI 发起 `create_environment_variable` 等受保护写操作（`guarded_write`）时，MCP 服务端不会直接落库，而是生成一条带参数脱敏预览与 SHA-256 摘要的待审批提案，并明确告知 AI 等待人类确认。
+
+   登录控制台前往 **设置 → AI 操作审批队列**，即可看到完整的待审条目与脱敏参数预览：
+
+   ![AI 受保护写操作待人工审批队列](/docs/quickstart/zh/12-ai-approval-pending.webp)
+
+3. **人类管理员一键「批准并执行」**
+
+   核对参数无误后点击 **批准并执行**（若已启用管理员 MFA，系统会要求完成 Step-Up 二次验证）。Web.Casa 会重新校验原 API Key 未被吊销或轮换，随后在服务端安全执行操作、写入审计日志并更新状态为 **已执行**：
+
+   ![AI 审批通过并自动执行完成](/docs/quickstart/zh/13-ai-approval-executed.webp)
+</Steps>
+
+<Aside type="tip" title="为什么 AI 永远无法自批自执？">
+  审批接口在服务端强制校验调用方必须为**人类浏览器会话（Cookie + 同源 CSRF）**，任何 API Key、MCP Token 或部署令牌调用 `/approve` 都会被直接拒绝（`403 Forbidden`）。
+</Aside>
+
+---
+
+## 接下来去哪儿？
+
+完成快速开始后，你可以按需深入以下专题指南：
+
+<CardGrid>
+  <LinkCard
+    title="详细安装与离线 SHA-256 校验"
+    description="了解离线审计安装、环境变量定制与秒级版本回滚。"
+    href="/zh/docs/getting-started/installation/"
+  />
+  <LinkCard
+    title="托管数据库与备份恢复"
+    description="深入配置连接池、WAL 归档与一键时间点恢复。"
+    href="/zh/docs/databases/provisioning/"
+  />
+  <LinkCard
+    title="无 Agent 多机 SSH 集群"
+    description="零客户端代理纳管多台云主机，支持 TOFU 指纹校验与跨机部署。"
+    href="/zh/docs/ssh-fleet/onboarding-tofu/"
+  />
+  <LinkCard
+    title="MCP 工具目录与安全策略"
+    description="查看全部内置 MCP 工具、速率限制、脱敏规则与审计日志。"
+    href="/zh/docs/ai-mcp/tools-and-approvals/"
+  />
+</CardGrid>

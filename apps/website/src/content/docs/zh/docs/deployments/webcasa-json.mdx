@@ -1,0 +1,229 @@
+---
+title: 声明式 webcasa.json 配置参考
+description: Web.Casa 2.0 仓库级 webcasa.json 声明式部署配置文件的完整字段规范、安全边界约束、环境运行时参数协同以及离线 CLI 校验命令指南。
+---
+
+import { Aside, Badge, Card, CardGrid, LinkCard, Steps, TabItem, Tabs } from '@astrojs/starlight/components';
+
+在 Git 仓库根目录放置一份 `webcasa.json`，即可让代码库自带构建预设、编译命令、产物目录、暴露端口、健康探针路径以及所需环境变量契约。在 Web.Casa 2.0 中接入该代码库时，控制面会在**完全离线（零网络请求）**的前提下解析校验 `webcasa.json`，将配置建议严格绑定至具体的 Commit SHA，并在新建向导中供你一键确认填充。
+
+## 安全设计：绑定 Commit SHA 与严禁明文密钥入库
+
+部分平台在读取仓库构建描述文件时，会盲目自动执行未经审查的外部命令，或允许开发者把密钥默认值写进配置文件提交到 Git。Web.Casa 的 `webcasa.json` 解析器（`crates/temps-core/src/webcasa_config.rs`）在底层强制执行以下安全不变量：
+
+- **强绑定 Commit SHA 且必须人工确认**：Web.Casa 仅按不可变 Commit SHA 读取 `webcasa.json`，并作为建议卡片（Advisory Suggestion）呈现。未经管理员确认，代码推送绝不会静默篡改生产环境已锁定的构建与启动命令。
+- **从语法层杜绝明文密钥泄漏**：`env` 数组仅允许声明 `key`、`required` 与 `description` 元数据。一旦出现 `"value"` 或 `"default"` 字段，校验器立即报错拦截，防止开发者误将密码或 API Token 提交进代码库。
+- **100% 纯离线确定性解析**：在解析 JSON 前先执行 `64 KiB` 体积上限熔断；本地文件读取强制启用 `O_NOFOLLOW`（拒绝软链接与命名管道防 TOCTOU 竞态）；递归拒绝任意层级的重复 JSON 键名；启用 `deny_unknown_fields` 拒绝未知字段；**绝不**联网拉取 `$schema` 地址。
+- **路径穿越与控制字符过滤**：严禁在 `output_directory`、`healthcheck_path` 与命令字符串中出现 `..` 上级目录跳转、绝对路径前缀、反斜杠、NUL 空字节或多行控制字符。
+
+## `webcasa.json` 顶层字段完整规范
+
+所有顶层字段均为可选，但出现任何未定义字段或重复键名均会触发校验失败。
+
+| 字段名 | 类型 | 校验约束 | 说明 |
+| :--- | :--- | :--- | :--- |
+| `$schema` | `string` | 最长 `256` 字符，禁含控制字符 | 供 IDE 编辑器自动补全使用的 JSON Schema 标识，仅作离线格式校验，绝不发起网络请求。 |
+| `preset` | `string` | `1..=64` 位 ASCII `[A-Za-z0-9_-]` | 工作负载与项目类型预设提示：`static`、`astro`、`vite`、`nextjs`、`dockerfile`、`docker-compose` 或 `nixpacks`。 |
+| `install_command` | `string` | 单行文本，最长 `1024` 字符 | 依赖安装命令建议（例如 `npm ci` 或 `bun install --frozen-lockfile`）。 |
+| `build_command` | `string` | 单行文本，最长 `1024` 字符 | 隔离构建容器内执行的编译命令（例如 `npm run build`）。 |
+| `start_command` | `string` | 单行文本，最长 `1024` 字符 | 应用容器启动命令建议（未使用自定义 `Dockerfile` `ENTRYPOINT` 时生效）。 |
+| `output_directory` | `string` | 相对路径，最长 `256` 字符，禁止 `/` 开头或含 `..` | 编译产物输出目录（如 `dist`、`out`、`public`、`.next`）。对于[`ProjectType::Static` 静态站点](/zh/docs/deployments/static-sites/)为必填项。 |
+| `port` | `u16` | `1..=65535` | 容器内部实际监听的 TCP 端口（系统会自动与 `Dockerfile` 的 `EXPOSE` 指令做交叉预检）。 |
+| `healthcheck_path` | `string` | 必须以 `/` 开头，最长 `256` 字符，无空白符 | [Pingora 边缘网关](/zh/docs/networking/pingora-routing/)切入正式流量前探测的 HTTP 就绪路径（例如 `/healthz`）。 |
+| `env` | `array` | 最多声明 `64` 个不重复变量 | 应用所需的环境变量与机密契约清单，在新建项目向导中自动生成表单提示。 |
+
+### `env[]` 环境变量契约项规范
+
+| 字段名 | 类型 | 是否必填 | 约束与用途 |
+| :--- | :--- | :--- | :--- |
+| `key` | `string` | **必填** | 符合 POSIX 规范的变量名，正则 `^[A-Za-z_][A-Za-z0-9_]{0,127}$`（如 `DATABASE_URL`）。禁止重复声明同名键。 |
+| `required` | `boolean` | 否（默认 `false`） | 设为 `true` 时，新建向导会强制要求运维人员在首次部署前填入对应的加密值或关联密钥引用。 |
+| `description` | `string` | 否 | 最长 `256` 字符。在控制台配置界面展示该变量的格式要求或业务用途说明。 |
+
+<Aside type="caution" title="为什么 env 不支持填写 default 默认值？">
+  在 `env` 条目中写入 `"default": "..."` 或 `"value": "..."` 会直接返回校验错误：`webcasa.json env entries must not contain default values`。请按环境（`staging` 与 `production` 分离）在 Web.Casa 控制台或 API 中录入真实运行期变量与 AES-256-GCM 加密机密。
+</Aside>
+
+## 常用场景可复制 JSON 模板
+
+<Tabs>
+  <TabItem label="零容器静态站点 (Astro / Vite)">
+    对应 `ProjectType::Static`，构建完成后由内置 Pingora 引擎直出 `dist/` 目录，运行期零容器内存占用：
+
+    ```json
+    {
+      "$schema": "https://web.casa/schemas/webcasa.v2.json",
+      "preset": "astro",
+      "install_command": "npm ci",
+      "build_command": "npm run build",
+      "output_directory": "dist",
+      "env": [
+        {
+          "key": "PUBLIC_API_ORIGIN",
+          "required": true,
+          "description": "打包注入前端静态代码的公开 HTTPS 接口域名"
+        },
+        {
+          "key": "PUBLIC_DOCS_LOCALE",
+          "required": false,
+          "description": "默认界面语言代码（en 或 zh）"
+        }
+      ]
+    }
+    ```
+  </TabItem>
+
+  <TabItem label="Dockerfile 后端 API 服务">
+    搭配仓库 `Dockerfile` 使用，显式声明 `8080` 监听端口、`/healthz` 零停机探针路径以及三项必填机密契约：
+
+    ```json
+    {
+      "$schema": "https://web.casa/schemas/webcasa.v2.json",
+      "preset": "dockerfile",
+      "port": 8080,
+      "healthcheck_path": "/healthz",
+      "env": [
+        {
+          "key": "DATABASE_URL",
+          "required": true,
+          "description": "PostgreSQL 连接串（连接同机托管数据库请使用 host.docker.internal）"
+        },
+        {
+          "key": "REDIS_URL",
+          "required": true,
+          "description": "用于限流与异步队列的 Redis 连接地址"
+        },
+        {
+          "key": "WEBHOOK_SIGNING_SECRET",
+          "required": true,
+          "description": "校验入站支付回调的 HMAC-SHA256 签名密钥"
+        }
+      ]
+    }
+    ```
+  </TabItem>
+
+  <TabItem label="Node.js / Next.js 服务端渲染">
+    无需手写 `Dockerfile` 的 SSR 全栈服务配置，声明标准构建与启动生命周期以及就绪检查接口：
+
+    ```json
+    {
+      "$schema": "https://web.casa/schemas/webcasa.v2.json",
+      "preset": "nextjs",
+      "install_command": "npm ci",
+      "build_command": "npm run build",
+      "start_command": "npm run start",
+      "port": 3000,
+      "healthcheck_path": "/api/health",
+      "env": [
+        {
+          "key": "DATABASE_URL",
+          "required": true,
+          "description": "主业务关系型数据库连接 URI"
+        },
+        {
+          "key": "SESSION_COOKIE_SECRET",
+          "required": true,
+          "description": "用于加密 HTTP-Only 会话 Cookie 的 32 字节随机密钥"
+        }
+      ]
+    }
+    ```
+  </TabItem>
+</Tabs>
+
+## 仓库 `webcasa.json` 与控制面环境配置协同矩阵
+
+为了兼顾开发体验与多环境（预发、生产、不同规格远端 SSH 机器）的差异化运维安全，Web.Casa 将**代码库声明元数据**（`webcasa.json`）与**控制面持久化环境策略**进行了清晰分层：
+
+| 配置能力维度 | 配置载体 | 生效范围与协同机制 |
+| :--- | :--- | :--- |
+| **项目类型、构建命令与产物目录** | `webcasa.json` + 项目构建设置 | 由 `webcasa.json` 按 Commit SHA 提供建议，管理员在控制台一键采纳后固化于项目设置。 |
+| **自定义 `Dockerfile` 路径与构建上下文** | 项目构建设置（`dockerfile_path`、`root_directory`） | 支持 Monorepo 场景指定子路径（如 `apps/billing/Dockerfile`），并严格限制构建上下文不越出仓库边界。 |
+| **健康探针路径、探测间隔与超时** | `webcasa.json`（`healthcheck_path`）+ 环境就绪策略 | `webcasa.json` 声明应用路由（如 `/healthz`）；探测间隔（默认 `2s`）、单次超时（`3s`）与最大就绪容忍窗口（`60s`）在环境策略中独立调控。 |
+| **CPU 与内存资源配额限制** | 环境资源限制（Resource Policy） | 根据目标 VPS 实际容量按环境设定 cgroup 内存硬上限（如 `512 MiB`、`2 GiB`）、CPU 权重与进程数上限（Compose 默认注入 `512` PIDs 保护）。 |
+| **机密明文与 `/run/secrets` 引用** | 环境机密管理（`EncryptionService`） | `webcasa.json` 仅声明 `env[].key` 契约；真实密码经 AES-256-GCM 静态加密存于 Turso，并在运行期注入或以 `0400` 权限挂载至 `/run/secrets/<secret_name>`。 |
+| **部署前数据库迁移钩子（Pre-Deploy Hooks）** | 构建与部署前置钩子 / Release 命令 | 在新版本容器进入 Pingora 就绪门禁切流前，先行对目标数据库执行幂等 Schema 迁移（如 `sqlx migrate run`、`npx prisma migrate deploy`）。 |
+
+### 部署前数据库迁移钩子最佳实践
+
+当新版本包含数据库表结构变更时，应当遵循以下前向兼容发布规范：
+
+1. **幂等迁移前置执行**：在项目 **构建与部署** 中配置部署前迁移钩子（或在容器启动监听端口前的入口脚本中执行 `sqlx migrate run` / `alembic upgrade head`）。
+2. **失败即熔断保护**：一旦迁移命令返回非零退出码，Web.Casa 立即将当前部署标记为失败并将详细报错写入结构化 JSONL 日志，**现网旧容器继续正常承载 100% 流量，绝不发生带病切流**。
+3. **扩张-收缩（Expand-and-Contract）演进**：优先采用新增可空列或新表的前向兼容变更，确保新容器等待健康检查就绪期间，尚未下线的旧容器读写不受影响。
+
+## 配置优先级与共存文件冲突提示
+
+许多存量代码库根目录同时存在 `Dockerfile`、`docker-compose.yml`、`compose.yml`、`nixpacks.toml`、`railpack.json` 或 `autopack.json`。Web.Casa 会自动扫描同级目录并遵循明确的优先级顺序：
+
+1. **控制台 / API 已确认的项目与环境设置**（最高权威，绝不会被后续代码提交静默覆盖）。
+2. **管理员显式点击采纳的 `webcasa.json` 提交建议**。
+3. **仓库原生构建清单与框架自动探测**（`docker-compose.yml`、`Dockerfile`、`package.json`）。
+
+当根目录同时检测到其他构建配置文件时，控制台向导与 CLI 均会在 `config_conflicts` 字段中清晰列出并存文件名，消除隐式覆盖带来的排障困惑。
+
+## 使用 CLI 在本地或 CI 离线校验 `webcasa.json`
+
+由于 `webcasa.json` 校验器直接编译在 `webcasa` 单二进制内部且零网络依赖，你可以在本地提交前或 GitHub Actions / GitLab CI 中以不到 10 毫秒的速度完成严格静态校验：
+
+```bash
+# 人类可读终端输出（默认校验当前目录下的 ./webcasa.json）
+webcasa config validate
+
+# 输出结构化 JSON 报告，便于 CI 流水线或 Git pre-commit 钩子消费
+webcasa config validate ./webcasa.json --json
+```
+
+`webcasa config validate --json` 标准输出示例：
+
+```json
+{
+  "valid": true,
+  "path": "./webcasa.json",
+  "config": {
+    "$schema": "https://web.casa/schemas/webcasa.v2.json",
+    "preset": "dockerfile",
+    "port": 8080,
+    "healthcheck_path": "/healthz",
+    "env": [
+      {
+        "key": "DATABASE_URL",
+        "required": true,
+        "description": "PostgreSQL 连接串"
+      }
+    ]
+  },
+  "errors": [],
+  "config_conflicts": [
+    "Dockerfile"
+  ]
+}
+```
+
+一旦存在非法字段、重复 JSON 键、路径穿越或违规默认值，`webcasa config validate` 会逐条打印可读错误原因并以非零状态码退出，在代码合入主干前第一时间拦截配置缺陷。
+
+## 下一步阅读
+
+<CardGrid>
+  <LinkCard
+    title="零容器静态站点托管"
+    description="使用 preset: static 或 astro 搭配 output_directory 实现零容器内存开销静态分发。"
+    href="/zh/docs/deployments/static-sites/"
+  />
+  <LinkCard
+    title="Git 仓库与 Dockerfile 容器构建"
+    description="了解 EXPOSE 端口预检与 healthcheck_path 如何协同完成零停机蓝绿切流。"
+    href="/zh/docs/deployments/git-and-dockerfile/"
+  />
+  <LinkCard
+    title="Docker Compose 多服务栈"
+    description="为多容器全栈应用配置 /run/secrets 0400 最小权限密钥隔离。"
+    href="/zh/docs/deployments/docker-compose/"
+  />
+  <LinkCard
+    title="CLI 命令、环境变量与排障参考"
+    description="查阅完整的 webcasa CLI 子命令参数、状态码与日常诊断手册。"
+    href="/zh/docs/reference/cli-env-and-troubleshooting/"
+  />
+</CardGrid>

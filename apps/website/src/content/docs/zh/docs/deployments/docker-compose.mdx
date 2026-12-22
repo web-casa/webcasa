@@ -1,0 +1,333 @@
+---
+title: Docker Compose 多服务栈部署
+description: 在本机或远端无 Agent SSH 主机上编排全栈 Docker Compose 应用，内置 wc-<project>-<env> 命名空间隔离、私有网桥 DNS、持久化命名卷与 0400 服务级 /run/secrets 最小权限密钥挂载。
+---
+
+import { Aside, Badge, Card, CardGrid, FileTree, LinkCard, Steps, TabItem, Tabs } from '@astrojs/starlight/components';
+
+真实的生产应用很少只由单个无状态容器组成：内容发布平台通常由 Web 进程搭配 MariaDB 与 Redis，AI 后端往往包含 FastAPI 网关、Celery/BullMQ 异步队列 Worker 与 PostgreSQL。Web.Casa 2.0 在本机 Docker 与[无 Agent 远端 SSH 主机](/zh/docs/ssh-fleet/remote-deployments/)上均将 `docker-compose.yml`（及 `compose.yml`）作为一等公民工作负载支持，并在标准 Compose 语法之上增加了严格的多租户命名空间隔离与按服务最小权限密钥挂载机制。
+
+<CardGrid>
+  <Card title="实例与环境级命名空间" icon="random">
+    每个服务栈均运行在确定性的 `wc-<project>-<env>` 命名空间下，拥有独立私有网桥与实例级远端目录隔离。
+  </Card>
+  <Card title="/run/secrets 0400 密钥隔离" icon="lock">
+    机密凭据以 `0400` 只读权限挂载至 `/run/secrets/<secret_name>`，且仅对显式声明消费该密钥的子服务可见，杜绝全局 `.env` 泄露。
+  </Card>
+  <Card title="内部网桥私有 DNS 互通" icon="puzzle">
+    队列 Worker、缓存与数据库通过服务名（如 `redis:6379`、`postgres:5432`）在内网直连，宿主机公网零端口暴露。
+  </Card>
+  <Card title="默认开启 60+ 项安全围栏" icon="approve-check-circle">
+    默认拦截特权容器、Docker Socket 挂载、宿主机命名空间共享以及绕过网关的 `0.0.0.0` 裸端口绑定。
+  </Card>
+</CardGrid>
+
+## 服务级最小权限密钥隔离（`/run/secrets`）
+
+许多传统自托管面板在部署 Compose 项目时，会把项目下所有密钥一股脑写入同一个全局 `.env` 文件，并注入栈内的每一个容器。一旦某个边缘辅助组件（如图片裁剪 Worker、第三方统计边车或前端渲染容器）存在漏洞被攻破，攻击者只需读取 `/proc/self/environ` 就能直接拿走 `MYSQL_ROOT_PASSWORD` 或支付网关私钥。
+
+Web.Casa 2.0 从根源上实施**按子服务最小权限密钥隔离**：
+
+1. **控制面静态加密存储**：所有密钥明文经 **AES-256-GCM** 加密保存在嵌入式 Turso 数据库中，且在远端 SSH 下发过程中绝不出现在进程命令行参数内（`ps aux` 零敏感泄露）。
+2. **`0400` 宿主机严格权限落盘**：启动服务栈前，Web.Casa 在受控隔离目录中以 `0400`（仅属主只读）权限生成独立的密钥文件。
+3. **显式声明式挂载**：每个密钥仅以 `/run/secrets/<secret_name>` 只读路径挂载进在 `secrets:` 字段中显式声明需要它的子服务容器，未声明的兄弟容器完全不可见。
+
+<FileTree>
+- /var/lib/webcasa-remote/
+  - inst_01J9K4/
+    - wc-publishing-production/
+      - docker-compose.yml
+      - secrets/
+        - db_password.secret
+        - smtp_api_key.secret
+</FileTree>
+
+<Aside type="tip" title="原生兼容官方镜像 _FILE 规范">
+  PostgreSQL、MySQL、MariaDB、Ghost 与 WordPress 等官方镜像均原生支持通过 `_FILE` 后缀环境变量（例如 `POSTGRES_PASSWORD_FILE: /run/secrets/db_password` 或 `MYSQL_PASSWORD_FILE: /run/secrets/db_password`）直接从 `/run/secrets/<secret_name>` 读取密码，确保密码全程不进入容器环境变量表。
+</Aside>
+
+## 常见全栈应用编排模板
+
+你可以将以下生产级 `docker-compose.yml` 模板直接提交至代码仓库，或粘贴至 Web.Casa 控制台的内联 Compose 编辑器中使用。
+
+<Tabs>
+  <TabItem label="FastAPI + Worker + Postgres">
+    仅将 `api` 服务（`8000` 端口）指定为 Pingora 网关上游；`api` 与 `worker` 按需挂载 `/run/secrets/db_password`，而 `redis` 容器完全接触不到数据库密钥：
+
+    ```yaml
+    services:
+      api:
+        build:
+          context: .
+          dockerfile: Dockerfile
+        expose:
+          - "8000"
+        environment:
+          REDIS_URL: redis://redis:6379/0
+          DB_HOST: postgres
+          DB_USER: app_user
+          DB_NAME: app_prod
+          DB_PASSWORD_FILE: /run/secrets/db_password
+        secrets:
+          - db_password
+        depends_on:
+          postgres:
+            condition: service_healthy
+          redis:
+            condition: service_started
+        restart: unless-stopped
+
+      worker:
+        build:
+          context: .
+          dockerfile: Dockerfile
+        command: ["celery", "-A", "app.tasks", "worker", "--loglevel=info"]
+        environment:
+          REDIS_URL: redis://redis:6379/0
+          DB_HOST: postgres
+          DB_USER: app_user
+          DB_NAME: app_prod
+          DB_PASSWORD_FILE: /run/secrets/db_password
+        secrets:
+          - db_password
+        depends_on:
+          postgres:
+            condition: service_healthy
+          redis:
+            condition: service_started
+        restart: unless-stopped
+
+      postgres:
+        image: postgres:17-alpine
+        environment:
+          POSTGRES_USER: app_user
+          POSTGRES_DB: app_prod
+          POSTGRES_PASSWORD_FILE: /run/secrets/db_password
+        secrets:
+          - db_password
+        volumes:
+          - pg_data:/var/lib/postgresql/data
+        healthcheck:
+          test: ["CMD-SHELL", "pg_isready -U app_user -d app_prod"]
+          interval: 5s
+          timeout: 3s
+          retries: 10
+        restart: unless-stopped
+
+      redis:
+        image: redis:7-alpine
+        command: ["redis-server", "--appendonly", "yes"]
+        volumes:
+          - redis_data:/data
+        restart: unless-stopped
+
+    secrets:
+      db_password:
+        file: ./secrets/db_password.secret
+
+    volumes:
+      pg_data:
+      redis_data:
+    ```
+  </TabItem>
+
+  <TabItem label="Ghost + MySQL 8">
+    将 Ghost 内容发布系统挂载至 `https://blog.example.com`，由 Pingora 边缘网关统一卸载 TLS 1.3 并转发至内部 `ghost:2368`：
+
+    ```yaml
+    services:
+      ghost:
+        image: ghost:5-alpine
+        expose:
+          - "2368"
+        environment:
+          NODE_ENV: production
+          url: https://blog.example.com
+          database__client: mysql
+          database__connection__host: mysql
+          database__connection__user: ghost
+          database__connection__database: ghost_prod
+          database__connection__password__file: /run/secrets/mysql_password
+        secrets:
+          - mysql_password
+        volumes:
+          - ghost_content:/var/lib/ghost/content
+        depends_on:
+          mysql:
+            condition: service_healthy
+        restart: unless-stopped
+
+      mysql:
+        image: mysql:8.4
+        environment:
+          MYSQL_DATABASE: ghost_prod
+          MYSQL_USER: ghost
+          MYSQL_PASSWORD_FILE: /run/secrets/mysql_password
+          MYSQL_ROOT_PASSWORD_FILE: /run/secrets/mysql_root_password
+        secrets:
+          - mysql_password
+          - mysql_root_password
+        volumes:
+          - mysql_data:/var/lib/mysql
+        healthcheck:
+          test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1"]
+          interval: 5s
+          timeout: 3s
+          retries: 12
+        restart: unless-stopped
+
+    secrets:
+      mysql_password:
+        file: ./secrets/mysql_password.secret
+      mysql_root_password:
+        file: ./secrets/mysql_root_password.secret
+
+    volumes:
+      ghost_content:
+      mysql_data:
+    ```
+  </TabItem>
+
+  <TabItem label="WordPress + MariaDB + Redis">
+    带 MariaDB 存储与独立 Redis 对象缓存的高并发 WordPress 编排方案，Redis 缓存容器与数据库凭据完全隔离：
+
+    ```yaml
+    services:
+      wordpress:
+        image: wordpress:6-php8.3-apache
+        expose:
+          - "80"
+        environment:
+          WORDPRESS_DB_HOST: mariadb:3306
+          WORDPRESS_DB_USER: wp_user
+          WORDPRESS_DB_NAME: wp_prod
+          WORDPRESS_DB_PASSWORD_FILE: /run/secrets/wp_db_password
+          WORDPRESS_CONFIG_EXTRA: |
+            define('WP_REDIS_HOST', 'redis');
+            define('WP_REDIS_PORT', 6379);
+        secrets:
+          - wp_db_password
+        volumes:
+          - wp_uploads:/var/www/html/wp-content
+        depends_on:
+          mariadb:
+            condition: service_healthy
+          redis:
+            condition: service_started
+        restart: unless-stopped
+
+      mariadb:
+        image: mariadb:11
+        environment:
+          MARIADB_DATABASE: wp_prod
+          MARIADB_USER: wp_user
+          MARIADB_PASSWORD_FILE: /run/secrets/wp_db_password
+          MARIADB_ROOT_PASSWORD_FILE: /run/secrets/wp_db_root_password
+        secrets:
+          - wp_db_password
+          - wp_db_root_password
+        volumes:
+          - mariadb_data:/var/lib/mysql
+        healthcheck:
+          test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+          interval: 5s
+          timeout: 3s
+          retries: 10
+        restart: unless-stopped
+
+      redis:
+        image: redis:7-alpine
+        command: ["redis-server", "--maxmemory", "128mb", "--maxmemory-policy", "allkeys-lru"]
+        restart: unless-stopped
+
+    secrets:
+      wp_db_password:
+        file: ./secrets/wp_db_password.secret
+      wp_db_root_password:
+        file: ./secrets/wp_db_root_password.secret
+
+    volumes:
+      wp_uploads:
+      mariadb_data:
+    ```
+  </TabItem>
+</Tabs>
+
+## 项目级命名空间（`wc-<project>-<env>`）与内网 DNS 寻址
+
+在同一台宿主机上同时运行多个 Compose 项目（或让 `staging` 与 `production` 环境共用一台远端 SSH 计算节点）时，全局容器名、网络名与数据卷名极易发生冲突。Web.Casa 在编排层自动实施全方位隔离：
+
+| 隔离维度 | 命名与网络隔离机制 | 实际运维收益 |
+| :--- | :--- | :--- |
+| **Compose 项目命名空间** | `wc-<project_slug>-<env_slug>` | 同一份 `docker-compose.yml` 的 `staging` 与 `production` 环境可在单台机器上安全并存 |
+| **专属内部 Bridge 网络** | 每个环境独立创建 `wc-<project>-<env>_default` 网桥 | 栈内服务直接通过简短服务名（`postgres`、`redis`、`worker`）经 Docker 内置 DNS（`127.0.0.11`）互通，跨项目网络默认完全隔离 |
+| **入口服务回环映射** | 随机本机回环绑定（`127.0.0.1:<ephemeral> -> <service_port>`） | 仅将指定的入口 Web 服务挂载至 [Pingora 边缘路由](/zh/docs/networking/pingora-routing/)，内部数据库与 Worker 不占用任何宿主机公网端口 |
+| **远端 SSH 实例级目录** | `/var/lib/webcasa-remote/<instance_id>/<project_slug>/` | 即使两套独立的 Web.Casa 控制面共用同一台远端 SSH Docker 服务器，目录与容器标签也互不干扰 |
+
+<Aside type="caution" title="请勿硬编码全局 container_name">
+  编写 `docker-compose.yml` 时请省略 `container_name:` 字段。硬编码守护进程级全局容器名会导致同一宿主机无法并行部署预发与生产环境，默认也会被 Web.Casa 的 Compose 安全策略拦截。
+</Aside>
+
+## 数据卷持久化与目录边界限制
+
+Compose 栈中的有状态组件应使用顶层 `volumes:` 声明的**项目级命名卷（Named Volumes）**，Docker Compose 会自动为其加上 `wc-<project>-<env>_` 前缀：
+
+- **跨发布无损保留数据**：触发代码更新与重新部署时，Web.Casa 仅滚动重建变更的容器，原有的 `pg_data`、`ghost_content` 等命名数据卷会原样重新挂载，数据零丢失。
+- **宿主机路径越界防护**：默认策略严格将相对路径绑定挂载（如 `./config:/app/config:ro`）限制在当前项目工作目录内部，自动拦截挂载宿主机敏感路径（如 `/etc` 或 `/var/run/docker.sock`）的越权行为。
+- **托管数据库协同方案**：如果你希望数据库自动获得加密 S3 定时备份策略、向导式恢复以及控制台内置表数据浏览器，推荐改用 Web.Casa [一键托管数据库](/zh/docs/databases/provisioning/)，并让 Compose 中的应用容器通过 `host.docker.internal` 直接连接。
+
+## Compose 60+ 项安全策略围栏
+
+在执行 `docker compose up -d` 之前，Web.Casa 会完整展开并静态校验整份 Compose 配置，默认执行覆盖六大维度的 **60 余项安全检查**：
+
+- **运行时安全**：默认拦截 `privileged: true`、挂载 Docker Engine Socket、额外授予 `cap_add` Linux 内核能力、映射宿主机物理设备以及关闭 `no-new-privileges`。
+- **网络边界**：默认拦截 `network_mode: host`、`pid: host`、`ipc: host` 以及将端口直接暴露在 `0.0.0.0` 绕过 Pingora TLS 与防护规则的配置。
+- **存储隔离**：限制绑定挂载、配置文件与密钥文件不越出项目目录，拦截未经授权挂载其他项目 `external: true` 数据卷的跨租户读取。
+- **防资源耗尽**：自动注入 Docker 日志大小轮转策略、单服务默认 `512` 进程数上限（PID Limit）与默认 `4 GiB` 内存保护上限，禁止关闭 OOM Killer。
+
+当实例管理员部署完全受信任的基础设施栈且确实需要豁免某项特定限制（例如跨栈只读共享外部证书卷）时，可在 **项目设置 -> 构建与部署 -> Docker Compose -> 高级安全策略** 中逐项阅读风险提示并签署豁免。所有策略变更均受乐观并发锁（`409 Conflict` 防旧覆盖）与安全审计日志双重保护。
+
+## 多服务栈标准部署流程
+
+<Steps>
+1. **新建 Compose 项目**
+
+   进入 **新建项目** 向导，选择包含 `docker-compose.yml` 的 Git 仓库（或选择**内联粘贴 Compose 编排**），并直接选定本机 Docker 或已锁定 TOFU 指纹的远端 SSH 主机。
+
+2. **配置按服务隔离的机密凭据**
+
+   在 **机密（Secrets）** 面板中录入敏感凭据（如 `db_password`、`smtp_api_key`），并仅勾选需要挂载该密钥的具体子服务名称。
+
+3. **指定网关入口服务与端口**
+
+   选择需要通过 Pingora 对外提供 HTTP/HTTPS 访问的入口服务（例如 `api` 服务的 `8000` 端口或 `ghost` 服务的 `2368` 端口），并绑定业务域名。
+
+4. **执行部署并验证依赖就绪**
+
+   点击 **部署**。Web.Casa 会自动完成安全策略校验、写入 `0400` 密钥文件、按 `service_healthy` 依赖拓扑依次拉起容器，并在入口探针就绪后切入线上 HTTPS 流量。
+</Steps>
+
+## 下一步阅读
+
+<CardGrid>
+  <LinkCard
+    title="远端 SSH 无 Agent 多机部署"
+    description="在任意远端 Linux 主机上编排 Compose 服务栈，享受 60 秒动态端口漂移自动自愈。"
+    href="/zh/docs/ssh-fleet/remote-deployments/"
+  />
+  <LinkCard
+    title="一键托管数据库与网关连接"
+    description="将 PostgreSQL、Redis、MongoDB 或 MariaDB 交由平台托管，获得内置数据浏览与自动备份。"
+    href="/zh/docs/databases/provisioning/"
+  />
+  <LinkCard
+    title="S3 加密备份与恢复演练"
+    description="为关键有状态数据配置异地 S3 / R2 加密定时备份、保留策略与引导式恢复。"
+    href="/zh/docs/databases/s3-backups-restore/"
+  />
+  <LinkCard
+    title="平台安全加固指南"
+    description="深入了解回环监听保护、AES-256-GCM 凭据加密与容器沙箱安全基线。"
+    href="/zh/docs/operations/security-hardening/"
+  />
+</CardGrid>

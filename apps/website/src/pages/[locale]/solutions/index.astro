@@ -1,0 +1,49 @@
+---
+import BaseLayout from '@/layouts/BaseLayout.astro';
+import { SolutionsHubView } from '@/components/atelier/SeoLandingViews';
+import { SOLUTIONS_LIST } from '@/data/seo-pages-data';
+import { SITE_META, type Locale } from '@/data/site-content';
+
+export function getStaticPaths() {
+  return [{ params: { locale: 'en' } }, { params: { locale: 'zh' } }];
+}
+
+const { locale } = Astro.params as { locale: Locale };
+const isZh = locale === 'zh';
+const currentPath = `/${locale}/solutions/`;
+
+const itemListSchema = {
+  '@context': 'https://schema.org',
+  '@type': 'ItemList',
+  name: isZh ? 'Web.Casa 2.0 生产部署解决方案' : 'Web.Casa 2.0 Deployment Solutions',
+  numberOfItems: SOLUTIONS_LIST.length,
+  itemListElement: SOLUTIONS_LIST.map((s, idx) => ({
+    '@type': 'ListItem',
+    position: idx + 1,
+    name: s.cardTitle[locale],
+    url: `${SITE_META.url}/${locale}/solutions/${s.slug}/`,
+  })),
+};
+---
+
+<BaseLayout
+  locale={locale}
+  title={
+    isZh
+      ? '自托管部署场景方案：2GB 轻量 VPS、跨机房无 Agent Docker 与 MCP 运维 | Web.Casa'
+      : 'Deployment Solutions: 2GB VPS PaaS, Agentless SSH Fleets & MCP AI DevOps | Web.Casa'
+  }
+  description={
+    isZh
+      ? '针对 2GB 轻量云主机、跨云多服务器无 Agent Docker 集中管理、Claude/Codex MCP 受控运维与私有化替代 Vercel/Railway 的参考架构。'
+      : 'Reference architectures for 2GB RAM Linux VPS hosting, multi-server agentless SSH Docker fleets, human-gated MCP AI DevOps, and self-hosted Vercel/Railway replacements.'
+  }
+  canonicalPath={currentPath}
+  breadcrumbs={[
+    { name: isZh ? '首页' : 'Home', path: `/${locale}/` },
+    { name: isZh ? '场景方案' : 'Solutions', path: currentPath },
+  ]}
+  extraSchemas={[itemListSchema]}
+>
+  <SolutionsHubView client:load locale={locale} currentPath={currentPath} />
+</BaseLayout>

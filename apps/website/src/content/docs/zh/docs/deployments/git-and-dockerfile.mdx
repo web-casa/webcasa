@@ -1,0 +1,174 @@
+---
+title: Git 仓库与 Dockerfile 容器构建
+description: 连接 GitHub App 与 GitLab Webhook，执行 Dockerfile EXPOSE 端口与非 root UID 安全预检，严格隔离构建参数与运行期密钥，并通过健康探针门禁实现零停机发布。
+---
+
+import { Aside, Badge, Card, CardGrid, LinkCard, Steps, TabItem, Tabs } from '@astrojs/starlight/components';
+
+Web.Casa 2.0 无需外部 CI Runner 即可将任意 Git 代码仓库或自定义 `Dockerfile` 转化为可审计的零停机交付流水线。在新建项目向导中，你只需连接代码源、直接点选本机 Docker 或任意已接入的[无 Agent SSH 远端主机](/zh/docs/ssh-fleet/remote-deployments/)、确认离线解析出的端口与 `webcasa.json` 建议，即可启动受健康检查门禁保护的自动化构建。
+
+![Web.Casa 2.0 新建项目向导：离线仓库探测与 SSH 目标主机直选界面](/product/new-project-zh-light.webp)
+
+## 接入 Git 代码源与 Webhook 签名校验
+
+Web.Casa 原生支持 GitHub、GitLab（官方云端及私有化自建实例）以及标准 Git HTTPS/SSH 仓库。所有授权令牌、私钥与 Webhook 密钥均通过 **AES-256-GCM** 在本地嵌入式 Turso 数据库中静态加密保存。
+
+<Tabs>
+  <TabItem label="GitHub App">
+    对于企业团队与个人开发者，推荐使用细粒度授权的 **GitHub App** 模式接入：
+
+    - **短周期仓库级安装令牌**：Web.Casa 使用加密存储的 App 私钥按需换取临时 Installation Token，权限严格收敛于你勾选授权的代码库。
+    - **常量时间签名验签**：所有抵达 Web.Casa 的 Push 与 Pull Request 事件均在入队前强制校验 `X-Hub-Signature-256`（HMAC-SHA256），伪造请求直接拒绝。
+    - **Commit 状态实时回写**：构建与健康门禁状态（`pending`、`success`、`failure`）自动同步回 GitHub 提交记录与 PR 检查面板。
+  </TabItem>
+
+  <TabItem label="GitLab 集成">
+    支持通过 OAuth 应用或项目级访问令牌（`read_repository`、`api` 权限）接入 GitLab.com 或内网自建 GitLab：
+
+    - **Webhook 密钥守卫**：收到 GitLab 推送或 Merge Request 通知时，系统严格比对 `X-Gitlab-Token` 与 `EncryptionService` 中保存的项目专属密钥。
+    - **Monorepo 子目录上下文过滤**：支持将项目构建上下文限定至子目录（如 `apps/api`），避免无关子项目的提交触发冗余重构建。
+  </TabItem>
+
+  <TabItem label="通用 Git 与触发钩子">
+    适用于 Gitea、Forgejo、Bitbucket 或完全内网隔离的自建 Git 服务器：
+
+    - 支持通过项目专属 **ED25519 部署公钥（Deploy Key）** 或 HTTPS 访问令牌拉取代码。
+    - 可在任意外部流水线或 Git `post-receive` 钩子中调用项目级 **入站触发 Webhook**（`POST /api/webhooks/deploy/{hook_token}`）驱动自动部署。
+  </TabItem>
+</Tabs>
+
+## 分支与多环境自动部署映射
+
+每个 Web.Casa 项目均可划分多个相互隔离的运行环境（例如 `production`、`staging` 以及按需拉起的临时预览环境），每个环境独立绑定跟踪分支与目标计算节点（本机或远端 SSH 主机）：
+
+| 环境类型 | 典型跟踪分支 | 自动触发条件 | 域名与路由规划示例 |
+| :--- | :--- | :--- | :--- |
+| **生产环境（Production）** | `main` 或 `release` | 跟踪分支收到新推送（可选开启发布前确认） | `app.example.com` |
+| **预发环境（Staging）** | `staging` 或 `develop` | 跟踪分支收到新推送 | `staging.app.example.com` |
+| **PR 预览环境（Preview）** | `feat/*`、Pull / Merge Request | PR 创建或更新时自动拉起；合并或关闭后自动回收资源 | `pr-42.apps.example.com`（配合[泛域名证书](/zh/docs/networking/tls-and-wildcards/)） |
+
+<Aside type="tip" title="新建项目一步直选远端 SSH 目标服务器">
+  你无需先在本机部署再手动迁移。在 **新建项目** 向导中即可同时选定 Git 分支与目标远端 SSH 服务器，首次构建便会直接落位至目标节点。
+</Aside>
+
+## 构建前离线预检：`EXPOSE` 端口与非 Root `USER` 审计
+
+容器化上线最常见的两类隐患是**配置端口与实际监听端口错位**（直接导致上线后 `502 Bad Gateway`）以及**默认以 `root`（UID `0`）身份运行业务进程**。Web.Casa 会在耗费 CPU 执行构建前先行完成离线静态审计。
+
+### `Dockerfile` 端口（`EXPOSE`）一致性预检
+
+当 Web.Casa 锁定某个提交的不可变 Commit SHA 后，离线解析器会分析 `Dockerfile` 最终运行阶段的指令：
+
+- 自动提取所有 `EXPOSE` 声明端口（例如 `EXPOSE 8080` 或 `EXPOSE 3000/tcp`）。
+- 与你在控制台向导中填写的转发端口或 [`webcasa.json`](/zh/docs/deployments/webcasa-json/) 声明的 `port` 进行交叉比对。
+- 若发现配置了 `3000` 端口而 `Dockerfile` 实际声明 `EXPOSE 8080`，界面会在触发构建前即时高亮预警并提供一键对齐修复。
+
+### 非 Root `USER` UID 安全基线审计
+
+如果 `Dockerfile` 省略了 `USER` 指令，容器内进程默认持有宿主机命名空间映射下的 UID `0`（`root`）身份；一旦业务依赖库遭遇远程代码执行漏洞，攻击面的破坏半径将急剧放大。Web.Casa 会对最终镜像阶段的 `USER` 指令与镜像元数据（`Config.User`）执行安全审计：
+
+- **合规非特权镜像**：显式指定数字 UID/GID（如 `USER 10001:10001`）或专用系统低权限账号（如 `USER node`、`USER appuser`），部署详情页将展示非特权安全通过标识。
+- **Root UID `0` 风险提示**：若最终阶段解析为 `root`，部署审计面板会记录结构化安全告警，提示团队按多阶段构建规范收紧运行时权限。
+
+```dockerfile
+# 推荐的多阶段非特权 Dockerfile 加固范式（以 Node.js 为例）
+FROM node:22-alpine AS builder
+WORKDIR /workspace
+COPY package.json package-lock.json ./
+RUN npm ci
+COPY . .
+RUN npm run build && npm prune --omit=dev
+
+FROM node:22-alpine AS runtime
+WORKDIR /app
+
+# 创建无登录权限的专用低权限用户与用户组（UID 10001）
+RUN addgroup -g 10001 -S appgroup && adduser -u 10001 -S appuser -G appgroup
+
+COPY --from=builder --chown=10001:10001 /workspace/dist ./dist
+COPY --from=builder --chown=10001:10001 /workspace/node_modules ./node_modules
+COPY --from=builder --chown=10001:10001 /workspace/package.json ./package.json
+
+USER 10001:10001
+EXPOSE 3000
+ENV NODE_ENV=production
+CMD ["node", "dist/server.js"]
+```
+
+## 构建参数（Build-Arg）与运行期环境变量隔离
+
+如果在 `docker build` 阶段通过 `ARG` 或 `ENV` 传入数据库密码与 API 私钥，这些敏感明文会永久固化在镜像层元数据中（任何可执行 `docker history` 或读取镜像层的人员均可提取）。Web.Casa 强制分离**构建期参数**与**运行期机密变量**：
+
+| 变量作用域 | 注入时机 | 是否固化进镜像层历史？ | 典型适用变量 |
+| :--- | :--- | :--- | :--- |
+| **构建期参数（`build_arg`）** | 仅在 `docker build` 时通过 `--build-arg` 传入 | **是**（会保留在镜像构建层元数据中） | `PUBLIC_API_ORIGIN`、`APP_VERSION`、`GIT_COMMIT_SHA`、`NODE_ENV` |
+| **运行期机密与环境变量** | 经 AES-256-GCM 静态加密存于 Turso；仅在 `docker create` 启动容器时注入内存环境 | **否**（构建产物镜像层中零残留） | `DATABASE_URL`、`REDIS_URL`、`JWT_SIGNING_KEY`、`STRIPE_SECRET_KEY`、`S3_SECRET_ACCESS_KEY` |
+
+<Aside type="danger" title="严禁将生产数据库连接串设为构建期参数">
+  若 Next.js 等全栈框架在 `npm run build` 预渲染阶段尝试连接数据库，请将涉及数据库的路由声明为请求期动态渲染（`export const dynamic = 'force-dynamic'`），切勿为了通过编译而把生产 `DATABASE_URL` 暴露为构建期参数。
+</Aside>
+
+## 结构化 JSONL 实时构建日志流
+
+纯文本杂乱日志既不利于工程师快速定位瓶颈，也难以让 [MCP AI 诊断工具](/zh/docs/ai-mcp/tools-and-approvals/)准确分析构建耗时与失败阶段。Web.Casa 将全链路构建与发布日志统一输出为**结构化 JSONL**（`application/x-ndjson`），包含明确阶段标签、ISO 8601 `Z` 标准时间戳以及全自动敏感信息脱敏：
+
+```json
+{"ts":"2026-04-12T09:14:02.114Z","level":"info","phase":"git_checkout","deployment_id":18,"msg":"Checked out commit 9c4e1a8d on branch main"}
+{"ts":"2026-04-12T09:14:02.408Z","level":"info","phase":"preflight","deployment_id":18,"msg":"Dockerfile EXPOSE 3000 matches configured target port 3000 (non-root USER 10001 verified)"}
+{"ts":"2026-04-12T09:14:29.882Z","level":"success","phase":"docker_build","deployment_id":18,"duration_ms":27474,"msg":"Built image wc-app-prod:dep-18 (sha256:6f2b9d1e...)"}
+{"ts":"2026-04-12T09:14:31.050Z","level":"info","phase":"health_gate","deployment_id":18,"msg":"Readiness probe GET http://127.0.0.1:32794/healthz returned 200 OK in 14ms"}
+{"ts":"2026-04-12T09:14:31.055Z","level":"success","phase":"pingora_cutover","deployment_id":18,"swap_ms":4.1,"msg":"Atomic ArcSwap route table updated; draining previous container"}
+```
+
+如果构建脚本意外在标准输出中打印了与加密机密变量相同的字符串，Web.Casa 日志清洗管线会在落盘和推送至前端 WebSocket/SSE 流之前自动将其替换为 `[REDACTED]`。
+
+## 健康探针就绪门禁与零停机流量切换
+
+在新版本容器真正启动并证明自身具备服务能力之前，Web.Casa 绝不会提前停止线上正在运行的旧容器。每一次发布都严格遵循确定性的**蓝绿无损切流生命周期**：
+
+<Steps>
+1. **回环临时端口并行拉起**
+
+   新版本候选容器与现网旧容器并行启动，且宿主机端口仅绑定在随机本机回环地址（例如 `127.0.0.1:32794 -> 3000/tcp`），杜绝绕过 Pingora 网关的公网裸端口暴露。
+
+2. **有界超时就绪探针（Readiness Probe）**
+
+   Web.Casa 按配置的周期探测 HTTP `healthcheck_path`（例如 `/healthz` 或 `/api/ready`，期望状态码 `200..299`）；未配置 HTTP 路径时自动退化为 TCP 端口握手探测，直至容器就绪或触发最大等待上限。
+
+3. **异常启动自动熔断保护**
+
+   如果新容器因缺少迁移脚本或配置错误而启动崩溃、或超时未通过健康检查，Web.Casa 会抓取新容器退出前的 `stderr`/`stdout` 尾行写入 JSONL 故障日志，清理失败的候选容器，**线上旧版本容器全程保持 100% 正常服务，访客零感知**。
+
+4. **Pingora 无锁切流与旧连接平滑排空**
+
+   一旦健康探针通过，Web.Casa 通过 `ArcSwap` 在约 4.2 毫秒内原子更新 Pingora 内存上游表（`CachedPeerTable`）。新请求瞬时切入新容器，旧容器上的存量 HTTP 与 WebSocket 长连接平滑排空后再安全销毁。
+</Steps>
+
+## 直连同机托管数据库
+
+在 Linux 宿主机上，Web.Casa 会自动为业务容器注入 `host.docker.internal:host-gateway` 域名映射。你的业务容器可以直接使用 `host.docker.internal` 稳定访问同机部署的[托管 PostgreSQL、Redis、MongoDB 或 MariaDB](/zh/docs/databases/provisioning/)，彻底告别硬编码易变网桥 IP 的运维隐患。
+
+## 下一步阅读
+
+<CardGrid>
+  <LinkCard
+    title="Docker Compose 多服务栈部署"
+    description="联合编排 Web 服务、异步 Worker 与缓存实例，享受 /run/secrets 服务级最小权限密钥隔离。"
+    href="/zh/docs/deployments/docker-compose/"
+  />
+  <LinkCard
+    title="声明式 webcasa.json 配置参考"
+    description="随代码库版本化管理构建预设、健康检查路径与必填环境变量契约。"
+    href="/zh/docs/deployments/webcasa-json/"
+  />
+  <LinkCard
+    title="远端 SSH 无 Agent 部署"
+    description="通过纯 Rust russh 将 Dockerfile 构建负载一键交付至任意远端 Linux 主机。"
+    href="/zh/docs/ssh-fleet/remote-deployments/"
+  />
+  <LinkCard
+    title="版本固定与还原方案预检"
+    description="固定黄金镜像防止磁盘自动回收，并在回滚前完整对比环境变量与镜像差异。"
+    href="/zh/docs/operations/pinning-and-rollback/"
+  />
+</CardGrid>

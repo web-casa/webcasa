@@ -119,6 +119,7 @@ class AreaTests(unittest.TestCase):
             ("web/e2e/authenticated/projects.spec.ts", "web"),
             ("apps/webcasa-cli/src/commands/docs.ts", "cli"),
             ("apps/webcasa-cli/openapi.json", "cli"),
+            ("apps/website/src/pages/index.astro", "website"),
             ("skills/webcasa/SKILL.md", "skills"),
         ):
             with self.subTest(path=path):
@@ -138,6 +139,7 @@ class AreaTests(unittest.TestCase):
             # Prefixes are whole directories.
             "web-legacy/index.ts",
             "apps/webcasa-cli-ee/index.ts",
+            "apps/website-next/index.ts",
             "skills.json",
             "webapp/x.ts",
             # A docs page CI reads is still test input.
@@ -161,6 +163,12 @@ class AreaTests(unittest.TestCase):
     def test_skills_only_change_skips_everything_but_code(self) -> None:
         self.assertEqual(
             self.outputs("skills/webcasa/SKILL.md"),
+            {"code": "true", "rust": "false", "web": "false", "cli": "false", "console": "false"},
+        )
+
+    def test_website_only_change_skips_everything_but_code(self) -> None:
+        self.assertEqual(
+            self.outputs("apps/website/src/pages/index.astro"),
             {"code": "true", "rust": "false", "web": "false", "cli": "false", "console": "false"},
         )
 
@@ -491,6 +499,7 @@ class WorkflowWiringTests(unittest.TestCase):
         "docs": ["docs/concepts/page.mdx", "README.md"],
         "web": ["web/src/App.tsx"],
         "cli": ["apps/webcasa-cli/src/index.ts"],
+        "website": ["apps/website/src/pages/index.astro"],
         "skills": ["skills/webcasa/SKILL.md"],
         "web+cli": ["web/src/App.tsx", "apps/webcasa-cli/src/index.ts"],
         "rust": ["crates/webcasa-core/src/lib.rs"],
@@ -503,6 +512,7 @@ class WorkflowWiringTests(unittest.TestCase):
     # What runs on a pull request without labels.
     EXPECTED_RUNNING = {
         "docs": ALWAYS,
+        "website": ALWAYS,
         "skills": ALWAYS,
         "web": ALWAYS | {"web-typecheck"},
         "cli": ALWAYS,
@@ -511,6 +521,7 @@ class WorkflowWiringTests(unittest.TestCase):
     # And on the same pull requests with `ci-full`.
     EXPECTED_RUNNING_FULL = {
         "docs": ALWAYS,
+        "website": ALWAYS,
         "skills": ALWAYS,
         "web": ALWAYS | {"build-binary", "web-typecheck", "e2e", "e2e-ui"},
         "cli": ALWAYS | {"build-binary", "scenario-e2e"},

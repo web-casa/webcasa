@@ -1,0 +1,141 @@
+---
+title: 8 Built-in MCP Tools, Secret Redaction & Human Approval Gate
+description: Reference guide for Web.Casa 2.0's 8 built-in MCP tools, Turso F32_BLOB(384) vector incident memory, automatic secret scrubbing, and the non-bypassable Action Center approval gate.
+---
+
+import { Aside, Badge, Card, CardGrid, LinkCard, Steps } from '@astrojs/starlight/components';
+
+Giving an autonomous coding agent unrestricted root SSH access turns a single hallucinated shell flag into a dropped volume or broken firewall. Web.Casa 2.0 solves this by separating **rich diagnostic visibility** from **privileged execution**: its `/mcp` server exposes 8 purpose-built DevOps tools inside `crates/webcasa-mcp`, scrubs sensitive values before any payload leaves the binary, and holds high-risk mutations inside **Action Center** until a human operator signs off.
+
+![Web.Casa 2.0 Action Center and Human Approval Queue](/product/action-center-en-light.webp)
+
+## Complete Reference: The 8 Built-in MCP Tools
+
+Every MCP tool runs inside the authenticated token's RBAC project boundary. Calls targeting a `project_id` or `server_id` outside the token's scope fail closed with an RFC 7807 `403 Forbidden` response.
+
+| # | MCP Tool Name | Execution Mode | Primary Capabilities & Diagnostic Output |
+| :--- | :--- | :--- | :--- |
+| `1` | `webcasa_project_diagnose` | <Badge text="Read-Only" variant="note" /> | Inspects project and service topology, latest deployment status, container restart counts, redacted environment key presence (`has_secret`), and structured JSONL build/runtime log tails. |
+| `2` | `webcasa_verify_production` | <Badge text="Read-Only" variant="note" /> | Runs an end-to-end diagnostic health probe across Pingora active routes, TLS certificate validity, upstream container port bindings, and live HTTP readiness checks. |
+| `3` | `webcasa_ssh_list_servers` | <Badge text="Read-Only" variant="note" /> | Lists registered local and remote SSH nodes permitted for the project scope, including TOFU host-key status, last 60-second patrol timestamp, and workload density. |
+| `4` | `webcasa_ssh_inspect_server` | <Badge text="Read-Only" variant="note" /> | Collects live, non-destructive host telemetry over `russh`: CPU load, memory pressure, disk headroom, Docker daemon status, and active container ephemeral port mappings. |
+| `5` | `webcasa_memory_search` | <Badge text="Vector Read" variant="tip" /> | Queries historical incident postmortems and runbooks stored in embedded Turso `F32_BLOB(384)` 384-dimensional vector columns using sub-10ms cosine similarity search. |
+| `6` | `webcasa_memory_record` | <Badge text="Scoped Write" variant="caution" /> | Indexes a verified root-cause analysis, symptom signature, and remediation summary into the project's Turso `F32_BLOB(384)` operational memory for future recall. |
+| `7` | `webcasa_deploy_plan` | <Badge text="Plan & Diff" variant="tip" /> | Previews a deployment/redeploy specification, environment variable key diff, `webcasa.json` port check, or target `Restore Plan` rollback diff without mutating running containers. |
+| `8` | `webcasa_ssh_request_action` | <Badge text="Human Approval Gate" variant="danger" /> | Submits a structured proposal (remote SSH command, service redeploy, environment config update, or pinned rollback/restore) into Action Center as `pending_approval`. |
+
+## Turso `F32_BLOB(384)` Operational Vector Memory
+
+Most incidents on self-hosted infrastructure repeat subtle patterns: an upstream OOM limit during asset bundling, a port mismatch between `Dockerfile` `EXPOSE` and the health probe, or a stale lockfile after an unexpected host reboot.
+
+Instead of requiring an external Qdrant, Milvus, or `pgvector` cluster, Web.Casa stores operational knowledge directly inside `<data_dir>/data/webcasa.db` using Turso's native `F32_BLOB(384)` column type:
+
+- **Zero External Vector DB**: Embeddings are stored as compact 384-dimension 32-bit float blobs (`1,536 bytes` per vector) alongside project metadata in the same WAL-backed Turso file.
+- **Project-Isolated Recall**: When Claude Code or Codex calls `webcasa_memory_search`, similarity search filters by the token's authorized `project_id` set first, ensuring runbooks from unrelated tenants never leak across boundaries.
+- **Compounding Incident Resolution**: Once you and your agent resolve an outage, invoking `webcasa_memory_record` captures the symptom, failing log signature, and verified fix so the next engineer (or agent session) recalls it in under 10 milliseconds.
+
+```json
+{
+  "tool": "webcasa_memory_search",
+  "arguments": {
+    "project_id": 4,
+    "query": "502 bad gateway after container restart with dynamic port",
+    "top_k": 3
+  }
+}
+```
+
+## Automatic Outbound Secret Scrubbing
+
+Before any response payload from `webcasa_project_diagnose`, `webcasa_deploy_plan`, or `webcasa_ssh_inspect_server` is serialized over `/mcp` to an external LLM provider, it passes through a deterministic redaction pipeline:
+
+<CardGrid>
+  <Card title="Secret Environment Columns" icon="approve-check-circle">
+    Variables encrypted via `EncryptionService` (AES-256-GCM) or marked secret in `webcasa.json` never enter the MCP serializer in plaintext. Agents receive `{ "key": "DATABASE_URL", "is_secret": true, "value": "***" }`.
+  </Card>
+  <Card title="Connection Strings & URIs" icon="setting">
+    Inline credentials embedded in `postgres://`, `mysql://`, `redis://`, `mongodb://`, or `https://user:pass@host` URLs inside container logs are rewritten to `scheme://user:***@host` automatically.
+  </Card>
+  <Card title="Bearer Tokens & API Keys" icon="warning">
+    Known credential prefixes (`wc_mcp_`, `sk-`, `ghp_`, `github_pat_`, `AKIA`, `Authorization: Bearer ...`) and PEM private key blocks (`-----BEGIN ... PRIVATE KEY-----`) are replaced with `[REDACTED]` in log tails.
+  </Card>
+  <Card title="Compose /run/secrets Isolation" icon="document">
+    Per-service Compose secret mounts (`0400`) are reported by mount target name and digest hash only; raw file contents cannot be dumped through diagnostic tools.
+  </Card>
+</CardGrid>
+
+<Aside type="note" title="Safe structural debugging without leaking credentials">
+Because agents still see variable **key names**, presence flags (`is_configured: true`), value lengths/checksums where applicable, and sanitized error messages, they can reliably diagnose missing environment variables or typoed keys without ever seeing production passwords.
+</Aside>
+
+## The Action Center & Cryptographic Self-Approval Prohibition
+
+Whenever an AI agent needs to cross the boundary from **observation** to **mutation** (executing a remote SSH diagnostic script outside standard read probes, triggering a production redeploy or rollback, or applying an environment configuration change), it submits a proposal via `webcasa_ssh_request_action`.
+
+### Why MCP Tokens Cannot Self-Approve
+
+A common flaw in DIY DevOps bots is authenticating both the "propose action" endpoint and the "approve action" endpoint against the same API key permissions table. If a prompt-injected agent discovers the approval REST route, it simply calls `POST /api/action-center/{id}/approve` with its own Bearer token.
+
+Web.Casa prevents this structurally at the authentication extractor layer:
+
+1. **Distinct Principal Types**: Every authenticated request resolves to a strongly typed principal: either `AuthPrincipal::InteractiveSession` (backed by an operator's browser login and `CookieCrypto`-signed session cookie) or `AuthPrincipal::ApiToken` (including `wc_mcp_*` tokens).
+2. **Hard Principal Guard on Approval Endpoints**: The Action Center approval and execution handler explicitly rejects `AuthPrincipal::ApiToken` at the guard boundary with HTTP `403 Forbidden` (`type = "https://web.casa/probs/mcp-self-approval-prohibited"`), regardless of what RBAC roles are attached to the token.
+3. **Immutable Proposal Digest**: Each queued request records a SHA-256 digest of the exact target host, working directory, command/mutation payload, and proposed diff. Approving an item executes that exact immutable specification, preventing TOCTOU swaps between review and execution.
+
+### End-to-End Human-in-the-Loop Workflow
+
+<Steps>
+1. **Agent diagnoses the issue using read-only tools**
+
+   Claude Code or Codex calls `webcasa_project_diagnose`, `webcasa_verify_production`, and `webcasa_memory_search` to pinpoint why `checkout-api` is returning elevated `502` responses after a commit.
+
+2. **Agent previews a Restore Plan or submits an action proposal**
+
+   The agent runs `webcasa_deploy_plan` against the pinned golden deployment `#18` to verify port and secret compatibility, then invokes `webcasa_ssh_request_action` with a clear rationale and structured rollback/SSH payload. The tool immediately returns `{ "action_id": "act_01J9...", "status": "pending_human_approval" }`.
+
+3. **Operator reviews the proposal in Action Center**
+
+   In the Web.Casa console header, the global **Action Center** badge increments in real time. Clicking it opens the unified triage drawer displaying:
+   - The requesting MCP token label (`cursor-checkout-api-laptop`) and timestamp
+   - Target project, environment, and TOFU-verified SSH server (`203.0.113.10`)
+   - The exact command or deployment rollback diff alongside the agent's explanation
+
+4. **Human operator approves or rejects with one click**
+
+   An authenticated administrator clicks **Approve & Execute** (or **Reject** with feedback returned to the agent). Web.Casa executes the operation over `russh` or the deployment orchestrator, streams structured JSONL output into the audit trail, and lets the agent read the final outcome on its next status check.
+</Steps>
+
+<Aside type="tip" title="Expiring stale proposals automatically">
+Unapproved Action Center requests expire automatically after their configured TTL (default `30 minutes`), ensuring an old terminal suggestion from yesterday can never be clicked and executed accidentally against today's cluster state.
+</Aside>
+
+## Self-Hosted DBaaS MCP Virtual CLI Operations & Four-Tier Risk Guard
+
+Alongside the core DevOps tools above, Web.Casa's MCP virtual CLI (`webcasa` read / `webcasa_write` write) exposes **DBaaS Phase 1 & Phase 2** database operations under the authoritative four-tier risk classifier (`Read` / `SafeWrite` / `GuardedWrite` / `Forbidden`):
+
+| OpenAPI Operation ID | MCP Tool | Risk Tier | Scope & Security Boundary |
+| :--- | :--- | :--- | :--- |
+| `get_public_endpoint` / `download_public_endpoint_ca` | `webcasa` | <Badge text="Read" variant="note" /> | Inspect public TLS endpoint, PgDog pooler, CIDR allowlist, custom DNS-only binding, and public CA PEM (passwords are never returned). |
+| `get_service_branches` / `get_service_schema_overview` | `webcasa` | <Badge text="Read" variant="note" /> | List database branch lineage and TTL countdowns, or inspect PostgreSQL / MariaDB tables and columns. |
+| `execute_readonly_query` | `webcasa` | <Badge text="Read (Safe POST)" variant="note" /> | Execute engine-enforced read-only SQL via a dedicated `SELECT`-only DB role, `TRANSACTION READ ONLY`, Extended Query single-statement wire enforcement, 5-second timeout, and 200-row / 64 KiB output caps. |
+| `create_service_branch` / `extend_service_branch_ttl` | `webcasa_write` | <Badge text="SafeWrite" variant="tip" /> | Non-destructive, reversible branch cloning (`full` / `schema_only` with optional TTL) and TTL extension; executes directly with full audit logging without mutating the parent database. |
+| `promote_service_branch` / `update_public_endpoint` / `enable_pgvector_extension` | `webcasa_write` | <Badge text="GuardedWrite" variant="caution" /> | Promote a temporary branch to permanent, change public TLS / pooler / CIDR exposure, or enable `pgvector`; held for human approval in Action Center by default (unless using an autonomous key). |
+| `bind_public_endpoint_dns` / `unbind_public_endpoint_dns` | `webcasa_write` | <Badge text="GuardedWrite" variant="caution" /> | Bind or unbind a custom DNS-only database hostname and refresh gateway TLS SANs (also requires `PlatformAdmin`). |
+| `get_service_api_gateway` / `get_service_performance_advisor` | `webcasa` | <Badge text="Read" variant="note" /> | Inspect PostgREST / Edge HTTP SQL gateway status and PostgreSQL performance & index advisor reports (zero secrets or raw SQL text). |
+| `update_service_api_gateway` | `webcasa_write` | <Badge text="GuardedWrite" variant="caution" /> | Enable or configure PostgREST / Edge HTTP SQL (held for human approval by default; `read_write` SQL or unauthenticated REST also requires Admin). |
+| `mint_public_postgres_credential` / `mint_postgrest_tokens` / `mint_http_sql_token` / Studio Row Editor | — | <Badge text="Forbidden" variant="danger" /> | **Explicitly blocked from MCP**: mints one-time plaintext DB passwords/JWTs/bearer tokens or mutates table rows directly; restricted to interactive operators. |
+
+## Next Steps
+
+<CardGrid>
+  <LinkCard
+    title="Golden Deployment Pinning & Restore Plans"
+    description="Learn how to pin verified releases against Docker garbage collection and inspect full Restore Plan diffs."
+    href="/en/docs/operations/pinning-and-rollback/"
+  />
+  <LinkCard
+    title="Lifecycle Operations & Browser WebSocket PTY"
+    description="Open live interactive container shells right from your browser when manual hands-on debugging is needed."
+    href="/en/docs/ssh-fleet/lifecycle-and-pty/"
+  />
+</CardGrid>

@@ -1,0 +1,89 @@
+---
+title: Web.Casa 2.0 Documentation
+description: Official operator documentation for Web.Casa 2.0, the single-binary Rust PaaS combining Cloudflare Pingora, embedded Turso, agentless multi-server SSH, and MCP AI operations.
+---
+
+import { Aside, Badge, Card, CardGrid, LinkCard } from '@astrojs/starlight/components';
+
+<Badge text="v2.0.0-rc.10" variant="success" /> <Badge text="MIT License" variant="note" /> <Badge text="Single Rust Binary (~50-55 MB)" variant="tip" />
+
+Welcome to the official documentation for **Web.Casa 2.0**. Web.Casa 2.0 is a self-hosted Platform-as-a-Service compiled into a single stripped Rust executable (~50-55 MB) that runs comfortably on a **1 vCPU / 2 GB RAM** Linux VPS while scaling across multi-server fleets over standard SSH.
+
+<Aside type="note" title="Looking for Web.Casa v1 (Caddy Panel)?">
+  Web.Casa 2.0 is a clean-slate Rust + Pingora + Turso architecture and is not an in-place upgrade over v1. If you operate legacy Web.Casa v1 Caddy servers, visit the archived documentation at [https://v1.web.casa/docs](https://v1.web.casa/docs).
+</Aside>
+
+![Web.Casa 2.0 Atelier Projects Console](/product/projects-en-light.webp)
+
+## Choose Your Operator Track
+
+Jump directly to the workflow that matches how you are deploying or operating Web.Casa 2.0 today:
+
+<CardGrid>
+  <LinkCard
+    title="10-Minute End-to-End Quick Start"
+    description="Walk through installation, security baselines & Post-Quantum TLS, managed databases, app deployment, and AI MCP human-approval workflows with screenshots and copyable commands."
+    href="/en/docs/getting-started/quick-start/"
+  />
+  <LinkCard
+    title="Multi-Server Agentless SSH"
+    description="Run a zero-Docker control plane and orchestrate remote Linux servers over pure-Rust russh with TOFU host-key pinning and live WebSocket PTY terminals."
+    href="/en/docs/ssh-fleet/onboarding-tofu/"
+  />
+  <LinkCard
+    title="MCP AI Operations"
+    description="Connect Claude Code, Cursor, or Codex to the built-in Model Context Protocol endpoint with scoped API tokens, vector memory, and human approval gates."
+    href="/en/docs/ai-mcp/connecting-clients/"
+  />
+  <LinkCard
+    title="Security & Day-2 Hardening"
+    description="Audit loopback bindings, AES-256-GCM encrypted columns, pinned immutable deployments, instant rollbacks, and firewall posture for production hosts."
+    href="/en/docs/operations/security-hardening/"
+  />
+</CardGrid>
+
+## What Ships Inside the Single Binary
+
+Unlike traditional self-hosted PaaS stacks that boot external PostgreSQL, Redis, ClickHouse, Traefik, and background worker containers before you deploy a single app, Web.Casa 2.0 compiles four integrated subsystems into one static-friendly executable:
+
+<CardGrid>
+  <Card title="1. Control Plane & Atelier UI" icon="laptop">
+    Typed `Axum` REST and WebSocket control plane serving the 100% offline embedded **Atelier** React console on `127.0.0.1:3000`, paired with a dedicated readiness listener at `127.0.0.1:3001/readyz`.
+  </Card>
+  <Card title="2. Cloudflare Pingora Edge Gateway" icon="rocket">
+    Memory-safe HTTP/1.1, HTTP/2, TLS 1.3, and WebSocket edge proxy on ports `80/443` (or `8080` in container mode) with lock-free `ArcSwap` route tables reloading in **~4.2 ms** without dropping active connections.
+  </Card>
+  <Card title="3. Embedded Turso (libSQL) Engine" icon="document">
+    Single-file transactional database running in Write-Ahead Logging (WAL) mode with **AES-256-GCM** at-rest secret encryption and native `F32_BLOB(384)` vector storage. Zero external database daemons required to boot.
+  </Card>
+  <Card title="4. Agentless russh & Container PTY" icon="setting">
+    Pure-Rust `russh` client pool that manages remote Docker hosts over port `22/tcp` without installing target agents, complete with streamed JSONL deployment logs and interactive browser PTY sessions.
+  </Card>
+</CardGrid>
+
+## Quick Start Snapshot
+
+Verify your Linux server meets the [System Requirements](/en/docs/getting-started/requirements/), then run the fail-closed SHA-256 verified installer on Ubuntu 24.04 LTS or Debian 13:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/v2/scripts/install.sh \
+  | sudo WEBCASA_VERSION=v2.0.0-rc.10 bash
+```
+
+Prefer an interactive command builder for **Control-Plane Only** (`WEBCASA_PROFILE=control-plane`) or **GHCR Docker** (`ghcr.io/web-casa/webcasa:v2.0.0-rc.10`)? Check the [Installation Guide](/en/docs/getting-started/installation/) or the standalone [Interactive Installer Page](/en/install/).
+
+## Documentation Map
+
+| Section | What You Will Learn | Key Entry Points |
+| :--- | :--- | :--- |
+| **Getting Started** | End-to-end 10-minute illustrated walkthrough, OS/GLIBC compatibility, SHA-256 verified installation, and first deployment. | [Quick Start](/en/docs/getting-started/quick-start/), [Requirements](/en/docs/getting-started/requirements/), [Installation](/en/docs/getting-started/installation/), [First Deploy](/en/docs/getting-started/first-deploy/) |
+| **Core Concepts** | Single-binary internal architecture, Pingora `ArcSwap` hot reload, Turso encryption, and Workspace/Project RBAC hierarchy. | [Architecture](/en/docs/concepts/architecture/), [Projects & RBAC](/en/docs/concepts/projects-and-rbac/) |
+| **Deploying Workloads** | Static sites, Git repositories, Dockerfiles, multi-service Docker Compose stacks, and declarative `webcasa.json` manifests. | [Static Sites](/en/docs/deployments/static-sites/), [Git & Dockerfile](/en/docs/deployments/git-and-dockerfile/), [Docker Compose](/en/docs/deployments/docker-compose/), [webcasa.json](/en/docs/deployments/webcasa-json/) |
+| **Pingora & HTTPS** | Zero-downtime upstream routing, WebSocket upgrades, ACME HTTP-01 and DNS-01 wildcard TLS certificates. | [Pingora Routing](/en/docs/networking/pingora-routing/), [TLS & Wildcards](/en/docs/networking/tls-and-wildcards/) |
+| **Agentless SSH Fleet** | TOFU host fingerprint verification, remote workload placement, container lifecycle controls, and WebSocket PTY shells. | [Onboarding & TOFU](/en/docs/ssh-fleet/onboarding-tofu/), [Remote Deployments](/en/docs/ssh-fleet/remote-deployments/), [Lifecycle & PTY](/en/docs/ssh-fleet/lifecycle-and-pty/) |
+| **Databases & Backups** | Managed PostgreSQL, MySQL, MariaDB, and Redis containers with encrypted S3-compatible snapshot and restore workflows. | [Provisioning](/en/docs/databases/provisioning/), [S3 Backups & Restore](/en/docs/databases/s3-backups-restore/) |
+| **MCP AI Ops & Reference** | Model Context Protocol integration, tool approval policies, deployment pinning, security hardening, and CLI troubleshooting. | [Connecting MCP Clients](/en/docs/ai-mcp/connecting-clients/), [Pinning & Rollback](/en/docs/operations/pinning-and-rollback/), [CLI & Troubleshooting](/en/docs/reference/cli-env-and-troubleshooting/) |
+
+## Open Source & Community
+
+Web.Casa 2.0 is open-source software distributed under the **MIT License**. Source code, release artifacts, and cryptographic `.sha256` manifests are published at [github.com/web-casa/webcasa](https://github.com/web-casa/webcasa).

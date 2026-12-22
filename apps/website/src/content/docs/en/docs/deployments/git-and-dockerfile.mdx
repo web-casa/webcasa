@@ -1,0 +1,174 @@
+---
+title: Git Repositories & Dockerfile Builds
+description: Connect GitHub Apps and GitLab webhooks, enforce Dockerfile EXPOSE and non-root UID audits, separate build arguments from runtime secrets, and deploy with zero-downtime readiness gating.
+---
+
+import { Aside, Badge, Card, CardGrid, LinkCard, Steps, TabItem, Tabs } from '@astrojs/starlight/components';
+
+Web.Casa 2.0 turns any Git repository or custom `Dockerfile` into an audited, zero-downtime deployment pipeline without requiring an external CI runner. From the project creation wizard, you connect a Git source, select either local Docker or any registered [Agentless SSH Host](/en/docs/ssh-fleet/remote-deployments/), review offline port and `webcasa.json` detections, and ship with automatic healthcheck gating.
+
+![Web.Casa 2.0 New Project wizard with offline repository inspection and target host selection](/product/new-project-en-light.webp)
+
+## Connecting Git Providers & Webhooks
+
+Web.Casa integrates with GitHub, GitLab (Cloud and self-hosted), and standard Git HTTPS/SSH repositories while keeping all OAuth and webhook credentials encrypted at rest with **AES-256-GCM**.
+
+<Tabs>
+  <TabItem label="GitHub App">
+    Installing a scoped **GitHub App** is the recommended path for organizations and personal accounts:
+
+    - **Short-Lived Installation Tokens**: Web.Casa exchanges the encrypted App private key for temporary installation tokens scoped strictly to the repositories you grant.
+    - **Signed Webhook Verification**: Push and pull-request payloads arriving at Web.Casa validate `X-Hub-Signature-256` (HMAC-SHA256) in constant time before any build job is queued.
+    - **Commit Status Feedback**: Deployment state transitions (`pending`, `success`, `failure`) report directly back to your GitHub commit and pull-request checks.
+  </TabItem>
+
+  <TabItem label="GitLab Integration">
+    Connect GitLab.com or a private self-hosted GitLab instance using an OAuth application or a project-scoped Access Token (`read_repository`, `api`):
+
+    - **Secret Token Guard**: Incoming GitLab push and merge-request events verify `X-Gitlab-Token` against the per-project webhook secret stored in `EncryptionService`.
+    - **Monorepo Subdirectory Filtering**: Scope a project's root context (for example `apps/api`) so unrelated commits outside that path can be skipped cleanly.
+  </TabItem>
+
+  <TabItem label="Generic Git & Deploy Hooks">
+    For Gitea, Forgejo, Bitbucket, or air-gapped internal Git servers:
+
+    - Authenticate via a dedicated **ED25519 Deploy Key** or HTTPS token.
+    - Trigger automated builds from any CI pipeline or Git hook using a project-scoped **Incoming Webhook URL** (`POST /api/webhooks/deploy/{hook_token}`).
+  </TabItem>
+</Tabs>
+
+## Branch-to-Environment Auto-Deploy Triggers
+
+Every Web.Casa project supports multiple isolated environments (such as `production`, `staging`, and ephemeral preview environments). Each environment maps to a tracked Git branch and an explicit compute target (local Docker or a remote SSH host):
+
+| Environment Pattern | Typical Tracked Branch | Auto-Deploy Trigger | Domain & Routing Pattern |
+| :--- | :--- | :--- | :--- |
+| **Production** | `main` or `release` | Push to tracked branch (optional manual approval gate) | `app.example.com` |
+| **Staging** | `staging` or `develop` | Push to tracked branch | `staging.app.example.com` |
+| **Preview Environments** | `feat/*`, Pull / Merge Requests | PR opened or synchronized; torn down automatically on merge/close | `pr-42.apps.example.com` (via [Wildcard TLS](/en/docs/networking/tls-and-wildcards/)) |
+
+<Aside type="tip" title="Choose remote SSH targets at creation time">
+  You never have to deploy an application locally first just to move it later. In the **New Project** wizard, pick your target SSH server right alongside the Git branch so the very first build lands directly on the intended host.
+</Aside>
+
+## Preflight Audits: `EXPOSE` Ports & Non-Root `USER`
+
+Two of the most common production container mistakes are **port mismatches** (causing immediate `502 Bad Gateway` responses) and **running application processes as `root` (UID `0`)**. Web.Casa catches both offline before spending CPU cycles on a build.
+
+### Automatic `EXPOSE` Port Preflight Check
+
+When Web.Casa inspects your repository at a specific commit SHA, its offline parser analyzes the final stage of your `Dockerfile`:
+
+- Extracts all `EXPOSE` port declarations (for example `EXPOSE 8080` or `EXPOSE 3000/tcp`).
+- Compares declared ports against the service port configured in the wizard or suggested by [`webcasa.json`](/en/docs/deployments/webcasa-json/).
+- Displays an immediate preflight warning if you configure port `3000` while your `Dockerfile` exposes `8080`, offering a one-click fix before deployment starts.
+
+### Non-Root `USER` UID Security Auditing
+
+Containers that omit a `USER` instruction execute as UID `0` (`root`) by default, significantly increasing blast radius if an application dependency suffers a remote code execution vulnerability. Web.Casa audits the final build stage and built image metadata (`Config.User`):
+
+- **Compliant Non-Root Image**: Explicit numeric UID/GID such as `USER 10001:10001` or a dedicated non-root user (`USER node`, `USER appuser`) earns a verified security badge.
+- **Root UID `0` Advisory**: If the final stage resolves to `root`, Web.Casa logs a structured security warning in the deployment audit panel and recommends hardening the final runtime stage.
+
+```dockerfile
+# Hardened multi-stage Rust / Node / Go Dockerfile pattern
+FROM node:22-alpine AS builder
+WORKDIR /workspace
+COPY package.json package-lock.json ./
+RUN npm ci
+COPY . .
+RUN npm run build && npm prune --omit=dev
+
+FROM node:22-alpine AS runtime
+WORKDIR /app
+
+# Create a dedicated non-root system user and group (UID 10001)
+RUN addgroup -g 10001 -S appgroup && adduser -u 10001 -S appuser -G appgroup
+
+COPY --from=builder --chown=10001:10001 /workspace/dist ./dist
+COPY --from=builder --chown=10001:10001 /workspace/node_modules ./node_modules
+COPY --from=builder --chown=10001:10001 /workspace/package.json ./package.json
+
+USER 10001:10001
+EXPOSE 3000
+ENV NODE_ENV=production
+CMD ["node", "dist/server.js"]
+```
+
+## Build Arguments vs. Runtime Environment Secrets
+
+Baking runtime credentials into a Docker image via `ARG` or `ENV` during `docker build` persists plaintext secrets inside image layer metadata (`docker history` and `/var/lib/docker/overlay2`), where anyone with image pull access can extract them. Web.Casa enforces a strict boundary between **build-time arguments** and **runtime environment variables**:
+
+| Variable Scope | When Injected | Persisted in Image Layers? | Appropriate Values |
+| :--- | :--- | :--- | :--- |
+| **Build-Time (`build_arg`)** | Passed via `--build-arg` during `docker build` only | **Yes** (visible in image layer history unless mounted via BuildKit secret) | `PUBLIC_API_ORIGIN`, `APP_VERSION`, `GIT_COMMIT_SHA`, `NODE_ENV` |
+| **Runtime Secret / Env** | Encrypted with AES-256-GCM in Turso; injected into container environment at `docker create` / start | **No** (zero trace inside compiled image layers) | `DATABASE_URL`, `REDIS_URL`, `JWT_SIGNING_KEY`, `STRIPE_SECRET_KEY`, `S3_SECRET_ACCESS_KEY` |
+
+<Aside type="danger" title="Never put database URLs in build arguments">
+  If a framework like Next.js attempts to connect to your database during `npm run build`, defer database queries to request time (`export const dynamic = 'force-dynamic'`) rather than exposing production `DATABASE_URL` credentials as a build-time argument.
+</Aside>
+
+## Structured JSONL Build Streaming
+
+Plain-text build logs make it difficult for both human operators and [MCP AI Diagnostics](/en/docs/ai-mcp/tools-and-approvals/) to pinpoint which stage failed or how long dependency installation took. Web.Casa records every deployment log as **structured JSONL** (`application/x-ndjson`) with explicit phase tags, ISO 8601 `Z` timestamps, and automatic secret scrubbing:
+
+```json
+{"ts":"2026-04-12T09:14:02.114Z","level":"info","phase":"git_checkout","deployment_id":18,"msg":"Checked out commit 9c4e1a8d on branch main"}
+{"ts":"2026-04-12T09:14:02.408Z","level":"info","phase":"preflight","deployment_id":18,"msg":"Dockerfile EXPOSE 3000 matches configured target port 3000 (non-root USER 10001 verified)"}
+{"ts":"2026-04-12T09:14:29.882Z","level":"success","phase":"docker_build","deployment_id":18,"duration_ms":27474,"msg":"Built image wc-app-prod:dep-18 (sha256:6f2b9d1e...)"}
+{"ts":"2026-04-12T09:14:31.050Z","level":"info","phase":"health_gate","deployment_id":18,"msg":"Readiness probe GET http://127.0.0.1:32794/healthz returned 200 OK in 14ms"}
+{"ts":"2026-04-12T09:14:31.055Z","level":"success","phase":"pingora_cutover","deployment_id":18,"swap_ms":4.1,"msg":"Atomic ArcSwap route table updated; draining previous container"}
+```
+
+If any build step accidentally prints a value matching an encrypted environment secret, Web.Casa's outbound log scrubber replaces the substring with `[REDACTED]` before persisting to disk or streaming over WebSocket/SSE.
+
+## Zero-Downtime Healthcheck Readiness Gating
+
+Web.Casa never stops your currently running production container before verifying that the new release can actually boot and serve traffic. Every deployment executes a deterministic **blue-green cutover lifecycle**:
+
+<Steps>
+1. **Loopback Ephemeral Bind**
+
+   The new container starts alongside the existing container and binds its exposed port exclusively to a random host loopback port (for example `127.0.0.1:32794 -> 3000/tcp`), preventing direct external exposure bypassing Pingora.
+
+2. **Bounded Readiness Probing**
+
+   Web.Casa polls your configured HTTP `healthcheck_path` (such as `/healthz` or `/api/ready`, expecting HTTP `200..299`) or performs a TCP socket handshake when no HTTP path is specified. Probes retry with bounded timeouts until the container reports healthy or hits the readiness deadline.
+
+3. **Fail-Safe Abort on Unhealthy Boot**
+
+   If the candidate container crashes on startup (for example due to a missing migration or invalid configuration) or exceeds the readiness deadline, Web.Casa captures the container's final `stderr`/`stdout` lines into the JSONL deployment log, removes the failed candidate container, and **leaves the previous deployment serving 100% of live traffic untouched**.
+
+4. **Lock-Free Pingora Cutover & Connection Draining**
+
+   Once healthy, Web.Casa swaps the upstream address in Pingora's `CachedPeerTable` via `ArcSwap` (~4.2 ms). New requests route immediately to the new container while active HTTP and WebSocket connections on the old container drain gracefully before cleanup.
+</Steps>
+
+## Connecting Co-Located Managed Databases
+
+On Linux Docker hosts, Web.Casa automatically injects `host.docker.internal:host-gateway` into your application containers. Your Dockerfile workloads can connect directly to [Managed PostgreSQL, Redis, MongoDB, or MariaDB](/en/docs/databases/provisioning/) instances on the same server using `host.docker.internal` without hardcoding fragile Docker bridge IP addresses.
+
+## Next Steps
+
+<CardGrid>
+  <LinkCard
+    title="Multi-Service Docker Compose Stacks"
+    description="Orchestrate web servers, background workers, and caches together with /run/secrets isolation."
+    href="/en/docs/deployments/docker-compose/"
+  />
+  <LinkCard
+    title="Declarative webcasa.json Configuration"
+    description="Commit build presets, healthcheck paths, and required env keys alongside your code."
+    href="/en/docs/deployments/webcasa-json/"
+  />
+  <LinkCard
+    title="Remote SSH Deployments"
+    description="Deploy Dockerfile builds to remote Linux servers over pure-Rust russh with zero remote agents."
+    href="/en/docs/ssh-fleet/remote-deployments/"
+  />
+  <LinkCard
+    title="Deployment Pinning & Rollback"
+    description="Protect golden container images from pruning and preview Restore Plan diffs before rolling back."
+    href="/en/docs/operations/pinning-and-rollback/"
+  />
+</CardGrid>

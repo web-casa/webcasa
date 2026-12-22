@@ -1,0 +1,99 @@
+---
+title: "Single-Binary Architecture"
+description: "Inside Web.Casa 2.0's ~50-55 MB stripped Rust executable: Axum control plane, embedded Atelier UI, Cloudflare Pingora ArcSwap proxy, Turso WAL + F32_BLOB(384), and agentless russh."
+---
+
+import { Aside, Card, CardGrid } from '@astrojs/starlight/components';
+
+Web.Casa 2.0 collapses an entire self-hosted PaaS stack into **one stripped Rust executable (~50-55 MB on disk, ~58 MB idle RSS)**. Instead of coordinating six or more containers (API server, frontend Node server, PostgreSQL, Redis, ClickHouse, and reverse proxy) over internal Docker networks, Web.Casa runs four memory-safe subsystems inside a single OS process managed by `systemd`.
+
+## Process Topology Overview
+
+```text
++-------------------------------------------------------------------------------+
+|                   /usr/local/bin/webcasa (~50-55 MB Rust Binary)              |
+|                                                                               |
+|  [1. Data Plane: Cloudflare Pingora]       [2. Control Plane: Axum + MCP]     |
+|   - Public 80/tcp, 443/tcp (TLS 1.3)        - Loopback 127.0.0.1:3000         |
+|   - HTTP/1.1, HTTP/2, HTTP/3, WebSocket     - 100% Offline Atelier UI    |
+|   - Lock-free ArcSwap table (~4.2 ms)       - REST API + MCP AI Server        |
+|   - Built-in ACME HTTP-01 / DNS-01          - Probe 127.0.0.1:3001/readyz     |
+|                    \                                     /                    |
+|                     v                                   v                     |
+|  [3. Persistence: Embedded Turso (libSQL)] [4. Orchestration: Docker + russh] |
+|   - /var/lib/webcasa/webcasa.db (WAL)       - Local /var/run/docker.sock      |
+|   - AES-256-GCM encrypted secret columns    - Pure-Rust russh over 22/tcp     |
+|   - Native F32_BLOB(384) vector memory      - TOFU pinning + WebSocket PTY    |
++-------------------------------------------------------------------------------+
+```
+
+## 1. Control Plane & Embedded Atelier UI
+
+The control plane is built on `Axum` and follows a strict three-layer architecture:
+
+1. **HTTP & WebSocket Handlers**: Terminate loopback requests on `127.0.0.1:3000`, enforce authentication and fine-grained RBAC guards, emit RFC 7807 `application/problem+json` error payloads on failure, and record every mutating request (`CREATE`, `UPDATE`, `DELETE`) in the structured audit trail.
+2. **Typed Domain Services**: Hold all validation, deployment orchestration, certificate lifecycle, and backup logic using typed Rust error enums rather than untyped strings.
+3. **100% Offline Atelier Console**: The compiled React interface (`Atelier`) is embedded directly into the binary at build time with immutable content-hashed assets. Air-gapped networks, restrictive corporate firewalls, and mainland or overseas VPS nodes render the entire UI instantaneously without fetching scripts or fonts from external CDNs.
+
+A separate lightweight listener on `127.0.0.1:3001/readyz` verifies both Turso database health and Pingora runtime readiness so `systemd` and atomic upgrade scripts can probe liveness without touching administrative routes.
+
+## 2. Data Plane: Cloudflare Pingora & Lock-Free `ArcSwap`
+
+Public ingress traffic never touches external Nginx, Caddy, or Traefik processes. Web.Casa embeds **Cloudflare Pingora** directly inside the binary to terminate HTTP (`80/tcp`) and HTTPS/TLS 1.3 (`443/tcp`, or `8080/tcp` in GHCR container mode).
+
+### Zero-Contention Hot Path (`~4.2 ms` Route Reload)
+
+Traditional reverse proxies reload configurations by spawning worker processes or acquiring read/write locks on shared routing structures. Under high concurrency, lock contention or process handoffs cause latency spikes and dropped WebSocket streams.
+
+Web.Casa compiles every active domain, path prefix, TLS certificate reference, and upstream pool into an immutable routing snapshot stored behind an atomic `ArcSwap` pointer:
+
+- **Per-request lookup**: Worker threads load an `Arc` reference using lock-free atomic operations (`0` mutexes, `0` per-request database queries, `0` heap allocations on route match).
+- **Hot route update**: When a deployment finishes or a Let's Encrypt certificate renews, the control plane constructs a fresh snapshot in the background and swaps the pointer in **~4.2 ms**. In-flight HTTP/2 and WebSocket streams complete undisturbed while new requests immediately hit the updated container upstream.
+
+## 3. Persistence Layer: Embedded Turso (libSQL)
+
+External database containers are the single largest consumer of RAM in traditional self-hosted PaaS platforms. Web.Casa eliminates them by embedding **Turso (libSQL)** directly into the Rust binary, persisting state to `/var/lib/webcasa/webcasa.db`.
+
+<CardGrid>
+  <Card title="Write-Ahead Logging (WAL)" icon="rocket">
+    Turso runs with `journal_mode = WAL` and bounded busy timeouts, allowing concurrent dashboard reads, MCP inspections, and background health loops to execute without blocking deployment transactions.
+  </Card>
+  <Card title="AES-256-GCM Secret Columns" icon="approve-check-circle">
+    Sensitive fields (SSH private keys, environment secrets, S3 credentials, DNS API tokens) are encrypted at rest with **AES-256-GCM** using `/var/lib/webcasa/master.key` before hitting disk, and are masked as `***` in API responses.
+  </Card>
+  <Card title="Native F32_BLOB(384) Vectors" icon="magnifier">
+    Turso's native `F32_BLOB(384)` column type and DiskANN-backed vector index power semantic operational memory for [MCP AI Operations](/en/docs/ai-mcp/connecting-clients/) without running pgvector, Qdrant, or Milvus.
+  </Card>
+  <Card title="Single-File Atomic Snapshots" icon="document">
+    Consistent online backups capture projects, RBAC grants, route tables, and encrypted credentials in a single portable database snapshot during upgrades or [S3 backup schedules](/en/docs/databases/s3-backups-restore/).
+  </Card>
+</CardGrid>
+
+## 4. Orchestration Layer: Local Docker & Pure-Rust `russh`
+
+Web.Casa treats local and remote compute targets uniformly while keeping remote servers 100% agent-free:
+
+- **Local Docker Engine (`WEBCASA_PROFILE=full`)**: Communicates directly with `/var/run/docker.sock` to build images, manage isolated bridge networks, stream container metrics, and run health probes.
+- **Agentless Multi-Server SSH (`russh`)**: Connects over standard `22/tcp` using a pure-Rust asynchronous SSH2 client (`russh`). Target servers need only Linux, `sshd`, and Docker Engine. There is **no custom agent binary to upgrade**, no open RPC port on worker nodes, and every host public key is cryptographically pinned via **Trust On First Use (TOFU)**.
+- **Multiplexed JSONL Logs & WebSocket PTY**: Build and deployment outputs stream as structured JSONL lines directly to Atelier, while interactive container troubleshooting multiplexes browser WebSocket frames directly onto a Docker or SSH pseudo-terminal (`PTY`).
+
+<Aside type="note" title="Zero-Docker Controller Topology">
+  When installed with `WEBCASA_PROFILE=control-plane`, Web.Casa disables the local Docker requirement completely. A 1 vCPU / 2 GB controller consumes ~378 MB total OS + platform RAM while orchestrating dozens of application containers across remote SSH worker servers.
+</Aside>
+
+## Architectural Comparison
+
+| Capability / Metric | Web.Casa 2.0 (`v2.0.0-rc.10`) | Web.Casa v1 (Legacy) | Heavy Multi-Container PaaS |
+| :--- | :--- | :--- | :--- |
+| **Core Runtime** | Single stripped Rust binary (~50-55 MB) | Go / Node wrapper around external Caddy | 5 to 9 containers (Node/PHP/Go + workers) |
+| **Edge Proxy & Hot Reload** | Embedded **Cloudflare Pingora** (`ArcSwap` ~4.2 ms) | External Caddy process (`caddy reload`) | External Traefik or Nginx container |
+| **State & Metadata Store** | Embedded **Turso (libSQL)** WAL single file | SQLite / JSON config files | External PostgreSQL + Redis + ClickHouse |
+| **Idle Platform RAM** | **~58 MB RSS** (binary) | ~120-200 MB | 1.2 GB to 2.8 GB before first user app |
+| **1 vCPU / 2 GB VPS Viable?** | **Yes** (`> 1.4 GB` free for workloads) | Yes (single-host focus) | Frequently OOMs during builds |
+| **Multi-Server Orchestration** | Built-in pure-Rust `russh` (agentless TOFU) | Single-server only | Requires remote agents, Swarm, or k3s |
+| **Admin UI Delivery** | 100% offline embedded **Atelier** (`127.0.0.1:3000`) | Public web port by default | Public web port by default |
+| **AI & Vector Native** | Built-in MCP server + `F32_BLOB(384)` vector store | None | External plugins or none |
+
+## Next Steps
+
+Explore how Web.Casa 2.0 structures multi-environment isolation, permission guards, API tokens, and audit logs in [Projects, Environments & RBAC](/en/docs/concepts/projects-and-rbac/).

@@ -1,0 +1,1395 @@
+---
+import Search from '@astrojs/starlight/components/Search.astro';
+import { SITE_META, type Locale } from '@/data/site-content';
+import { COMPARISONS_LIST, SOLUTIONS_LIST } from '@/data/seo-pages-data';
+import {
+  buildSwitchLocalePath,
+  DOC_MEGA_GROUPS,
+  FEATURE_MEGA_GROUPS,
+  getMegaNavEntries,
+  ONE_LINE_INSTALL_CMD,
+} from '@/data/navigation-data';
+import { SOLAR_BOLD_DUOTONE } from '@/components/atelier/SolarIcons';
+
+const { locale } = Astro.locals.starlightRoute;
+const activeLocale: Locale = locale === 'zh' ? 'zh' : 'en';
+const isZh = activeLocale === 'zh';
+
+const switchLocalePath = buildSwitchLocalePath(Astro.url.pathname, activeLocale);
+const megaEntries = getMegaNavEntries(activeLocale);
+---
+
+<div
+  class="wc-unified-header"
+  data-wc-mega-root
+  data-wc-lb-label={isZh ? '图片预览' : 'Image preview'}
+  data-wc-lb-close={isZh ? '关闭预览' : 'Close preview'}
+>
+  <div class="wc-brand-wrap">
+    <a href={`/${activeLocale}/`} class="wc-brand">
+      <img src="/webcasa-icon.svg" alt="Web.Casa" class="wc-brand-icon wc-icon-light" width="28" height="28" />
+      <img src="/webcasa-icon-dark.svg" alt="Web.Casa" class="wc-brand-icon wc-icon-dark" width="28" height="28" />
+      <span class="wc-brand-wordmark" translate="no">Web.Casa</span>
+    </a>
+    <a
+      href={`/${activeLocale}/docs/`}
+      class="wc-docs-badge"
+      aria-label={isZh ? 'Web.Casa 帮助文档首页' : 'Web.Casa Documentation Home'}
+    >
+      Docs
+    </a>
+  </div>
+
+  <nav class="wc-main-nav print:hidden" aria-label={isZh ? '主导航' : 'Main navigation'}>
+    {megaEntries.map((item) => (
+      <button
+        type="button"
+        class:list={['wc-nav-trigger', { 'is-active': item.key === 'docs' }]}
+        data-wc-mega-trigger={item.key}
+        aria-expanded="false"
+        aria-haspopup="true"
+        aria-controls="wc-starlight-megamenu"
+      >
+        <span>{item.label}</span>
+        <svg
+          width="13"
+          height="13"
+          viewBox="0 0 24 24"
+          fill="none"
+          aria-hidden="true"
+          class="wc-nav-chevron"
+          set:html={SOLAR_BOLD_DUOTONE.chevronDown}
+        />
+      </button>
+    ))}
+    <a
+      href={`/${activeLocale}/install/`}
+      class="wc-nav-link"
+      data-wc-mega-close-on-hover
+    >
+      {isZh ? '安装指南' : 'Install'}
+    </a>
+  </nav>
+
+  <div class="wc-actions print:hidden">
+    <div class="wc-search-slot">
+      <Search />
+    </div>
+
+    <button
+      type="button"
+      class="wc-theme-toggle wc-desktop-only"
+      data-wc-theme-toggle
+      aria-pressed="false"
+      aria-label={isZh ? '切换深浅色主题' : 'Toggle color theme'}
+      title={isZh ? '切换深浅色阅读主题' : 'Toggle light/dark reading theme'}
+    >
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" aria-hidden="true" class="wc-theme-moon" set:html={SOLAR_BOLD_DUOTONE.moon} />
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" aria-hidden="true" class="wc-theme-sun" set:html={SOLAR_BOLD_DUOTONE.sun} />
+    </button>
+
+    <a href={switchLocalePath} class="wc-lang-btn wc-desktop-only">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true" class="wc-globe-icon" set:html={SOLAR_BOLD_DUOTONE.globe} />
+      <span>{isZh ? 'EN' : '中文'}</span>
+    </a>
+
+    <a
+      href={SITE_META.repoUrl}
+      target="_blank"
+      rel="noreferrer"
+      class="wc-github-link wc-wide-only"
+    >
+      <span>GitHub</span>
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true" set:html={SOLAR_BOLD_DUOTONE.arrowUpRight} />
+    </a>
+
+    <a href={`/${activeLocale}/install/`} class="wc-install-cta wc-desktop-only">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true" class="wc-bolt-icon" set:html={SOLAR_BOLD_DUOTONE.bolt} />
+      <span>{isZh ? '安装 v2.0' : 'Install v2.0'}</span>
+    </a>
+  </div>
+
+  {/* Desktop Split Sidebar Inspector MegaMenu */}
+  <div id="wc-starlight-megamenu" class="wc-mega-layer print:hidden" data-wc-mega-layer aria-hidden="true">
+    <div class="wc-mega-shell">
+      {/* FEATURES PANEL */}
+      <div class="wc-mega-panel" data-wc-mega-panel="features">
+        <div class="wc-mega-rail">
+          <div
+            class="wc-mega-rail-list"
+            role="tablist"
+            aria-orientation="vertical"
+            aria-label={isZh ? '核心功能分层' : 'Feature layers'}
+          >
+            <div class="wc-mega-eyebrow">{isZh ? '按架构分层浏览' : 'Browse by Layer'}</div>
+            {FEATURE_MEGA_GROUPS.map((group, idx) => (
+              <button
+                id={`wc-tab-features-${group.id}`}
+                type="button"
+                role="tab"
+                aria-selected={idx === 0 ? 'true' : 'false'}
+                aria-controls={`wc-pane-features-${group.id}`}
+                class:list={['wc-mega-tab', { 'is-active': idx === 0 }]}
+                data-wc-tab-group="features"
+                data-wc-tab-id={group.id}
+              >
+                <span class="wc-mega-tab-head">
+                  <span>{group.label[activeLocale]}</span>
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" aria-hidden="true" class="wc-mega-tab-arrow" set:html={SOLAR_BOLD_DUOTONE.arrowRight} />
+                </span>
+                <span class="wc-mega-tab-desc">{group.desc[activeLocale]}</span>
+              </button>
+            ))}
+          </div>
+          <div class="wc-mega-rail-foot">
+            <button
+              type="button"
+              class="wc-mega-copy"
+              data-wc-copy-cmd={ONE_LINE_INSTALL_CMD}
+              data-wc-copy-label={isZh ? '复制' : 'Copy'}
+              data-wc-copied-label={isZh ? '已复制' : 'Copied'}
+            >
+              <span class="wc-mega-copy-code"><span>$</span> curl -fsSL .../install.sh | sudo bash</span>
+              <span class="wc-mega-copy-state">{isZh ? '复制' : 'Copy'}</span>
+            </button>
+            <div class="wc-mega-foot-meta">
+              <span class="wc-mega-ver">{SITE_META.releaseTag}</span>
+              <a href={`/${activeLocale}/features/`} class="wc-mega-all">
+                <span>{isZh ? '查看全部' : 'View all'}</span>
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" aria-hidden="true" set:html={SOLAR_BOLD_DUOTONE.arrowRight} />
+              </a>
+            </div>
+          </div>
+        </div>
+        <div class="wc-mega-stage">
+          {FEATURE_MEGA_GROUPS.map((group, idx) => (
+            <div
+              id={`wc-pane-features-${group.id}`}
+              role="tabpanel"
+              aria-labelledby={`wc-tab-features-${group.id}`}
+              class:list={['wc-mega-grid', { 'is-active': idx === 0 }]}
+              data-wc-tab-pane-group="features"
+              data-wc-tab-pane-id={group.id}
+            >
+              {group.items.map((f) => (
+                <a href={`/${activeLocale}/features/${f.slug}/`} class="wc-mega-card">
+                  <div class="wc-mega-card-head">
+                    <span class="wc-mega-icon" data-accent={f.accent}>
+                      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" aria-hidden="true" set:html={SOLAR_BOLD_DUOTONE[f.icon]} />
+                    </span>
+                    <span class="wc-mega-card-title">{f.bentoTitle[activeLocale]}</span>
+                  </div>
+                  <p class="wc-mega-card-desc">{f.bentoSubtitle[activeLocale]}</p>
+                </a>
+              ))}
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* SOLUTIONS PANEL */}
+      <div class="wc-mega-panel" data-wc-mega-panel="solutions">
+        <div class="wc-mega-rail">
+          <div class="wc-mega-intro">
+            <div class="wc-mega-eyebrow is-accent">{isZh ? '生产场景蓝图' : 'SOLUTIONS'}</div>
+            <p class="wc-mega-title">{isZh ? '按团队规模与基础设施选型' : 'Matched to your infra'}</p>
+            <p class="wc-mega-sub">
+              {isZh
+                ? '每一份页面均附带可复现命令、真实内存占用实测与完整迁移步骤。'
+                : 'Every guide ships with reproducible commands, real RAM footprints, and migration steps.'}
+            </p>
+          </div>
+          <div class="wc-mega-rail-foot">
+            <button
+              type="button"
+              class="wc-mega-copy"
+              data-wc-copy-cmd={ONE_LINE_INSTALL_CMD}
+              data-wc-copy-label={isZh ? '复制' : 'Copy'}
+              data-wc-copied-label={isZh ? '已复制' : 'Copied'}
+            >
+              <span class="wc-mega-copy-code"><span>$</span> curl -fsSL .../install.sh | sudo bash</span>
+              <span class="wc-mega-copy-state">{isZh ? '复制' : 'Copy'}</span>
+            </button>
+            <div class="wc-mega-foot-meta">
+              <span class="wc-mega-ver">{SITE_META.releaseTag}</span>
+              <a href={`/${activeLocale}/solutions/`} class="wc-mega-all">
+                <span>{isZh ? '查看全部' : 'View all'}</span>
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" aria-hidden="true" set:html={SOLAR_BOLD_DUOTONE.arrowRight} />
+              </a>
+            </div>
+          </div>
+        </div>
+        <div class="wc-mega-stage">
+          <div class="wc-mega-grid is-active">
+            {SOLUTIONS_LIST.map((s) => (
+              <a href={`/${activeLocale}/solutions/${s.slug}/`} class="wc-mega-card">
+                <div class="wc-mega-card-head">
+                  <span class="wc-mega-icon" data-accent={s.accent}>
+                    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" aria-hidden="true" set:html={SOLAR_BOLD_DUOTONE[s.icon]} />
+                  </span>
+                  <span class="wc-mega-card-title">{s.cardTitle[activeLocale]}</span>
+                </div>
+                <p class="wc-mega-card-desc">{s.cardSummary[activeLocale]}</p>
+              </a>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {/* COMPARE PANEL */}
+      <div class="wc-mega-panel" data-wc-mega-panel="compare">
+        <div class="wc-mega-rail">
+          <div class="wc-mega-intro">
+            <div class="wc-mega-eyebrow is-accent">{isZh ? '架构选型对比' : 'COMPARE'}</div>
+            <p class="wc-mega-title">{isZh ? '透明、可复现的横向对比' : 'Transparent benchmarks'}</p>
+            <p class="wc-mega-sub">
+              {isZh
+                ? '直面内存占用、控制面依赖、反代性能与 AI 运维能力差异。'
+                : 'Side-by-side comparison of memory overhead, proxy stack, and AI Ops.'}
+            </p>
+          </div>
+          <div class="wc-mega-rail-foot">
+            <button
+              type="button"
+              class="wc-mega-copy"
+              data-wc-copy-cmd={ONE_LINE_INSTALL_CMD}
+              data-wc-copy-label={isZh ? '复制' : 'Copy'}
+              data-wc-copied-label={isZh ? '已复制' : 'Copied'}
+            >
+              <span class="wc-mega-copy-code"><span>$</span> curl -fsSL .../install.sh | sudo bash</span>
+              <span class="wc-mega-copy-state">{isZh ? '复制' : 'Copy'}</span>
+            </button>
+            <div class="wc-mega-foot-meta">
+              <span class="wc-mega-ver">{SITE_META.releaseTag}</span>
+              <a href={`/${activeLocale}/compare/`} class="wc-mega-all">
+                <span>{isZh ? '查看全部' : 'View all'}</span>
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" aria-hidden="true" set:html={SOLAR_BOLD_DUOTONE.arrowRight} />
+              </a>
+            </div>
+          </div>
+        </div>
+        <div class="wc-mega-stage">
+          <div class="wc-mega-grid is-active">
+            {COMPARISONS_LIST.map((c) => (
+              <a href={`/${activeLocale}/compare/${c.slug}/`} class="wc-mega-card">
+                <div class="wc-mega-card-head is-between">
+                  <span class="wc-mega-card-head-left">
+                    <span class="wc-mega-icon" data-accent={c.accent}>
+                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true" set:html={SOLAR_BOLD_DUOTONE[c.icon]} />
+                    </span>
+                    <span class="wc-mega-card-title">Web.Casa vs {c.competitorName}</span>
+                  </span>
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true" class="wc-mega-ext" set:html={SOLAR_BOLD_DUOTONE.arrowUpRight} />
+                </div>
+                <p class="wc-mega-card-desc">{c.cardSummary[activeLocale]}</p>
+              </a>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {/* DOCS PANEL */}
+      <div class="wc-mega-panel" data-wc-mega-panel="docs">
+        <div class="wc-mega-rail">
+          <div
+            class="wc-mega-rail-list"
+            role="tablist"
+            aria-orientation="vertical"
+            aria-label={isZh ? '文档章节' : 'Doc chapters'}
+          >
+            <div class="wc-mega-eyebrow">{isZh ? '文档章节目录' : 'Documentation Chapters'}</div>
+            {DOC_MEGA_GROUPS.map((group, idx) => (
+              <button
+                id={`wc-tab-docs-${group.id}`}
+                type="button"
+                role="tab"
+                aria-selected={idx === 0 ? 'true' : 'false'}
+                aria-controls={`wc-pane-docs-${group.id}`}
+                class:list={['wc-mega-tab', { 'is-active': idx === 0 }]}
+                data-wc-tab-group="docs"
+                data-wc-tab-id={group.id}
+              >
+                <span class="wc-mega-tab-head">
+                  <span>{group.label[activeLocale]}</span>
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" aria-hidden="true" class="wc-mega-tab-arrow" set:html={SOLAR_BOLD_DUOTONE.arrowRight} />
+                </span>
+                <span class="wc-mega-tab-desc">{group.desc[activeLocale]}</span>
+              </button>
+            ))}
+          </div>
+          <div class="wc-mega-rail-foot">
+            <button
+              type="button"
+              class="wc-mega-copy"
+              data-wc-copy-cmd={ONE_LINE_INSTALL_CMD}
+              data-wc-copy-label={isZh ? '复制' : 'Copy'}
+              data-wc-copied-label={isZh ? '已复制' : 'Copied'}
+            >
+              <span class="wc-mega-copy-code"><span>$</span> curl -fsSL .../install.sh | sudo bash</span>
+              <span class="wc-mega-copy-state">{isZh ? '复制' : 'Copy'}</span>
+            </button>
+            <div class="wc-mega-foot-meta">
+              <span class="wc-mega-ver">{SITE_META.releaseTag}</span>
+              <a href={`/${activeLocale}/docs/`} class="wc-mega-all">
+                <span>{isZh ? '文档首页' : 'Docs home'}</span>
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" aria-hidden="true" set:html={SOLAR_BOLD_DUOTONE.arrowRight} />
+              </a>
+            </div>
+          </div>
+        </div>
+        <div class="wc-mega-stage">
+          {DOC_MEGA_GROUPS.map((group, idx) => (
+            <div
+              id={`wc-pane-docs-${group.id}`}
+              role="tabpanel"
+              aria-labelledby={`wc-tab-docs-${group.id}`}
+              class:list={['wc-mega-grid', { 'is-active': idx === 0 }]}
+              data-wc-tab-pane-group="docs"
+              data-wc-tab-pane-id={group.id}
+            >
+              {group.items.map((d) => (
+                <a href={d.href(activeLocale)} class="wc-mega-card">
+                  <div class="wc-mega-card-head">
+                    <span class="wc-mega-icon" data-accent={d.accent}>
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true" set:html={SOLAR_BOLD_DUOTONE[d.icon]} />
+                    </span>
+                    <span class="wc-mega-card-title">{d.title[activeLocale]}</span>
+                    {d.badge && <span class="wc-mega-badge">{d.badge}</span>}
+                  </div>
+                  <p class="wc-mega-card-desc">{d.desc[activeLocale]}</p>
+                </a>
+              ))}
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+<div class="wc-read-progress" aria-hidden="true">
+  <div class="wc-read-progress-bar" data-wc-progress></div>
+</div>
+
+<script is:inline>
+  (() => {
+    const ensureLightbox = () => {
+      let lb = document.getElementById('wc-lightbox');
+      if (!lb) {
+        const root = document.querySelector('[data-wc-mega-root]');
+        const lbLabel = (root && root.getAttribute('data-wc-lb-label')) || 'Image preview';
+        const lbClose = (root && root.getAttribute('data-wc-lb-close')) || 'Close';
+        lb = document.createElement('div');
+        lb.id = 'wc-lightbox';
+        lb.className = 'wc-lightbox';
+        lb.setAttribute('role', 'dialog');
+        lb.setAttribute('aria-modal', 'true');
+        lb.setAttribute('aria-label', lbLabel);
+        lb.innerHTML =
+          '<button type="button" class="wc-lightbox-close"></button>' +
+          '<figure class="wc-lightbox-figure"><img class="wc-lightbox-img" alt="" /><figcaption class="wc-lightbox-caption"></figcaption></figure>';
+        const closeBtn = lb.querySelector('.wc-lightbox-close');
+        if (closeBtn) {
+          closeBtn.textContent = '×';
+          closeBtn.setAttribute('aria-label', lbClose);
+        }
+        document.body.appendChild(lb);
+
+        const setBackgroundInert = (active) => {
+          if (active) {
+            const changed = [];
+            Array.from(document.body.children).forEach((el) => {
+              if (el === lb || el.inert) return;
+              el.inert = true;
+              changed.push(el);
+            });
+            lb._wcInertEls = changed;
+          } else if (Array.isArray(lb._wcInertEls)) {
+            lb._wcInertEls.forEach((el) => {
+              el.inert = false;
+            });
+            lb._wcInertEls = [];
+          }
+        };
+        lb._wcSetBackgroundInert = setBackgroundInert;
+
+        const close = () => {
+          lb.classList.remove('is-open');
+          document.body.style.overflow = '';
+          setBackgroundInert(false);
+          const lastTrigger = lb._wcLastTrigger;
+          if (lastTrigger && typeof lastTrigger.focus === 'function') {
+            lastTrigger.focus();
+          }
+          lb._wcLastTrigger = null;
+        };
+        lb._wcClose = close;
+
+        lb.addEventListener('click', (e) => {
+          if (e.target === lb || e.target.classList.contains('wc-lightbox-close')) close();
+        });
+        window.addEventListener('keydown', (e) => {
+          if (!lb.classList.contains('is-open')) return;
+          if (e.key === 'Escape') {
+            close();
+          } else if (e.key === 'Tab') {
+            // Focus trap: keep Tab cycling on the modal close button
+            e.preventDefault();
+            if (closeBtn && typeof closeBtn.focus === 'function') {
+              closeBtn.focus();
+            }
+          }
+        });
+      }
+      return lb;
+    };
+
+    const bindLightboxImages = () => {
+      const imgs = document.querySelectorAll(
+        '.sl-markdown-content img[src^="/product/"], .sl-markdown-content img[src^="/docs/"]'
+      );
+      if (!imgs.length) return;
+      const lb = ensureLightbox();
+      const imgEl = lb.querySelector('.wc-lightbox-img');
+      const capEl = lb.querySelector('.wc-lightbox-caption');
+      const closeBtn = lb.querySelector('.wc-lightbox-close');
+
+      imgs.forEach((img) => {
+        if (img.hasAttribute('data-wc-zoom')) return;
+        img.setAttribute('data-wc-zoom', '1');
+        img.setAttribute('tabindex', '0');
+        img.setAttribute('role', 'button');
+
+        const open = (e) => {
+          if (e && typeof e.preventDefault === 'function') e.preventDefault();
+          lb._wcLastTrigger = img;
+          if (imgEl) {
+            imgEl.src = img.currentSrc || img.src;
+            imgEl.alt = img.alt || '';
+          }
+          if (capEl) capEl.textContent = img.alt || '';
+          lb.classList.add('is-open');
+          document.body.style.overflow = 'hidden';
+          if (typeof lb._wcSetBackgroundInert === 'function') {
+            lb._wcSetBackgroundInert(true);
+          }
+          if (closeBtn && typeof closeBtn.focus === 'function') {
+            closeBtn.focus();
+          }
+        };
+
+        img.addEventListener('click', open);
+        img.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            open(e);
+          }
+        });
+      });
+    };
+
+    const initHeaderEnhancements = () => {
+      // 1. Reading progress bar
+      const bar = document.querySelector('[data-wc-progress]');
+      if (bar && !bar.hasAttribute('data-wc-progress-bound')) {
+        bar.setAttribute('data-wc-progress-bound', '1');
+        const update = () => {
+          const doc = document.documentElement;
+          const max = Math.max(1, doc.scrollHeight - window.innerHeight);
+          const ratio = Math.min(1, Math.max(0, window.scrollY / max));
+          bar.style.transform = `scaleX(${ratio})`;
+        };
+        window.addEventListener('scroll', update, { passive: true });
+        window.addEventListener('resize', update, { passive: true });
+        update();
+      }
+
+      // 2. Split Sidebar Inspector MegaMenu interactions
+      const root = document.querySelector('[data-wc-mega-root]');
+      if (root && !root.hasAttribute('data-wc-mega-bound')) {
+        root.setAttribute('data-wc-mega-bound', '1');
+        const layer = root.querySelector('[data-wc-mega-layer]');
+        const triggers = Array.from(root.querySelectorAll('[data-wc-mega-trigger]'));
+        const panels = Array.from(root.querySelectorAll('[data-wc-mega-panel]'));
+        let activeKey = null;
+        let openedBy = null; // 'hover' | 'click' | 'keyboard' | null
+        let closeTimer = null;
+
+        const cancelClose = () => {
+          if (closeTimer) {
+            window.clearTimeout(closeTimer);
+            closeTimer = null;
+          }
+        };
+
+        const setMenuState = (key, source, restoreFocus) => {
+          cancelClose();
+          const prevKey = activeKey;
+          activeKey = key;
+          openedBy = key ? source : null;
+          if (layer) {
+            layer.classList.toggle('is-open', Boolean(key));
+            layer.setAttribute('aria-hidden', key ? 'false' : 'true');
+          }
+          triggers.forEach((btn) => {
+            const match = btn.getAttribute('data-wc-mega-trigger') === key;
+            btn.classList.toggle('is-open', match);
+            btn.setAttribute('aria-expanded', match ? 'true' : 'false');
+          });
+          panels.forEach((p) => {
+            p.classList.toggle('is-active', p.getAttribute('data-wc-mega-panel') === key);
+          });
+          if (!key && restoreFocus && prevKey) {
+            const prevTrigger = triggers.find((b) => b.getAttribute('data-wc-mega-trigger') === prevKey);
+            if (prevTrigger && typeof prevTrigger.focus === 'function') {
+              prevTrigger.focus();
+            }
+          }
+        };
+
+        const scheduleHoverClose = () => {
+          if (openedBy === 'click' || openedBy === 'keyboard') return;
+          if (layer && layer.contains(document.activeElement)) return;
+          cancelClose();
+          closeTimer = window.setTimeout(() => {
+            if (layer && layer.contains(document.activeElement)) return;
+            setMenuState(null, null, false);
+          }, 150);
+        };
+
+        triggers.forEach((btn) => {
+          const key = btn.getAttribute('data-wc-mega-trigger');
+          btn.addEventListener('mouseenter', () => {
+            const nextSource = openedBy === 'click' || openedBy === 'keyboard' ? openedBy : 'hover';
+            setMenuState(key, nextSource, false);
+          });
+          btn.addEventListener('focus', () => {
+            if (activeKey && activeKey !== key) {
+              setMenuState(key, openedBy || 'keyboard', false);
+            }
+          });
+          btn.addEventListener('click', (e) => {
+            e.preventDefault();
+            const isKeyboard = e.detail === 0;
+            if (activeKey === key && (openedBy === 'click' || openedBy === 'keyboard')) {
+              setMenuState(null, null, false);
+              return;
+            }
+            setMenuState(key, isKeyboard ? 'keyboard' : 'click', false);
+          });
+        });
+
+        root.querySelectorAll('[data-wc-mega-close-on-hover]').forEach((el) => {
+          el.addEventListener('mouseenter', () => {
+            if (openedBy === 'hover') setMenuState(null, null, false);
+          });
+          el.addEventListener('focus', () => {
+            if (activeKey) setMenuState(null, null, false);
+          });
+        });
+
+        root.addEventListener('mouseleave', scheduleHoverClose);
+        if (layer) {
+          layer.addEventListener('mouseenter', cancelClose);
+          layer.addEventListener('mouseleave', scheduleHoverClose);
+        }
+
+        root.addEventListener('focusout', (e) => {
+          if (!activeKey) return;
+          const next = e.relatedTarget;
+          if (!next || !root.contains(next)) {
+            setMenuState(null, null, false);
+          }
+        });
+
+        document.addEventListener('mousedown', (e) => {
+          if (activeKey && !root.contains(e.target)) setMenuState(null, null, false);
+        });
+        window.addEventListener('keydown', (e) => {
+          if (e.key === 'Escape' && activeKey) {
+            setMenuState(null, null, true);
+          }
+        });
+
+        // Split Sidebar Tabs
+        root.querySelectorAll('[data-wc-tab-group]').forEach((tab) => {
+          const activateTab = () => {
+            const group = tab.getAttribute('data-wc-tab-group');
+            const id = tab.getAttribute('data-wc-tab-id');
+            root.querySelectorAll(`[data-wc-tab-group="${group}"]`).forEach((t) => {
+              const isMatch = t.getAttribute('data-wc-tab-id') === id;
+              t.classList.toggle('is-active', isMatch);
+              t.setAttribute('aria-selected', isMatch ? 'true' : 'false');
+            });
+            root.querySelectorAll(`[data-wc-tab-pane-group="${group}"]`).forEach((p) => {
+              p.classList.toggle('is-active', p.getAttribute('data-wc-tab-pane-id') === id);
+            });
+          };
+          tab.addEventListener('mouseenter', activateTab);
+          tab.addEventListener('focus', activateTab);
+          tab.addEventListener('click', activateTab);
+        });
+
+        // Mini copy command buttons (only confirm copied on clipboard resolve)
+        root.querySelectorAll('[data-wc-copy-cmd]').forEach((btn) => {
+          let copyTimer = null;
+          btn.addEventListener('click', () => {
+            const cmd = btn.getAttribute('data-wc-copy-cmd') || '';
+            const state = btn.querySelector('.wc-mega-copy-state');
+            if (!navigator.clipboard || !navigator.clipboard.writeText) return;
+            navigator.clipboard
+              .writeText(cmd)
+              .then(() => {
+                if (!state) return;
+                state.textContent = btn.getAttribute('data-wc-copied-label') || 'Copied';
+                if (copyTimer) window.clearTimeout(copyTimer);
+                copyTimer = window.setTimeout(() => {
+                  state.textContent = btn.getAttribute('data-wc-copy-label') || 'Copy';
+                  copyTimer = null;
+                }, 1600);
+              })
+              .catch(() => {});
+          });
+        });
+      }
+
+      // 3. Idempotently bind click/keyboard Lightbox on documentation screenshots
+      bindLightboxImages();
+    };
+
+    initHeaderEnhancements();
+    document.addEventListener('DOMContentLoaded', initHeaderEnhancements);
+  })();
+</script>
+
+<script is:inline>
+  (() => {
+    const syncThemeAria = () => {
+      const isDark = document.documentElement.dataset.theme === 'dark';
+      document.querySelectorAll('[data-wc-theme-toggle]').forEach((btn) => {
+        btn.setAttribute('aria-pressed', isDark ? 'true' : 'false');
+      });
+    };
+    const bindThemeButtons = () => {
+      syncThemeAria();
+      document.querySelectorAll('[data-wc-theme-toggle]').forEach((btn) => {
+        if (btn.hasAttribute('data-wc-bound')) return;
+        btn.setAttribute('data-wc-bound', '1');
+        btn.addEventListener('click', () => {
+          const current = document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light';
+          const next = current === 'dark' ? 'light' : 'dark';
+          document.documentElement.dataset.theme = next;
+          syncThemeAria();
+          try {
+            localStorage.setItem('starlight-theme', next);
+          } catch {}
+        });
+      });
+    };
+    bindThemeButtons();
+    document.addEventListener('DOMContentLoaded', bindThemeButtons);
+  })();
+</script>
+
+<style>
+  .wc-unified-header {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    max-width: none;
+    height: 100%;
+    margin: 0;
+    padding-inline-start: 1rem;
+    padding-inline-end: 3.5rem;
+    gap: 0.75rem;
+  }
+
+  @media (min-width: 40rem) {
+    .wc-unified-header {
+      padding-inline-start: 1.35rem;
+    }
+  }
+
+  @media (min-width: 50rem) {
+    .wc-unified-header {
+      padding-inline-start: 1.4rem;
+      padding-inline-end: 1.5rem;
+      gap: 1rem;
+    }
+  }
+
+  .wc-brand-wrap {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.6rem;
+    flex-shrink: 0;
+  }
+
+  .wc-docs-badge {
+    display: inline-flex;
+    align-items: center;
+    height: 1.35rem;
+    padding: 0 0.48rem;
+    border-radius: 6px;
+    border: 1px solid var(--wc-doc-card-border);
+    background: var(--wc-doc-sidebar-active-bg);
+    color: var(--wc-doc-sidebar-active-fg);
+    font-family: var(--sl-font-mono);
+    font-size: 0.68rem;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    text-decoration: none;
+    transition: border-color 0.15s ease, transform 0.15s ease;
+  }
+
+  .wc-docs-badge:hover {
+    border-color: var(--sl-color-accent);
+  }
+
+  .wc-read-progress {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: -1px;
+    height: 2px;
+    pointer-events: none;
+    overflow: hidden;
+  }
+
+  .wc-read-progress-bar {
+    width: 100%;
+    height: 100%;
+    transform-origin: 0 50%;
+    transform: scaleX(0);
+    background: linear-gradient(90deg, #3b5bfd 0%, #6366f1 55%, #0ea5e9 100%);
+    transition: transform 0.08s linear;
+  }
+
+  .wc-brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.625rem;
+    text-decoration: none;
+    flex-shrink: 0;
+  }
+
+  .wc-brand-icon {
+    width: 1.75rem;
+    height: 1.75rem;
+    border-radius: 7px;
+    display: block;
+  }
+
+  :global(:root[data-theme='light']) .wc-icon-dark {
+    display: none;
+  }
+
+  :global(:root:not([data-theme='light'])) .wc-icon-light {
+    display: none;
+  }
+
+  .wc-brand-wordmark {
+    font-family: 'Newsreader Variable', Georgia, serif;
+    font-size: 22px;
+    font-weight: 400;
+    letter-spacing: -0.02em;
+    line-height: 1.5;
+    color: var(--wc-nav-ink);
+  }
+
+  :global(html[lang='zh-CN']) .wc-brand-wordmark {
+    font-family: var(--sl-font);
+    font-weight: 600;
+    letter-spacing: -0.02em;
+  }
+
+  .wc-main-nav {
+    display: none;
+    align-items: center;
+    gap: 0.25rem;
+    margin-inline-start: 1.5rem;
+    margin-inline-end: auto;
+    font-size: 14px;
+    font-weight: 500;
+    line-height: 1.5;
+    white-space: nowrap;
+  }
+
+  @media (min-width: 50rem) {
+    .wc-main-nav {
+      display: flex;
+    }
+  }
+
+  @media (min-width: 64rem) {
+    .wc-main-nav {
+      margin-inline-start: 2.5rem;
+      gap: 0.4rem;
+    }
+  }
+
+  .wc-nav-trigger,
+  .wc-nav-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    padding: 0.42rem 0.68rem;
+    border-radius: 10px;
+    border: 0;
+    background: transparent;
+    color: var(--wc-nav-muted);
+    font: inherit;
+    text-decoration: none;
+    cursor: pointer;
+    transition: background-color 0.15s ease, color 0.15s ease;
+  }
+
+  .wc-nav-trigger:hover,
+  .wc-nav-link:hover {
+    background: var(--wc-nav-hover-bg);
+    color: var(--wc-nav-ink);
+  }
+
+  .wc-nav-trigger.is-active,
+  .wc-nav-trigger.is-open,
+  .wc-nav-link.is-active {
+    font-weight: 600;
+    color: var(--wc-nav-active);
+  }
+
+  .wc-nav-trigger.is-open {
+    background: var(--wc-nav-hover-bg);
+  }
+
+  .wc-nav-chevron {
+    opacity: 0.55;
+    transition: transform 0.2s ease, opacity 0.2s ease;
+  }
+
+  .wc-nav-trigger.is-open .wc-nav-chevron {
+    opacity: 1;
+    transform: rotate(180deg);
+  }
+
+  /* Split Sidebar Inspector MegaMenu Layer */
+  .wc-mega-layer {
+    position: absolute;
+    top: calc(100% + 4px);
+    left: 0;
+    right: 0;
+    z-index: 60;
+    display: none;
+    justify-content: center;
+    padding: 0.25rem 1.5rem 0;
+    pointer-events: none;
+  }
+
+  @media (min-width: 50rem) {
+    .wc-mega-layer.is-open {
+      display: flex;
+    }
+  }
+
+  .wc-mega-shell {
+    pointer-events: auto;
+    width: 100%;
+    max-width: 1060px;
+    border-radius: 20px;
+    border: 1px solid rgba(21, 23, 28, 0.1);
+    background: #ffffff;
+    box-shadow: 0 26px 64px -16px rgba(21, 23, 28, 0.2);
+    overflow: hidden;
+    animation: wcMegaFadeIn 0.16s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  :global(:root:not([data-theme='light'])) .wc-mega-shell {
+    border-color: rgba(255, 255, 255, 0.12);
+    background: #14171f;
+    box-shadow: 0 28px 70px -14px rgba(0, 0, 0, 0.65);
+  }
+
+  @keyframes wcMegaFadeIn {
+    from {
+      opacity: 0;
+      transform: translateY(-6px) scale(0.99);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
+  }
+
+  .wc-mega-panel {
+    display: none;
+    grid-template-columns: 330px minmax(0, 1fr);
+  }
+
+  .wc-mega-panel.is-active {
+    display: grid;
+  }
+
+  .wc-mega-rail {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    padding: 1rem;
+    background: #f7f8fa;
+    border-right: 1px solid rgba(21, 23, 28, 0.08);
+  }
+
+  :global(:root:not([data-theme='light'])) .wc-mega-rail {
+    background: #0f1218;
+    border-right-color: rgba(255, 255, 255, 0.08);
+  }
+
+  .wc-mega-rail-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+  }
+
+  .wc-mega-eyebrow {
+    padding: 0 0.6rem 0.25rem;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--wc-nav-sub);
+  }
+
+  .wc-mega-eyebrow.is-accent {
+    color: var(--wc-nav-active);
+    padding-left: 0;
+  }
+
+  .wc-mega-tab {
+    width: 100%;
+    text-align: left;
+    padding: 0.65rem 0.75rem;
+    border-radius: 12px;
+    border: 1px solid transparent;
+    background: transparent;
+    cursor: pointer;
+    transition: background-color 0.15s ease, border-color 0.15s ease;
+  }
+
+  .wc-mega-tab:hover {
+    background: rgba(255, 255, 255, 0.7);
+  }
+
+  .wc-mega-tab.is-active {
+    background: #ffffff;
+    border-color: rgba(21, 23, 28, 0.08);
+    box-shadow: 0 1px 2px rgba(21, 23, 28, 0.05);
+  }
+
+  :global(:root:not([data-theme='light'])) .wc-mega-tab:hover {
+    background: rgba(255, 255, 255, 0.05);
+  }
+
+  :global(:root:not([data-theme='light'])) .wc-mega-tab.is-active {
+    background: rgba(255, 255, 255, 0.08);
+    border-color: rgba(255, 255, 255, 0.12);
+  }
+
+  .wc-mega-tab-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--wc-nav-ink);
+  }
+
+  .wc-mega-tab-arrow {
+    opacity: 0.3;
+    transition: opacity 0.15s ease, color 0.15s ease;
+  }
+
+  .wc-mega-tab.is-active .wc-mega-tab-arrow {
+    opacity: 1;
+    color: var(--wc-nav-active);
+  }
+
+  .wc-mega-tab-desc {
+    display: block;
+    margin-top: 0.2rem;
+    font-size: 11.5px;
+    line-height: 1.4;
+    color: var(--wc-nav-sub);
+  }
+
+  .wc-mega-intro {
+    padding: 0.4rem 0.5rem;
+  }
+
+  .wc-mega-title {
+    margin: 0.45rem 0 0;
+    font-family: 'Newsreader Variable', Georgia, serif;
+    font-size: 21px;
+    line-height: 1.2;
+    font-weight: 500;
+    color: var(--wc-nav-ink);
+  }
+
+  .wc-mega-sub {
+    margin: 0.5rem 0 0;
+    font-size: 12px;
+    line-height: 1.6;
+    color: var(--wc-nav-sub);
+  }
+
+  .wc-mega-rail-foot {
+    margin-top: 1rem;
+    padding-top: 0.85rem;
+    border-top: 1px solid rgba(21, 23, 28, 0.07);
+  }
+
+  :global(:root:not([data-theme='light'])) .wc-mega-rail-foot {
+    border-top-color: rgba(255, 255, 255, 0.08);
+  }
+
+  .wc-mega-copy {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    width: 100%;
+    padding: 0.48rem 0.68rem;
+    border-radius: 10px;
+    border: 1px solid rgba(21, 23, 28, 0.09);
+    background: #ffffff;
+    font-family: var(--sl-font-mono);
+    font-size: 11px;
+    color: var(--wc-nav-muted);
+    cursor: pointer;
+    transition: border-color 0.15s ease;
+  }
+
+  .wc-mega-copy:hover {
+    border-color: var(--wc-nav-active);
+  }
+
+  :global(:root:not([data-theme='light'])) .wc-mega-copy {
+    background: rgba(255, 255, 255, 0.05);
+    border-color: rgba(255, 255, 255, 0.12);
+  }
+
+  .wc-mega-copy-code {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .wc-mega-copy-code span {
+    color: var(--wc-nav-active);
+  }
+
+  .wc-mega-copy-state {
+    flex-shrink: 0;
+    font-family: var(--sl-font);
+    font-size: 10.5px;
+    font-weight: 600;
+    color: var(--wc-nav-active);
+  }
+
+  .wc-mega-foot-meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-top: 0.65rem;
+    padding: 0 0.25rem;
+    font-size: 11.5px;
+  }
+
+  .wc-mega-ver {
+    font-family: var(--sl-font-mono);
+    color: var(--wc-nav-sub);
+  }
+
+  .wc-mega-all {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    font-weight: 600;
+    color: var(--wc-nav-active);
+    text-decoration: none;
+  }
+
+  .wc-mega-all:hover {
+    text-decoration: underline;
+  }
+
+  .wc-mega-stage {
+    padding: 1.25rem;
+  }
+
+  .wc-mega-grid {
+    display: none;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.75rem;
+  }
+
+  .wc-mega-grid.is-active {
+    display: grid;
+  }
+
+  .wc-mega-card {
+    display: block;
+    padding: 0.95rem;
+    border-radius: 14px;
+    border: 1px solid rgba(21, 23, 28, 0.08);
+    text-decoration: none;
+    transition: border-color 0.15s ease, background-color 0.15s ease;
+  }
+
+  .wc-mega-card:hover {
+    border-color: rgba(59, 91, 253, 0.35);
+    background: rgba(247, 248, 250, 0.8);
+  }
+
+  :global(:root:not([data-theme='light'])) .wc-mega-card {
+    border-color: rgba(255, 255, 255, 0.08);
+  }
+
+  :global(:root:not([data-theme='light'])) .wc-mega-card:hover {
+    border-color: rgba(142, 162, 255, 0.45);
+    background: rgba(255, 255, 255, 0.05);
+  }
+
+  .wc-mega-card-head {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+  }
+
+  .wc-mega-card-head.is-between {
+    justify-content: space-between;
+  }
+
+  .wc-mega-card-head-left {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.55rem;
+  }
+
+  /* Theme-aware icon accents (WCAG AA compliant in both light & dark) */
+  .wc-mega-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 2rem;
+    height: 2rem;
+    border-radius: 9px;
+    flex-shrink: 0;
+  }
+
+  .wc-mega-icon[data-accent='blue'] {
+    background: rgba(59, 91, 253, 0.12);
+    color: #3b5bfd;
+  }
+  .wc-mega-icon[data-accent='emerald'] {
+    background: rgba(14, 135, 84, 0.12);
+    color: #0e8754;
+  }
+  .wc-mega-icon[data-accent='amber'] {
+    background: rgba(194, 80, 10, 0.12);
+    color: #c2500a;
+  }
+  .wc-mega-icon[data-accent='rose'] {
+    background: rgba(214, 51, 108, 0.12);
+    color: #d6336c;
+  }
+
+  :global(:root:not([data-theme='light'])) .wc-mega-icon[data-accent='blue'] {
+    background: rgba(130, 155, 255, 0.16);
+    color: #9bb1ff;
+  }
+  :global(:root:not([data-theme='light'])) .wc-mega-icon[data-accent='emerald'] {
+    background: rgba(52, 211, 153, 0.16);
+    color: #5eead4;
+  }
+  :global(:root:not([data-theme='light'])) .wc-mega-icon[data-accent='amber'] {
+    background: rgba(251, 191, 36, 0.16);
+    color: #fcd34d;
+  }
+  :global(:root:not([data-theme='light'])) .wc-mega-icon[data-accent='rose'] {
+    background: rgba(251, 113, 133, 0.16);
+    color: #fda4af;
+  }
+
+  .wc-mega-card-title {
+    font-size: 13.5px;
+    font-weight: 600;
+    color: var(--wc-nav-ink);
+  }
+
+  .wc-mega-card:hover .wc-mega-card-title {
+    color: var(--wc-nav-active);
+  }
+
+  .wc-mega-badge {
+    padding: 0.1rem 0.42rem;
+    border-radius: 999px;
+    background: rgba(59, 91, 253, 0.12);
+    color: var(--wc-nav-active);
+    font-size: 10px;
+    font-weight: 600;
+  }
+
+  :global(:root:not([data-theme='light'])) .wc-mega-badge {
+    background: rgba(130, 155, 255, 0.18);
+  }
+
+  .wc-mega-ext {
+    color: var(--wc-nav-sub);
+    flex-shrink: 0;
+  }
+
+  .wc-mega-card-desc {
+    margin: 0.55rem 0 0;
+    font-size: 12px;
+    line-height: 1.55;
+    color: var(--wc-nav-sub);
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+
+  /* Right Action Group */
+  .wc-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    flex-shrink: 0;
+  }
+
+  @media (min-width: 68rem) {
+    .wc-actions {
+      gap: 0.625rem;
+    }
+  }
+
+  .wc-search-slot {
+    display: flex;
+    align-items: center;
+  }
+
+  .wc-desktop-only {
+    display: none;
+  }
+
+  @media (min-width: 50rem) {
+    .wc-desktop-only {
+      display: inline-flex;
+    }
+  }
+
+  .wc-wide-only {
+    display: none;
+  }
+
+  @media (min-width: 74rem) {
+    .wc-wide-only {
+      display: inline-flex;
+    }
+  }
+
+  .wc-theme-toggle {
+    align-items: center;
+    justify-content: center;
+    width: 2.125rem;
+    height: 2.125rem;
+    border-radius: 9px;
+    border: 1px solid var(--wc-nav-pill-border);
+    background: var(--wc-nav-pill-bg);
+    color: var(--wc-nav-sub);
+    cursor: pointer;
+    transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+  }
+
+  .wc-theme-toggle:hover {
+    background: var(--wc-nav-hover-bg);
+    color: var(--wc-nav-ink);
+  }
+
+  :global(:root[data-theme='light']) .wc-theme-sun {
+    display: none;
+  }
+
+  :global(:root:not([data-theme='light'])) .wc-theme-moon {
+    display: none;
+  }
+
+  .wc-lang-btn {
+    align-items: center;
+    gap: 0.375rem;
+    border-radius: 9px;
+    padding: 0.375rem 0.625rem;
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 1.5;
+    color: var(--wc-nav-sub);
+    text-decoration: none;
+    white-space: nowrap;
+    transition: background-color 0.15s ease, color 0.15s ease;
+  }
+
+  .wc-lang-btn:hover {
+    background: var(--wc-nav-hover-bg);
+    color: var(--wc-nav-ink);
+  }
+
+  .wc-globe-icon {
+    color: var(--wc-nav-active);
+    flex-shrink: 0;
+  }
+
+  .wc-github-link {
+    align-items: center;
+    gap: 0.25rem;
+    padding: 0.375rem 0.625rem;
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 1.5;
+    color: var(--wc-nav-sub);
+    text-decoration: none;
+    white-space: nowrap;
+    transition: color 0.15s ease;
+  }
+
+  .wc-github-link:hover {
+    color: var(--wc-nav-ink);
+  }
+
+  .wc-install-cta {
+    align-items: center;
+    justify-content: center;
+    gap: 0.375rem;
+    white-space: nowrap;
+    border-radius: 10px;
+    background: var(--wc-cta-bg);
+    color: var(--wc-cta-text);
+    padding: 0.5rem 1rem;
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 1.5;
+    text-decoration: none;
+    transition: background-color 0.2s ease, transform 0.15s ease;
+  }
+
+  .wc-install-cta:hover {
+    background: var(--wc-cta-bg-hover);
+  }
+
+  .wc-install-cta:active {
+    transform: scale(0.98);
+  }
+
+  .wc-bolt-icon {
+    color: var(--wc-cta-bolt);
+    flex-shrink: 0;
+  }
+</style>

@@ -1,0 +1,152 @@
+---
+title: 一键托管数据库供给（PostgreSQL / Redis / MongoDB / MariaDB）
+description: 一键拉起针对 2GB-8GB VPS 深度调优的 PostgreSQL 18、Redis 7、MongoDB 7 与 MariaDB 11，默认私网回环保护并自动注入 host.docker.internal，内置双语数据浏览器。
+sidebar:
+  order: 1
+---
+
+import {
+  Aside,
+  Badge,
+  Card,
+  CardGrid,
+  LinkCard,
+  Steps,
+  TabItem,
+  Tabs,
+} from '@astrojs/starlight/components';
+
+虽然 Web.Casa 2.0 控制面自身依托 [嵌入式 Turso 架构](/zh/docs/concepts/architecture/) 实现了“零外部控制数据库”开销，但你的业务应用依然需要稳定可靠的关系型数据库、文档存储与高速缓存。Web.Casa 内置了完整的**托管数据库（Managed Databases）**子系统，支持一键创建针对 2 GB 至 8 GB 轻量 Linux VPS 内存画像精细调优的 **PostgreSQL 18**、**Redis 7**、**MongoDB 7** 与 **MariaDB 11** 实例。
+
+![Web.Casa 2.0 一键托管数据库与内置数据浏览器](/product/databases-zh-light.webp)
+
+## 四大原生托管引擎与低内存调优画像
+
+许多官方上游数据库镜像默认按 16 GB 以上的独占数据库服务器估算缓冲池参数，如果在 2 GB 或 4 GB 的综合业务 VPS 上直接裸跑，极易在流量高峰触发宿主机 Linux OOM Killer。Web.Casa 会根据你选择的内存规格档位，自动生成适配小内存主机的启动参数与持久化数据卷挂载。
+
+| 数据库引擎 | 默认主版本 | 容器内部端口 | 轻量主机（2 GB - 8 GB VPS）核心调优项 | 持久化挂载路径 |
+| :--- | :--- | :--- | :--- | :--- |
+| **PostgreSQL** | `18`（兼容 `15` - `18`） | `5432` | 按配额校准 `shared_buffers`、`work_mem`、`effective_cache_size` 与 WAL 检查点刷盘节奏 | `/var/lib/postgresql/data` |
+| **Redis** | `7` | `6379` | 强制设定 `maxmemory` 硬上限、可选 `allkeys-lru` / `noeviction` 淘汰策略，默认开启 AOF 持久化 | `/data` |
+| **MongoDB** | `7` | `27017` | 显式收敛 `--wiredTigerCacheSizeGB`，防止 WiredTiger 无界吞噬宿主机缓存 | `/data/db` |
+| **MariaDB** | `11` | `3306` | 精细设定 `innodb_buffer_pool_size`、`max_connections`，默认全链路 `utf8mb4_unicode_ci` 字符集 | `/var/lib/mysql` |
+
+<Aside type="tip" title="2 GB 单机全栈 VPS 容量规划建议">
+  得益于 Web.Casa 控制面与 Pingora 边缘网关仅约 `62 MB` 的极低空载常驻内存，在一台 1 vCPU / 2 GB 的 Linux VPS 上，同时运行一套 `256 MB` 档位的 PostgreSQL 18、一套 `64 MB` 上限的 Redis 7 以及 2 至 3 个业务应用或零容器静态站点，依然能保留充裕的系统页缓存余量。
+</Aside>
+
+---
+
+## 默认私网隔离与 `host.docker.internal` 自动寻址
+
+将 `5432`、`6379` 或 `3306` 端口直接暴露在公网 `0.0.0.0` 上，往往在上线几分钟内就会招致全网自动化弱口令爆破扫描。Web.Casa 默认对所有托管数据库实施严格的私网边界保护：
+
+1. **默认绑定 `127.0.0.1` 回环与私有网桥**：除非管理员显式开启受控外部访问，所有托管数据库端口绝不监听公网 `0.0.0.0`。
+2. **Linux 容器自动注入 `host.docker.internal:host-gateway`**：与 macOS Docker Desktop 不同，标准 Linux Docker Engine 默认不提供 `host.docker.internal` 域名解析。Web.Casa 在拉起同机业务应用容器时会自动注入宿主机网关映射，应用只需连接 `host.docker.internal` 即可稳定访问同机托管数据库，彻底告别手查易变的 `172.17.0.x` 网桥 IP。
+3. **跨容器网络收敛**：多服务栈内部通过隔离网桥高速通信，公网流量仅能触达由 Pingora 守护的 `80` / `443` 边缘端口。
+
+<Tabs>
+  <TabItem label="PostgreSQL 18 连接示例">
+    ```bash
+    # 一键关联项目环境后自动注入的环境变量格式
+    DATABASE_URL="postgresql://app_billing:***@host.docker.internal:5432/billing_prod?sslmode=prefer"
+
+    # 在业务容器 PTY 终端内验证连通性
+    pg_isready -h host.docker.internal -p 5432 -U app_billing -d billing_prod
+    ```
+  </TabItem>
+  <TabItem label="Redis 7 连接示例">
+    ```bash
+    # 创建时自动启用高强度 requirepass 鉴权
+    REDIS_URL="redis://default:***@host.docker.internal:6379/0"
+
+    # 快速连通性验证
+    redis-cli -u "$REDIS_URL" PING
+    ```
+  </TabItem>
+  <TabItem label="MongoDB 7 与 MariaDB 11">
+    ```bash
+    # MongoDB 7 SCRAM-SHA-256 认证连接串
+    MONGODB_URI="mongodb://app_events:***@host.docker.internal:27017/events_prod?authSource=admin"
+
+    # MariaDB 11 标准 UTF-8 连接串
+    MARIADB_URL="mysql://app_catalog:***@host.docker.internal:3306/catalog_prod?charset=utf8mb4"
+    ```
+  </TabItem>
+</Tabs>
+
+---
+
+## 一键供给与脱敏环境变量自动关联
+
+创建数据库时，Web.Casa 会自动签发高熵随机密码，通过 `EncryptionService` 执行 **AES-256-GCM 静态加密**落库，并在所有 API 响应、日志流与 MCP 诊断输出中将密码掩码脱敏为 `***`。
+
+<Steps>
+1. **新建托管数据库实例**
+
+   在控制台左侧导航进入 **数据库（Databases） -> 新建数据库**。点选目标引擎（**PostgreSQL 18**、**Redis 7**、**MongoDB 7** 或 **MariaDB 11**），输入实例标识（如 `pg-billing-prod`），并根据宿主机配置选择内存画像档位（如 `轻量 256 MB`、`均衡 512 MB` 或 `高负载 1 GB+`）。
+
+2. **确认回环私网安全策略**
+
+   保持 **公网端口暴露** 为默认的 **关闭（仅限本机回环与内部容器访问）**，点击 **立即创建**。系统将自动拉取校验镜像、挂载独立数据卷、执行原生健康探针（`pg_isready`、`redis-cli ping`、`mongosh` 或 `mariadb-admin ping`）直至实例完全就绪，并写入创建审计记录。
+
+3. **一键绑定至业务项目环境**
+
+   打开 **数据库 -> pg-billing-prod -> 关联项目（Linked Projects）**（或在具体业务项目的 **环境变量** 标签页），点击 **关联托管数据库**：
+
+   - 选择目标项目（如 `billing-api`）与目标环境（如 `production`）。
+   - 确认或自定义注入的变量键名（默认自动生成 `DATABASE_URL` 及标准 `PGHOST`、`PGPORT`、`PGDATABASE`、`PGUSER`、`PGPASSWORD` 组合）。
+   - 点击 **关联并重新部署**。加密凭据将在部署时直接同步至目标服务的独立密钥挂载区（远端 SSH 节点上为 `0400` 权限隔离文件），全程无需人工复制粘贴明文密码。
+</Steps>
+
+<Aside type="caution" title="全链路凭据防泄漏机制">
+  数据库创建完成后，查询接口仅返回脱敏连接预览（`postgresql://app_billing:***@...`）与 `has_secret: true` 标记。即使团队启用了内置 `/mcp` AI 辅助排障（[MCP 工具与人工审批](/zh/docs/ai-mcp/tools-and-approvals/)），出站诊断清洗器也会在发送给外部大模型前自动剥离所有连接串密码。
+</Aside>
+
+---
+
+## 内置双语数据浏览器（Data Explorer）与实时健康诊断
+
+由于数据库端口默认不对公网开放，以往开发者为了核对某张表的迁移字段、查看行数或排查慢查询，每次都得先在本地起一条 SSH 端口转发隧道。Web.Casa 在 100% 离线双语控制台中直接内置了**数据浏览器（Data Explorer）**与实时资源监控视图。
+
+<CardGrid>
+  <Card title="表结构与键值可视化浏览" icon="open-book">
+    直接在网页端查看 PostgreSQL Schema、MariaDB 数据表索引、MongoDB 文档集合与 Redis 键命名空间，默认分页加载 `20` 条（单页上限 `100` 条，严格保障控制面低内存水位）。
+  </Card>
+  <Card title="受控查询与执行计划诊断" icon="magnifier">
+    内置带超时保护与 RBAC 细粒度权限校验（区分 `DatabasesRead` 与 `DatabasesWrite`）的查询工作台，便捷执行 `SELECT` 或 `EXPLAIN ANALYZE` 性能剖析。
+  </Card>
+  <Card title="实时连接数与内存/磁盘水位" icon="bars">
+    在一个面板直观观测当前活跃客户端连接数、缓冲池命中率、容器实际内存占用与数据卷剩余磁盘空间。
+  </Card>
+  <Card title="结构化引擎日志流" icon="document">
+    无需登录宿主机执行 `docker logs`，在控制台一键追踪数据库启动、检查点刷盘与异常慢查询日志。
+  </Card>
+</CardGrid>
+
+### 本地开发桌面客户端通过 SSH 隧道安全直连（可选）
+
+当你在本地开发需要偶尔使用 TablePlus、DataGrip 或 `psql` 连接远端托管数据库时，无需修改服务器防火墙，直接通过一条标准 SSH 本地转发隧道即可安全访问回环端口：
+
+```bash
+# 将本地 15432 端口安全映射至 203.0.113.10 上的 127.0.0.1:5432
+ssh -N -L 15432:127.0.0.1:5432 ubuntu@203.0.113.10
+
+# 在本地另一个终端直接连接
+psql "postgresql://app_billing@127.0.0.1:15432/billing_prod"
+```
+
+## 下一步阅读
+
+<CardGrid>
+  <LinkCard
+    title="S3 兼容定时备份、保留策略与向导式恢复"
+    description="接入 AWS S3、Cloudflare R2、MinIO 或 Backblaze B2，执行目标读写预检、迁移前快照锁定（Protect）与安全恢复。"
+    href="/zh/docs/databases/s3-backups-restore/"
+  />
+  <LinkCard
+    title="生产环境安全加固指南"
+    description="查看回环监听策略、AES-256-GCM 主密钥保护以及面向多团队协作的最小权限 RBAC 配置建议。"
+    href="/zh/docs/operations/security-hardening/"
+  />
+</CardGrid>

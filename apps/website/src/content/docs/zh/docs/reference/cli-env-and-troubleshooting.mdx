@@ -1,0 +1,218 @@
+---
+title: CLI 参数、引导变量与故障排查手册
+description: Web.Casa 2.0 命令行启动参数、一次性引导环境变量、systemd 就绪探针运维指令及高频生产故障分步排查指南。
+---
+
+import { Aside, Badge, Card, CardGrid, LinkCard, Steps, TabItem, Tabs } from '@astrojs/starlight/components';
+
+Web.Casa 2.0 以单个精简 Rust 二进制（`/usr/local/bin/webcasa`）交付，并由 `systemd` 统一守护。与在 `.env` 文件中堆砌数十个全局变量、每次微调配置都必须重启整组容器的传统面板不同，Web.Casa 严格奉行一项核心工程准则：**运行时配置应当是数据库中的强类型列，而不是进程级环境变量**。
+
+## 为什么运行时配置是数据库列，而非进程环境变量？
+
+在 Web.Casa 2.0 的架构设计中，环境变量仅被严格限定于两类场景：一是 **数据库连接建立前的启动引导参数**（例如告知二进制去哪个目录打开 `/var/lib/webcasa`、管理面绑定哪个网卡地址）；二是 **首次开机自动化灌装的一次性输入（One-Shot Inputs）**。
+
+所有业务与平台级运行时配置（DNS 服务商凭据、S3 备份目标、OIDC 单点登录、SMTP 邮件网关、可信代理 CIDR、IP 访问白名单以及 `/mcp` 服务开关）全部作为强类型字段持久化在嵌入式 Turso 数据库内：
+
+- **零重启热生效**：管理员在 Web 控制台或通过 REST API 修改任何平台或项目级设置均可即时生效，无需重启 `webcasa.service`，更不会中断正在通过 Pingora 转发的线上业务长连接。
+- **静态落盘全加密**：所有敏感配置列（API Token、SSH 私钥、S3 密钥）均经 `EncryptionService`（AES-256-GCM）逐条独立加密，彻底杜绝明文密钥暴露在磁盘 `.env` 文件或 `/proc/<pid>/environ` 进程环境中。
+- **全链路审计留痕**：每一次配置调整都会完整流经 RBAC 权限校验，并在安全审计表中记录修改人、时间戳与变更摘要。
+- **单目录高可移植性**：整机备份或迁移时只需打包 `/var/lib/webcasa` 一个目录，100% 配置自动随库迁移，绝不会出现“迁机后漏拷宿主机环境变量导致服务异常”的事故。
+
+## 安装与启动引导变量完整参考表
+
+下表汇总了安装脚本（`install.sh`）与主程序二进制支持的全部引导变量、消费组件及生命周期语义：
+
+| 变量名称 | 消费阶段 | 默认值 | 生命周期与详细说明 |
+| :--- | :--- | :--- | :--- |
+| `WEBCASA_DATA_DIR` | 二进制与安装脚本 | `/var/lib/webcasa` | 核心持久化根目录，统一存放 `config/master.key`、`data/webcasa.db`、`tls/` 证书及静态站点构建产物。 |
+| `WEBCASA_BIND_ADDR` | 主程序二进制 | `127.0.0.1:3000` | 管理控制台、REST API、WebSocket PTY 与 `/mcp` 的监听地址（在 `install.sh` 中亦兼容别名 `WEBCASA_CONSOLE_ADDRESS`）。 |
+| `WEBCASA_PROFILE` | 二进制与安装脚本 | `full` | 运行模式：`full` 同时支持本机 Docker 容器与远端 SSH 集群；`control-plane` 为纯控制面模式，宿主机无需安装本地 Docker。 |
+| `WEBCASA_VERSION` | `install.sh` | 最新稳定发行版 | 指定要安装或原地升级的精确 GitHub Release 标签（例如 `v2.0.0-rc.10`）。 |
+| `WEBCASA_SHA256` | `install.sh` | 自动拉取 `.sha256` | 可选显式传入 64 位十六进制 SHA-256 摘要，解压及以 root 执行前强制闭环核验。 |
+| `WEBCASA_ADMIN_EMAIL` | 二进制（仅首次启动） | 控制台交互向导 | **一次性首启输入**：仅在 `users` 表为空时自动创建初始管理员邮箱并写入审计日志；后续启动不再读取。 |
+| `WEBCASA_ADMIN_PASSWORD_FILE` | 二进制（仅首次启动） | 控制台交互向导 | **一次性首启输入**：指向权限为 `0600` 的初始密码文件路径（首启经 Argon2id 哈希入库后永不再次读取，可在就绪后立即粉碎该文件）。 |
+
+<Aside type="caution" title="为什么只支持密码文件而不提供明文密码环境变量">
+Web.Casa 刻意设计了 `WEBCASA_ADMIN_PASSWORD_FILE` 而拒绝读取明文 `WEBCASA_ADMIN_PASSWORD` 环境变量，目的是保护使用 cloud-init 或 Ansible 批量装机的团队，防止初始管理员密码在 `ps aux`、Shell 历史记录或 `systemd` 单元快照中意外明文留存。当 `/readyz` 返回就绪后，可直接执行 `shred -u /run/webcasa-init-pass` 彻底销毁临时文件。
+</Aside>
+
+## 命令行参数（CLI Flags）与默认端口规划
+
+直接调用 `/usr/local/bin/webcasa` 或审阅 `/etc/systemd/system/webcasa.service` 时，命令行标志与上述引导变量严格对应：
+
+```bash
+# 查看当前二进制版本号、目标架构与内置静态控制台资源摘要
+/usr/local/bin/webcasa --version
+
+# 查看全部命令行启动标志说明
+/usr/local/bin/webcasa --help
+```
+
+| CLI 参数 / 内置监听器 | 默认配置 | 用途与网络边界说明 |
+| :--- | :--- | :--- |
+| `--data-dir <PATH>` | `/var/lib/webcasa` | 显式指定当前进程的数据持久化目录（优先级高于 `WEBCASA_DATA_DIR`）。 |
+| `--bind-addr <IP:PORT>` | `127.0.0.1:3000` | 管理控制台、REST API 与 `/mcp` 绑定套接字；除非配合专网组网 ACL，否则请保持本机回环绑定。 |
+| `--profile <MODE>` | `full` | 进程能力档案：`full`（完整本机 + 远端编排）或 `control-plane`（零本机 Docker 纯控制面）。 |
+| `--readyz-addr <IP:PORT>` | `127.0.0.1:3001` | 本机健康就绪探针地址，当嵌入式 Turso WAL 与 Pingora 路由表加载完毕后 `GET /readyz` 返回 `200 OK`。 |
+| Pingora HTTP / HTTPS | `0.0.0.0:80`, `0.0.0.0:443` | 公网业务边缘入口，统一负责 ACME HTTP-01 验证、TLS 1.3 握手终结与上游容器零停机反向代理。 |
+
+## `systemd` 日常运维与就绪探针自检
+
+官方脚本安装后会自动注册并启用 `webcasa.service`，内置进程守护拉起与结构化 `journald` 日志输出：
+
+```bash
+# 检查服务存活状态、运行时长与内存占用（2 GB 轻量 VPS 典型常驻内存极低）
+sudo systemctl status webcasa.service
+
+# 实时追踪 Pingora 网关、部署流水线与 russh 60 秒多机巡检的结构化日志流
+sudo journalctl -u webcasa -f
+
+# 筛选最近 30 分钟内 warning 及以上级别的异常告警日志
+sudo journalctl -u webcasa --since "30 minutes ago" -p warning
+
+# 调用本机免鉴权健康探针核验控制面与数据库就绪状态
+curl -fsS http://127.0.0.1:3001/readyz
+
+# 原地平滑升级至指定新版本（自动保留既有 /var/lib/webcasa 数据与运行 Profile）
+curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/v2/scripts/install.sh \
+  | sudo WEBCASA_VERSION=v2.0.0-rc.10 bash
+```
+
+---
+
+## 高频生产故障分步排查手册
+
+### 1. `80` 或 `443` 端口占用冲突（Address Already in Use）
+
+**故障现象**：`webcasa.service` 启动异常或边缘网关无法接管流量，`journalctl -u webcasa` 日志提示 `0.0.0.0:80` 或 `0.0.0.0:443` 发生 `AddrInUse` 绑定冲突。
+
+**常见原因**：云厂商系统镜像预装并自启了 `nginx`、`apache2`、`caddy`，或宿主机已有其他容器以主机端口映射占用了 TCP `80/443`。
+
+<Steps>
+1. **定位当前占用 `80` 与 `443` 端口的进程 PID 与服务名**
+
+   ```bash
+   sudo ss -tulpn | grep -E ':(80|443)\b'
+   ```
+
+2. **停用并禁止冲突的遗留 Web 服务开机自启**
+
+   如果该机器由 Web.Casa 2.0 统一接管入口网关，停用系统预装的空闲 Web 守护进程，让内置 Pingora 独占 `80/443`：
+
+   ```bash
+   # 示例：停用镜像预装的 Nginx 或 Apache2
+   sudo systemctl disable --now nginx 2>/dev/null || true
+   sudo systemctl disable --now apache2 2>/dev/null || true
+   ```
+
+   若是存量手工运行的 Docker 容器直接绑定了 `-p 80:80`，可通过 `docker ps --format "table {{.Names}}\t{{.Ports}}"` 定位该容器，将其改为监听本机内部端口并统一纳入 Web.Casa 的域名路由管理。
+
+3. **重启 `webcasa.service` 并确认就绪探针恢复绿灯**
+
+   ```bash
+   sudo systemctl restart webcasa.service
+   curl -fsS http://127.0.0.1:3001/readyz
+   ```
+</Steps>
+
+### 2. ACME Let's Encrypt 证书签发（HTTP-01 / DNS-01）校验失败
+
+**故障现象**：在 **边缘网关 -> 域名与证书** 页面中，新绑定域名停留在 `challenge_failed` 或 `pending_verification`，自动 HTTPS 证书未能按期签发。
+
+<Tabs syncKey="acme-debug">
+  <TabItem label="HTTP-01 文件校验失败排查">
+    HTTP-01 要求 Let's Encrypt 官方验证节点能够从公网通过 TCP `80` 端口直达 `http://<你的域名>/.well-known/acme-challenge/<token>`。
+
+    1. **同时检查 `A`（IPv4）与 `AAAA`（IPv6）解析记录**：最隐蔽的高频错误是只将 `A` 记录改到了新服务器 `203.0.113.10`，却遗留了域名商默认的旧 `AAAA` 停靠记录。只要存在 `AAAA` 记录，Let's Encrypt 会优先走 IPv6 验证并因此失败！
+       ```bash
+       dig +short A app.example.com
+       dig +short AAAA app.example.com
+       ```
+    2. **确认云安全组已对公网放行 TCP `80` 端口**：即使业务全站强制跳转 HTTPS，公网 `80` 端口也必须保持对 `0.0.0.0/0` 开放以便自动续期校验。
+    3. **排查 CDN 橙云代理（如 Cloudflare）早期的重定向死循环**：如果在源站尚未拿到首张有效证书前就开启了 Cloudflare 代理且加密模式设为 `Full (Strict)`，边缘节点会直接报错 `526` 或把验证路径强跳至 HTTPS。建议首次签发时先切为 **仅 DNS（灰色云朵）**，或直接改用不受端口与代理影响的 **DNS-01** 验证模式。
+    4. **检查域名 CAA 记录限制**：运行 `dig +short CAA example.com`，确认未设置排他性的其他 CA 白名单（若设置了 CAA，须包含 `letsencrypt.org`）。
+  </TabItem>
+
+  <TabItem label="DNS-01 泛域名校验失败排查">
+    申请泛域名证书（如 `*.example.com`）或公网不开放 `80` 端口的内网环境必须使用 DNS-01 验证。
+
+    1. **核对 DNS API 令牌作用域权限**：前往 **边缘网关 -> DNS 凭据** 检查所填令牌是否对目标主域名拥有完整的区域读取与 DNS 记录编辑权限（例如 Cloudflare 的 `Zone:Read` + `DNS:Edit`）。
+    2. **清理冲突的静态 `_acme-challenge` 记录**：检查 DNS 控制面板中是否残留了以前手工添加的静态 `_acme-challenge` `CNAME` 或旧 `TXT` 记录，避免阻塞自动写入。
+    3. **通过公共权威递归验证 TXT 传播状态**：点击重试签发前，可在终端观测权威记录是否已成功写入：
+       ```bash
+       dig +short TXT _acme-challenge.example.com @1.1.1.1
+       ```
+  </TabItem>
+</Tabs>
+
+### 3. 远端 SSH 节点触发 TOFU 主机指纹不匹配阻断
+
+**故障现象**：某台已纳管的远端服务器状态变为红色 <Badge text="主机指纹不匹配" variant="danger" />（`ssh_host_key_mismatch`），所有发往该节点的部署、WebSocket PTY 终端与 60 秒巡检均被立即熔断挂起。
+
+**触发机制说明**：Web.Casa 的纯 Rust `russh` 引擎强制执行严格的两阶段 **TOFU（Trust On First Use）主机指纹锁定**。首次纳管经管理员确认锁定远端 `ed25519` / `rsa` 主机公钥指纹后，只要远端在后续握手中返回了不一致的主机密钥，系统会立即拒绝发送任何 AES-256-GCM 解密凭据，全力阻断中间人（MITM）劫持。
+
+<Steps>
+1. **首先核实该服务器近期是否发生过合法的系统重装**
+
+   合法的指纹变更通常源于：在云控制台重装了该 IP（如 `203.0.113.55`）的操作系统、从全新镜像重建了实例，或运维手工轮换了 `/etc/ssh/ssh_host_*` 密钥。**如果团队近期无人重装或调整过该主机，请立即按真实网络劫持或 IP 漂移事故排查，切勿盲目放行！**
+
+2. **通过云厂商带外控制台（VNC / 串口）获取权威公钥指纹**
+
+   通过云主机后台提供的网页 VNC 终端直连目标机器，计算其本机真实的 `ed25519` 公钥 SHA-256 指纹：
+
+   ```bash
+   ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub -E sha256
+   # 输出示例：
+   # 256 SHA256:nThbg6kXUpJWGl7E1IGOCspRomTxdCARLviKw6E5SY8 root@prod-worker-02 (ED25519)
+   ```
+
+3. **在 Web.Casa 控制台执行显式人工重新锁定（Re-Pin）**
+
+   进入 **SSH 节点管理 -> 服务器列表 -> `{目标服务器}` -> 主机指纹安全**，点击 **重新探测主机指纹（Re-Probe Host Fingerprint）**。逐字符比对界面回显的新 `SHA256:...` 指纹与你在带外 VNC 中查到的输出完全一致后，点击 **确认并更新锁定指纹（Approve & Re-Pin）**。系统会将旧指纹、新指纹及批准人完整记入安全审计日志，并即时恢复该节点的连接与部署调度。
+</Steps>
+
+### 4. 本机 Docker Socket 权限报错或 `control-plane` 模式误选
+
+**故障现象**：本机容器构建或启动报错 `/var/run/docker.sock: Permission denied (os error 13)` 或提示找不到 `/var/run/docker.sock`。
+
+<Steps>
+1. **确认当前服务器是否需要运行本机容器**
+
+   如果你在一台未安装 Docker 的超轻量跳板机上部署 Web.Casa，仅打算用它遥控其他远端 SSH 服务器，请使用 `control-plane` 模式切换运行档案，即可彻底关闭本机 Docker 依赖探测：
+
+   ```bash
+   curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/v2/scripts/install.sh \
+     | sudo WEBCASA_PROFILE=control-plane WEBCASA_VERSION=v2.0.0-rc.10 bash
+   ```
+
+2. **在 `full` 完整模式下确认本机 Docker 守护进程已正常启动**
+
+   ```bash
+   sudo systemctl enable --now docker.service
+   ls -l /var/run/docker.sock
+   ```
+
+3. **检查自定义非 root 运行账户的 `docker` 附属组权限**
+
+   如果你通过 `systemd` Drop-in 将 `webcasa.service` 定制为以低权限专用系统用户（如 `webcasa`）运行，请确保该账户已加入拥有 `/var/run/docker.sock` 读写权限的 `docker` 用户组，并重启服务刷新进程附属组：
+
+   ```bash
+   sudo usermod -aG docker webcasa
+   sudo systemctl restart webcasa.service
+   ```
+</Steps>
+
+## 下一步阅读
+
+<CardGrid>
+  <LinkCard
+    title="系统环境要求与运行模式说明"
+    description="核对 Ubuntu 24.04+ / Debian 13+ 系统依赖（GLIBC <= 2.39）、内存预算以及 Full 与 Control-Plane 模式选型。"
+    href="/zh/docs/getting-started/requirements/"
+  />
+  <LinkCard
+    title="生产环境安全加固与单目录冷迁移"
+    description="查看管理面回环保护、可信代理 CIDR、IP 访问门禁与 /var/lib/webcasa 整机冷备迁移方案。"
+    href="/zh/docs/operations/security-hardening/"
+  />
+</CardGrid>

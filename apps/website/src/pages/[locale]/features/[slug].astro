@@ -1,0 +1,37 @@
+---
+import BaseLayout from '@/layouts/BaseLayout.astro';
+import { FeatureDetailView } from '@/components/atelier/FeaturesViews';
+import { FEATURES_LIST, type FeatureEntry } from '@/data/features-data';
+import type { Locale } from '@/data/site-content';
+
+export function getStaticPaths() {
+  const locales: Locale[] = ['en', 'zh'];
+  return locales.flatMap((locale) =>
+    FEATURES_LIST.map((feature) => ({
+      params: { locale, slug: feature.slug },
+      props: { feature },
+    }))
+  );
+}
+
+const { locale } = Astro.params as { locale: Locale; slug: string };
+const { feature } = Astro.props as { feature: FeatureEntry };
+const isZh = locale === 'zh';
+const currentPath = `/${locale}/features/${feature.slug}/`;
+---
+
+<BaseLayout
+  locale={locale}
+  title={feature.seoTitle[locale]}
+  description={feature.seoDesc[locale]}
+  canonicalPath={currentPath}
+  breadcrumbs={[
+    { name: isZh ? '首页' : 'Home', path: `/${locale}/` },
+    { name: isZh ? '核心功能' : 'Features', path: `/${locale}/features/` },
+    { name: feature.bentoTitle[locale], path: currentPath },
+  ]}
+  faqItems={feature.faqs[locale]}
+  includeSoftwareSchema={true}
+>
+  <FeatureDetailView client:load locale={locale} feature={feature} currentPath={currentPath} />
+</BaseLayout>

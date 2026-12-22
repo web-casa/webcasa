@@ -1,0 +1,404 @@
+---
+title: Quick Start (End-to-End in 10 Minutes)
+description: Install Web.Casa 2.0, harden security baselines and Post-Quantum TLS, provision managed databases, deploy your first app, and connect Claude Code / Cursor / Codex / Pi CLI with human-in-the-loop MCP approvals.
+---
+
+import { Aside, Badge, Card, CardGrid, LinkCard, Steps, TabItem, Tabs } from '@astrojs/starlight/components';
+
+This guide walks you through an end-to-end **Web.Casa 2.0** setup in about **10 minutes**: starting from a fresh Linux server, you will **install and boot the panel → harden security baselines and Post-Quantum TLS → provision managed databases → deploy your first application → connect AI coding agents via MCP with human approval gates**.
+
+<CardGrid>
+  <Card title="Single Binary · Zero External Deps" icon="rocket">
+    Ships Pingora edge proxy, statically linked OpenSSL 4.1.1 (native ML-KEM PQC TLS), and embedded Turso database in one Rust binary (~60–140 MB idle RSS).
+  </Card>
+  <Card title="Invisible Default Security" icon="approve-check-circle">
+    Loopback-only console by default, 5-point security baseline one-click hardening, and 2027-03 Post-Quantum HTTPS compliance shield.
+  </Card>
+  <Card title="Multi-Engine Managed Databases" icon="setting">
+    Ready-to-run PostgreSQL 17/18/19, MariaDB 11.4–12.3, MySQL 8.4–9.7, Redis 7.4–8.12, Valkey 7.2–9.2, MongoDB, and TursoDB.
+  </Card>
+  <Card title="AI-Operable · Human-Governed" icon="warning">
+    Built-in Streamable HTTP MCP server with double-layer secret redaction for reads and mandatory human approval queues for guarded writes.
+  </Card>
+</CardGrid>
+
+---
+
+## Step 1: Install and Start Web.Casa 2.0
+
+Web.Casa 2.0 supports `linux/amd64` (`x86_64`) and `linux/arm64` (`aarch64`). Minimum requirements are **1 vCPU / 2 GB RAM** (2 vCPU / 4 GB+ recommended when running multiple workload containers on the same host).
+
+### 1. Choose an installation method
+
+<Tabs syncKey="install-mode">
+  <TabItem label="One-Line Script (Full Single-Node)">
+    Installs the stripped static binary to `/usr/local/bin/webcasa`, verifies the official `.sha256` manifest (fail-closed), registers `webcasa.service` in `systemd`, and connects to local Docker for apps and managed databases:
+
+    ```bash
+    curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/v2/scripts/install.sh \
+      | sudo bash
+    ```
+
+    To pin a specific release tag (for example `v2.0.0-rc.10`):
+
+    ```bash
+    curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/v2/scripts/install.sh \
+      | sudo WEBCASA_VERSION=v2.0.0-rc.10 bash
+    ```
+  </TabItem>
+
+  <TabItem label="Control-Plane Only (Zero Local Docker)">
+    Runs only the Web.Casa control plane and Pingora reverse proxy with no local Docker daemon, orchestrating remote servers over [Agentless SSH](/en/docs/ssh-fleet/onboarding-tofu/):
+
+    ```bash
+    curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/v2/scripts/install.sh \
+      | sudo WEBCASA_PROFILE=control-plane bash
+    ```
+  </TabItem>
+
+  <TabItem label="Docker Compose / GHCR Image">
+    Runs the official multi-arch image from GHCR with a persistent named volume for the embedded Turso database, master encryption key, and TLS certificates:
+
+    ```yaml
+    # docker-compose.yml
+    services:
+      webcasa:
+        image: ghcr.io/web-casa/webcasa:v2.0.0-rc.10
+        container_name: webcasa
+        restart: unless-stopped
+        ports:
+          - "127.0.0.1:3000:3000"   # Console & API (loopback-only by default)
+          - "80:8080"               # Pingora HTTP listener
+          - "443:8443"              # Pingora HTTPS / PQC TLS listener
+        volumes:
+          - webcasa_data:/app/data
+          - /var/run/docker.sock:/var/run/docker.sock
+
+    volumes:
+      webcasa_data:
+    ```
+
+    Start the stack and verify readiness:
+
+    ```bash
+    docker compose up -d
+    curl -fsS http://127.0.0.1:3000/readyz
+    ```
+  </TabItem>
+</Tabs>
+
+### 2. Verify service health and open the console securely
+
+Verify the `systemd` unit, readiness endpoint, and installed version:
+
+```bash
+sudo systemctl status webcasa --no-pager
+curl -fsS http://127.0.0.1:3000/readyz
+webcasa --version
+```
+
+For zero-trust safety, a fresh console listens only on `127.0.0.1:3000`. Open an SSH port-forward from your workstation:
+
+```bash
+ssh -N -L 3000:127.0.0.1:3000 ubuntu@203.0.113.10
+```
+
+Then visit `http://127.0.0.1:3000` in your browser to create the first admin account and sign in:
+
+![Web.Casa 2.0 Console Sign-In Screen](/docs/quickstart/en/01-login.webp)
+
+On the projects dashboard, the **3-Second Status Bar** immediately summarizes your security baseline score, pending AI approvals, Post-Quantum TLS readiness, and managed database shortcuts:
+
+![Web.Casa 2.0 3-Second Global Status Bar](/docs/quickstart/en/02-status-bar.webp)
+
+---
+
+## Step 2: Harden Security Baselines & Post-Quantum TLS
+
+Web.Casa 2.0 ships security best practices out of the box without requiring manual Nginx edits or raw OpenSSL flags.
+
+<Steps>
+1. **One-click hardening for the 5-point security baseline**
+
+   Click **Security Baseline** from the top status bar (or open **Settings → Security**). Web.Casa audits:
+   - HTTP security headers (HSTS, `X-Frame-Options`, `nosniff`)
+   - TLS 1.3 hybrid Post-Quantum key exchange (`pqc_preferred`)
+   - Hidden platform fingerprint headers
+   - Global request rate limiting
+   - MCP write-mode & AI approval queue protection
+
+   Zero-downtime checks can be fixed in one click to reach **100 / 100**. Below the card, you can also restrict console access by hostname or IP/CIDR via the Admin Gate:
+
+   ![Security Baseline Hardened to 100/100](/docs/quickstart/en/03-security-baseline.webp)
+
+2. **Inspect OpenSSL 4.1.1 Post-Quantum TLS (PQC) runtime**
+
+   Open **Settings → Post-Quantum Security (PQC)** to verify the embedded **OpenSSL 4.1.1** runtime and active key-exchange group list `X25519MLKEM768:SecP256r1MLKEM768:X25519:P-256:P-384:P-521`:
+
+   ![Post-Quantum TLS Runtime and Policy Settings](/docs/quickstart/en/04-pqc-settings.webp)
+
+   You can also verify a live hybrid PQC handshake from any OpenSSL 3.5+/4.1 client:
+
+   ```bash
+   openssl s_client -connect app.example.com:443 -servername app.example.com \
+     -tls1_3 -groups X25519MLKEM768:X25519 </dev/null 2>&1 \
+     | grep -E "Protocol|Cipher|Peer temp key|Negotiated TLS1.3 group|Verify return code"
+   ```
+
+   Look for `X25519MLKEM768` and `Verify return code: 0 (ok)`.
+
+3. **Bind domains and enable automatic HTTPS**
+
+   Go to **Servers → Domains** to attach public domains (HTTP-01 automatic certificates or DNS-01 wildcards via Cloudflare and major DNS providers). The **2027-03 Post-Quantum HTTPS Shield** continuously audits ML-KEM negotiation and 47-day short-lived certificate compliance:
+
+   ![Domains and 2027-03 Post-Quantum HTTPS Shield](/docs/quickstart/en/05-domains-pqc-shield.webp)
+</Steps>
+
+---
+
+## Step 3: Provision Managed Databases & Caches
+
+Before deploying your application, create any required databases or caches under **Servers → Databases → Create Service**:
+
+![Web.Casa 2.0 Managed Database Engine Catalog](/docs/quickstart/en/06-database-catalog.webp)
+
+Built-in curated version matrix:
+
+| Engine | Supported Versions | Common Workloads |
+| :--- | :--- | :--- |
+| **PostgreSQL** | `17` / `18` / `19` (WAL-G & pgvector variants) | Primary relational store, AI vector search |
+| **MariaDB** | `11.4` / `11.8` / `12.3` | WordPress, PHP & enterprise apps |
+| **MySQL** | `8.4` / `9.7` / `26.10` | Ghost, general web workloads |
+| **Redis** | `7.4` / `8.2` / `8.12` | Sessions, object cache, queues |
+| **Valkey** | `7.2` / `8.1` / `9.2` | High-performance open-source cache |
+| **MongoDB** | `8` / `9` | Document workloads |
+| **TursoDB** | `libSQL` | Lightweight SQLite-compatible edge DB |
+
+Every managed instance enforces:
+- **Strict OCI repository allowlists** plus `no-new-privileges:true` and `pids_limit: 512`;
+- **Private container-network connectivity** (no public database port exposure by default);
+- **Deletion protection locks** to guard production data against accidental drops.
+
+Once provisioned, all database instances and live health probes appear in the unified storage list:
+
+![Multi-Engine Managed Database List](/docs/quickstart/en/07-database-list.webp)
+
+---
+
+## Step 4: Deploy Your First Application
+
+Web.Casa 2.0 supports three streamlined deployment workflows:
+
+### Option A: Quick Deploy Intent Card (Compose / Git / Image)
+
+Expand the **Quick Deploy Intent** card on the Projects page and paste a Git URL, a `docker-compose.yml` snippet, or a Docker image reference. Web.Casa detects the runtime, exposed port, required databases, and reusable existing instances automatically:
+
+![Quick Deploy Intent Card Parsing Docker Compose](/docs/quickstart/en/08-quick-deploy-intent.webp)
+
+Click **Proceed to Create** to pre-fill the project name, port, and image configuration, link your database, and deploy.
+
+### Option B: Declarative Git Deploys with `webcasa.json`
+
+Add a `webcasa.json` manifest to your repository root for zero-downtime builds and automatic HTTPS routing:
+
+```json
+{
+  "$schema": "https://web.casa/schemas/webcasa.json",
+  "name": "my-fullstack-app",
+  "build": {
+    "strategy": "dockerfile",
+    "dockerfilePath": "Dockerfile"
+  },
+  "runtime": {
+    "port": 3000,
+    "healthcheck": {
+      "path": "/healthz",
+      "intervalSeconds": 15
+    }
+  },
+  "services": [
+    { "type": "postgres", "version": "19" },
+    { "type": "valkey", "version": "9.2" }
+  ]
+}
+```
+
+### Option C: Deploy from the CLI
+
+Install the official CLI, authenticate via browser device-code flow, and trigger a deployment:
+
+```bash
+npm i -g @webcasa/cli
+
+# Device-code browser login (no password copy-pasting)
+webcasa login --url https://panel.example.com
+
+# List projects and deploy
+webcasa projects list
+webcasa deploy --project my-fullstack-app --env production
+```
+
+After deployment, the Projects overview shows live container health, endpoints, and recent releases across all services:
+
+![Web.Casa 2.0 Running Projects Overview](/docs/quickstart/en/09-projects-running.webp)
+
+---
+
+## Step 5: Connect AI Agents (MCP + Scoped Keys + Human Approval)
+
+Web.Casa 2.0 embeds a native **Streamable HTTP MCP server** so **Claude Code, Cursor, OpenAI Codex, and Pi CLI** can diagnose issues, plan releases, and propose changes—while **scoped API keys, automatic secret redaction, and mandatory human approval gates** keep production safe.
+
+### 1. Enable the built-in MCP server
+
+Navigate to **Settings → AI Connection (MCP Server)** to verify that the MCP endpoint is active and inspect the ready-to-copy client snippets:
+
+![Web.Casa 2.0 MCP Server Configuration](/docs/quickstart/en/10-mcp-settings.webp)
+
+### 2. Mint a least-privilege scoped API key
+
+Open **Settings → API Keys** and select one of the built-in **AI presets** instead of handing out an unscoped admin key:
+
+- **`read-only`**: Inspect status, logs, health probes, and deployment plans without modifying state.
+- **`deploy-only`**: Scoped to a single project for builds, previews, and guarded deploy proposals.
+- **`guarded` (default)**: Reads and reversible `SafeWrite` actions run automatically; guarded writes pause for human approval.
+- **`autonomous_no_delete` (Bootstrap Recommended)**: Built for **greenfield app launches**—project/database creation, env vars, domains, and deployments run end-to-end without approval pauses, while `DELETE` operations still require human confirmation. Defaults to **24-hour auto-downgrade** back to `guarded`.
+- **`autonomous_full` (High Risk)**: Auto-executes all allowlisted writes including `DELETE` (requires an explicit confirmation dialog on creation; still bounded by Deletion Locks and RBAC).
+
+> **Zero-reconfig in-place tightening**: Once your new service stabilizes, click **Switch to Guarded Mode** or **Downgrade to Read-Only** in the API Keys table—the secret string stays unchanged so your AI clients need zero reconfiguration.
+
+![Least-Privilege AI API Key Presets](/docs/quickstart/en/11-ai-key-presets.webp)
+
+<Aside type="caution" title="Never commit API keys to Git">
+  Key plaintext is displayed once with `Cache-Control: no-store`. Inject it via `WEBCASA_MCP_TOKEN` in your local shell rather than hardcoding it in tracked files.
+</Aside>
+
+### 3. Register Web.Casa in your AI coding client
+
+Export your endpoint and scoped token (`http://127.0.0.1:3000/api/mcp` over an SSH tunnel, or `https://panel.example.com/api/mcp` behind your console domain):
+
+```bash
+export WEBCASA_URL="http://127.0.0.1:3000"
+export WEBCASA_MCP_TOKEN="wc_your_scoped_token_here"
+```
+
+<Tabs syncKey="ai-client">
+  <TabItem label="Claude Code">
+    Register the Streamable HTTP MCP server in one command:
+
+    ```bash
+    claude mcp add --transport http webcasa "${WEBCASA_URL}/api/mcp" \
+      --header "Authorization: Bearer ${WEBCASA_MCP_TOKEN}"
+
+    # Verify connection and discovered tools
+    claude mcp list
+    ```
+  </TabItem>
+
+  <TabItem label="Cursor">
+    Add the server to `~/.cursor/mcp.json` (or a gitignored `.cursor/mcp.json`):
+
+    ```json
+    {
+      "mcpServers": {
+        "webcasa": {
+          "url": "http://127.0.0.1:3000/api/mcp",
+          "headers": {
+            "Authorization": "Bearer wc_your_scoped_token_here"
+          }
+        }
+      }
+    }
+    ```
+  </TabItem>
+
+  <TabItem label="Codex / Pi CLI">
+    Configure the HTTP MCP endpoint in `~/.codex/config.toml` or your Pi CLI MCP config:
+
+    ```toml
+    [mcp_servers.webcasa]
+    url = "http://127.0.0.1:3000/api/mcp"
+    bearer_token_env_var = "WEBCASA_MCP_TOKEN"
+    ```
+
+    Smoke-test the MCP handshake directly with `curl`:
+
+    ```bash
+    curl -fsS -X POST "${WEBCASA_URL}/api/mcp" \
+      -H "Authorization: Bearer ${WEBCASA_MCP_TOKEN}" \
+      -H "Content-Type: application/json" \
+      -H "Accept: application/json, text/event-stream" \
+      -d '{
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "initialize",
+        "params": {
+          "protocolVersion": "2025-03-26",
+          "capabilities": {},
+          "clientInfo": { "name": "quickstart-check", "version": "1.0.0" }
+        }
+      }'
+    ```
+  </TabItem>
+</Tabs>
+
+### 4. Walk through the AI Proposal → Human Approval → Execution loop
+
+Once connected, prompt your AI assistant in plain language:
+
+```text
+Check production health for project #1, prepare a release plan,
+and add an environment variable CACHE_TTL=300 without overwriting existing secrets.
+```
+
+Here is how Web.Casa executes it safely:
+
+<Steps>
+1. **Read-only inspection returns immediately (with redaction)**
+
+   The agent inspects container status, ports, and bound services; Web.Casa's double-layer redaction automatically strips passwords, tokens, and JWTs before anything leaves the server.
+
+2. **Guarded writes pause in the AI Approval Queue**
+
+   Sensitive mutations such as `create_environment_variable` are classified as `guarded_write`. Instead of mutating production directly, Web.Casa records a redacted preview + SHA-256 payload hash and asks the agent to wait for human approval.
+
+   Open **Settings → AI Approval Queue** in the console to review the pending proposals:
+
+   ![Pending AI Guarded Writes in Approval Queue](/docs/quickstart/en/12-ai-approval-pending.webp)
+
+3. **One-click Approve & Execute by a human admin**
+
+   After reviewing the redacted preview, click **Approve & Execute** (if admin MFA is enabled, Step-Up verification is enforced). Web.Casa re-verifies that the requesting API key has not been revoked or rotated, executes the action, records the audit trail, and marks it **Executed**:
+
+   ![AI Proposal Approved and Executed](/docs/quickstart/en/13-ai-approval-executed.webp)
+</Steps>
+
+<Aside type="tip" title="Why an AI agent can never self-approve">
+  The `/approve` endpoint strictly requires a **human browser session (cookie + same-origin CSRF)**—any API key, MCP token, or deployment token calling `/approve` is rejected with `403 Forbidden`.
+</Aside>
+
+---
+
+## Next Steps
+
+<CardGrid>
+  <LinkCard
+    title="Detailed Installation & Offline Verification"
+    description="Offline SHA-256 audits, environment flags, and instant rollback."
+    href="/en/docs/getting-started/installation/"
+  />
+  <LinkCard
+    title="Managed Databases & Backups"
+    description="Connection pooling, WAL archiving, and point-in-time recovery."
+    href="/en/docs/databases/provisioning/"
+  />
+  <LinkCard
+    title="Agentless Multi-Server SSH Fleet"
+    description="Manage remote Linux hosts with TOFU host-key pinning and zero agents."
+    href="/en/docs/ssh-fleet/onboarding-tofu/"
+  />
+  <LinkCard
+    title="MCP Tool Catalog & Guardrails"
+    description="Explore every built-in MCP tool, redaction rule, and audit policy."
+    href="/en/docs/ai-mcp/tools-and-approvals/"
+  />
+</CardGrid>

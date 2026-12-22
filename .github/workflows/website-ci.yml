@@ -1,0 +1,61 @@
+# SPDX-FileCopyrightText: 2024-2026 Temps Contributors
+# SPDX-License-Identifier: MIT OR Apache-2.0
+
+# Lightweight CI for the Web.Casa 2.0 marketing website & docs (`apps/website/`).
+# Runs Shiki code cache generation, Astro/TypeScript checks, full static build,
+# and SPDX source attribution verification without triggering Rust builds.
+name: Website CI
+
+on:
+  push:
+    branches:
+      - v2
+      - main
+    paths:
+      - "apps/website/**"
+      - ".github/workflows/website-ci.yml"
+  pull_request:
+    branches:
+      - v2
+      - main
+    paths:
+      - "apps/website/**"
+      - ".github/workflows/website-ci.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: website-ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-check:
+    name: Build & Check Website
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+
+      - name: Install website dependencies
+        working-directory: apps/website
+        run: npm ci
+
+      - name: Typecheck and build website
+        working-directory: apps/website
+        run: npm run build
+
+      - name: Verify generated Shiki syntax cache is up to date
+        run: git diff --exit-code -- apps/website/src/data/shiki-cache.ts
+
+      - name: Verify SPDX source attribution
+        run: python3 scripts/source_attribution.py check

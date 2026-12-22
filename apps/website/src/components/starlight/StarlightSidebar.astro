@@ -1,0 +1,70 @@
+---
+import Default from '@astrojs/starlight/components/Sidebar.astro';
+
+const { locale } = Astro.locals.starlightRoute;
+const activeLocale = locale === 'zh' ? 'zh' : 'en';
+const isZh = activeLocale === 'zh';
+
+const siteLinks = [
+  { href: `/${activeLocale}/features/`, label: isZh ? '核心功能' : 'Features', active: false },
+  { href: `/${activeLocale}/solutions/`, label: isZh ? '场景方案' : 'Solutions', active: false },
+  { href: `/${activeLocale}/compare/`, label: isZh ? '选型对比' : 'Compare', active: false },
+  { href: `/${activeLocale}/docs/`, label: isZh ? '帮助文档' : 'Docs', active: true },
+  { href: `/${activeLocale}/install/`, label: isZh ? '安装指南' : 'Install', active: false },
+];
+---
+
+<div class="wc-mobile-site-nav md:sl-hidden">
+  <div class="wc-mobile-site-label">{isZh ? '官网导航' : 'Main Site'}</div>
+  <div class="wc-mobile-site-grid">
+    {siteLinks.map((item) => (
+      <a href={item.href} class:list={['wc-mobile-site-link', { 'is-active': item.active }]}>
+        {item.label}
+      </a>
+    ))}
+  </div>
+</div>
+
+<Default />
+
+<style>
+  .wc-mobile-site-nav {
+    padding-bottom: 0.85rem;
+    margin-bottom: 0.35rem;
+    border-bottom: 1px solid var(--sl-color-hairline);
+  }
+
+  .wc-mobile-site-label {
+    font-size: 0.72rem;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--sl-color-gray-3);
+    margin-bottom: 0.5rem;
+  }
+
+  .wc-mobile-site-grid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+  }
+
+  .wc-mobile-site-link {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.32rem 0.68rem;
+    border-radius: 8px;
+    border: 1px solid var(--sl-color-hairline);
+    background: var(--sl-color-bg);
+    color: var(--sl-color-gray-1);
+    font-size: 0.82rem;
+    font-weight: 500;
+    text-decoration: none;
+  }
+
+  .wc-mobile-site-link.is-active {
+    border-color: var(--wc-nav-active);
+    color: var(--wc-nav-active);
+    font-weight: 600;
+  }
+</style>

@@ -1,0 +1,93 @@
+---
+title: System Requirements
+description: Supported Linux distributions, CPU architectures, GLIBC baseline, 1 vCPU / 2 GB RAM memory budget ledger, and inbound/loopback port matrix for Web.Casa 2.0.
+---
+
+import { Aside, Badge, Card, CardGrid } from '@astrojs/starlight/components';
+
+Web.Casa 2.0 is engineered around a strict small-footprint guarantee: **a 1 vCPU / 2 GB RAM Linux VPS can run the entire platform and still reserve over 1.4 GB of memory for your actual workloads**. Because the control plane, Pingora edge gateway, embedded Turso database, and Atelier web UI live inside one ~50-55 MB Rust binary, there are no external PostgreSQL, Redis, or ClickHouse containers competing for memory at idle.
+
+## Supported Operating Systems & Architectures
+
+Prebuilt release binaries (`v2.0.0-rc.10`) target modern systemd-based 64-bit Linux distributions on both `x86_64` (AMD64) and `aarch64` (ARM64) processors, linked against a conservative `GLIBC <= 2.39` baseline.
+
+| Distribution | Minimum Version | Supported Architectures | Init & Runtime Notes |
+| :--- | :--- | :--- | :--- |
+| **Ubuntu LTS** | **24.04 LTS** (Noble) or newer | `x86_64`, `aarch64` | Primary Tier-1 target (`systemd` + `GLIBC 2.39`) |
+| **Debian** | **Debian 13** (Trixie) or newer | `x86_64`, `aarch64` | Tier-1 target (`systemd` + modern `GLIBC` baseline) |
+| **Rocky Linux / AlmaLinux** | **9.4+** (with compatible `GLIBC` or GHCR mode) | `x86_64`, `aarch64` | Use native binary when `GLIBC` matches baseline, or run the official GHCR container image on older userlands |
+| **Any Docker-capable Linux** | Kernel `>= 5.15` + Docker `24.0+` | `x86_64`, `aarch64` | Supported everywhere via `ghcr.io/web-casa/webcasa:v2.0.0-rc.10` |
+
+<Aside type="tip" title="Running an older GLIBC host?">
+  Official bare-metal release tarballs are compiled against a `GLIBC <= 2.39` ceiling so Ubuntu 24.04 LTS and Debian 13 run natively with zero extra dependencies. If `ldd --version` on an older enterprise host reports an earlier `GLIBC` version, deploy the self-contained [GHCR Docker container](/en/docs/getting-started/installation/) instead.
+</Aside>
+
+## Hardware Sizing & 2 GB RAM Budget Ledger
+
+Web.Casa 2.0 supports two host profiles during installation:
+
+- **Full Mode (`WEBCASA_PROFILE=full`, default)**: Runs the Web.Casa binary plus a local Docker Engine on the same machine so you can build and run workloads locally (and optionally attach remote SSH hosts later).
+- **Control-Plane Mode (`WEBCASA_PROFILE=control-plane`)**: Runs only the Web.Casa binary with **zero local Docker daemon**. All containers are orchestrated remotely on worker nodes over agentless SSH (`russh`).
+
+### 1 vCPU / 2,048 MB Host Memory Ledger
+
+| Resident Component | Full Mode (`full`) | Control-Plane Mode (`control-plane`) | Purpose |
+| :--- | :--- | :--- | :--- |
+| **Linux Kernel + `systemd` + `sshd`** | ~320 MB | ~320 MB | Base OS userland, page tables, and SSH daemon |
+| **Web.Casa 2.0 Single Binary** | **~58 MB RSS** | **~58 MB RSS** | Axum API, embedded Atelier UI, Pingora proxy, embedded Turso WAL, and `russh` pool |
+| **Docker Engine + `containerd`** | ~140 MB | **0 MB** (not required) | Local container runtime and image snapshotter |
+| **External Postgres / Redis / ClickHouse** | **0 MB** | **0 MB** | Replaced by embedded single-file Turso (libSQL) |
+| **Total Platform Overhead** | **~518 MB** | **~378 MB** | Complete idle footprint after boot |
+| **Available RAM for Workloads** | **`> 1,500 MB` (~1.49 GB)** | **`> 1,650 MB` (~1.63 GB)** | Headroom reserved for your apps, builds, and caches |
+
+### Recommended Host Tiers
+
+| Workload Profile | CPU | RAM | Storage | Recommended Profile |
+| :--- | :--- | :--- | :--- | :--- |
+| **Edge Controller / SSH Fleet Brain** | 1 vCPU | 2 GB | 20 GB NVMe/SSD | `WEBCASA_PROFILE=control-plane` |
+| **Starter Single-VPS (2 to 5 apps)** | 1-2 vCPU | 2-4 GB | 40 GB NVMe/SSD | `WEBCASA_PROFILE=full` |
+| **Production Single-Host + Databases** | 2-4 vCPU | 4-8 GB | 80+ GB NVMe/SSD | `WEBCASA_PROFILE=full` + [S3 Backups](/en/docs/databases/s3-backups-restore/) |
+
+## Storage & Filesystem Requirements
+
+- **Local POSIX SSD/NVMe for `/var/lib/webcasa/`**: Embedded Turso runs in SQLite-compatible Write-Ahead Logging (`WAL`) mode with shared-memory index files (`-wal` and `-shm`). Always place `WEBCASA_DATA_DIR` (default `/var/lib/webcasa/`) on a local `ext4` or `xfs` filesystem. **Never** mount the Turso database file over NFS, SMB/CIFS, or FUSE object-storage mounts.
+- **Swap Recommendation on 2 GB Nodes**: If you trigger `docker build` jobs directly on a 2 GB host in `full` mode, configure a `2 GB` swapfile on SSD so transient Rust, TypeScript, or Next.js compiler spikes never trigger the Linux OOM killer.
+
+## Network & Port Matrix
+
+By default, Web.Casa 2.0 follows a **secure-by-default loopback posture**: public edge traffic enters exclusively through Cloudflare Pingora on ports `80` and `443`, while the administrative console and readiness probe remain bound to `127.0.0.1` so they are never exposed to public port scanners.
+
+| Port & Protocol | Default Bind | Direction | Required? | Subsystem & Purpose |
+| :--- | :--- | :--- | :--- | :--- |
+| `80/tcp` | `0.0.0.0:80` / `[::]:80` | Inbound (Public) | Yes (Bare-metal) | Pingora HTTP ingress, automatic HTTP-to-HTTPS redirect, and Let's Encrypt ACME HTTP-01 challenge solver |
+| `443/tcp` | `0.0.0.0:443` / `[::]:443` | Inbound (Public) | Yes (Bare-metal) | Pingora HTTPS / TLS 1.3 termination, HTTP/2 multiplexing, and WebSocket proxy |
+| `443/udp` | `0.0.0.0:443` / `[::]:443` | Inbound (Public) | Optional | HTTP/3 (QUIC) downstream acceleration when enabled on routes |
+| `8080/tcp` | `0.0.0.0:8080` | Inbound (Host) | Docker mode only | Default non-privileged Pingora ingress port inside the official GHCR container |
+| `3000/tcp` | `127.0.0.1:3000` | **Loopback Only** | Yes | Control plane REST API, MCP endpoint, and embedded Atelier console (access via `ssh -L 3000:127.0.0.1:3000`) |
+| `3001/tcp` | `127.0.0.1:3001` | **Loopback Only** | Yes | Internal health and readiness probe (`GET /readyz`) consumed by `systemd` and upgrade scripts |
+| `22/tcp` | Outbound ephemeral | Outbound | SSH Fleet only | Pure-Rust `russh` connections from the control plane to remote worker servers (`ubuntu@203.0.113.20`) |
+| `443/tcp` | Outbound ephemeral | Outbound | Yes | Pulling container images (GHCR/Docker Hub), cloning Git repos, Let's Encrypt ACME directory, and S3 backups |
+
+<Aside type="caution" title="Do not open port 3000 or 3001 in your cloud firewall">
+  Keep ports `3000` and `3001` restricted to `127.0.0.1`. During day-to-day administration, connect via an SSH local port forward (`ssh -L 3000:127.0.0.1:3000 ubuntu@203.0.113.10`), or place the console behind an authenticated TLS route with strict [Security Hardening](/en/docs/operations/security-hardening/).
+</Aside>
+
+## Pre-Flight Host Verification
+
+Run this read-only check on your target server (`203.0.113.10`) before installing to confirm CPU architecture, `GLIBC` version, free RAM, and clean `80/443` port availability:
+
+```bash
+# 1. Check architecture (expect x86_64 or aarch64) and kernel (>= 5.15)
+uname -m && uname -r
+
+# 2. Check GLIBC version (native binary supports <= 2.39 baseline, i.e., host >= 2.39)
+ldd --version | head -n 1
+
+# 3. Verify available memory and local disk space
+free -h && df -hT /var/lib
+
+# 4. Ensure no legacy Apache, Nginx, or Caddy process occupies ports 80, 443, 3000, or 3001
+sudo ss -tulpn | grep -E ':(80|443|3000|3001)\b' || echo "All required ports are free"
+```
+
+Once every check passes, proceed to [Installation & Upgrades](/en/docs/getting-started/installation/).

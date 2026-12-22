@@ -15,10 +15,10 @@ This script sorts each changed file into an area and reports, as GitHub
 Actions outputs, which areas the pull request touches:
 
   code  anything other than documentation
-  rust  anything other than documentation, `web/`, `apps/webcasa-cli/` and
-        `skills/` -- that is, anything that can change the compiled `temps`
-        binary, other than the console bundle it embeds, or that a Rust test
-        reads
+  rust  anything other than documentation, `web/`, `apps/webcasa-cli/`,
+        `apps/website/` and `skills/` -- that is, anything that can change
+        the compiled `temps` binary, other than the console bundle it embeds,
+        or that a Rust test reads
   web   the console under `web/`
   cli   the TypeScript CLI under `apps/webcasa-cli/`
   console  the console under `web/` changed in this pull request itself, or
@@ -109,6 +109,7 @@ CONSOLE_SUITE_INPUTS = frozenset(
 FRONTEND_AREAS = {
     "web/": "web",
     "apps/webcasa-cli/": "cli",
+    "apps/website/": "website",
     "skills/": "skills",
 }
 

@@ -1,0 +1,333 @@
+---
+title: Multi-Service Docker Compose Stacks
+description: Deploy full-stack Docker Compose workloads with isolated wc-<project>-<env> namespacing, private internal bridge DNS, persistent named volumes, and 0400 least-privilege /run/secrets mounts.
+---
+
+import { Aside, Badge, Card, CardGrid, FileTree, LinkCard, Steps, TabItem, Tabs } from '@astrojs/starlight/components';
+
+Real-world applications rarely consist of a single stateless container. Content platforms pair a web process with MariaDB and Redis; AI backends combine a FastAPI gateway, a Celery or BullMQ worker queue, and PostgreSQL. Web.Casa 2.0 treats `docker-compose.yml` (and `compose.yml`) as a native workload type across both local Docker and [Agentless Remote SSH Servers](/en/docs/ssh-fleet/remote-deployments/), adding strict multi-tenant namespacing and per-service secret isolation on top of standard Compose syntax.
+
+<CardGrid>
+  <Card title="Isolated Project Namespacing" icon="random">
+    Every stack runs under a deterministic `wc-<project>-<env>` Compose namespace with dedicated bridge networks and instance-scoped remote directories.
+  </Card>
+  <Card title="Per-Service /run/secrets (0400)" icon="lock">
+    Secrets mount as read-only `0400` files under `/run/secrets/<secret_name>` exclusively inside the services that declare them, eliminating global `.env` leakage.
+  </Card>
+  <Card title="Private Internal Bridge DNS" icon="puzzle">
+    Workers, caches, and databases communicate privately by service name (`redis:6379`, `db:5432`) with zero public host ports opened.
+  </Card>
+  <Card title="Default Security Guardrails" icon="approve-check-circle">
+    Blocks privileged containers, Docker socket mounts, host network namespaces, and public `0.0.0.0` port bypasses out of the box.
+  </Card>
+</CardGrid>
+
+## Least-Privilege Secret Isolation (`/run/secrets`)
+
+A common security flaw in self-hosted Compose platforms is writing every project secret into a single shared `.env` file and injecting all variables into every container in the stack. Under that model, a compromised image-resizing worker, analytics sidecar, or frontend container can immediately read `MYSQL_ROOT_PASSWORD` or `STRIPE_WEBHOOK_SECRET` from `/proc/self/environ`.
+
+Web.Casa 2.0 enforces **per-service least-privilege secret isolation**:
+
+1. **Encrypted At Rest**: Secret values live inside Web.Casa's embedded Turso database encrypted with **AES-256-GCM** and never pass on SSH command lines (`ps aux` stays clean).
+2. **`0400` Host File Permissions**: Before starting the stack, Web.Casa materializes secret files with strict `0400` (owner read-only) permissions inside an isolated secret directory.
+3. **Explicit Service Consumer Mapping**: Each secret is mounted at `/run/secrets/<secret_name>` **only** into the Compose services that declare it in their `secrets:` block.
+
+<FileTree>
+- /var/lib/webcasa-remote/
+  - inst_01J9K4/
+    - wc-publishing-production/
+      - docker-compose.yml
+      - secrets/
+        - db_password.secret
+        - smtp_api_key.secret
+</FileTree>
+
+<Aside type="tip" title="Standard _FILE convention in official images">
+  Official PostgreSQL, MySQL, MariaDB, Ghost, and WordPress Docker images natively support reading credentials from `/run/secrets/<secret_name>` via `_FILE` environment variables (such as `POSTGRES_PASSWORD_FILE: /run/secrets/db_password` or `MYSQL_PASSWORD_FILE: /run/secrets/db_password`), keeping passwords completely out of environment variable dumps.
+</Aside>
+
+## Production Stack Examples
+
+Use the production-ready templates below as starting points in your repository's `docker-compose.yml` or directly in the Web.Casa inline Compose editor.
+
+<Tabs>
+  <TabItem label="FastAPI + Worker + Postgres">
+    Only the `api` service is selected as the Pingora HTTP upstream (port `8000`). Both `api` and `worker` consume `db_password` via `/run/secrets/db_password`, while `redis` has zero access to database secrets:
+
+    ```yaml
+    services:
+      api:
+        build:
+          context: .
+          dockerfile: Dockerfile
+        expose:
+          - "8000"
+        environment:
+          REDIS_URL: redis://redis:6379/0
+          DB_HOST: postgres
+          DB_USER: app_user
+          DB_NAME: app_prod
+          DB_PASSWORD_FILE: /run/secrets/db_password
+        secrets:
+          - db_password
+        depends_on:
+          postgres:
+            condition: service_healthy
+          redis:
+            condition: service_started
+        restart: unless-stopped
+
+      worker:
+        build:
+          context: .
+          dockerfile: Dockerfile
+        command: ["celery", "-A", "app.tasks", "worker", "--loglevel=info"]
+        environment:
+          REDIS_URL: redis://redis:6379/0
+          DB_HOST: postgres
+          DB_USER: app_user
+          DB_NAME: app_prod
+          DB_PASSWORD_FILE: /run/secrets/db_password
+        secrets:
+          - db_password
+        depends_on:
+          postgres:
+            condition: service_healthy
+          redis:
+            condition: service_started
+        restart: unless-stopped
+
+      postgres:
+        image: postgres:17-alpine
+        environment:
+          POSTGRES_USER: app_user
+          POSTGRES_DB: app_prod
+          POSTGRES_PASSWORD_FILE: /run/secrets/db_password
+        secrets:
+          - db_password
+        volumes:
+          - pg_data:/var/lib/postgresql/data
+        healthcheck:
+          test: ["CMD-SHELL", "pg_isready -U app_user -d app_prod"]
+          interval: 5s
+          timeout: 3s
+          retries: 10
+        restart: unless-stopped
+
+      redis:
+        image: redis:7-alpine
+        command: ["redis-server", "--appendonly", "yes"]
+        volumes:
+          - redis_data:/data
+        restart: unless-stopped
+
+    secrets:
+      db_password:
+        file: ./secrets/db_password.secret
+
+    volumes:
+      pg_data:
+      redis_data:
+    ```
+  </TabItem>
+
+  <TabItem label="Ghost + MySQL 8">
+    Deploy the Ghost publishing platform on `https://blog.example.com`. Pingora terminates TLS 1.3 at the edge and forwards traffic to `ghost:2368`:
+
+    ```yaml
+    services:
+      ghost:
+        image: ghost:5-alpine
+        expose:
+          - "2368"
+        environment:
+          NODE_ENV: production
+          url: https://blog.example.com
+          database__client: mysql
+          database__connection__host: mysql
+          database__connection__user: ghost
+          database__connection__database: ghost_prod
+          database__connection__password__file: /run/secrets/mysql_password
+        secrets:
+          - mysql_password
+        volumes:
+          - ghost_content:/var/lib/ghost/content
+        depends_on:
+          mysql:
+            condition: service_healthy
+        restart: unless-stopped
+
+      mysql:
+        image: mysql:8.4
+        environment:
+          MYSQL_DATABASE: ghost_prod
+          MYSQL_USER: ghost
+          MYSQL_PASSWORD_FILE: /run/secrets/mysql_password
+          MYSQL_ROOT_PASSWORD_FILE: /run/secrets/mysql_root_password
+        secrets:
+          - mysql_password
+          - mysql_root_password
+        volumes:
+          - mysql_data:/var/lib/mysql
+        healthcheck:
+          test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1"]
+          interval: 5s
+          timeout: 3s
+          retries: 12
+        restart: unless-stopped
+
+    secrets:
+      mysql_password:
+        file: ./secrets/mysql_password.secret
+      mysql_root_password:
+        file: ./secrets/mysql_root_password.secret
+
+    volumes:
+      ghost_content:
+      mysql_data:
+    ```
+  </TabItem>
+
+  <TabItem label="WordPress + MariaDB + Redis">
+    High-throughput WordPress stack backed by MariaDB and an isolated Redis object cache container that never receives database credentials:
+
+    ```yaml
+    services:
+      wordpress:
+        image: wordpress:6-php8.3-apache
+        expose:
+          - "80"
+        environment:
+          WORDPRESS_DB_HOST: mariadb:3306
+          WORDPRESS_DB_USER: wp_user
+          WORDPRESS_DB_NAME: wp_prod
+          WORDPRESS_DB_PASSWORD_FILE: /run/secrets/wp_db_password
+          WORDPRESS_CONFIG_EXTRA: |
+            define('WP_REDIS_HOST', 'redis');
+            define('WP_REDIS_PORT', 6379);
+        secrets:
+          - wp_db_password
+        volumes:
+          - wp_uploads:/var/www/html/wp-content
+        depends_on:
+          mariadb:
+            condition: service_healthy
+          redis:
+            condition: service_started
+        restart: unless-stopped
+
+      mariadb:
+        image: mariadb:11
+        environment:
+          MARIADB_DATABASE: wp_prod
+          MARIADB_USER: wp_user
+          MARIADB_PASSWORD_FILE: /run/secrets/wp_db_password
+          MARIADB_ROOT_PASSWORD_FILE: /run/secrets/wp_db_root_password
+        secrets:
+          - wp_db_password
+          - wp_db_root_password
+        volumes:
+          - mariadb_data:/var/lib/mysql
+        healthcheck:
+          test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+          interval: 5s
+          timeout: 3s
+          retries: 10
+        restart: unless-stopped
+
+      redis:
+        image: redis:7-alpine
+        command: ["redis-server", "--maxmemory", "128mb", "--maxmemory-policy", "allkeys-lru"]
+        restart: unless-stopped
+
+    secrets:
+      wp_db_password:
+        file: ./secrets/wp_db_password.secret
+      wp_db_root_password:
+        file: ./secrets/wp_db_root_password.secret
+
+    volumes:
+      wp_uploads:
+      mariadb_data:
+    ```
+  </TabItem>
+</Tabs>
+
+## Project Namespacing (`wc-<project>-<env>`) & Internal DNS
+
+When deploying multiple Compose stacks onto the same host (or sharing one remote SSH worker host across staging and production), global container names, network names, and volume names can easily collide. Web.Casa prevents collisions automatically:
+
+| Resource Layer | Naming & Isolation Strategy | Operational Impact |
+| :--- | :--- | :--- |
+| **Compose Project Name** | `wc-<project_slug>-<env_slug>` | `staging` and `production` copies of the exact same `docker-compose.yml` coexist cleanly on one host |
+| **Internal Bridge Network** | Dedicated per-environment bridge (`wc-<project>-<env>_default`) | Containers resolve sibling services by short service name (`postgres`, `redis`, `worker`) via Docker embedded DNS (`127.0.0.11`) while remaining unreachable from unrelated projects |
+| **Ingress Port Binding** | Ephemeral loopback bind (`127.0.0.1:<ephemeral> -> <service_port>`) | Only the chosen public web service connects to [Pingora Edge Routing](/en/docs/networking/pingora-routing/); internal services never bind host ports |
+| **Remote SSH Layout** | `/var/lib/webcasa-remote/<instance_id>/<project_slug>/` | Two independent Web.Casa control planes can share one remote SSH Docker host without overwriting each other's Compose files or secrets |
+
+<Aside type="caution" title="Avoid hardcoded container_name directives">
+  Omit top-level `container_name:` fields in your `docker-compose.yml`. Daemon-global container names prevent deploying `staging` and `production` environments onto the same Docker daemon and are blocked by Web.Casa's default Compose security policy.
+</Aside>
+
+## Persistent Volumes & Storage Confinement
+
+Stateful services inside a Compose stack should store data in **project-scoped named volumes** (declared under top-level `volumes:`). Named volumes are automatically prefixed with `wc-<project>-<env>_` by Docker Compose:
+
+- **Safe Across Redeployments**: Triggering a new deployment recreates updated service containers while re-attaching existing named volumes (`pg_data`, `ghost_content`) intact.
+- **Path-Confinement Policy**: By default, Web.Casa confines relative bind mounts (`./config:/app/config:ro`) strictly within the project workspace directory and blocks arbitrary host bind mounts (such as `/etc:/host-etc` or `/var/run/docker.sock`) so a malicious repository cannot escape into the host OS.
+- **Managed Database Alternative**: If you want automated encrypted S3 backup schedules, point-in-time restore wizards, and the in-console table browser, link your Compose web service to a Web.Casa [Managed Database](/en/docs/databases/provisioning/) over `host.docker.internal` instead of running the database inside the Compose file.
+
+## Compose Security Policy Enforcement
+
+Before running `docker compose up -d`, Web.Casa resolves your Compose specification and evaluates **60+ security checks** across six domains:
+
+- **Runtime**: Blocks `privileged: true`, `/var/run/docker.sock` mounts, `cap_add`, host device mappings, and disabled `no-new-privileges`.
+- **Networking**: Blocks `network_mode: host`, `pid: host`, `ipc: host`, and non-loopback `0.0.0.0` published port bindings that would bypass Pingora TLS and IP Shield protections.
+- **Storage**: Confines bind mounts, secret paths, and `.env` references inside the project directory; blocks unapproved `external: true` volume attachments to other projects' data.
+- **Resources**: Injects bounded Docker log rotation, enforces per-service PID limits (`512`) and default memory ceilings (`4 GiB` unless explicitly configured), and prevents disabling the OOM killer.
+
+If an experienced instance administrator runs a trusted infrastructure stack that genuinely requires a specific capability (for example, sharing an external read-only volume), individual checks can be selectively acknowledged and exempted under **Project Settings -> Build & Deploy -> Docker Compose -> Advanced Security Settings** with full optimistic-concurrency and audit-log tracking.
+
+## Deploying a Multi-Service Stack
+
+<Steps>
+1. **Create a Compose Project**
+
+   Open **New Project**, connect your Git repository containing `docker-compose.yml` (or choose **Inline Compose Manifest**), and select local Docker or any TOFU-pinned SSH server.
+
+2. **Declare Service-Scoped Secrets**
+
+   Add sensitive values (such as `db_password` or `smtp_api_key`) in the **Secrets** panel and map each secret only to the specific Compose services that require it.
+
+3. **Select the Ingress Service & Port**
+
+   Pick which service receives external HTTP/HTTPS traffic through Pingora (for example `api` on port `8000` or `ghost` on port `2368`) and attach your domain.
+
+4. **Deploy & Verify Service Health**
+
+   Click **Deploy**. Web.Casa validates the Compose security policy, writes `0400` secret files, starts the stack in dependency order (`service_healthy`), verifies ingress readiness, and routes live HTTPS traffic through Pingora.
+</Steps>
+
+## Next Steps
+
+<CardGrid>
+  <LinkCard
+    title="Remote SSH Multi-Host Deployments"
+    description="Run Docker Compose stacks on remote Linux servers with 60-second dynamic port-drift self-healing."
+    href="/en/docs/ssh-fleet/remote-deployments/"
+  />
+  <LinkCard
+    title="Managed Databases & Host Gateway"
+    description="Offload PostgreSQL, Redis, MongoDB, or MariaDB to managed services with S3 backup schedules."
+    href="/en/docs/databases/provisioning/"
+  />
+  <LinkCard
+    title="Encrypted S3 Backups & Restore"
+    description="Automate off-host encrypted backups with retention rules and guided recovery."
+    href="/en/docs/databases/s3-backups-restore/"
+  />
+  <LinkCard
+    title="Security Hardening Guide"
+    description="Review loopback admin isolation, AES-256-GCM encryption, and Compose sandbox policies."
+    href="/en/docs/operations/security-hardening/"
+  />
+</CardGrid>

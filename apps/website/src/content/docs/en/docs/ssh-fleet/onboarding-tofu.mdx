@@ -1,0 +1,213 @@
+---
+title: Agentless SSH & Two-Stage TOFU Onboarding
+description: Connect Linux Docker worker nodes to Web.Casa 2.0 over pure-Rust russh with zero remote agent daemons, dedicated ED25519 keys, and cryptographic two-stage Trust-On-First-Use (TOFU) fingerprint pinning.
+sidebar:
+  order: 1
+---
+
+import {
+  Aside,
+  Badge,
+  Card,
+  CardGrid,
+  LinkCard,
+  Steps,
+  TabItem,
+  Tabs,
+} from '@astrojs/starlight/components';
+
+Web.Casa 2.0 scales beyond a single VPS without asking you to install cluster agents, join a Docker Swarm, or maintain overlay VPN daemons on worker machines. Every remote worker connection is driven directly from the control-plane binary over standard OpenSSH using pure-Rust `russh`, hardened by a cryptographic **two-stage Trust-On-First-Use (TOFU)** onboarding flow and **AES-256-GCM** credential encryption at rest.
+
+![Web.Casa 2.0 Agentless SSH Servers Console](/product/ssh-servers-en-light.webp)
+
+## Why Agentless `russh` Beats Remote Daemons
+
+Traditional self-hosted PaaS clusters deploy a custom agent binary or long-running sidecar container onto every worker node. Over time, remote agents drift out of version lockstep with the control plane, consume 80 MB to 250 MB of idle RAM on small VPS nodes, and expand your attack surface with additional listening ports.
+
+<CardGrid>
+  <Card title="0 MB Remote Agent Footprint" icon="rocket">
+    Worker servers only run standard `sshd` and Docker Engine (`docker compose` plugin v2). Zero Web.Casa binaries, background timers, or polling agents are installed on target hosts.
+  </Card>
+  <Card title="Pure-Rust Memory-Safe Transport" icon="shield">
+    Web.Casa embeds `russh` directly inside `crates/webcasa-ssh` rather than shelling out to `/usr/bin/ssh`, eliminating argument-injection vectors and fragile `known_hosts` tempfiles.
+  </Card>
+  <Card title="Built-In SSRF & Loopback Guards" icon="warning">
+    Host addresses and ports pass strict network policy validation before any TCP socket opens, blocking cloud metadata endpoints (`169.254.169.254`), link-local ranges, and unauthorized internal targets.
+  </Card>
+  <Card title="Zeroized In-Memory Secrets" icon="approve-check-circle">
+    Private keys and passphrases stay encrypted with `EncryptionService` (AES-256-GCM) in embedded Turso and are wrapped in `Zeroizing` memory buffers during transient handshake operations.
+  </Card>
+</CardGrid>
+
+### Worker Node Prerequisites
+
+Before onboarding a remote Linux server (such as `203.0.113.25`), verify that it meets three minimal baseline requirements:
+
+| Requirement | Supported Baseline | Verification Command |
+| :--- | :--- | :--- |
+| **Linux Distribution** | Ubuntu 22.04 / 24.04 LTS, Debian 12 / 13, Rocky / AlmaLinux 9 | `uname -mrs` |
+| **OpenSSH Daemon** | OpenSSH 8.4+ listening on TCP port `22` (or custom port) with `PubkeyAuthentication yes` | `sshd -V` |
+| **Container Runtime** | Docker Engine 24.0+ with Docker Compose v2 plugin | `docker compose version` |
+
+---
+
+## Preparing a Dedicated Least-Privilege SSH User
+
+Web.Casa does **not** require `root` SSH login on remote hosts. Production security policy recommends creating a dedicated deployment account (for example, `webcasa-ops`) authenticated strictly via an `ed25519` public key.
+
+<Aside type="caution" title="Understand Docker Group Privilege Equivalence">
+  Granting a Linux user membership in the `docker` group allows that user to mount host paths into containers, which is security-equivalent to root access on that worker host. Dedicate worker nodes to trusted container workloads, disable password authentication in `sshd_config`, and never reuse personal workstation SSH keys for control-plane automation.
+</Aside>
+
+<Steps>
+1. **Generate a dedicated `ed25519` keypair on your operator workstation**
+
+   Create a fresh keypair specifically for the Web.Casa control plane to authenticate against worker `203.0.113.25`:
+
+   ```bash
+   ssh-keygen -t ed25519 -a 100 -C "webcasa-control-plane@example.com" -f ~/.ssh/webcasa_worker_ed25519
+   ```
+
+2. **Create the least-privilege operator account on the remote worker (`203.0.113.25`)**
+
+   Log into the worker host once, create the `webcasa-ops` user, add it to the `docker` group, and prepare the remote workspace root (`/var/lib/webcasa-remote`):
+
+   ```bash
+   sudo useradd -m -s /bin/bash -G docker webcasa-ops
+   sudo install -d -m 0700 -o webcasa-ops -g webcasa-ops /home/webcasa-ops/.ssh
+   sudo install -d -m 0750 -o webcasa-ops -g webcasa-ops /var/lib/webcasa-remote
+   ```
+
+3. **Install the public key and harden `sshd`**
+
+   Append the public key from `~/.ssh/webcasa_worker_ed25519.pub` into `/home/webcasa-ops/.ssh/authorized_keys` with `from="..."` source IP restriction locked to your Web.Casa control-plane IP (`203.0.113.10`):
+
+   ```bash
+   echo 'from="203.0.113.10",no-agent-forwarding,no-X11-forwarding ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExamplePublicKeyPayloadHere webcasa-control-plane@example.com' \
+     | sudo tee /home/webcasa-ops/.ssh/authorized_keys >/dev/null
+   sudo chown webcasa-ops:webcasa-ops /home/webcasa-ops/.ssh/authorized_keys
+   sudo chmod 0600 /home/webcasa-ops/.ssh/authorized_keys
+   ```
+
+4. **Verify out-of-band host key fingerprint on the worker**
+
+   Run the following command directly on `203.0.113.25` and keep the SHA-256 fingerprint visible so you can compare it during Stage 1 onboarding:
+
+   ```bash
+   ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub -E sha256
+   # Example output:
+   # 256 SHA256:47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU root@worker-01 (ED25519)
+   ```
+</Steps>
+
+---
+
+## Two-Stage TOFU Onboarding Workflow
+
+Blindly accepting an unknown SSH host key in the same request that transmits a private key or password leaves an automation platform vulnerable to active Man-in-the-Middle (MITM) interception on first connect. Web.Casa 2.0 splits onboarding into two distinct cryptographic phases.
+
+### Stage 1: Non-Committal Host Public Key Probe
+
+In Stage 1, Web.Casa initiates a bare SSH transport handshake to `203.0.113.25:22`, reads the server's public host key banner (`ssh-ed25519`, `ecdsa-sha2-nistp256`, or `rsa-sha2-512`), computes its canonical `SHA256:...` digest, and **terminates the socket immediately before sending any username or private key signature**.
+
+- **Zero credential exposure**: Even if an attacker intercepts the network path between `203.0.113.10` and `203.0.113.25`, no authentication secret is ever offered during the probe.
+- **Human-only execution**: The `/api/ssh-servers/probe-host-key` endpoint enforces `require_human_caller`, blocking autonomous MCP tokens from silently probing or trusting arbitrary network hosts.
+
+### Stage 2: Cryptographic Pinning & Encrypted Persistence
+
+Once you visually confirm that the probed `SHA256:...` fingerprint matches your out-of-band `ssh-keygen -lf` output from the worker host, you proceed to Stage 2:
+
+1. **Draft Connection Verification** (`/api/ssh-servers/test-connection`): Web.Casa dials the host again, aborts the handshake at the transport layer if the remote host key differs by a single bit from `expected_host_key_fingerprint`, and only then verifies `ed25519` authentication and Docker daemon reachability.
+2. **Immutable Fingerprint Pinning & At-Rest Encryption** (`/api/ssh-servers`): Web.Casa persists `host_key_algorithm` and `host_key_fingerprint` in the embedded Turso database (`webcasa.db`) while encrypting the private key and optional passphrase with AES-256-GCM.
+3. **Write-Only Credential DTOs**: Subsequent `GET /api/ssh-servers` or `GET /api/ssh-servers/{id}` responses never return the private key or passphrase. The API returns boolean presence metadata (`has_credential: true`) and audit timestamps only.
+
+<Tabs>
+  <TabItem label="Web Console UI">
+    <Steps>
+    1. Open **Infrastructure -> SSH Servers** in the Web.Casa console and click **Add SSH Server**.
+    2. Enter a descriptive node name (`eu-worker-01`), target IP (`203.0.113.25`), SSH port (`22`), and username (`webcasa-ops`).
+    3. Click **Probe Host Key**. Wait for the Stage 1 banner card to display the negotiated algorithm (`ssh-ed25519`) and fingerprint (`SHA256:47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU`).
+    4. Compare the displayed SHA-256 string against your out-of-band terminal check on `203.0.113.25` and check **Confirm & Pin Host Fingerprint**.
+    5. Select **ED25519 / PEM Private Key**, paste the contents of `~/.ssh/webcasa_worker_ed25519` (and its passphrase if encrypted), and click **Test Connection**.
+    6. Once the test card reports `reachable: true`, `host_key_matched: true`, and `auth_ok: true`, click **Save SSH Server**.
+    </Steps>
+  </TabItem>
+  <TabItem label="REST API (curl)">
+    ```bash
+    # Stage 1: Probe host public key without sending credentials
+    curl -fsS -X POST http://127.0.0.1:3000/api/ssh-servers/probe-host-key \
+      -H "Authorization: Bearer $WC_ADMIN_SESSION_TOKEN" \
+      -H "Content-Type: application/json" \
+      -d '{
+        "host": "203.0.113.25",
+        "port": 22
+      }'
+    # Response:
+    # {
+    #   "host": "203.0.113.25",
+    #   "port": 22,
+    #   "host_key_algorithm": "ssh-ed25519",
+    #   "host_key_fingerprint": "SHA256:47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU"
+    # }
+
+    # Stage 2A: Verify credentials strictly against the pinned SHA-256 fingerprint
+    curl -fsS -X POST http://127.0.0.1:3000/api/ssh-servers/test-connection \
+      -H "Authorization: Bearer $WC_ADMIN_SESSION_TOKEN" \
+      -H "Content-Type: application/json" \
+      -d "{
+        \"host\": \"203.0.113.25\",
+        \"port\": 22,
+        \"username\": \"webcasa-ops\",
+        \"auth_type\": \"private_key\",
+        \"credential\": $(jq -Rs . < ~/.ssh/webcasa_worker_ed25519),
+        \"expected_host_key_fingerprint\": \"SHA256:47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU\"
+      }"
+
+    # Stage 2B: Register the server with AES-256-GCM encrypted key storage
+    curl -fsS -X POST http://127.0.0.1:3000/api/ssh-servers \
+      -H "Authorization: Bearer $WC_ADMIN_SESSION_TOKEN" \
+      -H "Content-Type: application/json" \
+      -d "{
+        \"name\": \"eu-worker-01\",
+        \"host\": \"203.0.113.25\",
+        \"port\": 22,
+        \"username\": \"webcasa-ops\",
+        \"auth_type\": \"private_key\",
+        \"credential\": $(jq -Rs . < ~/.ssh/webcasa_worker_ed25519),
+        \"host_key_algorithm\": \"ssh-ed25519\",
+        \"host_key_fingerprint\": \"SHA256:47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU\"
+      }"
+    ```
+  </TabItem>
+</Tabs>
+
+---
+
+## Runtime MITM Enforcement & Audit Events
+
+Every subsequent connection to `eu-worker-01`, including remote Compose deployments, 60-second health checks, MCP inspection tools, and interactive browser PTY terminals, validates the server's live host key against the pinned `host_key_fingerprint` stored in Turso before completing key exchange.
+
+If a network attacker intercepts port `22` or if the remote server is unexpectedly reinstalled with a different `/etc/ssh/ssh_host_ed25519_key`:
+
+1. `russh` rejects the key-exchange callback immediately (`host_key_matched: false`), preventing private-key signature proof or command execution.
+2. The node status transitions to **Host Key Mismatch** in the console and raises an alert in the **Action Center**.
+3. An immutable `SSH_HOST_KEY_MISMATCH` audit event is recorded with the expected and observed SHA-256 digests.
+
+<Aside type="tip" title="Legitimate Server Rebuilds">
+  If you intentionally rebuilt a VPS from a fresh OS image and need to rotate its pinned host fingerprint without losing project bindings, follow the guided host-key rotation steps in [Node Lifecycle, Deletion Preview & Browser Container PTY](/en/docs/ssh-fleet/lifecycle-and-pty/).
+</Aside>
+
+## Next Steps
+
+<CardGrid>
+  <LinkCard
+    title="Remote Deployments & Port-Drift Self-Healing"
+    description="Target remote SSH workers at project creation, isolate Compose secrets in 0400 files, and keep Pingora routes synced across dynamic container restarts."
+    href="/en/docs/ssh-fleet/remote-deployments/"
+  />
+  <LinkCard
+    title="Node Lifecycle, Deletion Preview & Browser PTY"
+    description="Inspect bound workloads before detaching an SSH node, rotate host keys safely, and open authenticated WebSocket container terminals."
+    href="/en/docs/ssh-fleet/lifecycle-and-pty/"
+  />
+</CardGrid>

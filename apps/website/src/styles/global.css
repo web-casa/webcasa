@@ -1,0 +1,103 @@
+/* SPDX-FileCopyrightText: 2024-2026 Temps Contributors */
+/* SPDX-License-Identifier: MIT OR Apache-2.0 */
+
+@import "tailwindcss";
+
+@theme {
+  --font-geist: "Geist Variable", "PingFang SC", "HarmonyOS Sans SC", "Noto Sans CJK SC", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
+  --font-editorial: "Newsreader Variable", Georgia, serif;
+  --font-mono: "Geist Mono Variable", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+  }
+
+  h1,
+  h2,
+  h3,
+  p,
+  li {
+    text-wrap: pretty;
+  }
+
+  /* Chinese uses crisp modern geometric sans Semibold (Geist + PingFang SC), while English keeps Newsreader editorial serif */
+  html[lang="zh-CN"] .font-editorial {
+    font-family: var(--font-geist) !important;
+    font-weight: 600 !important;
+    letter-spacing: -0.02em;
+  }
+
+  html[lang="zh-CN"] .edition-display {
+    font-family: var(--font-geist) !important;
+    font-weight: 650 !important;
+    letter-spacing: -0.028em !important;
+    line-height: 1.2 !important;
+  }
+
+  html[lang="zh-CN"] .edition-h2 {
+    font-family: var(--font-geist) !important;
+    font-weight: 600 !important;
+    letter-spacing: -0.022em !important;
+    line-height: 1.25 !important;
+  }
+}
+
+@keyframes wc-marquee {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+.wc-marquee-track {
+  display: flex;
+  width: max-content;
+  animation: wc-marquee 38s linear infinite;
+}
+
+.wc-marquee-track:hover {
+  animation-play-state: paused;
+}
+
+@layer components {
+  .wc-shiki pre.shiki {
+    margin: 0;
+    padding: 0;
+    background: transparent !important;
+    font-family: var(--font-mono);
+    font-size: inherit;
+    line-height: inherit;
+    overflow-x: auto;
+  }
+
+  .wc-shiki pre.shiki code {
+    font-family: var(--font-mono);
+    font-size: inherit;
+    line-height: inherit;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  .wc-marquee-track {
+    animation: none !important;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

@@ -1,0 +1,99 @@
+---
+title: 单二进制架构深度解析
+description: 深入剖析 Web.Casa 2.0 约 50-55 MB Rust 单二进制内部架构：Axum 控制面、离线 Atelier 界面、Cloudflare Pingora ArcSwap 路由网关、嵌入式 Turso WAL + F32_BLOB(384) 与无 Agent russh 编排层。
+---
+
+import { Aside, Card, CardGrid } from '@astrojs/starlight/components';
+
+Web.Casa 2.0 将完整的自托管 PaaS 基础设施收敛为**单个静态裁剪的 Rust 可执行文件（磁盘体积约 50-55 MB，空载常驻内存约 58 MB RSS）**。与传统平台需要同时维护 API 容器、前端容器、PostgreSQL、Redis、ClickHouse 与独立反向代理容器不同，Web.Casa 在由 `systemd` 托管的单一操作系统进程内协同运行四大内存安全子系统。
+
+## 单进程内部拓扑图
+
+```text
++-------------------------------------------------------------------------------+
+|                 /usr/local/bin/webcasa (~50-55 MB Rust 单二进制)               |
+|                                                                               |
+|  [1. 数据面：Cloudflare Pingora]            [2. 控制面：Axum + MCP Server]    |
+|   - 公网 80/tcp、443/tcp (TLS 1.3)           - 本地回环 127.0.0.1:3000        |
+|   - HTTP/1.1、HTTP/2、HTTP/3、WebSocket      - 100% 离线内嵌 Atelier UI  |
+|   - 无锁 ArcSwap 路由热切换 (~4.2 ms)        - REST API + 原生 MCP AI 端点    |
+|   - 内置 ACME HTTP-01 / DNS-01 续期          - 独立探针 127.0.0.1:3001/readyz |
+|                    \                                     /                    |
+|                     v                                   v                     |
+|  [3. 存储层：嵌入式 Turso (libSQL)]         [4. 编排层：本机 Docker + russh]  |
+|   - /var/lib/webcasa/webcasa.db (WAL 模式)   - 本机 /var/run/docker.sock      |
+|   - AES-256-GCM 字段级静态密文存储           - 纯 Rust russh 直连远程 22/tcp  |
+|   - 原生 F32_BLOB(384) 向量语义记忆          - TOFU 主机指纹锁定 + 容器 PTY   |
++-------------------------------------------------------------------------------+
+```
+
+## 1. 控制面与 100% 离线 Atelier 控制台
+
+控制面基于 `Axum` 异步框架构建，在代码层面严格执行三层职责隔离：
+
+1. **HTTP 与 WebSocket 接入层（Handlers）**：默认仅监听 `127.0.0.1:3000`，统一执行身份认证与细粒度 RBAC 权限门禁；失败响应遵循 RFC 7807 `application/problem+json` 标准结构，并对所有写操作（`CREATE`、`UPDATE`、`DELETE`）强制落盘审计记录。
+2. **强类型领域服务层（Services）**：承载全部参数校验、部署编排、ACME 证书状态机与备份恢复逻辑，杜绝弱类型字符串透传错误。
+3. **100% 离线内嵌 Atelier 前端**：编译期将完整的 **Atelier** React 静态资产打包进二进制内部。无论在内网隔离环境、跨国云主机还是弱网环境下，浏览器访问控制台均实现零外部 CDN 请求秒级加载。
+
+此外，系统在 `127.0.0.1:3001/readyz` 暴露独立的极简就绪探针，实时检验 Turso 事务引擎与 Pingora 监听状态，供 `systemd` 守护与原子升级脚本进行闭环健康判定。
+
+## 2. 数据面：Cloudflare Pingora 与无锁 `ArcSwap`
+
+所有公网业务流量无需绕行外部 Nginx、Caddy 或 Traefik 进程。Web.Casa 直接在二进制内集成 **Cloudflare Pingora** 边缘网关，统一接管 `80/tcp` 与 `443/tcp`（容器模式下为 `8080/tcp`）。
+
+### 零锁竞争转发热路径（`~4.2 ms` 路由热更新）
+
+传统反向代理在更新站点配置时，往往需要派生新工作进程（fork/reload）或对全局路由表加读写锁；高并发场景下极易引发尾延迟抖动甚至中断长连接。
+
+Web.Casa 将所有已启用域名、路径规则、TLS 证书引用与上游容器池编译为不可变内存快照，并由无锁原子指针 `ArcSwap` 托管：
+
+- **单请求转发热路径**：工作线程通过无锁原子读获取路由快照引用（**零 `Mutex`/`RwLock` 锁竞争、零每请求数据库查询、匹配路径零多余堆内存分配**）。
+- **毫秒级热切换**：当新容器通过健康检查或 Let's Encrypt 证书完成续期时，控制面在后台构建全新快照，通过 `ArcSwap` 在 **约 4.2 ms** 内完成指针原子替换。存量 HTTP/2 与 WebSocket 长连接平滑保持不断开，新到达请求立即路由至新版本上游容器。
+
+## 3. 持久化存储层：嵌入式 Turso (libSQL)
+
+在传统自托管 PaaS 中，空载的外部数据库与缓存集群往往消耗超过 1 GB 内存。Web.Casa 将 **Turso (libSQL)** 直接嵌入单二进制进程，所有平台元数据收敛于 `/var/lib/webcasa/webcasa.db`。
+
+<CardGrid>
+  <Card title="WAL 并发预写式日志" icon="rocket">
+    默认开启 `journal_mode = WAL` 与有界锁超时，使控制台高频读取、MCP 状态巡检与后台健康轮询可以与部署写入事务并发执行、互不阻塞。
+  </Card>
+  <Card title="AES-256-GCM 字段级加密" icon="approve-check-circle">
+    SSH 私钥、应用机密环境变量、S3 访问密钥与 DNS 令牌在落盘前均由 `/var/lib/webcasa/master.key` 驱动 **AES-256-GCM** 加密存储，且 API 响应自动脱敏为 `***`。
+  </Card>
+  <Card title="原生 F32_BLOB(384) 向量索引" icon="magnifier">
+    直接利用 Turso 原生 `F32_BLOB(384)` 向量列与内置向量索引，为 [MCP AI 协同运维](/zh/docs/ai-mcp/connecting-clients/)提供语义检索与故障记忆，无需额外部署 pgvector 或 Qdrant。
+  </Card>
+  <Card title="单文件一致性在线快照" icon="document">
+    无论是版本升级前自保还是执行 [S3 定时备份](/zh/docs/databases/s3-backups-restore/)，单个数据库快照即可完整捕获项目拓扑、RBAC 授权、路由表与加密凭据。
+  </Card>
+</CardGrid>
+
+## 4. 编排执行层：本机 Docker 与纯 Rust `russh`
+
+Web.Casa 通过统一的工作负载目标抽象同时纳管本机与多台远程主机，且受管服务器保持 **100% 零 Agent 侵入**：
+
+- **本机 Docker 引擎（`WEBCASA_PROFILE=full`）**：直连 `/var/run/docker.sock` 完成镜像构建、隔离桥接网络配置、容器指标采集与健康探针。
+- **无 Agent 多机 SSH（`russh`）**：通过纯 Rust 异步 SSH2 协议栈 `russh` 直连远程服务器 `22/tcp` 端口。远端节点仅需标准 Linux、`sshd` 与 Docker Engine，**无需安装任何驻留 Agent、无需开放额外 RPC 端口**，并通过 **TOFU（首次信任指纹锁定）** 严格防御中间人篡改。
+- **结构化 JSONL 日志流与 WebSocket 容器 PTY**：构建与部署输出均以结构化 JSONL 实时推送至控制台；排障时可通过 WebSocket 直接复用 Docker 或远程 SSH 伪终端（`PTY`），在浏览器内获得原生交互式 Shell。
+
+<Aside type="note" title="零本机 Docker 纯控制面拓扑">
+  使用 `WEBCASA_PROFILE=control-plane` 安装时，控制节点完全不依赖本机 Docker。一台 1 vCPU / 2 GB 内存的控制机仅消耗约 378 MB（操作系统 + Web.Casa 总和），即可轻松调度分布在多台远程 SSH 工作节点上的数十个业务容器。
+</Aside>
+
+## 架构横向对比：Web.Casa 2.0 vs v1 vs 传统多容器 PaaS
+
+| 架构维度 / 指标 | Web.Casa 2.0 (`v2.0.0-rc.10`) | Web.Casa v1 (旧版面板) | 传统重型多容器 PaaS |
+| :--- | :--- | :--- | :--- |
+| **核心交付形态** | 单一裁剪 Rust 二进制（约 50-55 MB） | 外部 Caddy + 面板辅助进程 | 5 至 9 个后台容器协同（API/队列/前端等） |
+| **边缘网关与热重载** | 内嵌 **Cloudflare Pingora**（`ArcSwap` 约 4.2 ms） | 外部 Caddy 进程（`caddy reload`） | 外部 Traefik 或 Nginx 容器 |
+| **元数据与状态存储** | 内嵌单文件 **Turso (libSQL)** WAL | SQLite / 本地 Caddyfile 配置文件 | 外部 PostgreSQL + Redis + ClickHouse |
+| **平台进程空载内存** | **约 58 MB RSS**（单二进制） | 约 120-200 MB | 尚未部署应用即占用 1.2 GB 至 2.8 GB |
+| **1 vCPU / 2 GB 主机可用性** | **原生胜任**（预留 `> 1.4 GB` 给业务容器） | 胜任（仅限单机面板场景） | 构建镜像时极易触发系统 OOM |
+| **多服务器集群编排** | 内置纯 Rust `russh`（无 Agent + TOFU 指纹锁定） | 仅支持单机管理 | 需额外部署受管端 Agent、Swarm 或 k3s |
+| **管理界面交付与暴露面** | 100% 离线内嵌 **Atelier**（默认锁定 `127.0.0.1:3000`） | 默认监听公网管理端口 | 默认监听公网管理端口 |
+| **原生 AI 与向量记忆** | 内置 MCP 协议服务端 + `F32_BLOB(384)` 向量引擎 | 无 | 无（或需自行外挂第三方网关） |
+
+## 下一步阅读
+
+了解单二进制底层机制后，请继续阅读[项目层级、环境隔离与 RBAC 权限模型](/zh/docs/concepts/projects-and-rbac/)，掌握团队协作授权、项目级 API Key 与全链路审计规范。

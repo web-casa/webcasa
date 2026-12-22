@@ -1,0 +1,167 @@
+---
+title: Remote SSH Deployments & Port-Drift Self-Healing
+description: Target remote SSH servers right at project creation, run a zero-container 2 GB control plane, isolate Compose secrets per service, and auto-heal dynamic port drift via Pingora ArcSwap reloads.
+sidebar:
+  order: 2
+---
+
+import {
+  Aside,
+  Card,
+  CardGrid,
+  FileTree,
+  LinkCard,
+  Steps,
+  TabItem,
+  Tabs,
+} from '@astrojs/starlight/components';
+
+Once one or more worker servers are registered through [Two-Stage TOFU Onboarding](/en/docs/ssh-fleet/onboarding-tofu/), Web.Casa 2.0 treats remote Linux Docker hosts as first-class deployment targets. You can place Dockerfile builds and multi-service Docker Compose stacks onto remote workers directly from the project creation wizard while terminating TLS and routing traffic centrally through the built-in [Pingora Reverse Proxy](/en/docs/networking/pingora-routing/).
+
+## Choosing Your Topology: Hybrid vs Dedicated Control Plane
+
+Web.Casa 2.0 supports two operational profiles out of the box, letting you start on a single 2 GB VPS and split compute onto dedicated SSH workers without changing binaries or migrating your database.
+
+| Topology Mode | Runtime Profile | Controller Workload Role | Best For |
+| :--- | :--- | :--- | :--- |
+| **All-in-One / Hybrid** | `WEBCASA_PROFILE=full` (default) | Runs control plane, Pingora edge, static sites, and local Docker workloads alongside optional remote SSH workers | Small teams starting on 1-3 VPS nodes |
+| **Dedicated Control Plane** | `WEBCASA_PROFILE=control-plane` | Runs **zero local application containers** (`~62 MB` idle RSS); serves API, bilingual console, Pingora TLS edge, and dispatches all container workloads to remote SSH workers | Keeping a 1 vCPU / 2 GB controller rock-solid during heavy builds and traffic spikes |
+
+<Aside type="tip" title="Why Dedicated Control-Plane Mode Shines on 2 GB Hosts">
+  Container image builds (`cargo build`, `next build`, `bun build`) can briefly spike memory above 1.5 GB. Setting `WEBCASA_PROFILE=control-plane` on your `203.0.113.10` gateway host ensures Pingora TLS termination and the embedded Turso control plane are never starved by runaway build or runtime containers, while worker hosts (`203.0.113.25`, `198.51.100.42`) absorb all Docker compute load.
+</Aside>
+
+---
+
+## Selecting a Remote SSH Target at Project Creation
+
+You do not need to deploy a project locally first and migrate it afterward. The **New Project** wizard includes a direct **Deployment Target** selector that binds an environment to a remote SSH server from deployment `#1`.
+
+<Steps>
+1. **Open the New Project configurator**
+
+   Navigate to **Projects -> New Project** and connect a Git repository, paste a [Docker Compose](/en/docs/deployments/docker-compose/) manifest, or let Web.Casa read your repository's declarative [`webcasa.json`](/en/docs/deployments/webcasa-json/).
+
+2. **Choose the target node**
+
+   In the **Target Host** picker, select either **Local Docker Engine** (disabled automatically when running `WEBCASA_PROFILE=control-plane`) or any healthy TOFU-pinned SSH server such as `eu-worker-01 (203.0.113.25)`.
+
+   - If you select a preset that does not require a remote container daemon, such as zero-container [Static Sites](/en/docs/deployments/static-sites/) (`ProjectType::Static`) served directly from the edge filesystem, the UI explains clearly why the workload stays on the edge node rather than hiding the control silently.
+
+3. **Verify network reachability between Pingora and the worker**
+
+   Ensure the worker host firewall allows incoming TCP traffic **only** from your Web.Casa control-plane IP (`203.0.113.10`) to the published container port range (for example, `30000-49151` or explicit service ports), keeping the worker's application ports closed to the public internet:
+
+   ```bash
+   # Run on remote worker 203.0.113.25 (UFW example)
+   sudo ufw allow from 203.0.113.10 to any port 22 proto tcp
+   sudo ufw allow from 203.0.113.10 to any port 32768:60999 proto tcp
+   ```
+
+4. **Deploy and bind your HTTPS domain**
+
+   Click **Deploy**. Web.Casa streams structured JSONL deployment logs back over the `russh` channel in real time, probes container readiness, and binds your custom domain on Pingora automatically.
+</Steps>
+
+---
+
+## Namespaced Remote Layout & Isolated `/run/secrets`
+
+When deploying to a remote SSH server, Web.Casa never dumps raw environment secrets onto command-line flags (`docker run -e SECRET=...` leaks secrets in `ps aux` output) and never shares flat global `.env` files across sibling Compose services.
+
+Instead, `crates/webcasa-ssh` provisions a deterministic, instance-namespaced workspace on the remote host so multiple projects (or even two separate Web.Casa control planes sharing one large worker server) never collide:
+
+<FileTree>
+- var/
+  - lib/
+    - webcasa-remote/
+      - inst_01hxyz9a/
+        - billing-api/
+          - docker-compose.yml
+          - build-context/
+            - Dockerfile
+          - secrets/
+            - api.env
+            - worker.env
+        - analytics-pipeline/
+          - docker-compose.yml
+          - secrets/
+            - ingest.env
+</FileTree>
+
+### Per-Service Secret Synchronization Guarantees
+
+1. **Encrypted Transit, Restricted Mode**: Secrets are decrypted in memory inside the control plane immediately prior to synchronization, streamed directly over the TOFU-pinned `russh` channel, and written atomically with file mode `0400` owned by the deployment user (`webcasa-ops:webcasa-ops`).
+2. **Service-Scoped Isolation**: In a multi-service Compose stack (for example, `web`, `api`, and `redis`), secrets bound to `api` are written exclusively to `secrets/api.env` and mounted into the `api` container (or `/run/secrets/<key>` when Compose `secrets:` blocks are declared). The `web` frontend container cannot read database credentials meant only for `api`.
+3. **Atomic Cleanup on Rollback or Teardown**: Stale secret files from removed services are purged cleanly during deployment reconciliation and node detachment.
+
+```bash
+# Inspect file permissions on remote worker 203.0.113.25
+stat -c "%a %U:%G %n" /var/lib/webcasa-remote/inst_01hxyz9a/billing-api/secrets/*.env
+# 400 webcasa-ops:webcasa-ops /var/lib/webcasa-remote/inst_01hxyz9a/billing-api/secrets/api.env
+# 400 webcasa-ops:webcasa-ops /var/lib/webcasa-remote/inst_01hxyz9a/billing-api/secrets/worker.env
+```
+
+---
+
+## Batched 60-Second Health Monitor & Dynamic Port-Drift Self-Healing
+
+One of the classic failure modes of agentless SSH orchestration happens when a remote worker reboots or Docker restarts a crashed container published with a dynamic ephemeral host port (`127.0.0.1:0->3000/tcp` or `0.0.0.0:0->8080/tcp`). When Docker assigns a new host port (for example, shifting from `:32791` to `:32804`), static reverse proxies keep forwarding requests to `:32791` and return `502 Bad Gateway` until an operator intervenes manually.
+
+Web.Casa 2.0 eliminates this failure mode with a **batched 60-second SSH health and port-drift watchdog** (`crates/webcasa-ssh/src/health.rs`).
+
+### How the Self-Healing Loop Works
+
+<Steps>
+1. **Batched Single-Session Inspection Every 60 Seconds**
+
+   Rather than opening a separate SSH connection per container (which would trip `MaxStartups` rate limits on `sshd`), the watchdog opens **one multiplexed `russh` session per registered worker host** every 60 seconds and inspects all Web.Casa-labeled containers (`com.webcasa.instance`, `com.webcasa.project_id`, `com.webcasa.environment_id`) in a single batched command.
+
+2. **Port-Drift & Container Restart Detection**
+
+   The monitor compares each container's live runtime state and active Docker port bindings (`HostIp:HostPort -> ContainerPort`) against the `CachedPeerTable` stored in the control plane:
+
+   - **Healthy & Unchanged**: Updates the node's `last_seen_at` heartbeat timestamp with zero route churn.
+   - **Ephemeral Port Shifted**: Detects that `billing-api` restarted after a kernel reboot on `203.0.113.25` and moved from `203.0.113.25:32791` to `203.0.113.25:32804`.
+   - **Container Unhealthy or Exited**: Marks the upstream degraded and surfaces an actionable alert in the console **Action Center**.
+
+3. **Upstream Peer Table Update & Pingora `ArcSwap` Reload**
+
+   Whenever a port change is verified healthy, Web.Casa updates the upstream endpoint record in Turso and publishes a fresh immutable route snapshot to Pingora via lock-free `ArcSwap` pointer replacement (`~4.2 ms`).
+
+   - New HTTPS requests immediately route to `203.0.113.25:32804`.
+   - Existing WebSocket and HTTP streams drain without a proxy process restart or dropped TLS handshake.
+</Steps>
+
+<Tabs>
+  <TabItem label="On-Demand Node Inspection API">
+    You do not have to wait for the next 60-second tick after performing maintenance on a remote host. Trigger an immediate batched inspection and port resync via the console **Inspect Now** button or REST API:
+
+    ```bash
+    curl -fsS -X POST http://127.0.0.1:3000/api/ssh-servers/2/inspect \
+      -H "Authorization: Bearer $WC_ADMIN_SESSION_TOKEN"
+    ```
+  </TabItem>
+  <TabItem label="MCP Agent Read-Only Diagnostics">
+    Coding agents connected to `/mcp` can invoke `webcasa_ssh_inspect_server` to read sanitized container health, disk usage, memory pressure, and active port mappings on `203.0.113.25` without ever receiving raw SSH keys or secret `.env` contents. See [MCP Tools & Human Approvals](/en/docs/ai-mcp/tools-and-approvals/) for details.
+  </TabItem>
+</Tabs>
+
+<Aside type="note" title="Pinning Static Host Ports vs Dynamic Ephemeral Ports">
+  Dynamic host port allocation allows multiple branches, preview environments, and services exposing internal port `3000` to coexist on the same SSH worker without port conflicts. Because Pingora tracks port drift automatically, you rarely need to hard-code host ports on worker nodes.
+</Aside>
+
+## Next Steps
+
+<CardGrid>
+  <LinkCard
+    title="Node Lifecycle, Deletion Preview & Browser PTY"
+    description="Run transactional deletion impact previews before removing a server, recover from OS rebuild host-key changes, and open browser container shells."
+    href="/en/docs/ssh-fleet/lifecycle-and-pty/"
+  />
+  <LinkCard
+    title="Pingora Edge Routing & Zero-Downtime Cutovers"
+    description="Understand how CachedPeerTable and lock-free ArcSwap route reloads deliver sub-5ms upstream updates across local and remote hosts."
+    href="/en/docs/networking/pingora-routing/"
+  />
+</CardGrid>

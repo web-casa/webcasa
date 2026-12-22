@@ -1,0 +1,37 @@
+---
+import BaseLayout from '@/layouts/BaseLayout.astro';
+import { SolutionDetailView } from '@/components/atelier/SeoLandingViews';
+import { SOLUTIONS_LIST, type SolutionEntry } from '@/data/seo-pages-data';
+import type { Locale } from '@/data/site-content';
+
+export function getStaticPaths() {
+  const locales: Locale[] = ['en', 'zh'];
+  return locales.flatMap((locale) =>
+    SOLUTIONS_LIST.map((entry) => ({
+      params: { locale, slug: entry.slug },
+      props: { entry },
+    }))
+  );
+}
+
+const { locale } = Astro.params as { locale: Locale; slug: string };
+const { entry } = Astro.props as { entry: SolutionEntry };
+const isZh = locale === 'zh';
+const currentPath = `/${locale}/solutions/${entry.slug}/`;
+---
+
+<BaseLayout
+  locale={locale}
+  title={entry.seoTitle[locale]}
+  description={entry.seoDesc[locale]}
+  canonicalPath={currentPath}
+  breadcrumbs={[
+    { name: isZh ? '首页' : 'Home', path: `/${locale}/` },
+    { name: isZh ? '场景方案' : 'Solutions', path: `/${locale}/solutions/` },
+    { name: entry.cardTitle[locale], path: currentPath },
+  ]}
+  faqItems={entry.faqs[locale]}
+  includeSoftwareSchema={true}
+>
+  <SolutionDetailView client:load locale={locale} entry={entry} currentPath={currentPath} />
+</BaseLayout>

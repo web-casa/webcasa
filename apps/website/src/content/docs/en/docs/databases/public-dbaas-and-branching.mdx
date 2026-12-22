@@ -1,0 +1,170 @@
+---
+title: "Self-Hosted DBaaS: Public TLS, PgDog Pooler, Branching & Read-Only SQL"
+description: "Turn Web.Casa 2.0 managed databases into a secure self-hosted DBaaS with mandatory public TLS, fail-closed IP allowlists, PgDog pooling, TTL database branching, engine-enforced read-only SQL, and one-click DNS-only custom hostnames."
+sidebar:
+  order: 2
+---
+
+import {
+  Aside,
+  Badge,
+  Card,
+  CardGrid,
+  LinkCard,
+  Steps,
+  TabItem,
+  Tabs,
+} from '@astrojs/starlight/components';
+
+When your frontend or serverless functions run on Vercel, Cloudflare Workers, or external compute nodes, you need a **self-hosted database tier that is encrypted end-to-end, connection-pooled for serverless bursts, and safe to branch on demand**. Web.Casa 2.0 ships a complete DBaaS layer engineered to fit comfortably even on a 2 GB VPS while enforcing zero-trust network boundaries.
+
+<CardGrid>
+  <Card title="Mandatory Public TLS & Fail-Closed CIDR Allowlist" icon="approve-check-circle">
+    PostgreSQL (STARTTLS), MariaDB (native Server TLS + STARTTLS), and Redis (Implicit TLS) terminate through an embedded TLS gateway. An empty IPv4/IPv6 CIDR allowlist denies all public connections by default.
+  </Card>
+  <Card title="Isolated PgDog Pooler for Serverless" icon="rocket">
+    One-click isolated PgDog sidecar (`128 MiB` memory limit, `cap_drop=ALL`) for PostgreSQL, providing both **Pooled** (transaction pooling) and **Direct** (migrations) connection strings for Vercel, Prisma, and Drizzle.
+  </Card>
+  <Card title="Database Branching & Automatic TTL Reaper" icon="add-document">
+    Stream-clone `full` (schema + data) or `schema_only` isolated branches for PostgreSQL and MariaDB with optional auto-expiring TTLs (15 minutes to 30 days), one-click extend, or promote to permanent.
+  </Card>
+  <Card title="Engine-Enforced Read-Only SQL & Schema Overview" icon="magnifier">
+    Built for AI agents (MCP) and safe console inspection: dedicated `SELECT`-only database roles, `TRANSACTION READ ONLY`, Extended Query single-statement enforcement, and a 5-second timeout.
+  </Card>
+</CardGrid>
+
+---
+
+## 1. Mandatory Public TLS Gateway & PgDog Pooling
+
+### Security-First Architecture
+
+Web.Casa never exposes raw database container ports directly on `0.0.0.0`. Enabling a **Public TLS Endpoint** places every external connection behind a strict gateway pipeline:
+
+1. **Unified Port Leases & Fail-Closed Allowlist**: Every public socket is matched against the service's IPv4/IPv6 CIDR allowlist before protocol negotiation. Leaving the allowlist empty fails closed.
+2. **Protocol-Aware Mandatory TLS**:
+   - **PostgreSQL**: Enforces `SSLRequest` (STARTTLS) on the public port; cleartext handshakes are rejected. When PgDog pooling is enabled, Web.Casa provisions least-privilege public credentials and generates both `Pooled` and `Direct` URIs while blocking PgDog `admin`/`pgdog` control databases at the gateway.
+   - **MariaDB**: Mounts a read-only TLS certificate volume for native Server TLS and enforces STARTTLS end-to-end.
+   - **Redis**: Enforces Implicit TLS (`rediss://`) with strong password authentication.
+3. **One-Click `pgvector`**: Enable `CREATE EXTENSION IF NOT EXISTS vector` on compatible PostgreSQL images directly from the console or MCP.
+
+<Tabs>
+  <TabItem label="Vercel / Prisma / Drizzle (PostgreSQL)">
+    ```bash
+    # High-concurrency serverless runtime via PgDog Pooled port
+    DATABASE_URL="postgresql://app_pub_xxx:<PASSWORD>@pg-prod.example.com:25433/appdb?sslmode=verify-full&sslrootcert=./webcasa-ca.pem"
+
+    # Schema migrations via Direct TLS port
+    DIRECT_URL="postgresql://app_pub_xxx:<PASSWORD>@pg-prod.example.com:25432/appdb?sslmode=verify-full&sslrootcert=./webcasa-ca.pem"
+    ```
+  </TabItem>
+  <TabItem label="MariaDB Mandatory TLS">
+    ```bash
+    mysql \
+      --host=maria-prod.example.com \
+      --port=23306 \
+      --user=app_user \
+      --password \
+      --ssl-mode=VERIFY_CA \
+      --ssl-ca=./webcasa-ca.pem \
+      appdb
+    ```
+  </TabItem>
+  <TabItem label="Redis Implicit TLS">
+    ```bash
+    redis-cli \
+      -u "rediss://default:<PASSWORD>@redis-prod.example.com:26379/0" \
+      --cacert ./webcasa-ca.pem \
+      PING
+    ```
+  </TabItem>
+</Tabs>
+
+---
+
+## 2. One-Click DNS-Only Custom Database Hostnames
+
+Replace raw IP addresses in connection strings with a clean hostname such as `pg-prod.example.com`:
+
+<Steps>
+1. **Connect a Managed DNS Provider**
+
+   Configure a supported DNS provider (such as Cloudflare) under **Settings → DNS Providers (`/settings/dns`)**. If none is configured yet, the database endpoint card displays an explicit onboarding link rather than hiding the feature.
+
+2. **Bind a DNS-Only Record (`proxied = false`)**
+
+   Enter your FQDN and globally routable IPv4/IPv6 address (`PlatformAdmin` required; private RFC1918, loopback, link-local, CGNAT, and ULA ranges are rejected). Web.Casa explicitly enforces `proxied = false` (DNS-only grey cloud) so HTTP proxies never break TCP database handshakes.
+
+3. **Automatic Gateway Certificate SAN Renewal**
+
+   Once the DNS record is created, Web.Casa updates `host_override` and re-issues the gateway TLS certificate with the new hostname SAN so clients can connect with strict `sslmode=verify-full`.
+</Steps>
+
+---
+
+## 3. Database Branching & Automatic TTL Expiration
+
+Spin up isolated child databases from any running PostgreSQL or MariaDB service for PR previews, migration dry runs, or AI debugging:
+
+| Clone Mode | Best For | Execution Mechanism |
+| :--- | :--- | :--- |
+| **`full` (Schema + Data)** | PR preview apps, realistic regression tests, AI incident reproduction | Streams `pg_dump` / `mariadb-dump` directly container-to-container without staging huge dump files on host disk |
+| **`schema_only`** | Migration validation, CI unit suites, clean empty environments | Copies DDL, indexes, and constraints only in seconds |
+
+- **Resource Guardrails**: Globally capped at 2 concurrent clones with a 5-minute timeout and automatic rollback on failure to protect small VPS hosts.
+- **Automatic TTL Reaper**: Optionally assign a TTL between `15 minutes` and `30 days` (`15..=43200` minutes). A 60-second background reaper atomically tears down expired branches, while active branches can be **extended** or **promoted** to permanent instances at any time.
+
+---
+
+## 4. Engine-Enforced Read-Only SQL & Schema Overview
+
+Both the console sandbox and MCP agents can inspect database schemas and execute read-only queries safely:
+
+- **Schema Overview (`GET /api/external-services/{id}/schema-overview`)**: Returns tables, estimated row counts, columns, data types, nullability, and primary-key flags.
+- **Engine-Enforced Read-Only SQL (`POST /api/external-services/{id}/readonly-query`)**:
+  - **PostgreSQL**: Provisions and connects as a dedicated `SELECT`-only role (`wc_ro_<id>`, `NOSUPERUSER NOCREATEDB NOCREATEROLE`), executes via **Extended Query Protocol (`prepare` + streaming `query_raw`)** to reject multi-statement and backslash-escape smuggling at the wire level, inside `BEGIN TRANSACTION READ ONLY` with `SET LOCAL statement_timeout = '5000ms'`.
+  - **MariaDB**: Provisions and connects as `'wc_ro'@'localhost'` (`GRANT SELECT`), enforces `START TRANSACTION READ ONLY` with `max_statement_time = 5`, and blocks multi-statement queries and executable `/*!` comments.
+  - **Bounded Streaming Output**: Hard-capped at **200 rows** and **64 KiB** per response, with every query audit-logged.
+
+<Aside type="caution" title="Defense in depth over regex filtering">
+  String-based SQL keyword filters are notoriously bypassable with quote escaping, writable CTEs, or multi-statement payloads. Web.Casa enforces read-only guarantees inside the database engine itself (least-privilege role + wire-level single statement + read-only transaction), so payloads such as `SELECT '\'; COMMIT; DROP TABLE ...; --'` are rejected cleanly with zero table impact.
+</Aside>
+
+---
+
+## 5. PostgREST Auto REST API & Edge HTTP SQL Gateway (Phase 3A)
+
+For frontends and serverless runtimes on Vercel or Cloudflare Workers, enable two HTTPS data-plane gateways directly on any local standalone PostgreSQL service (served over existing port 443 with no extra public ports):
+
+- **Isolated PostgREST Auto REST API (`/api/public/dbaas/{id}/rest/*`)**:
+  - Runs a pinned `postgrest/postgrest:v12.2.8` sidecar (`96 MiB` RAM cap, `cap_drop=ALL`, isolated bridge network, `127.0.0.1` loopback bind) with `postgrest.conf` uploaded in memory as `0400` UID `1000` — **zero secrets in `docker inspect` env/cmd**;
+  - Enforces fixed `HS256` JWT validation at the gateway (`iss`, per-service `aud=service:<id>`, `exp`, explicit role allowlist) and acts as the sole CORS authority (strips upstream CORS headers, exact `https://` origin match, `Vary: Origin`);
+  - Least-privilege by default: `wc_anon` receives only schema `USAGE` (with `PUBLIC` function `EXECUTE` revoked) so operators explicitly grant table access with PostgreSQL RLS.
+- **Edge / Serverless HTTP SQL Gateway (`/api/public/dbaas/{id}/sql`)**:
+  - Connects as a dedicated non-superuser role (`wc_sql_<id>`, `NOBYPASSRLS NOINHERIT`, role-level `statement_timeout`, `PUBLIC` function `EXECUTE` revoked), defaulting to **`read_only`** with admin-gated **`read_write`** (DML only, never DDL);
+  - Supports parameterized single statements and atomic transaction batches (up to 20 statements, automatic `ROLLBACK` on error, active query cancellation on disconnect/timeout) under a strict first-word allowlist.
+
+---
+
+## 6. Performance Advisor, Studio Lite Row Editor & S3 Backup Branches (Phase 3B)
+
+- **PostgreSQL Performance & Index Advisor (`GET /api/external-services/{id}/performance-advisor`)**: Read-only catalog analysis of cache hit ratio, active connections, deadlocks, temp spill, high sequential-scan tables, unused non-unique indexes (advisory `DROP INDEX CONCURRENTLY` with stats-reset caveats), and dead-tuple bloat — **never exposes raw SQL text**, making it safe for MCP `AI_READ_ALLOWLIST`.
+- **Studio Lite Controlled Row Editor**: Parameterized single-row insert, update, and delete on primary-keyed PostgreSQL tables from the console; acquires `ROW EXCLUSIVE` lock before catalog inspection to prevent DDL races, requires exact primary key sets, rolls back unless `affected_rows == 1`, audits metadata only, and stays **Forbidden** in MCP.
+- **S3-Restored Branch Registration**: Any isolated PostgreSQL/MariaDB service restored from S3/R2 via `RestoreService` (`NewService` mode) can be registered as a tracked TTL branch (`clone_mode = "backup_restore"`) for zero-risk recovery drills.
+
+---
+
+## Next Steps
+
+<CardGrid>
+  <LinkCard
+    title="MCP Tools, DBaaS Risk Tiers & Approvals"
+    description="See how Claude Code, Pi, and Cursor safely invoke database branches, schema inspection, and read-only SQL."
+    href="/en/docs/ai-mcp/tools-and-approvals/"
+  />
+  <LinkCard
+    title="S3 Scheduled Backups & Restore"
+    description="Configure encrypted S3/R2 backups and verifiable restore drills for your primary databases."
+    href="/en/docs/databases/s3-backups-restore/"
+  />
+</CardGrid>

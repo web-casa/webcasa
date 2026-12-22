@@ -1,0 +1,35 @@
+---
+import BaseLayout from '@/layouts/BaseLayout.astro';
+import { InstallGuideView } from '@/components/atelier/InstallGuideView';
+import type { Locale } from '@/data/site-content';
+
+export function getStaticPaths() {
+  return [{ params: { locale: 'en' } }, { params: { locale: 'zh' } }];
+}
+
+const { locale } = Astro.params as { locale: Locale };
+const isZh = locale === 'zh';
+const currentPath = `/${locale}/install/`;
+---
+
+<BaseLayout
+  locale={locale}
+  title={
+    isZh
+      ? 'Linux 一键安装与安全加固指南 (Ubuntu 24.04+ / Debian 13+) | Web.Casa 2.0'
+      : 'Linux One-Command Install & Security Hardening Guide | Web.Casa 2.0'
+  }
+  description={
+    isZh
+      ? '在 Ubuntu 24.04+ 与 Debian 13+ 上通过 SHA-256 闭环校验脚本一键安装 Web.Casa 2.0 单二进制或运行 GHCR 多架构镜像。'
+      : 'Install Web.Casa 2.0 on Ubuntu 24.04+ or Debian 13+ (x86_64 & aarch64) with fail-closed SHA-256 checksum verification or multi-arch GHCR Docker images.'
+  }
+  canonicalPath={currentPath}
+  breadcrumbs={[
+    { name: isZh ? '首页' : 'Home', path: `/${locale}/` },
+    { name: isZh ? '安装指南' : 'Install', path: currentPath },
+  ]}
+  includeSoftwareSchema={true}
+>
+  <InstallGuideView client:load locale={locale} currentPath={currentPath} />
+</BaseLayout>

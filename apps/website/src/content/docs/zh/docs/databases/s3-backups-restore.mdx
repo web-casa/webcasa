@@ -1,0 +1,187 @@
+---
+title: S3 兼容定时备份、保留策略与向导式恢复
+description: 为托管数据库配置 AES-256-GCM 静态加密的 AWS S3、Cloudflare R2、MinIO 或 Backblaze B2 备份源，涵盖读写连通性预检、Cron 保留清理、Protect 快照锁定与向导式安全恢复。
+sidebar:
+  order: 2
+---
+
+import {
+  Aside,
+  Badge,
+  Card,
+  CardGrid,
+  LinkCard,
+  Steps,
+  TabItem,
+  Tabs,
+} from '@astrojs/starlight/components';
+
+在自托管生产环境中，没有经过异地备份与恢复演练的数据库随时面临单盘故障带来的数据归零风险。Web.Casa 2.0 为 [托管数据库](/zh/docs/databases/provisioning/) 内置了企业级备份与恢复引擎（`crates/temps-backup`），支持以有界内存流式压缩方式直接上传至任意 **S3 兼容对象存储**，即便在 2 GB 内存的轻量 VPS 上备份数十 GB 数据库也绝不会触发内存溢出。
+
+## 配置 S3 兼容备份存储目的地
+
+Web.Casa 兼容所有遵循 AWS Signature Version 4（SigV4）协议的对象存储服务。填入的 Access Key 与 Secret Key 均通过 `EncryptionService` 执行 **AES-256-GCM 静态加密**落库，后续所有查询接口均永久隐藏明文密钥。
+
+<Tabs>
+  <TabItem label="Cloudflare R2">
+    - **Endpoint 地址**：`https://<account_id>.r2.cloudflarestorage.com`
+    - **Region（区域）**：`auto`
+    - **寻址风格**：兼容标准模式（`force_path_style: false`）
+    - **权限最小化建议**：在 Cloudflare 控制台签发仅限单个专用存储桶（如 `webcasa-backups-prod`）对象读写权限的 R2 API Token，日常恢复演练享零出站流量费优势。
+  </TabItem>
+  <TabItem label="AWS S3">
+    - **Endpoint 地址**：`https://s3.us-east-1.amazonaws.com`（请与存储桶所在区域保持一致）
+    - **Region（区域）**：`us-east-1`（或实际区域如 `ap-northeast-1`、`eu-central-1`）
+    - **IAM 策略建议**：使用独立 IAM 凭据，严格收敛至 `arn:aws:s3:::example-webcasa-backups/*` 前缀下的 `s3:PutObject`、`s3:GetObject`、`s3:DeleteObject` 与 `s3:ListBucket` 四个动作。
+  </TabItem>
+  <TabItem label="MinIO / 自建对象存储">
+    - **Endpoint 地址**：`https://minio.example.com:9000`
+    - **Region（区域）**：`us-east-1`（MinIO 默认区域标识）
+    - **强制路径风格（Force Path Style）**：**开启**（`force_path_style: true`，在单域名或内网 IP 部署的 MinIO 环境下必须开启）。
+  </TabItem>
+  <TabItem label="Backblaze B2">
+    - **Endpoint 地址**：`https://s3.us-west-004.backblazeb2.com`（对应你的 B2 存储集群域名）
+    - **Region（区域）**：`us-west-004`
+    - **应用密钥范围**：创建仅绑定该备份 Bucket 的受限 Application Key。
+  </TabItem>
+</Tabs>
+
+---
+
+## 强制双重预检机制（Destination & Service Preflight）
+
+许多线上备份静默失效的根源，在于配置的密钥只给够了上传权限却漏掉了列举或删除权限，或是 Region 填写偏差导致凌晨定时任务报错。Web.Casa 在启用定时策略前提供两级无损**预检（Preflight）**校验：
+
+### 1. 存储目的地四步读写闭环预检（`/api/backups/s3-sources/test`）
+
+在保存或激活 S3 存储源前，控制面会针对目标 Bucket 前缀自动执行一次完整的四步真实回路探测：
+
+1. **写入核验（Write）**：向 `<prefix>/.webcasa-preflight/` 写入一个极小的带时间戳探针对象。
+2. **列举核验（List）**：调用列表接口验证前缀可见性，确保恢复向导能正常枚举历史快照。
+3. **读取与完整性核验（Read）**：流式拉回探针对象并逐字节校验 SHA-256 摘要一致性。
+4. **清理核验（Delete）**：删除该临时探针对象，提前确认过期快照自动回收权限就绪。
+
+```bash
+# 在正式保存存储源前调用 API 执行四步闭环预检
+curl -fsS -X POST http://127.0.0.1:3000/api/backups/s3-sources/test \
+  -H "Authorization: Bearer $WC_ADMIN_SESSION_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "endpoint": "https://s3.us-east-1.amazonaws.com",
+    "region": "us-east-1",
+    "bucket": "example-webcasa-backups",
+    "prefix": "prod-cluster-01/",
+    "access_key_id": "AKIAIOSFODNN7EXAMPLE",
+    "secret_access_key": "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY",
+    "force_path_style": false
+  }'
+```
+
+### 2. 数据库实例级运行前预检（`/api/backups/external-services/{id}/run-preflight`）
+
+针对具体数据库实例发起手动或定时备份前，系统会先行核查目标容器运行状态、容器内原生导出工具（`pg_dump` / WAL-G、`redis-cli --rdb`、`mongodump` 或 `mariadb-dump`）可用性及宿主机剩余缓冲空间，拒绝盲目拉起必败任务。
+
+---
+
+## Cron 定时备份策略与生命周期自动裁剪
+
+存储目的地通过预检后，即可创建自动化**备份计划（Backup Schedule）**（`/api/backups/schedules`）并批量关联一个或多个托管数据库。
+
+| 策略配置项 | 推荐生产示例 | 运行时行为保障 |
+| :--- | :--- | :--- |
+| **Cron 调度表达式** | `0 2 * * *`（每日 02:00 UTC）或 `0 */6 * * *`（每 6 小时） | 内置节点繁忙并发守卫（Node-Busy Guard），避免同机多库同时导出拖慢单核 VPS |
+| **流式分块压缩传输** | Zstandard / Gzip 有界流式管道 | 导出流经固定大小内存块直接对接 S3 Multipart 分片上传，不在本地磁盘生成双倍未压缩大文件 |
+| **保留份数 / 天数裁剪** | 保留最近 `14` 份或最近 `30` 天快照 | 每次新快照成功落盘并完成摘要核验后，才安全裁剪超出保留窗口的历史对象（先建后删） |
+| **失败即时告警** | 行动中心 + Webhook 通知通道 | 任何备份超时或异常均实时推送至 `/api/backups/alerts` 与控制台顶部 **行动中心** |
+
+<Aside type="tip" title="面向 2 GB 小内存主机的零 OOM 流式架构">
+  严格遵循 Web.Casa 的低资源占用工程红线，备份与恢复链路全程采用有界异步流（Bounded Stream）分片传输，杜绝将整个数据库快照一次性读入 `Vec<u8>` 内存缓冲区的危险做法。
+</Aside>
+
+---
+
+## 高危表结构迁移前的快照锁定保护（`Protect`）
+
+自动保留裁剪虽然能有效控制对象存储账单，但在高频（例如每 6 小时一次）备份策略下，如果某次数据库 Schema 迁移引入了隐蔽的数据逻辑缺陷、几天后才被业务方发现，常规按份数滚动清理很可能已经把迁移前那份最干净的基线快照删掉了。
+
+为此，Web.Casa 提供了与 [应用黄金版本固定（Pinning）](/zh/docs/operations/pinning-and-rollback/) 一脉相承的**备份快照锁定保护（`Protect`）**机制：
+
+<Steps>
+1. **在执行破坏性变更前手动触发一份干净快照**
+
+   在上线涉及删列、拆表或批量数据清洗的 Prisma / Drizzle / Sea-ORM 迁移脚本前，进入 **数据库 -> pg-billing-prod -> 备份记录**，点击 **立即备份**（`POST /api/backups/external-services/{id}/run`）。
+
+2. **一键开启 `Protect` 锁定**
+
+   待备份状态变为 `Completed` 且校验和就绪后，点击该记录右侧的 **锁定保护（Protect Snapshot）** 图标，并备注说明（例如 `v2.4 账单分表迁移前黄金基线`）。
+
+3. **豁免一切自动与误触清理**
+
+   处于 `Protect` 锁定态的快照将被所有定时保留裁剪任务与 `POST /api/backups/cleanup` 无条件跳过；在管理员显式解除锁定前，`DELETE /api/backups/{id}` 也会直接拒绝删除请求。
+</Steps>
+
+---
+
+## 向导式时间点快照安全恢复（Guided Restore）
+
+生产故障抢修最忌讳“点错快照盲目覆盖”。Web.Casa 将数据库恢复设计为严谨的**两阶段向导式流水线**（先执行 `/api/external-services/{id}/restore-plan` 预检，确认无误后再提交 `/api/external-services/{id}/restore`），在真正覆写磁盘前把所有潜在风险摊开在台面上。
+
+<Steps>
+1. **选择目标历史备份快照**
+
+   打开 **数据库 -> pg-billing-prod -> 备份记录**，定位经过校验的目标快照（例如迁移前锁定的 `Protect` 基线），点击 **准备恢复（Prepare Restore）**。
+
+2. **审阅恢复前置安全评估报告（`Restore Plan`）**
+
+   控制面调用 `POST /api/external-services/{id}/restore-plan`，在不触碰当前线上数据的前提下完成四项前置安全核查：
+
+   - **引擎与主版本兼容性校验**：自动拦截跨引擎或高版本物理快照向低版本降级恢复等不兼容操作。
+   - **远端 S3 对象可达性与完整性预检**：实时确认目标对象在存储桶中真实可读且字节大小、摘要无损，杜绝“清空了本地库才发现远端文件下载失败”的灾难。
+   - **活跃客户端连接与关联业务影响提示**：清晰列出当前关联该数据库的所有应用环境（如 `billing-api / production`）及活跃连接数，提醒你提前暂停后台队列消费者或开启维护页。
+   - **宿主机磁盘余量核算**：核对持久化卷所在分区剩余空间是否足以容纳解压还原后的数据集。
+
+3. **确认执行并实时追踪恢复任务流水**
+
+   勾选覆写确认项后点击 **开始向导式恢复**（`POST /api/external-services/{id}/restore`）。你可以通过界面进度条或 `/api/restore-runs/{id}` 实时追踪各个阶段（`前置校验 -> 排空连接 -> 流式拉取还原 -> 引擎健康探针核验 -> 完成`），全过程写入 `DATABASE_BACKUP_RESTORED` 安全审计日志。
+
+   ```bash
+   # 1. 为托管数据库 #5 生成基于备份快照 #42 的恢复前安全预检方案
+   curl -fsS -X POST http://127.0.0.1:3000/api/external-services/5/restore-plan \
+     -H "Authorization: Bearer $WC_ADMIN_SESSION_TOKEN" \
+     -H "Content-Type: application/json" \
+     -d '{ "backup_id": 42 }'
+
+   # 2. 审阅兼容性与影响范围无误后，正式启动受控恢复流水线
+   curl -fsS -X POST http://127.0.0.1:3000/api/external-services/5/restore \
+     -H "Authorization: Bearer $WC_ADMIN_SESSION_TOKEN" \
+     -H "Content-Type: application/json" \
+     -d '{ "backup_id": 42, "confirm_overwrite": true }'
+
+   # 3. 实时轮询恢复运行状态（必要时可通过 /cancel 安全中止）
+   curl -fsS http://127.0.0.1:3000/api/restore-runs/9 \
+     -H "Authorization: Bearer $WC_ADMIN_SESSION_TOKEN"
+   ```
+
+4. **通过内置数据浏览器核验数据并恢复流量**
+
+   恢复状态显示 `Completed` 后，直接在控制台 **数据浏览器（Data Explorer）** 中抽检核心业务表与迁移记录，确认无误后恢复前端业务流量。
+</Steps>
+
+<Aside type="caution" title="最佳实践：优先克隆恢复至独立预演实例">
+  在非整库紧急停机场景下，建议先新建一个独立的验证数据库实例（如 `pg-billing-restore-verify`），将生产 S3 快照还原至该新实例完成数据比对后，再决定切换应用连接串或执行原库覆盖。
+</Aside>
+
+## 下一步阅读
+
+<CardGrid>
+  <LinkCard
+    title="应用黄金版本固定与还原方案预检"
+    description="将数据库 Protect 快照锁定与容器镜像 Pinning 结合，实现代码与数据协同一致的全栈生产回滚。"
+    href="/zh/docs/operations/pinning-and-rollback/"
+  />
+  <LinkCard
+    title="连接 Claude Code、Codex 与 Cursor 至 /mcp"
+    description="将你的 AI 编程工具安全接入 Web.Casa 内置 /mcp 端点，体验自动脱敏诊断与人工审批运维闭环。"
+    href="/zh/docs/ai-mcp/connecting-clients/"
+  />
+</CardGrid>

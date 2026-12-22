@@ -1,0 +1,175 @@
+---
+title: 节点生命周期、删除影响预检与浏览器容器 PTY
+description: 通过事务级 Deletion Preview 防止误删在途生产节点，掌握系统合法重装后的主机公钥轮换流程，并使用基于 russh 的浏览器 WebSocket 容器 PTY 终端安全排障。
+sidebar:
+  order: 3
+---
+
+import {
+  Aside,
+  Badge,
+  Card,
+  CardGrid,
+  LinkCard,
+  Steps,
+  TabItem,
+  Tabs,
+} from '@astrojs/starlight/components';
+
+在多机集群的日常生产演进（Day-2 Operations）中，仅解决“首次部署上去”远远不够。服务器会面临配置升降配、操作系统重装或缩容退网，工程师也经常需要进入某个远端容器内部排查现场问题，但又不希望把工作节点的底层 SSH 私钥分发到每位开发者的个人电脑上。Web.Casa 2.0 在单二进制控制面内原生闭环了这三项核心生命周期能力。
+
+## 节点解绑前的事务级删除影响预检（Deletion Preview）
+
+在仍有线上业务容器、活跃 Pingora 域名路由或待办 MCP 审批工单绑定在某台 SSH 节点上时直接删除该节点记录，极易造成生产流量瞬间失联与远端“孤儿容器”失管。Web.Casa 2.0 在移除任何 SSH 服务器前强制提供实时一致性的 **删除影响预检（Deletion Preview）**（`/api/ssh-servers/{id}/deletion-preview`）。
+
+### Deletion Preview 自动核查的四大依赖维度
+
+当管理员在界面点击 **移除 SSH 服务器**（或调用预检接口）时，控制面会在嵌入式 Turso 的一致性读事务中扫描与该节点关联的全部在途资源：
+
+| 依赖核查维度 | 典型阻断场景示例 | 解绑前推荐处置动作 |
+| :--- | :--- | :--- |
+| **绑定的项目与环境** | `billing-api` 项目的 `production` 环境目标仍指向 `eu-worker-01` | 将环境迁移至其他工作节点，或先下线该环境 |
+| **活跃容器与 Compose 部署栈** | `203.0.113.25` 上仍有受管运行态容器或关联持久化数据卷 | 先执行迁移或排空销毁，避免产生无人纳管的孤儿负载 |
+| **线上 Pingora 域名路由** | `api.example.com` 的 HTTPS 路由上游节点表仍指向 `203.0.113.25` | 将域名流量平滑切换至新节点并确认活跃上游归零 |
+| **构建中任务或待审 MCP 工单** | 存在尚未结束的部署流水线，或行动中心仍有指向该节点的待批申请 | 等待构建完结，并在行动中心处理或驳回挂起的审批单 |
+
+<Tabs>
+  <TabItem label="存在在途依赖时的阻断响应">
+    ```bash
+    curl -fsS http://127.0.0.1:3000/api/ssh-servers/2/deletion-preview \
+      -H "Authorization: Bearer $WC_ADMIN_SESSION_TOKEN"
+    ```
+
+    ```json
+    {
+      "server_id": 2,
+      "server_name": "eu-worker-01",
+      "can_delete": false,
+      "bound_environments_count": 2,
+      "active_containers_count": 3,
+      "active_routes_count": 2,
+      "pending_approvals_count": 1,
+      "blocking_reasons": [
+        "2 environments are currently assigned to SSH server eu-worker-01 (id=2)",
+        "2 live Pingora domain routes forward traffic to upstreams on 203.0.113.25",
+        "1 pending MCP SSH action approval references this server"
+      ]
+    }
+    ```
+  </TabItem>
+  <TabItem label="标准零停机退网步骤">
+    <Steps>
+    1. 将绑定在旧节点上的项目重新部署至接替节点（例如 `eu-worker-02`，`198.51.100.42`），确认 Pingora 已将线上 HTTPS 流量无损切流至新上游。
+    2. 打开顶部 **行动中心（Action Center）**，驳回或清理所有针对待退网节点的挂起 MCP 审批工单。
+    3. 回到 **基础设施 -> SSH 服务器 -> eu-worker-01** 重新执行 **删除影响预检**，确认返回 `can_delete: true` 且 `blocking_reasons` 为空数组 `[]`。
+    4. 确认移除节点。系统将安全销毁 AES-256-GCM 静态加密凭据记录，并在审计日志写入不可篡改的 `SSH_SERVER_DELETED` 事件。
+    </Steps>
+  </TabItem>
+</Tabs>
+
+<Aside type="note" title="仅限真实人类管理员执行">
+  `GET /api/ssh-servers/{id}/deletion-preview` 与 `DELETE /api/ssh-servers/{id}` 均强制校验 `SystemAdmin` 角色与 `require_human_caller` 人类会话门禁，任何 MCP AI 令牌均无权解绑基础设施节点。
+</Aside>
+
+---
+
+## 服务器合法重装系统后的主机公钥轮换恢复
+
+由于 Web.Casa 在 [两阶段 TOFU 接入](/zh/docs/ssh-fleet/onboarding-tofu/) 时永久锁定了工作节点的 `SHA256:...` 公钥指纹，当你对 `203.0.113.25` 执行合法的云主机重装系统（Rebuild OS）操作后，新系统生成的 `/etc/ssh/ssh_host_ed25519_key` 必然发生变化。下一次连接时，`russh` 会立即触发 **主机指纹不匹配（Host Key Mismatch）** 阻断，防止私钥签名在潜在中间人环境泄露。
+
+确认指纹变化源于你本人执行的计划内重装后，无需删除节点重建项目绑定，按以下步骤即可安全完成公钥指纹轮换：
+
+<Steps>
+1. **通过云厂商带外控制台核验新系统主机公钥指纹**
+
+   通过云平台 VNC / 串口终端登录重装后的 `203.0.113.25`，重新配置 `webcasa-ops` 账号与 `authorized_keys`，并在本机打印新生成的 `ed25519` SHA-256 指纹：
+
+   ```bash
+   ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub -E sha256
+   # 重装系统后的带外输出示例：
+   # 256 SHA256:9fX8KpL2mN4qR7vT1wY3zB5cD8eF0gH2jK4lM6nP8qR root@eu-worker-01 (ED25519)
+   ```
+
+2. **从 Web.Casa 发起免凭据重新探测**
+
+   在控制台打开 **基础设施 -> SSH 服务器 -> eu-worker-01 -> 轮换主机指纹（Rotate Host Key）**（或调用 `POST /api/ssh-servers/probe-host-key`），在不发送任何存储私钥的前提下读取远端当前声明的新公钥摘要。
+
+3. **比对一致后提交新指纹锁定**
+
+   逐字符核对探测到的 `SHA256:...` 指纹与第 1 步带外输出完全吻合后，在界面点击确认更新，或通过 `PATCH /api/ssh-servers/{id}` 原子刷新锁定指纹：
+
+   ```bash
+   curl -fsS -X PATCH http://127.0.0.1:3000/api/ssh-servers/2 \
+     -H "Authorization: Bearer $WC_ADMIN_SESSION_TOKEN" \
+     -H "Content-Type: application/json" \
+     -d '{
+       "host_key_algorithm": "ssh-ed25519",
+       "host_key_fingerprint": "SHA256:9fX8KpL2mN4qR7vT1wY3zB5cD8eF0gH2jK4lM6nP8qR"
+     }'
+   ```
+
+4. **立即触发巡检并重新拉起业务栈**
+
+   点击 **立即巡检（Inspect Now）**（`POST /api/ssh-servers/2/inspect`）消除告警并确认 Docker Engine 就绪，随后对绑定在该节点上的项目触发一键重新部署即可恢复服务。
+</Steps>
+
+---
+
+## 基于 `russh` 的浏览器 WebSocket 容器交互式 PTY 终端
+
+日常排查容器内文件权限、网络连通性或进程状态时，如果向团队成员分发底层宿主机 SSH 私钥，或临时在公网防火墙放开家用动态 IP 的 SSH 端口，都会埋下严重的权限失控隐患。Web.Casa 2.0 内置了**零远端 Agent 的浏览器 WebSocket 容器交互式 PTY 终端**，无论是本机 Docker 容器还是远端 SSH 节点上的容器，体验完全一致。
+
+### 端到端加密 PTY 传输链路
+
+```text
+浏览器终端界面 (xterm / Ghostty VT)
+   │  WSS 鉴权会话 + 项目级 RBAC 权限校验
+   ▼
+Web.Casa 控制面 (127.0.0.1:3000)
+   │  TOFU 锁定的 russh 多路复用加密通道（远端零 Agent 守护进程）
+   ▼
+远端工作节点 (203.0.113.25) -> docker exec -it <container_id> /bin/sh (或 /bin/bash)
+```
+
+<CardGrid>
+  <Card title="窗口尺寸实时同步（Window Resize）" icon="laptop">
+    浏览器缩放窗口或分屏时，前端实时将最新 `cols` 与 `rows` 帧通过控制信道同步至 `russh::Channel::window_change`，运行 `top`、`htop`、`less` 或 `vi` 绝不错行乱码。
+  </Card>
+  <Card title="断连即清理与空闲超时回收" icon="approve-check-circle">
+    直接关闭浏览器标签页、网络闪断或达到会话静默空闲阈值时，控制面会立即销毁底层 `russh` 伪终端通道并清理进程，绝不在远端容器内残留僵尸 `sh` 会话。
+  </Card>
+  <Card title="并发上限与输出背压保护" icon="setting">
+    内置单用户与单节点并发 PTY 会话限额及有界缓冲区背压控制，即便容器内误执行海量刷屏输出，也不会撑爆 2 GB 控制面内存。
+  </Card>
+  <Card title="项目级 RBAC 守卫与全生命周期审计" icon="shield">
+    每次开启容器终端均严格校验项目级操作权限（详见 [项目模型与 RBAC 权限](/zh/docs/concepts/projects-and-rbac/)），并在审计日志完整记录操作人、目标容器 ID、接入时间与会话时长。
+  </Card>
+</CardGrid>
+
+### 在控制台中进入容器终端
+
+<Steps>
+1. 在控制台进入 **项目（Projects）**，点选目标应用（如 `billing-api`）并切换至 **容器 / 服务（Containers）** 标签页。
+2. 找到处于运行态的目标容器实例（本机或远端节点如 `eu-worker-01`），点击操作列的 **终端（Terminal）** 按钮。
+3. 选择容器镜像内置的 Shell 解释器（精简 Alpine 镜像通常选择 `/bin/sh`，Debian/Ubuntu 镜像可选择 `/bin/bash`），点击 **连接（Connect）**。
+4. 执行交互式诊断命令（例如 `ps aux`、`nc -zv`、`ls -la /run/secrets`、`df -h`）。排障完毕后点击 **断开连接（Disconnect）** 即刻释放伪终端句柄。
+</Steps>
+
+<Aside type="caution" title="容器临时文件系统变更提醒">
+  通过浏览器 PTY 在容器内部（非持久化挂载卷路径下）手动修改的文件属于临时层变更，会在下一次重新部署或版本回滚时被新镜像覆盖。永久性配置调整请同步提交至 Git 代码库或 [`webcasa.json`](/zh/docs/deployments/webcasa-json/)。
+</Aside>
+
+## 下一步阅读
+
+<CardGrid>
+  <LinkCard
+    title="一键托管数据库供给与内网网关"
+    description="在自有服务器上按内存画像一键创建 PostgreSQL 18、Redis 7、MongoDB 7 与 MariaDB 11，内置双语数据浏览器。"
+    href="/zh/docs/databases/provisioning/"
+  />
+  <LinkCard
+    title="MCP AI 运维工具与人工审批门禁"
+    description="了解 AI 编程助手如何通过行动中心提交远端 SSH 变更提案，并由人类管理员掌握最终放行权。"
+    href="/zh/docs/ai-mcp/tools-and-approvals/"
+  />
+</CardGrid>

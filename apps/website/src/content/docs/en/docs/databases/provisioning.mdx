@@ -1,0 +1,152 @@
+---
+title: Managed Databases (PostgreSQL, Redis, MongoDB, MariaDB)
+description: Provision tuned PostgreSQL 18, Redis 7, MongoDB 7, and MariaDB 11 instances in one click with private host.docker.internal networking, masked project linking, and an in-console Data Explorer.
+sidebar:
+  order: 1
+---
+
+import {
+  Aside,
+  Badge,
+  Card,
+  CardGrid,
+  LinkCard,
+  Steps,
+  TabItem,
+  Tabs,
+} from '@astrojs/starlight/components';
+
+While the Web.Casa 2.0 control plane itself requires zero external databases thanks to its [embedded Turso architecture](/en/docs/concepts/architecture/), your application workloads still need reliable relational stores, document databases, and caches. Web.Casa includes a first-class **Managed Databases** subsystem that provisions isolated **PostgreSQL 18**, **Redis 7**, **MongoDB 7**, and **MariaDB 11** containers with memory profiles tuned specifically for 2 GB to 8 GB Linux VPS hosts.
+
+![Web.Casa 2.0 Managed Databases & Data Explorer Console](/product/databases-en-light.webp)
+
+## Supported Database Engines & Tuned Memory Profiles
+
+Default upstream Docker images for relational and document engines often size buffer pools assuming a dedicated 16 GB+ database server, causing unexpected Linux OOM-kills when co-located with web applications on a 2 GB or 4 GB VPS. Web.Casa generates right-sized runtime flags and persistent volume mounts automatically based on your selected memory tier.
+
+| Engine | Default Version | Default Internal Port | Low-Footprint Tuning Highlights (2 GB - 8 GB VPS) | Persistent Volume Path |
+| :--- | :--- | :--- | :--- | :--- |
+| **PostgreSQL** | `18` (supports `15` - `18`) | `5432` | Right-sized `shared_buffers`, `work_mem`, `effective_cache_size`, and WAL checkpoint pacing | `/var/lib/postgresql/data` |
+| **Redis** | `7` | `6379` | Enforced `maxmemory` ceiling, configurable `allkeys-lru` / `noeviction` policy, and AOF persistence (`appendonly yes`) | `/data` |
+| **MongoDB** | `7` | `27017` | Bounded `--wiredTigerCacheSizeGB` so WiredTiger never consumes unbounded host page cache | `/data/db` |
+| **MariaDB** | `11` | `3306` | Calibrated `innodb_buffer_pool_size`, `max_connections`, and UTF-8 (`utf8mb4_unicode_ci`) defaults | `/var/lib/mysql` |
+
+<Aside type="tip" title="Sizing Guidelines for a 2 GB All-in-One VPS">
+  Because the Web.Casa control plane and Pingora proxy idle at roughly `62 MB` RSS, a 1 vCPU / 2 GB VPS easily accommodates a tuned PostgreSQL 18 instance (`256 MB` memory profile), a Redis 7 cache (`64 MB` ceiling), and two or three backend/static workloads with comfortable OS page-cache headroom.
+</Aside>
+
+---
+
+## Private Container Networking Without Public `0.0.0.0` Exposure
+
+Exposing port `5432`, `6379`, or `27017` on `0.0.0.0` invites automated credential-stuffing bots within seconds of boot. Web.Casa wires database networking privately by default:
+
+1. **Loopback / Internal Bind by Default**: Database host ports bind exclusively to `127.0.0.1` (or internal private Docker bridge networks) unless an administrator explicitly opts into restricted external access.
+2. **Automatic `host.docker.internal` Injection on Linux**: Unlike macOS Docker Desktop, standard Linux Docker Engine does not define `host.docker.internal` unless explicitly configured. Web.Casa automatically injects `host.docker.internal:host-gateway` into managed application containers so co-located services resolve databases deterministically without brittle hardcoded `172.17.0.x` bridge IP lookups.
+3. **Private Bridge Isolation**: Multi-service Compose stacks and linked environments communicate over scoped bridge interfaces while public internet clients only ever reach HTTPS ports `80`/`443` on Pingora.
+
+<Tabs>
+  <TabItem label="PostgreSQL 18 Connection">
+    ```bash
+    # Injected automatically when linking Postgres to an application environment
+    DATABASE_URL="postgresql://app_billing:***@host.docker.internal:5432/billing_prod?sslmode=prefer"
+
+    # Health check inside an app container PTY
+    pg_isready -h host.docker.internal -p 5432 -U app_billing -d billing_prod
+    ```
+  </TabItem>
+  <TabItem label="Redis 7 Connection">
+    ```bash
+    # Authenticated Redis URL (requirepass enabled automatically on provisioning)
+    REDIS_URL="redis://default:***@host.docker.internal:6379/0"
+
+    # Quick ping check
+    redis-cli -u "$REDIS_URL" PING
+    ```
+  </TabItem>
+  <TabItem label="MongoDB 7 & MariaDB 11">
+    ```bash
+    # MongoDB 7 SCRAM-SHA-256 authenticated URI
+    MONGODB_URI="mongodb://app_events:***@host.docker.internal:27017/events_prod?authSource=admin"
+
+    # MariaDB 11 DSN
+    MARIADB_URL="mysql://app_catalog:***@host.docker.internal:3306/catalog_prod?charset=utf8mb4"
+    ```
+  </TabItem>
+</Tabs>
+
+---
+
+## One-Click Provisioning & Masked Project Linking
+
+Web.Casa mints high-entropy random credentials during creation, encrypts them at rest with `EncryptionService` (AES-256-GCM), and masks passwords as `***` across console views, logs, and MCP diagnostic payloads.
+
+<Steps>
+1. **Create a managed database instance**
+
+   Navigate to **Databases -> Create Database** in the console. Choose the engine (**PostgreSQL 18**, **Redis 7**, **MongoDB 7**, or **MariaDB 11**), assign a service slug (such as `pg-billing-prod`), and select the memory profile matching your host capacity (`Small 256 MB`, `Balanced 512 MB`, or ` dedicated 1 GB+`).
+
+2. **Verify private port posture**
+
+   Leave **Public Network Exposure** set to **Disabled (Private / Loopback Only)**. Click **Provision Database**. Web.Casa pulls the verified engine image, initializes the persistent volume, waits for native readiness probes (`pg_isready`, `redis-cli ping`, `mongosh`, or `mariadb-admin ping`), and records an audit event.
+
+3. **Link to a project environment in one click**
+
+   Open **Databases -> pg-billing-prod -> Linked Projects** (or go to your project's **Environment Variables** tab) and click **Link Database**:
+
+   - Select the target project (`billing-api`) and environment (`production`).
+   - Confirm or customize the variable prefix (defaulting to `DATABASE_URL`, `PGHOST`, `PGPORT`, `PGDATABASE`, `PGUSER`, `PGPASSWORD`).
+   - Click **Link & Redeploy**. Web.Casa injects the encrypted secrets directly into the target service's isolated secret store (`0400` mode on remote SSH workers) without ever copying plaintext passwords through your clipboard.
+</Steps>
+
+<Aside type="caution" title="Zero Plaintext Leak Policy">
+  After creation, API endpoints return masked connection previews (`postgresql://app_billing:***@...`) and `has_secret: true` indicators. Linked projects receive decrypted credentials strictly inside isolated runtime secret mounts, and built-in [MCP AI diagnostic tools](/en/docs/ai-mcp/tools-and-approvals/) automatically redact database URLs before sending context to external LLMs.
+</Aside>
+
+---
+
+## Built-In Console Data Explorer & Health Diagnostics
+
+Because database ports stay closed to the public internet, operators traditionally had to open SSH port-forwarding tunnels every time they wanted to check a table row count, verify a migration column, or inspect slow queries. Web.Casa embeds a bilingual **Data Explorer** and live health dashboard right inside the offline console.
+
+<CardGrid>
+  <Card title="Schema & Table Browser" icon="open-book">
+    Browse PostgreSQL schemas, MariaDB tables, MongoDB collections, and Redis key namespaces with paginated row previews (default `20` rows, capped at `100` to keep memory bounded).
+  </Card>
+  <Card title="Read-Safe Query Diagnostics" icon="magnifier">
+    Run diagnostic `SELECT`, `EXPLAIN ANALYZE`, or key-inspection queries directly from your browser with execution timeouts and RBAC permission checks (`DatabasesRead` vs `DatabasesWrite`).
+  </Card>
+  <Card title="Live Resource & Connection Telemetry" icon="bars">
+    Monitor active client connections, buffer cache hit ratios, container RSS against configured memory limits, and persistent volume disk consumption in real time.
+  </Card>
+  <Card title="Structured Container Log Stream" icon="document">
+    Tail database startup, checkpoint, and slow-query logs directly in the console without shelling into the host.
+  </Card>
+</CardGrid>
+
+### Accessing a Private Database Locally via SSH Tunnel (Optional)
+
+When you prefer to connect desktop GUI tools (such as TablePlus, DataGrip, or `psql`) during local development, tunnel straight to the loopback-bound port over SSH without opening public firewall rules:
+
+```bash
+# Forward local port 15432 to the private loopback Postgres port on 203.0.113.10
+ssh -N -L 15432:127.0.0.1:5432 ubuntu@203.0.113.10
+
+# Connect locally in another terminal
+psql "postgresql://app_billing@127.0.0.1:15432/billing_prod"
+```
+
+## Next Steps
+
+<CardGrid>
+  <LinkCard
+    title="S3-Compatible Backups, Retention & Guided Restore"
+    description="Attach AWS S3, Cloudflare R2, MinIO, or Backblaze B2 destinations, run preflight checks, lock pre-migration snapshots, and execute guided restores."
+    href="/en/docs/databases/s3-backups-restore/"
+  />
+  <LinkCard
+    title="Security Hardening & Loopback Posture"
+    description="Review firewall rules, AES-256-GCM encryption keys, and least-privilege RBAC policies for production database hosts."
+    href="/en/docs/operations/security-hardening/"
+  />
+</CardGrid>

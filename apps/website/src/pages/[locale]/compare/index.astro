@@ -1,0 +1,49 @@
+---
+import BaseLayout from '@/layouts/BaseLayout.astro';
+import { CompareHubView } from '@/components/atelier/SeoLandingViews';
+import { COMPARISONS_LIST } from '@/data/seo-pages-data';
+import { SITE_META, type Locale } from '@/data/site-content';
+
+export function getStaticPaths() {
+  return [{ params: { locale: 'en' } }, { params: { locale: 'zh' } }];
+}
+
+const { locale } = Astro.params as { locale: Locale };
+const isZh = locale === 'zh';
+const currentPath = `/${locale}/compare/`;
+
+const itemListSchema = {
+  '@context': 'https://schema.org',
+  '@type': 'ItemList',
+  name: isZh ? '开源自托管 PaaS 架构对比' : 'Self-Hosted PaaS Architecture Comparisons',
+  numberOfItems: COMPARISONS_LIST.length,
+  itemListElement: COMPARISONS_LIST.map((c, idx) => ({
+    '@type': 'ListItem',
+    position: idx + 1,
+    name: `Web.Casa 2.0 vs ${c.competitorName}`,
+    url: `${SITE_META.url}/${locale}/compare/${c.slug}/`,
+  })),
+};
+---
+
+<BaseLayout
+  locale={locale}
+  title={
+    isZh
+      ? '自托管 PaaS 选型对比：Web.Casa 2.0 vs Coolify、Dokploy、Dokku | Web.Casa'
+      : 'Self-Hosted PaaS Comparisons: Web.Casa 2.0 vs Coolify, Dokploy & Dokku'
+  }
+  description={
+    isZh
+      ? '客观对比 Web.Casa 2.0 与 Coolify、Dokploy、CapRover、Dokku 及 Nginx Proxy Manager 在内存开销、无 Agent 多机编排与 AI 运维上的架构差异。'
+      : 'Side-by-side architectural comparisons between Web.Casa 2.0 and Coolify, Dokploy, CapRover, Dokku, and Nginx Proxy Manager.'
+  }
+  canonicalPath={currentPath}
+  breadcrumbs={[
+    { name: isZh ? '首页' : 'Home', path: `/${locale}/` },
+    { name: isZh ? '选型对比' : 'Compare', path: currentPath },
+  ]}
+  extraSchemas={[itemListSchema]}
+>
+  <CompareHubView client:load locale={locale} currentPath={currentPath} />
+</BaseLayout>

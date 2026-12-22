@@ -1,0 +1,218 @@
+---
+title: CLI Flags, Bootstrap Variables & Troubleshooting Reference
+description: Complete reference for Web.Casa 2.0 CLI flags, one-shot bootstrap environment variables, systemd readiness probes, and step-by-step troubleshooting recipes.
+---
+
+import { Aside, Badge, Card, CardGrid, LinkCard, Steps, TabItem, Tabs } from '@astrojs/starlight/components';
+
+Web.Casa 2.0 ships as a single stripped Rust binary (`/usr/local/bin/webcasa`) managed by `systemd`. Unlike legacy PaaS stacks that scatter fifty runtime flags across `.env` files requiring container restarts for every change, Web.Casa enforces a strict architectural rule: **runtime configuration is a database column, not a process-wide environment variable**.
+
+## Why Configuration Is a Column, Not an Environment Variable
+
+In Web.Casa 2.0, environment variables are reserved strictly for **pre-database bootstrap values** (knowing where `/var/lib/webcasa` lives and which socket address to bind before Turso opens) and **one-shot first-boot inputs** consumed once during automated provisioning.
+
+All operational settings (DNS provider tokens, S3 backup destinations, OIDC providers, SMTP relays, Trusted Proxy CIDRs, IP Access Shield allowlists, and `/mcp` toggles) are stored as typed columns in the embedded Turso database:
+
+- **Zero-Restart Updates**: Operators modify settings per project or platform-wide through the UI or REST API without restarting `webcasa.service` or dropping active Pingora connections.
+- **Encrypted at Rest**: Sensitive columns (API keys, SSH keys, S3 secrets) are encrypted via `EncryptionService` (AES-256-GCM) rather than sitting in plaintext `/proc/<pid>/environ` or `.env` files on disk.
+- **Full Audit Trail**: Every configuration change passes through standard RBAC guards and writes a structured `who / when / diff` record to the audit log.
+- **Single-Directory Portability**: Moving `/var/lib/webcasa` migrates 100% of your configuration automatically without reconstructing undocumented host environment files.
+
+## Bootstrap & Installer Variables Reference
+
+The table below lists every supported installer and bootstrap variable, which component consumes it, and its lifecycle behavior:
+
+| Variable | Consumer | Default Value | Lifecycle & Purpose |
+| :--- | :--- | :--- | :--- |
+| `WEBCASA_DATA_DIR` | Binary & Installer | `/var/lib/webcasa` | Bootstrap path holding `config/master.key`, `data/webcasa.db`, `tls/`, and static build artifacts. |
+| `WEBCASA_BIND_ADDR` | Binary (`webcasa`) | `127.0.0.1:3000` | Control-plane HTTP listener for the web console, REST API, WebSocket PTY, and `/mcp` (aliased as `WEBCASA_CONSOLE_ADDRESS` in `install.sh`). |
+| `WEBCASA_PROFILE` | Binary & Installer | `full` | `full` enables local Docker orchestration + remote SSH fleet; `control-plane` runs with zero local Docker daemon required. |
+| `WEBCASA_VERSION` | `install.sh` | Latest verified release | Pins the exact GitHub release tag to install or upgrade in place (for example, `v2.0.0-rc.10`). |
+| `WEBCASA_SHA256` | `install.sh` | Fetched `.sha256` asset | Optional explicit 64-character hex SHA-256 checksum verified before archive extraction. |
+| `WEBCASA_ADMIN_EMAIL` | Binary (first boot) | Interactive setup | **One-shot first-boot input**: seeds the initial administrator account when `users` table is empty; ignored on all subsequent boots. |
+| `WEBCASA_ADMIN_PASSWORD_FILE` | Binary (first boot) | Interactive setup | **One-shot first-boot input**: path to a `0600` file containing the initial admin password (hashed with Argon2id once, never read at runtime, safe to shred immediately after first boot). |
+
+<Aside type="caution" title="Never pass admin passwords inline in process env">
+Web.Casa intentionally provides `WEBCASA_ADMIN_PASSWORD_FILE` instead of a plaintext `WEBCASA_ADMIN_PASSWORD` variable so automated cloud-init or Ansible scripts never leak cleartext credentials in `ps aux`, shell history, or `systemd` unit definitions. Delete the temporary password file (`shred -u /run/webcasa-init-pass`) once `/readyz` reports healthy.
+</Aside>
+
+## CLI Flags & Default Listener Ports
+
+When invoking `/usr/local/bin/webcasa` directly or inspecting `/etc/systemd/system/webcasa.service`, CLI flags mirror the bootstrap inputs above:
+
+```bash
+# Inspect binary version, build target, and embedded asset hash
+/usr/local/bin/webcasa --version
+
+# View supported startup flags
+/usr/local/bin/webcasa --help
+```
+
+| CLI Flag / Listener | Default | Description |
+| :--- | :--- | :--- |
+| `--data-dir <PATH>` | `/var/lib/webcasa` | Overrides `WEBCASA_DATA_DIR` for the running process. |
+| `--bind-addr <IP:PORT>` | `127.0.0.1:3000` | Console, REST API, and `/mcp` bind socket. Keep on loopback unless protected by private mesh ACLs. |
+| `--profile <MODE>` | `full` | Runtime capability mode: `full` or `control-plane`. |
+| `--readyz-addr <IP:PORT>` | `127.0.0.1:3001` | Local readiness listener exposing `GET /readyz` (`200 OK` once Turso WAL and Pingora routes are initialized). |
+| Pingora HTTP / HTTPS | `0.0.0.0:80`, `0.0.0.0:443` | Public edge ingress for ACME HTTP-01 validation, TLS 1.3 termination, and zero-downtime upstream routing. |
+
+## `systemd` Operations & Health Probes
+
+Standard installations register `webcasa.service` under `systemd` with automatic crash recovery and structured journal logging.
+
+```bash
+# Check active daemon state, uptime, and memory footprint
+sudo systemctl status webcasa.service
+
+# Stream live structured logs from Pingora, deployments, and russh patrols
+sudo journalctl -u webcasa -f
+
+# Filter logs from the last 30 minutes for warnings or errors
+sudo journalctl -u webcasa --since "30 minutes ago" -p warning
+
+# Query the local readiness probe (returns HTTP 200 JSON when Turso & proxy are ready)
+curl -fsS http://127.0.0.1:3001/readyz
+
+# Upgrade in place to a newer release while preserving /var/lib/webcasa and profile settings
+curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/v2/scripts/install.sh \
+  | sudo WEBCASA_VERSION=v2.0.0-rc.10 bash
+```
+
+---
+
+## Step-by-Step Troubleshooting Recipes
+
+### 1. Port `80` or `443` Address Already in Use
+
+**Symptom**: `webcasa.service` fails to bind edge listeners on startup, logging `AddrInUse` on `0.0.0.0:80` or `0.0.0.0:443` in `journalctl -u webcasa`.
+
+**Cause**: Pre-installed web servers (`nginx`, `apache2`, `caddy`, or a host-networked proxy container) on the Linux VPS already hold TCP port `80` or `443`.
+
+<Steps>
+1. **Identify which process owns port `80` and `443`**
+
+   ```bash
+   sudo ss -tulpn | grep -E ':(80|443)\b'
+   ```
+
+2. **Stop and disable the conflicting legacy daemon**
+
+   If the server is dedicated to Web.Casa 2.0, disable the conflicting system web server so Pingora owns ingress cleanly across reboots:
+
+   ```bash
+   # Example: disabling a pre-installed default Nginx or Apache service
+   sudo systemctl disable --now nginx 2>/dev/null || true
+   sudo systemctl disable --now apache2 2>/dev/null || true
+   ```
+
+   If another Docker container binds `:80` or `:443`, inspect it with `docker ps --format "table {{.Names}}\t{{.Ports}}"` and migrate that workload behind Web.Casa's Pingora router so all domains share one TLS terminator.
+
+3. **Restart `webcasa.service` and confirm `/readyz`**
+
+   ```bash
+   sudo systemctl restart webcasa.service
+   curl -fsS http://127.0.0.1:3001/readyz
+   ```
+</Steps>
+
+### 2. ACME Let's Encrypt HTTP-01 or DNS-01 Validation Failures
+
+**Symptom**: Domain status in **Networking -> Domains & TLS** shows `challenge_failed` or `pending_verification`, and HTTPS certificate issuance times out.
+
+<Tabs syncKey="acme-debug">
+  <TabItem label="HTTP-01 Challenge Failures">
+    HTTP-01 requires Let's Encrypt validation servers to reach `http://<your-domain>/.well-known/acme-challenge/<token>` on TCP port `80` of your Web.Casa host (`203.0.113.10`).
+
+    1. **Verify both `A` (IPv4) and `AAAA` (IPv6) DNS records**: A frequent pitfall is updating the `A` record to `203.0.113.10` while leaving an old parking `AAAA` record active. Let's Encrypt prefers IPv6 when an `AAAA` record exists!
+       ```bash
+       dig +short A app.example.com
+       dig +short AAAA app.example.com
+       ```
+    2. **Check public firewall / cloud security group on TCP `80`**: Even if your site forces HTTPS, port `80` must accept inbound TCP traffic from `0.0.0.0/0` for HTTP-01 renewal probes.
+    3. **CDN Proxy (Cloudflare Orange Cloud) Redirect Loops**: If Cloudflare proxies `app.example.com` with SSL mode set to `Full (Strict)` *before* the origin holds a valid certificate, Cloudflare returns `526 Invalid SSL` or redirects `.well-known/acme-challenge` to HTTPS. Either set DNS to **DNS Only (Grey Cloud)** for initial issuance, or switch to **DNS-01** validation.
+    4. **CAA Record Restrictions**: Verify `dig +short CAA example.com` either returns empty or permits `letsencrypt.org`.
+  </TabItem>
+
+  <TabItem label="DNS-01 Wildcard Failures">
+    DNS-01 is required for wildcard certificates (`*.example.com`) and private internal hosts that do not open port `80` publicly.
+
+    1. **Verify API Token Zone Permissions**: Ensure the DNS provider credential stored in **Networking -> DNS Credentials** has `Zone:Read` and `DNS:Edit` permissions on the specific zone (`example.com`).
+    2. **Check CNAME Delegation Conflicts**: Confirm `_acme-challenge.example.com` does not already have a stale static `CNAME` or conflicting `TXT` record blocking dynamic creation.
+    3. **Verify Authoritative TXT Propagation**: Watch live authoritative propagation before clicking **Retry Issuance**:
+       ```bash
+       dig +short TXT _acme-challenge.example.com @1.1.1.1
+       ```
+  </TabItem>
+</Tabs>
+
+### 3. SSH TOFU Host Fingerprint Mismatch Alert
+
+**Symptom**: Remote server status turns <Badge text="Host Key Mismatch" variant="danger" /> (`ssh_host_key_mismatch`), and deployments, PTY sessions, and 60-second patrols to that host halt immediately.
+
+**Why this happens**: Web.Casa uses strict **Two-Stage TOFU (Trust On First Use)** pinning. Once you verify and pin a remote server's `ed25519` / `rsa` host key fingerprint during onboarding, `russh` refuses to authenticate if the remote host presents a different cryptographic identity later. This protects your AES-256-GCM credentials and workloads from active man-in-the-middle (MITM) interception.
+
+<Steps>
+1. **Determine whether the host key change was expected**
+
+   Legitimate causes include reinstalling Ubuntu/Debian on the remote VPS, rebuilding a cloud VM from a fresh image on the same IP (`203.0.113.55`), or manually rotating `/etc/ssh/ssh_host_*` keys. **If nobody rebuilt or rotated the server, treat the alert as an active network interception or IP hijack and do NOT re-pin.**
+
+2. **Compute the authoritative SHA-256 fingerprint out-of-band**
+
+   Log into the remote machine via your cloud provider's out-of-band VNC / serial console and inspect its actual `ed25519` public key digest:
+
+   ```bash
+   ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub -E sha256
+   # Example output:
+   # 256 SHA256:nThbg6kXUpJWGl7E1IGOCspRomTxdCARLviKw6E5SY8 root@prod-worker-02 (ED25519)
+   ```
+
+3. **Execute explicit two-stage re-pinning in the Web.Casa console**
+
+   Open **SSH Fleet -> Servers -> `{target-server}` -> Host Key Security**, click **Re-Probe Host Fingerprint**, visually confirm the newly probed `SHA256:...` string matches your out-of-band console output character-for-character, and click **Approve & Re-Pin Fingerprint**. Audit logs record both the old and new fingerprints alongside your operator account.
+</Steps>
+
+### 4. Local Docker Socket Permissions & `control-plane` Mode Mismatch
+
+**Symptom**: Local container builds fail with `Permission denied (os error 13)` or `No such file or directory` on `/var/run/docker.sock`.
+
+<Steps>
+1. **Check whether local Docker is intended on this host**
+
+   If you installed Web.Casa on a lightweight bastion VPS solely to orchestrate remote SSH servers and deliberately skipped installing Docker locally, switch the instance to `control-plane` profile instead of `full`:
+
+   ```bash
+   curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/v2/scripts/install.sh \
+     | sudo WEBCASA_PROFILE=control-plane WEBCASA_VERSION=v2.0.0-rc.10 bash
+   ```
+
+2. **Verify `docker.service` is active when running `full` profile**
+
+   ```bash
+   sudo systemctl enable --now docker.service
+   ls -l /var/run/docker.sock
+   ```
+
+3. **Fix service user `docker` group membership (non-root `systemd` drop-ins)**
+
+   If you hardened `webcasa.service` with a non-root dedicated user (`webcasa`), ensure that service account belongs to the `docker` group owning `/var/run/docker.sock`, then restart the unit so supplementary groups reload:
+
+   ```bash
+   sudo usermod -aG docker webcasa
+   sudo systemctl restart webcasa.service
+   ```
+</Steps>
+
+## Next Steps
+
+<CardGrid>
+  <LinkCard
+    title="System Requirements & Architecture"
+    description="Review OS glibc compatibility (Ubuntu 24.04+ / Debian 13+), RAM budgets, and full vs control-plane profiles."
+    href="/en/docs/getting-started/requirements/"
+  />
+  <LinkCard
+    title="Production Security Hardening"
+    description="Configure Trusted Proxy CIDRs, IP Access Shield, and /var/lib/webcasa single-directory backups."
+    href="/en/docs/operations/security-hardening/"
+  />
+</CardGrid>

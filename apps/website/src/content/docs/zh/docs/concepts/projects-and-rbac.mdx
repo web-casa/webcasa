@@ -1,0 +1,122 @@
+---
+title: "项目层级、环境隔离与 RBAC 权限"
+description: "Web.Casa 2.0 的五级资源拓扑、细粒度 {Domain}{Read|Write|Create|Delete} 权限门禁、项目级受限 API Key 以及结构化 Turso/JSONL 全链路审计机制。"
+---
+
+import { Aside, Card, CardGrid } from '@astrojs/starlight/components';
+
+Web.Casa 2.0 将所有应用服务、托管数据库、加密环境变量、域名路由与 AI 自动化令牌纳入一套层次清晰的五级资源树中，并在每个接口入口执行强类型基于角色的访问控制（RBAC）与全量写操作审计。
+
+![深色主题下的 Atelier 项目控制台](/product/projects-zh-dark.webp)
+
+## 五级资源层级模型
+
+Web.Casa 2.0 中的每一项业务实体均归属于严格的五层归属树：
+
+```text
+Workspace（工作区）
+ └── Project（项目，例如 "billing-platform"）
+      └── Environment（环境，例如 "production"、"staging"、"preview-pr-42"）
+           ├── Workload / Managed Service（Web 应用、后台 Worker、静态站点、Postgres、Redis）
+           │    └── Deployment（不可变部署记录：Git 提交/镜像摘要、JSONL 日志、Pin 锁定状态）
+           └── Environment Secrets & Domains（AES-256-GCM 密文环境变量、Pingora TLS 路由）
+```
+
+| 资源层级 | 隔离边界与职责范围 | 典型示例 |
+| :--- | :--- | :--- |
+| **Workspace（工作区）** | 单套 Web.Casa 实例的顶层组织边界，统一纳管系统成员、远程 SSH 服务器资产池、S3 备份存储库与全局角色。 | `Acme Infrastructure` |
+| **Project（项目）** | 面向单一产品或微服务系统的逻辑边界，也是团队成员授权、项目级 API Key 与 MCP AI 客户端令牌的核心隔离单元。 | `marketing-site`、`checkout-api` |
+| **Environment（环境）** | 项目内的独立运行阶段，拥有各自隔离的 Docker 桥接网络、独立的 AES-256-GCM 加密环境变量集合及专属域名绑定。 | `production`、`staging` |
+| **Workload / Service（负载与服务）** | 运行在本机或远程 SSH 节点上的计算单元（静态站点、Git/Dockerfile 容器、Compose 栈）或[托管数据库实例](/zh/docs/databases/provisioning/)。 | `api-server`、`primary-postgres` |
+| **Deployment（部署版本）** | 不可变的单次发布快照，完整记录代码 Commit 或镜像 Digest、结构化 JSONL 构建日志、健康状态及[版本锁定与回滚](/zh/docs/operations/pinning-and-rollback/)标记。 | `dep_01J9X8...`（已锁定 Pinned） |
+
+## 细粒度 RBAC 权限门禁模型
+
+无论是通过 Atelier 网页操作、REST API 调用还是 MCP AI 工具触发，所有请求在进入业务服务层前都必须通过编译期强校验的权限门禁。权限标识符统一遵循 `{Domain}{Read|Write|Create|Delete}` 命名规范，便于按最小权限原则精确赋权。
+
+### 领域权限矩阵
+
+| 领域前缀 (`Domain`) | `Read`（只读查看） | `Create`（新建/触发） | `Write`（修改配置） | `Delete`（销毁/解绑） |
+| :--- | :--- | :--- | :--- | :--- |
+| `Projects` | 查看项目拓扑与基础信息 | 创建新项目 | 修改项目名称与策略 | 删除项目及下属资源 |
+| `Environments` | 查看环境列表与非敏感配置 | 新建隔离环境（如 `staging`） | 调整资源配额与运行参数 | 销毁非生产环境 |
+| `Secrets` | 查看变量键名与 `***` 脱敏标记 | 新增 AES-256-GCM 机密变量 | 轮换或更新机密变量密文 | 删除机密环境变量 |
+| `Deployments` | 查看部署历史与 JSONL 构建日志 | 触发构建、重新部署或快速回滚 | 锁定（Pin）或解锁发布版本 | 清理历史归档部署记录 |
+| `Domains` | 查看 Pingora 路由与证书状态 | 绑定自定义域名并申请 ACME 证书 | 切换强制 HTTPS 或上游端口 | 解绑并移除域名路由 |
+| `Servers` | 查看 SSH 节点在线状态与指标 | 接入远程 SSH 节点（TOFU 锁定） | 更新节点标签、端口或 PTY 开关 | 移除受管远程服务器 |
+| `Databases` | 查看托管数据库状态与连接信息 | 交付 PostgreSQL/MySQL/Redis | 调整规格或轮换内部数据库密码 | 销毁托管数据库实例 |
+| `Backups` | 查看备份计划与历史恢复记录 | 手动触发 S3 立即备份或恢复演练 | 修改备份保留周期与调度 Cron | 删除备份策略或远端快照 |
+| `Audit` | 检索全链路审计日志（`AuditRead`） | *（仅内核自动写入）* | *（不可篡改）* | *（不可删除）* |
+
+<Aside type="note" title="机密凭据在 API 边界严格“只写不读”">
+  即便拥有 `SecretsRead` 与 `SecretsWrite` 权限的管理员，也无法通过任何 REST 接口或 MCP 工具回读已保存的明文密钥。所有敏感字段在 Turso 内均以 **AES-256-GCM** 静态加密存储，接口层统一仅返回 `***` 掩码或 `has_secret: true` 布尔标识。
+</Aside>
+
+### 内置角色预设
+
+| 内置角色 | 适用人群与场景 | 权限边界说明 |
+| :--- | :--- | :--- |
+| **Owner（所有者）** | 首次初始化的根管理员 | 拥有工作区最高权限，涵盖成员管理、主安全策略、SSH 宿主机解绑及全局 API Key 吊销。 |
+| **Admin（平台管理员）** | 基础设施负责人 / SRE | 拥有项目、SSH 节点池、域名证书、托管数据库与 S3 备份的完整 `Read`/`Create`/`Write`/`Delete` 权限。 |
+| **Developer（研发工程师）** | 业务应用开发者 | 严格限定在已授权的 `project_id` 范围内：可执行部署、回滚、绑域与更新环境变量，但无权触碰宿主机级 `ServersDelete`。 |
+| **MCP Operator（AI 协同令牌）** | Claude Code / Cursor / CI 流水线 | 限定单一项目的受限令牌：组合 `*Read` 巡检权限与受控的 `DeploymentsCreate`（可叠加 [MCP 人工审批门禁](/zh/docs/ai-mcp/tools-and-approvals/)）。 |
+| **Auditor（安全审计员）** | 合规审计与只读观察员 | 具备跨项目 `*Read` 与 `AuditRead` 只读视野，完全禁止任何写操作或开启容器交互式 PTY 终端。 |
+
+## 项目级受限 API Key
+
+在配置 GitHub Actions / GitLab CI 自动发布或连接 AI 编程助手时，切勿共用管理员登录密码。Web.Casa 2.0 原生提供**项目级受限 API Key**：
+
+1. **显式限定项目范围与有效期**：每枚令牌均可绑定至单个 `project_id`（或指定项目白名单）、勾选最小必需的 `{Domain}{Action}` 权限子集，并强制设置基于 ISO 8601 UTC（`Z` 后缀）的过期时间。
+2. **仅在签发瞬间明文展示一次**：创建令牌时，明文凭证（如 `wc_live_...`）仅通过带 `Cache-Control: no-store` 响应头的单次响应返回一次，Turso 数据库内仅持久化不可逆哈希摘要与标识前缀。
+3. **秒级吊销**：在控制台删除或吊销任意 API Key 后，所有正在使用该令牌的 REST 与 MCP 请求将立即返回 `401/403`，并同步记入 `DELETE` 审计日志。
+
+```bash
+# 使用限定单项目范围的 API Key 分页查询最近 20 条部署记录
+curl -fsS http://127.0.0.1:3000/api/v1/projects/proj_01J9X/deployments?limit=20 \
+  -H "Authorization: Bearer wc_live_example_scoped_token"
+```
+
+所有列表接口默认执行受界分页（默认 `limit=20`，上限 `100`，统一按 `created_at DESC` 降序排列），所有时间字段均采用带 `Z` 后缀的标准 ISO 8601 UTC 格式。
+
+## 全链路结构化审计日志（Turso + JSONL）
+
+通过 Atelier 界面、REST API、CLI 或 MCP 端点触发的每一次状态变更（`CREATE`、`UPDATE`、`DELETE`），都会在嵌入式 Turso 中写入不可篡改的结构化审计记录，并可同步以 JSONL 格式落盘至 `/var/lib/webcasa/logs/` 供外部日志分析系统采集。
+
+```json
+{
+  "timestamp": "2026-04-15T09:42:18.412Z",
+  "event_id": "aud_01J9X9K4R2M8P",
+  "action": "DeploymentsWrite",
+  "operation": "UPDATE",
+  "actor": {
+    "type": "api_key",
+    "id": "key_01J9X1A",
+    "prefix": "wc_live_7f3a"
+  },
+  "scope": {
+    "project_id": "proj_01J9X",
+    "environment": "production",
+    "resource_id": "dep_01J9X8Z"
+  },
+  "changes": {
+    "pinned": { "from": false, "to": true },
+    "secret_env_updated": "***"
+  },
+  "client_ip": "127.0.0.1"
+}
+```
+
+<CardGrid>
+  <Card title="审计日志零明文泄露" icon="warning">
+    所有环境变量密文、新签发的 API Token、SSH 私钥与 S3 密钥在进入审计序列化器前均被彻底剥离并替换为 `***`，确保日志外发至第三方审计平台依然绝对安全。
+  </Card>
+  <Card title="可追溯的责任归因" icon="approve-check-circle">
+    每条记录精确区分人工会话操作、CI API Key 触发或 MCP AI 工具调用，让生产环境的每一次发布、绑域与版本回滚都有据可查。
+  </Card>
+</CardGrid>
+
+## 下一步阅读
+
+- 将应用部署至隔离环境：[静态站点托管](/zh/docs/deployments/static-sites/)、[Git 仓库与 Dockerfile 构建](/zh/docs/deployments/git-and-dockerfile/) 或 [Docker Compose 多服务编排](/zh/docs/deployments/docker-compose/)。
+- 为 AI 运维代理配置受限令牌与高危动作审批：[MCP 工具集与人工审批门禁](/zh/docs/ai-mcp/tools-and-approvals/)。
+- 核查生产环境访问控制清单：[安全基线与日常加固](/zh/docs/operations/security-hardening/)。

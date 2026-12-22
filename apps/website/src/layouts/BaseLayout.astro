@@ -1,0 +1,156 @@
+---
+import '@fontsource-variable/geist';
+import '@fontsource-variable/geist-mono';
+import '@fontsource-variable/newsreader';
+import '@/styles/global.css';
+
+import { SITE_META, type FaqItem, type Locale } from '@/data/site-content';
+
+export interface BreadcrumbItem {
+  name: string;
+  path: string;
+}
+
+interface Props {
+  locale: Locale;
+  title: string;
+  description: string;
+  canonicalPath: string;
+  breadcrumbs?: BreadcrumbItem[];
+  faqItems?: FaqItem[];
+  extraSchemas?: Record<string, unknown>[];
+  includeSoftwareSchema?: boolean;
+  noindex?: boolean;
+}
+
+const {
+  locale,
+  title,
+  description,
+  canonicalPath,
+  breadcrumbs = [],
+  faqItems = [],
+  extraSchemas = [],
+  includeSoftwareSchema = false,
+  noindex = false,
+} = Astro.props;
+
+const htmlLang = locale === 'zh' ? 'zh-CN' : 'en';
+const normalizedPath = canonicalPath.endsWith('/') ? canonicalPath : `${canonicalPath}/`;
+const canonicalUrl = new URL(normalizedPath, SITE_META.url).toString();
+
+const isLocalizedPath = /^\/(en|zh)\//.test(normalizedPath);
+const enUrl = isLocalizedPath
+  ? new URL(normalizedPath.replace(/^\/(en|zh)\//, '/en/'), SITE_META.url).toString()
+  : null;
+const zhUrl = isLocalizedPath
+  ? new URL(normalizedPath.replace(/^\/(en|zh)\//, '/zh/'), SITE_META.url).toString()
+  : null;
+
+const schemas: Record<string, unknown>[] = [];
+
+if (includeSoftwareSchema) {
+  schemas.push({
+    '@context': 'https://schema.org',
+    '@type': 'SoftwareApplication',
+    name: 'Web.Casa 2.0',
+    applicationCategory: 'DeveloperApplication',
+    operatingSystem: 'Linux (Ubuntu 24.04+, Debian 13+, x86_64 & aarch64)',
+    softwareVersion: SITE_META.releaseTag,
+    license: 'https://opensource.org/licenses/MIT',
+    url: canonicalUrl,
+    downloadUrl: SITE_META.releaseUrl,
+    description,
+    offers: {
+      '@type': 'Offer',
+      price: '0',
+      priceCurrency: 'USD',
+    },
+  });
+}
+
+if (breadcrumbs.length > 0) {
+  schemas.push({
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: breadcrumbs.map((b, idx) => ({
+      '@type': 'ListItem',
+      position: idx + 1,
+      name: b.name,
+      item: new URL(b.path.endsWith('/') ? b.path : `${b.path}/`, SITE_META.url).toString(),
+    })),
+  });
+}
+
+if (faqItems.length > 0) {
+  schemas.push({
+    '@context': 'https://schema.org',
+    '@type': 'FAQPage',
+    mainEntity: faqItems.map((item) => ({
+      '@type': 'Question',
+      name: item.q,
+      acceptedAnswer: {
+        '@type': 'Answer',
+        text: item.a,
+      },
+    })),
+  });
+}
+
+for (const extra of extraSchemas) {
+  schemas.push(extra);
+}
+
+function safeJsonLd(value: Record<string, unknown>): string {
+  return JSON.stringify(value).replace(/</g, '\\u003c');
+}
+---
+
+<!doctype html>
+<html lang={htmlLang}>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <meta name="theme-color" content="#F7F8FA" />
+    <meta name="generator" content={Astro.generator} />
+    {noindex && <meta name="robots" content="noindex, follow" />}
+
+    <link rel="icon" type="image/svg+xml" href="/webcasa-icon.svg" />
+    <link rel="icon" type="image/svg+xml" media="(prefers-color-scheme: dark)" href="/webcasa-icon-dark.svg" />
+    <link rel="canonical" href={canonicalUrl} />
+    {enUrl && zhUrl && (
+      <>
+        <link rel="alternate" hreflang="en" href={enUrl} />
+        <link rel="alternate" hreflang="zh-CN" href={zhUrl} />
+        <link rel="alternate" hreflang="x-default" href={enUrl} />
+      </>
+    )}
+    <link rel="alternate" type="text/plain" href="/llms.txt" title="Web.Casa LLMs Index" />
+
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Web.Casa" />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={canonicalUrl} />
+    <meta property="og:locale" content={locale === 'zh' ? 'zh_CN' : 'en_US'} />
+    <meta property="og:image" content={`${SITE_META.url}/og-cover.png`} />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content={title} />
+    <meta name="twitter:description" content={description} />
+    <meta name="twitter:image" content={`${SITE_META.url}/og-cover.png`} />
+
+    {schemas.map((schema) => (
+      <script type="application/ld+json" set:html={safeJsonLd(schema)} />
+    ))}
+
+    <slot name="head" />
+  </head>
+  <body class="min-h-[100dvh] bg-[#F7F8FA] font-geist text-[#15171C] selection:bg-[#3B5BFD] selection:text-white">
+    <slot />
+  </body>
+</html>

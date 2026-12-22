@@ -1,0 +1,172 @@
+---
+title: Pingora Edge Gateway & Routing
+description: "Architecture and configuration guide for Web.Casa's embedded Cloudflare Pingora proxy: 4.2 ms lock-free ArcSwap route updates, upstream pooling, SSE/WebSocket streaming, HTTP/2 & HTTP/3, HSTS, and IP Shield rate limiting."
+---
+
+import { Aside, Badge, Card, CardGrid, LinkCard, Steps, TabItem, Tabs } from '@astrojs/starlight/components';
+
+Traditional self-hosted PaaS platforms run a separate Traefik, Nginx, or Caddy container alongside the control plane. Every time you deploy a container or add a domain, the control plane serializes configuration files to disk or polls the Docker socket, forcing proxy worker reloads that spike memory and risk dropping long-lived connections.
+
+Web.Casa 2.0 compiles **Cloudflare Pingora** directly into the single Rust executable. The edge proxy and the deployment orchestrator share one memory-safe process space while keeping the data plane strictly non-blocking and lock-free.
+
+<CardGrid>
+  <Card title="~4.2 ms Lock-Free Cutovers" icon="rocket">
+    Routes swap in memory via `ArcSwap` atomic pointers (`CachedPeerTable`) with zero file generation, zero worker restarts, and zero dropped requests.
+  </Card>
+  <Card title="Zero DB / Lock Hot Path" icon="approve-check-circle">
+    Per-request forwarding never touches Turso, disk I/O, or a `Mutex`/`RwLock`, sustaining high request throughput even on a 1 vCPU / 2 GB VPS.
+  </Card>
+  <Card title="Native AI SSE & WebSockets" icon="random">
+    Streams Server-Sent Events (`text/event-stream`), WebSockets, and HTTP/2 frames without intermediate response buffering delays.
+  </Card>
+  <Card title="Per-Route Shield & Rate Limits" icon="shield">
+    Enforce sharded atomic rate limits, CIDR IP allow/deny lists, HSTS, and custom security headers per domain or path prefix.
+  </Card>
+</CardGrid>
+
+## Lock-Free `ArcSwap` Hot-Path Architecture
+
+In Web.Casa 2.0, the Pingora data plane is engineered for deterministic latency under heavy load:
+
+1. **Immutable Snapshot Table (`CachedPeerTable`)**: All active hostnames, wildcard domain trees, TLS certificate chains, static root paths, upstream socket pools, and rate-limit policies live inside an immutable in-memory snapshot structure.
+2. **Wait-Free Per-Request Reads**: Each incoming HTTP/HTTPS request loads an `Arc` pointer from `ArcSwap<CachedPeerTable>` using a single CPU atomic load instruction. Even at tens of thousands of requests per second, reader threads never contend on locks or wait on control-plane database writes.
+3. **~4.2 ms Atomic Deployment Swap**: When a new container passes its [readiness healthcheck](/en/docs/deployments/git-and-dockerfile/) (or when the [60-second SSH watchdog](/en/docs/ssh-fleet/lifecycle-and-pty/) detects a dynamic port shift on a remote host), the control plane builds a fresh `CachedPeerTable` snapshot in the background and swaps the root pointer atomically in approximately **4.2 milliseconds**.
+4. **Zero Dropped TCP/TLS Streams**: Requests already in flight continue using their previous `Arc` reference until completion while newly arriving requests immediately route to the new upstream.
+
+## Unified Upstream Targets
+
+A single domain or path prefix in Pingora can route transparently to any Web.Casa workload kind:
+
+| Upstream Kind | Target Resolution | Network Path |
+| :--- | :--- | :--- |
+| **Static Release (`ProjectType::Static`)** | Direct disk file descriptor via atomic `current` symlink | Served in-process by Pingora's zero-container static handler ([Static Sites](/en/docs/deployments/static-sites/)) |
+| **Local Container / Compose Ingress** | `127.0.0.1:<ephemeral_port>` | Loopback TCP pool; application port is never exposed on `0.0.0.0` |
+| **Remote Agentless SSH Workload** | `<ssh_host_private_or_public_ip>:<mapped_port>` | Pooled TCP/TLS upstream reconciled automatically every 60s by the `russh` port-drift monitor |
+
+## Upstream Connection Pooling & Keepalive Reuse
+
+Opening a brand-new TCP connection to your backend container on every incoming HTTP request wastes kernel ephemeral ports (`TIME_WAIT` exhaustion) and adds latency. Pingora maintains **per-upstream asynchronous connection pools** out of the box:
+
+- **Idle Keepalive Reuse**: Warm HTTP/1.1 and HTTP/2 upstream sockets stay pooled across visitor requests so backend Node.js, Go, Python, and Rust servers avoid repeated socket handshakes.
+- **Fast Stale-Socket Eviction**: If an upstream container closes an idle keepalive connection simultaneously, Pingora transparently retries idempotent requests on a fresh socket before returning any error to the visitor.
+- **Bounded Connect & Read Deadlines**: Connect timeouts prevent hung backends from tying up edge worker threads, returning a structured RFC 7807 gateway diagnostic page instead of hanging indefinitely.
+
+## Streaming First: WebSockets & AI Server-Sent Events (SSE)
+
+Modern AI chat interfaces, MCP endpoints, collaborative editors, and live log dashboards depend on unbuffered token-by-token streaming. Many Nginx-based panels buffer upstream responses in 4 KB to 64 KB chunks by default, causing LLM token streams to freeze for seconds before appearing all at once.
+
+Pingora handles streaming protocols natively with zero configuration hacks:
+
+- **Server-Sent Events (`Content-Type: text/event-stream`)**: Flushes upstream chunks immediately to the client socket as soon as bytes arrive from your container, disabling response compression buffering on event streams automatically.
+- **WebSocket Upgrades (`101 Switching Protocols`)**: Validates `Connection: Upgrade` and `Upgrade: websocket` headers cleanly, switching into full-duplex bidirectional frame forwarding with configurable idle timeouts.
+- **gRPC & Full-Duplex HTTP/2**: Preserves trailers and multiplexed streams end-to-end when the upstream service speaks HTTP/2 (`h2c` or `h2`).
+
+```bash
+# Verify unbuffered Server-Sent Events streaming through Pingora
+curl -N -H "Accept: text/event-stream" https://api.example.com/v1/chat/stream
+```
+
+## HTTP/2, TLS 1.3 & Optional HTTP/3 (QUIC)
+
+Every HTTPS domain hosted on Web.Casa negotiates modern transport protocols automatically via ALPN during the TLS handshake:
+
+- **HTTP/2 Enabled by Default**: Multiplexes concurrent asset, API, and chunk requests over a single TLS connection with HPACK header compression.
+- **Modern TLS 1.2 / 1.3 Cipher Suites**: Prioritizes AEAD cipher suites (`TLS_AES_128_GCM_SHA256`, `TLS_AES_256_GCM_SHA384`, `TLS_CHACHA20_POLY1305_SHA256`) with zero-downtime SNI certificate selection from memory.
+- **Optional HTTP/3 (QUIC)**: On UDP-enabled edge hosts (port `443/udp` open in your firewall), enable HTTP/3 listener support in Platform Network Settings so Pingora advertises `Alt-Svc: h3=":443"; ma=86400` for faster connection establishment on high-packet-loss mobile networks.
+
+## Custom Response Headers, HSTS & Redirects
+
+You can attach HTTP policy rules directly at the Pingora edge without editing application code or bundling middleware inside every microservice.
+
+<Tabs>
+  <TabItem label="HSTS & Security Headers">
+    Enable **Strict-Transport-Security (HSTS)** and hardened browser security headers with one toggle per domain, or customize individual header values:
+
+    ```http
+    Strict-Transport-Security: max-age=63072000; includeSubDomains; preload
+    X-Content-Type-Options: nosniff
+    X-Frame-Options: SAMEORIGIN
+    Referrer-Policy: strict-origin-when-cross-origin
+    Permissions-Policy: camera=(), microphone=(), geolocation=()
+    ```
+
+    <Aside type="caution" title="Verify TLS before enabling HSTS preload">
+      Only enable `includeSubDomains; preload` after confirming that every subdomain under `example.com` has a valid certificate (or a [Wildcard DNS-01 Certificate](/en/docs/networking/tls-and-wildcards/)). Browsers cache HSTS policies for up to two years.
+    </Aside>
+  </TabItem>
+
+  <TabItem label="HTTPS & Canonical Redirects">
+    - **Automatic HTTP to HTTPS (`308 Permanent Redirect`)**: Port `80` intercepts `/.well-known/acme-challenge/*` tokens for automated Let's Encrypt renewals and redirects all other traffic cleanly to `https://`, preserving HTTP method and request body.
+    - **Apex / `www` Canonicalization**: Designate `example.com` or `www.example.com` as primary in the **Domains** view so secondary hostnames issue instant edge `301`/`308` redirects before hitting your application container.
+  </TabItem>
+
+  <TabItem label="CORS & Custom Headers">
+    Add, set, or strip response headers per route rule (for example exposing custom API rate-limit headers or removing upstream `X-Powered-By` headers):
+
+    ```json
+    {
+      "route_prefix": "/api/",
+      "set_response_headers": {
+        "X-Robots-Tag": "noindex, nofollow",
+        "Cache-Control": "no-store"
+      },
+      "remove_response_headers": [
+        "X-Powered-By"
+      ]
+    }
+    ```
+  </TabItem>
+</Tabs>
+
+## Per-Route Rate Limiting & IP Shield Rules
+
+Because Pingora sits in front of every static site, Dockerfile service, and Compose stack, Web.Casa enforces traffic protection before malicious bursts ever reach your application runtime or database pool.
+
+### Sharded Lock-Free Rate Limiting
+
+Rate limiters run on sharded atomic counters keyed by verified client IP subnet (`/32` for IPv4, `/64` for IPv6) and route rule ID:
+
+- Configure **Requests per Second (RPS)** and **Burst Allowance** independently for sensitive paths (such as `/api/auth/login` at `5 req/s` burst `10`) vs. general application routes (`100 req/s` burst `200`).
+- Excess requests receive an immediate `429 Too Many Requests` response with a standard `Retry-After` header at the Pingora edge, consuming zero backend container memory.
+
+### IP Shield & Route Access Protection
+
+Under **Project -> Domains & Routing -> Route Protection**, operators can layer defense-in-depth rules onto any hostname or path prefix:
+
+| Shield Rule | Enforcement Behavior | Common Use Case |
+| :--- | :--- | :--- |
+| **CIDR Allowlist** | Permits listed IPv4/IPv6 CIDR blocks (e.g. `203.0.113.0/24`, WireGuard/Tailscale subnets) and returns `403 Forbidden` to all others | Internal staging environments, admin backoffices, metrics endpoints |
+| **IP / Subnet Blocklist** | Drops abusive scraper IPs and known hostile subnets at the edge prior to upstream proxy dispatch | Mitigating credential-stuffing or layer-7 scraping waves |
+| **Edge Basic / Gate Auth** | Requires HTTP credentials or session verification at Pingora before forwarding to the container | Password-protecting client preview deployments (`pr-42.apps.example.com`) |
+
+### Trusted Proxy Boundaries (`X-Forwarded-For`)
+
+Blindly trusting incoming `X-Forwarded-For` or `CF-Connecting-IP` headers allows anyone on the internet to spoof their IP address and bypass rate limits or IP allowlists. Web.Casa rejects forwarded IP headers from untrusted peers by default:
+
+- **Direct Edge Exposure**: Pingora overwrites `X-Forwarded-For` and `X-Real-IP` with the actual TCP peer IP address and sets `X-Forwarded-Proto: https`.
+- **Behind Cloudflare or Upstream Load Balancers**: Explicitly declare trusted proxy CIDR ranges in **Platform Settings -> Network & Trusted Proxies** so Pingora extracts the true visitor IP safely only when the TCP connection originates from a verified proxy range.
+
+## Next Steps
+
+<CardGrid>
+  <LinkCard
+    title="Automatic HTTPS & Wildcard DNS-01"
+    description="Configure Let's Encrypt HTTP-01, Staging preflight checks, and encrypted DNS-01 wildcard certificates."
+    href="/en/docs/networking/tls-and-wildcards/"
+  />
+  <LinkCard
+    title="Zero-Container Static Sites"
+    description="Deliver frontend bundles directly out of Pingora's embedded static file pipeline."
+    href="/en/docs/deployments/static-sites/"
+  />
+  <LinkCard
+    title="Security Hardening Guide"
+    description="Configure trusted proxy CIDRs, loopback console bindings, and firewall postures."
+    href="/en/docs/operations/security-hardening/"
+  />
+  <LinkCard
+    title="Architecture & Single-Binary Core"
+    description="See how Pingora, Turso WAL, russh, and /mcp fit together inside 62 MB idle RAM."
+    href="/en/docs/concepts/architecture/"
+  />
+</CardGrid>

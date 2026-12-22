@@ -1,0 +1,213 @@
+---
+title: 无 Agent SSH 接入与两阶段 TOFU 指纹锁定
+description: 通过纯 Rust russh 引擎将任意 Linux Docker 节点接入 Web.Casa 2.0，远端零守护进程植入，配合专用 ED25519 密钥与两阶段首次信任（TOFU）指纹锁定彻底阻断中间人攻击。
+sidebar:
+  order: 1
+---
+
+import {
+  Aside,
+  Badge,
+  Card,
+  CardGrid,
+  LinkCard,
+  Steps,
+  TabItem,
+  Tabs,
+} from '@astrojs/starlight/components';
+
+Web.Casa 2.0 支持跨多台 Linux 服务器横向扩展容器编排，无需在工作节点安装任何常驻 Agent、无需组建复杂的 Docker Swarm 集群，也不依赖额外的组网守护进程。控制面单二进制直接内置纯 Rust 实现的 `russh` 协议栈，通过标准 OpenSSH 纳管远端主机，并结合**两阶段首次信任（Two-Stage TOFU）主机公钥锁定**与 **AES-256-GCM 静态加密**保障凭据安全。
+
+![Web.Casa 2.0 无 Agent SSH 服务器管理控制台](/product/ssh-servers-zh-light.webp)
+
+## 为什么纯 Rust `russh` 优于远端 Agent 架构
+
+传统开源多机 PaaS 通常要求在每台工作节点部署专属 Agent 二进制或常驻 Sidecar 容器。随着节点增加，Agent 不仅在小规格 VPS 上额外消耗 80 MB 至 250 MB 常驻内存，还极易在系统升级或版本迭代时出现控制面与 Agent 协议失步、证书过期断联或额外监听端口暴露面扩大等隐患。
+
+<CardGrid>
+  <Card title="0 MB 远端守护进程开销" icon="rocket">
+    目标工作节点只需运行标准 `sshd` 与 Docker Engine（含 `docker compose` v2 插件），不植入任何 Web.Casa 二进制、定时任务或轮询守护进程。
+  </Card>
+  <Card title="纯 Rust 内存安全协议栈" icon="shield">
+    `crates/webcasa-ssh` 直接在进程内驱动 `russh` 建立加密通道，绝不调用外部 `/usr/bin/ssh` 子进程，从根源消除命令行参数注入与临时 `known_hosts` 竞态风险。
+  </Card>
+  <Card title="内置 SSRF 与内网边界防护" icon="warning">
+    发起任何 TCP 连接前均经过严格的目标地址策略校验，自动拦截云厂商元数据地址（`169.254.169.254`）、链路本地网段与未授权回环探测。
+  </Card>
+  <Card title="AES-256-GCM 落盘与内存清零" icon="approve-check-circle">
+    SSH 私钥与密码短语通过 `EncryptionService` 进行 AES-256-GCM 静态加密后存入嵌入式 Turso；运行时明文全程包裹在 `Zeroizing` 内存缓冲区中，用完即刻擦除。
+  </Card>
+</CardGrid>
+
+### 目标工作节点基线要求
+
+在接入远端 Linux 服务器（以下以 `203.0.113.25` 为例）前，请确认目标机器满足以下三项基础环境要求：
+
+| 检查项 | 推荐生产基线 | 终端核验命令 |
+| :--- | :--- | :--- |
+| **Linux 发行版** | Ubuntu 22.04 / 24.04 LTS、Debian 12 / 13、Rocky / AlmaLinux 9 | `uname -mrs` |
+| **OpenSSH 服务** | OpenSSH 8.4+，监听 TCP `22`（或自定义端口）并开启公钥认证 `PubkeyAuthentication yes` | `sshd -V` |
+| **容器运行时** | Docker Engine 24.0+ 及 Docker Compose v2 插件 | `docker compose version` |
+
+---
+
+## 准备最小权限专用 SSH 运维账号
+
+Web.Casa **不需要**远端服务器开启 `root` SSH 登录。生产环境建议在工作节点创建专用部署账号（例如 `webcasa-ops`），并仅允许专用 `ed25519` 密钥对从控制面 IP 登录。
+
+<Aside type="caution" title="理解 Docker 用户组的权限边界">
+  在 Linux 主机上，将用户加入 `docker` 组意味着该账号可以通过容器挂载宿主机目录，在安全边界上等价于该工作节点的宿主机最高权限。请将工作节点专用于受控容器业务负载，关闭 `sshd_config` 密码登录，且切勿将个人笔记本日常使用的 SSH 私钥复用于自动化控制面。
+</Aside>
+
+<Steps>
+1. **在本地运维终端生成控制面专用 `ed25519` 密钥对**
+
+   为 Web.Casa 控制面生成独立的 `ed25519` 密钥对，用于连接工作节点 `203.0.113.25`：
+
+   ```bash
+   ssh-keygen -t ed25519 -a 100 -C "webcasa-control-plane@example.com" -f ~/.ssh/webcasa_worker_ed25519
+   ```
+
+2. **在远端工作节点（`203.0.113.25`）创建专用账号与隔离工作根目录**
+
+   登录目标工作节点，创建 `webcasa-ops` 用户并加入 `docker` 组，同时初始化远端部署编排目录 `/var/lib/webcasa-remote`：
+
+   ```bash
+   sudo useradd -m -s /bin/bash -G docker webcasa-ops
+   sudo install -d -m 0700 -o webcasa-ops -g webcasa-ops /home/webcasa-ops/.ssh
+   sudo install -d -m 0750 -o webcasa-ops -g webcasa-ops /var/lib/webcasa-remote
+   ```
+
+3. **写入公钥并限制仅允许控制面源 IP 登录**
+
+   将公钥写入 `/home/webcasa-ops/.ssh/authorized_keys`，推荐附带 `from="203.0.113.10"`（替换为你的 Web.Casa 控制面公网或内网 IP）以收紧来源白名单：
+
+   ```bash
+   echo 'from="203.0.113.10",no-agent-forwarding,no-X11-forwarding ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExamplePublicKeyPayloadHere webcasa-control-plane@example.com' \
+     | sudo tee /home/webcasa-ops/.ssh/authorized_keys >/dev/null
+   sudo chown webcasa-ops:webcasa-ops /home/webcasa-ops/.ssh/authorized_keys
+   sudo chmod 0600 /home/webcasa-ops/.ssh/authorized_keys
+   ```
+
+4. **在工作节点本地获取带外主机公钥 SHA-256 指纹**
+
+   在 `203.0.113.25` 本机执行以下命令并记录输出的 `SHA256:...` 摘要，以便在第一阶段探测时做人工交叉比对：
+
+   ```bash
+   ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub -E sha256
+   # 示例输出：
+   # 256 SHA256:47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU root@worker-01 (ED25519)
+   ```
+</Steps>
+
+---
+
+## 两阶段 TOFU（首次信任）主机指纹锁定流程
+
+如果在首次接入未知服务器时，同一个请求既盲目信任远端返回的公钥、又立刻发送私钥签名或密码，一旦首连链路遭遇主动中间人（MITM）劫持，凭据或会话便会直接泄露。Web.Casa 2.0 将 SSH 节点接入严格拆分为两个密码学隔离阶段。
+
+### 第一阶段：免凭据主机公钥探测（Stage 1 Probe）
+
+在第一阶段，Web.Casa 仅向 `203.0.113.25:22` 发起底层 SSH 传输层握手，读取服务端声明的主机公钥（优先协商 `ssh-ed25519`，兼容 `ecdsa-sha2-nistp256` 与 `rsa-sha2-512`），计算标准 `SHA256:...` 指纹后**立即主动断开连接，绝不发送任何用户名、私钥签名或口令**。
+
+- **零凭据暴露风险**：即便网络路径中存在窃听或伪造节点，探测阶段也不会提交任何认证机密。
+- **强制人类会话门禁**：`/api/ssh-servers/probe-host-key` 接口内置 `require_human_caller` 校验，严禁 MCP AI 令牌自行探测或静默信任陌生主机。
+
+### 第二阶段：密码学指纹绑定与静态加密持久化（Stage 2 Pinning）
+
+管理员核对控制台展示的 `SHA256:...` 指纹与工作节点本地 `ssh-keygen -lf` 输出完全一致后，进入第二阶段：
+
+1. **锁定指纹下的连通性预检**（`/api/ssh-servers/test-connection`）：Web.Casa 携带管理员确认的 `expected_host_key_fingerprint` 重新建连；若远端公钥与预期指纹存在哪怕 1 比特差异，握手将在认证前直接中止。指纹匹配后，系统才会验证 `ed25519` 私钥认证及远端 Docker 引擎可用性。
+2. **指纹落库锁定与私钥 AES-256-GCM 加密**（`/api/ssh-servers`）：验证通过后，控制面将 `host_key_algorithm` 与 `host_key_fingerprint` 持久化写入嵌入式 Turso（`webcasa.db`），同时对私钥及口令短语执行 AES-256-GCM 加密存储。
+3. **只写脱敏 API 契约**：后续任何 `GET /api/ssh-servers` 或 `GET /api/ssh-servers/{id}` 响应均不会回传私钥明文或密文，仅返回 `has_credential: true` 布尔标识与审计元数据。
+
+<Tabs>
+  <TabItem label="Web 控制台向导">
+    <Steps>
+    1. 在 Web.Casa 控制台左侧导航进入 **基础设施 -> SSH 服务器**，点击 **添加 SSH 服务器**。
+    2. 填写节点名称（如 `eu-worker-01`）、主机 IP（`203.0.113.25`）、SSH 端口（`22`）及登录用户名（`webcasa-ops`）。
+    3. 点击 **探测主机指纹（Probe Host Key）**，界面卡片将展示协商出的公钥算法（`ssh-ed25519`）与 `SHA256:47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU` 指纹。
+    4. 与你在 `203.0.113.25` 终端获取的带外指纹核对无误后，勾选 **确认并锁定该主机公钥指纹**。
+    5. 认证方式选择 **ED25519 / PEM 私钥**，粘贴 `~/.ssh/webcasa_worker_ed25519` 私钥内容（若设置了口令短语一并填入），点击 **测试连接**。
+    6. 确认检测结果返回 `reachable: true`、`host_key_matched: true` 且 `auth_ok: true` 后，点击 **保存服务器** 完成纳管。
+    </Steps>
+  </TabItem>
+  <TabItem label="REST API (curl)">
+    ```bash
+    # 第一阶段：零凭据探测远端 SSH 主机公钥指纹
+    curl -fsS -X POST http://127.0.0.1:3000/api/ssh-servers/probe-host-key \
+      -H "Authorization: Bearer $WC_ADMIN_SESSION_TOKEN" \
+      -H "Content-Type: application/json" \
+      -d '{
+        "host": "203.0.113.25",
+        "port": 22
+      }'
+    # 响应示例：
+    # {
+    #   "host": "203.0.113.25",
+    #   "port": 22,
+    #   "host_key_algorithm": "ssh-ed25519",
+    #   "host_key_fingerprint": "SHA256:47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU"
+    # }
+
+    # 第二阶段 A：绑定预期 SHA-256 指纹执行认证与连通性测试
+    curl -fsS -X POST http://127.0.0.1:3000/api/ssh-servers/test-connection \
+      -H "Authorization: Bearer $WC_ADMIN_SESSION_TOKEN" \
+      -H "Content-Type: application/json" \
+      -d "{
+        \"host\": \"203.0.113.25\",
+        \"port\": 22,
+        \"username\": \"webcasa-ops\",
+        \"auth_type\": \"private_key\",
+        \"credential\": $(jq -Rs . < ~/.ssh/webcasa_worker_ed25519),
+        \"expected_host_key_fingerprint\": \"SHA256:47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU\"
+      }"
+
+    # 第二阶段 B：正式保存节点（私钥以 AES-256-GCM 静态加密落盘）
+    curl -fsS -X POST http://127.0.0.1:3000/api/ssh-servers \
+      -H "Authorization: Bearer $WC_ADMIN_SESSION_TOKEN" \
+      -H "Content-Type: application/json" \
+      -d "{
+        \"name\": \"eu-worker-01\",
+        \"host\": \"203.0.113.25\",
+        \"port\": 22,
+        \"username\": \"webcasa-ops\",
+        \"auth_type\": \"private_key\",
+        \"credential\": $(jq -Rs . < ~/.ssh/webcasa_worker_ed25519),
+        \"host_key_algorithm\": \"ssh-ed25519\",
+        \"host_key_fingerprint\": \"SHA256:47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU\"
+      }"
+    ```
+  </TabItem>
+</Tabs>
+
+---
+
+## 运行时防中间人拦截与安全审计
+
+节点完成注册后，Web.Casa 对 `eu-worker-01` 发起的**每一次**后续通信，包括远端 Compose 部署、60 秒周期健康巡检、MCP 只读资源诊断以及浏览器容器 PTY 交互终端，都会在密钥交换阶段强制校验证书指纹与 Turso 数据库中的 `host_key_fingerprint` 是否严格一致。
+
+一旦检测到链路遭受中间人劫持，或目标机器重装系统后 `/etc/ssh/ssh_host_ed25519_key` 发生变化：
+
+1. `russh` 在握手回调阶段立即阻断连接（`host_key_matched: false`），绝不向下发送任何认证签名或部署指令。
+2. 控制台将该节点标记为 **主机指纹不匹配（Host Key Mismatch）**，并同步推送高优告警至顶部 **行动中心（Action Center）**。
+3. 审计日志写入不可篡改的 `SSH_HOST_KEY_MISMATCH` 记录，完整留存预期指纹与实际观测到的异常指纹。
+
+<Aside type="tip" title="服务器合法重装后的指纹轮换">
+  如果你主动重装了某台工作节点的操作系统，需要在保留既有项目绑定关系的前提下更新其主机公钥指纹，请参阅 [节点生命周期、删除影响预检与浏览器容器 PTY](/zh/docs/ssh-fleet/lifecycle-and-pty/) 中的安全指纹轮换指南。
+</Aside>
+
+## 下一步阅读
+
+<CardGrid>
+  <LinkCard
+    title="远端 SSH 部署与动态端口漂移自愈"
+    description="在新建项目时直选远端 SSH 目标主机，了解 0400 服务级密钥隔离机制与 60 秒批量端口漂移 Pingora 热重载。"
+    href="/zh/docs/ssh-fleet/remote-deployments/"
+  />
+  <LinkCard
+    title="节点生命周期、删除预检与浏览器 PTY"
+    description="下线节点前执行事务级 Deletion Preview 防孤儿负载，并在浏览器中安全直连远端容器交互式终端。"
+    href="/zh/docs/ssh-fleet/lifecycle-and-pty/"
+  />
+</CardGrid>

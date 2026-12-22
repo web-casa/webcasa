@@ -1,0 +1,167 @@
+---
+title: Golden Deployment Pinning & Deterministic Restore Plans
+description: Protect known-good releases from automated Docker image garbage collection and inspect full Restore Plan diffs before executing sub-5-second zero-downtime rollbacks.
+---
+
+import { Aside, Badge, Card, CardGrid, LinkCard, Steps, TabItem, Tabs } from '@astrojs/starlight/components';
+
+Production rollbacks on self-hosted servers usually fail for one of two avoidable reasons: automated disk housekeeping pruned the old container image overnight to reclaim SSD space, or clicking "Rollback" blindly overwrote newly added environment secrets and broke port bindings. Web.Casa 2.0 eliminates both failure modes with **Golden Deployment Pinning** and pre-execution **Restore Plan** verification.
+
+![Web.Casa 2.0 Golden Deployment Pinning and Restore Plan Diff](/product/deployments-pin-en-light.webp)
+
+## Why Rollbacks Need Pinning and Pre-Execution Diffs
+
+On lean 20 GB to 80 GB NVMe VPS instances, continuous Git deployments quickly accumulate gigabytes of intermediate layers and superseded container images. Web.Casa runs scheduled artifact housekeeping to keep host disks healthy, while giving operators explicit lifecycle control over which historical releases must remain instantaneously restorable:
+
+<CardGrid>
+  <Card title="GC-Immune Golden Releases" icon="approve-check-circle">
+    Pinning a verified deployment sets an immutable `is_pinned` protection flag on both the deployment record in Turso and its associated Docker image or static build artifact, instructing housekeeping jobs to skip it indefinitely.
+  </Card>
+  <Card title="Deterministic Restore Plan Diff" icon="document">
+    Before any container stops or changes state, Web.Casa computes a typed `Restore Plan` comparing the target release snapshot against your current live environment across image digests, env keys, ports, and workload mode.
+  </Card>
+  <Card title="Rollback Capacity Precheck" icon="setting">
+    Verifies on the target local or remote SSH host that the pinned image digest still exists locally (or is pullable), enough free RAM/disk headroom remains for side-by-side startup, and the workload type supports atomic image rollback.
+  </Card>
+  <Card title="Sub-5-Second Atomic Cutover" icon="rocket">
+    When local cached images are pinned, Web.Casa boots the replacement container directly from local layers, waits for its readiness probe, and hot-swaps Pingora upstream peers in milliseconds with zero dropped connections.
+  </Card>
+</CardGrid>
+
+## Pinning Known-Good Production Releases
+
+Whenever a release passes smoke checks before a major schema migration, traffic campaign, or holiday freeze, mark it as a **Pinned Golden Deployment**.
+
+<Tabs syncKey="pin-workflow">
+  <TabItem label="Web Console">
+    1. Navigate to **Projects -> `{your-project}` -> Deployments**.
+    2. Select the healthy active or historical deployment record (for example, `Deployment #18`).
+    3. Click **Pin Golden Release** in the top action bar.
+    4. A <Badge text="Pinned" variant="tip" /> badge appears next to the commit SHA and image digest, and an audit entry (`deployments.pin`) records your operator identity and timestamp.
+  </TabItem>
+
+  <TabItem label="REST API">
+    Pin or unpin a verified deployment programmatically from your release pipeline using a project-scoped API token with `DeploymentsWrite` permission:
+
+    ```bash
+    # Pin verified golden deployment #18 on project #4
+    curl -fsS -X POST http://127.0.0.1:3000/api/projects/4/deployments/18/pin \
+      -H "Authorization: Bearer wc_mcp_live_xxxxxxxxxxxx"
+
+    # Unpin an older release once superseded by a newer golden baseline
+    curl -fsS -X DELETE http://127.0.0.1:3000/api/projects/4/deployments/18/pin \
+      -H "Authorization: Bearer wc_mcp_live_xxxxxxxxxxxx"
+    ```
+  </TabItem>
+</Tabs>
+
+### How Artifact Garbage Collection Treats Pinned Releases
+
+| Deployment Category | Default Retention Policy | Local Docker Image / Static Bundle Preserved? |
+| :--- | :--- | :--- |
+| **Currently Live Deployment** | Protected automatically while serving traffic | **Always preserved** |
+| **Pinned Golden Deployments** | Protected indefinitely until explicitly unpinned | **Always preserved** (skipped by local & remote SSH pruning) |
+| **Recent Unpinned Releases** | Kept up to the project's configured rollback window (`N` builds) | Preserved while host disk headroom stays within threshold |
+| **Older Unpinned / Failed Builds** | Eligible for scheduled layer and artifact cleanup | Pruned automatically to protect host disk capacity |
+
+<Aside type="tip" title="Recommended pinning hygiene">
+Keep **1 to 3 pinned golden deployments** per production service (typically the current stable baseline plus the prior major release). Unpin obsolete releases from months ago once database migrations make them incompatible, keeping SSD usage lean.
+</Aside>
+
+## Inspecting a Pre-Execution `Restore Plan`
+
+Clicking **Preview Rollback** (or querying the `restore-plan` endpoint) never mutates containers. Instead, Web.Casa performs a read-only transactional inspection across four dimensions:
+
+### What the Restore Plan Validates
+
+1. **Artifact & Image Digest Availability**: Confirms the exact immutable image digest (`sha256:7f4c9b...`) or static asset archive for the target deployment is present on the target Docker host (`local` or remote `russh` node `203.0.113.10`), avoiding surprise registry pull failures during an outage.
+2. **Runtime Environment & Secret Snapshot Diff**: Compares the environment keys captured at target deployment time against the environment currently active in production:
+   - Highlights keys added since `#18`, keys removed, and keys whose secret ciphertext digest changed.
+   - Secret values remain masked (`***`), while structural diffs let you decide whether to restore `#18`'s exact historical runtime snapshot or retain current live secret rotations (for example, a rotated database password).
+3. **Port Binding & Route Compatibility**: Checks container internal listener ports, host ephemeral port mappings, and bound Pingora domains/TLS routes to ensure traffic cutover requires zero DNS or certificate reconfiguration.
+4. **Rollback Capacity & Workload State Machine**: Verifies target host memory/disk headroom for blue-green overlap and validates workload eligibility. If an operator requests an image-level rollback on a workload in an incompatible state (such as a failed build with no produced artifact), Web.Casa rejects the precheck cleanly with an RFC 7807 `400 Bad Request` and leaves **zero orphaned deployment rows** in Turso.
+
+```bash
+# Inspect the typed Restore Plan JSON before confirming rollback
+curl -fsS http://127.0.0.1:3000/api/projects/4/deployments/18/restore-plan \
+  -H "Authorization: Bearer wc_mcp_live_xxxxxxxxxxxx"
+```
+
+Example `Restore Plan` response payload:
+
+```json
+{
+  "project_id": 4,
+  "target_deployment_id": 18,
+  "current_deployment_id": 23,
+  "eligible": true,
+  "is_pinned": true,
+  "estimated_cutover_seconds": 3,
+  "artifact": {
+    "kind": "docker_image",
+    "image_ref": "webcasa-local/checkout-api:dep-18",
+    "image_digest": "sha256:8e3b1f4c9a20d5e7f103c4a912b87c6e4d5f9a0b1c2d3e4f5a6b7c8d9e0f1a2b",
+    "cached_on_target_host": true
+  },
+  "capacity_check": {
+    "target_host": "prod-app-01 (203.0.113.10)",
+    "available_ram_mb": 2140,
+    "available_disk_gb": 38.4,
+    "can_stage_side_by_side": true
+  },
+  "config_diff": {
+    "port_change": null,
+    "added_env_keys_since_target": ["FEATURE_NEW_CHECKOUT_V2"],
+    "removed_env_keys_since_target": [],
+    "changed_secret_digests": ["STRIPE_WEBHOOK_SECRET"]
+  }
+}
+```
+
+<Aside type="caution" title="Watch for rotated credentials in config_diff">
+If `changed_secret_digests` shows that an external API key or database password was rotated *after* deployment `#18` was originally shipped, choose **Keep Current Live Secrets** when confirming the rollback so the restored binary authenticates cleanly against your rotated database credentials.
+</Aside>
+
+## Executing a 1-Click Sub-5-Second Rollback
+
+Once you verify the `Restore Plan`, executing the rollback follows a strict zero-downtime sequence:
+
+<Steps>
+1. **Open the Restore Plan modal**
+
+   In **Projects -> `{your-project}` -> Deployments**, open your pinned golden deployment (`#18`) and click **Rollback to `#18`**. Web.Casa immediately renders the live `Restore Plan` diff and capacity status.
+
+2. **Choose secret handling & confirm**
+
+   Select whether to restore the historical environment snapshot or preserve rotated live secrets, then click **Confirm Rollback**. (If triggered via an AI agent's `webcasa_ssh_request_action` proposal, approve the queued rollback item inside **Action Center**.)
+
+3. **Side-by-side container staging from cached layers**
+
+   Because deployment `#18` is pinned on the host, Docker skips image building and remote layer downloads completely. Web.Casa starts a fresh container from the verified `sha256` digest alongside the currently running deployment `#23`.
+
+4. **Readiness probe & atomic Pingora upstream swap**
+
+   Web.Casa polls the replacement container's internal HTTP/TCP health probe. The instant the container reports healthy, Pingora atomically swaps its in-memory upstream peer table (`ArcSwap`) to the restored container's port. Existing connections drain cleanly before deployment `#23` stops, completing the entire cutover in under 5 seconds.
+</Steps>
+
+## Coordinated App + Database Incidents
+
+Application container rollbacks are stateless at the image layer. If a faulty release also executed a destructive database schema change (for example, dropping or renaming a column), review your database recovery posture before rolling back application code:
+
+- **Additive Migrations** (new nullable columns or new tables): Safe for immediate 1-click container rollback.
+- **Destructive Schema Changes**: Restore or point to a pre-migration database snapshot first using [Encrypted S3 Database Backups & Guided Restore](/en/docs/databases/s3-backups-restore/), then execute the application `Restore Plan` cutover.
+
+## Next Steps
+
+<CardGrid>
+  <LinkCard
+    title="Encrypted S3 Backups & Guided Restore"
+    description="Pair application deployment pinning with protected S3 database backup runs for complete disaster recovery."
+    href="/en/docs/databases/s3-backups-restore/"
+  />
+  <LinkCard
+    title="Production Security Hardening & Cold Migration"
+    description="Secure your control plane listener, Trusted Proxy CIDRs, and single-directory /var/lib/webcasa host backups."
+    href="/en/docs/operations/security-hardening/"
+  />
+</CardGrid>

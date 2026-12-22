@@ -1,0 +1,23 @@
+---
+import BaseLayout from '@/layouts/BaseLayout.astro';
+import { AtelierEdition } from '@/components/editions/AtelierEdition';
+import { EDITION_META, SHARED_FAQ, type Locale } from '@/data/site-content';
+
+export function getStaticPaths() {
+  return [{ params: { locale: 'en' } }, { params: { locale: 'zh' } }];
+}
+
+const { locale } = Astro.params as { locale: Locale };
+const meta = EDITION_META.atelier;
+---
+
+<BaseLayout
+  locale={locale}
+  title={meta.title[locale]}
+  description={meta.description[locale]}
+  canonicalPath={`/${locale}/`}
+  faqItems={SHARED_FAQ[locale]}
+  includeSoftwareSchema={true}
+>
+  <AtelierEdition client:load locale={locale} />
+</BaseLayout>

@@ -1,0 +1,9 @@
+{/* Default to Atelier Light to match the marketing site seamless entry, while honoring explicit Dark toggle in localStorage */}
+<script is:inline>
+  (() => {
+    const storedTheme =
+      typeof localStorage !== 'undefined' && localStorage.getItem('starlight-theme');
+    const theme = storedTheme === 'dark' ? 'dark' : 'light';
+    document.documentElement.dataset.theme = theme;
+  })();
+</script>

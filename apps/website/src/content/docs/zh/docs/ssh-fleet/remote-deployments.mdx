@@ -1,0 +1,167 @@
+---
+title: 远端 SSH 部署与动态端口漂移自愈
+description: 在创建项目时直选远端 SSH 工作节点，搭配 WEBCASA_PROFILE=control-plane 实现 2 GB 纯控制面架构，支持 0400 服务级密钥隔离与 60 秒端口漂移 Pingora 热重载自愈。
+sidebar:
+  order: 2
+---
+
+import {
+  Aside,
+  Card,
+  CardGrid,
+  FileTree,
+  LinkCard,
+  Steps,
+  TabItem,
+  Tabs,
+} from '@astrojs/starlight/components';
+
+通过 [两阶段 TOFU 指纹锁定](/zh/docs/ssh-fleet/onboarding-tofu/) 完成远端 Linux 服务器纳管后，Web.Casa 2.0 会将远端 Docker 主机视作与本机同等的一等公民部署目标。你可以在新建项目向导中直接将 Dockerfile 构建或 Docker Compose 多服务栈投递至指定 SSH 工作节点，同时由控制面内置的 [Pingora 边缘网关](/zh/docs/networking/pingora-routing/) 统一承载 HTTPS 证书卸载与流量路由。
+
+## 架构拓扑选型：混合节点模式 vs 纯控制面模式
+
+Web.Casa 2.0 原生支持两种运行时拓扑画像（Profile）。你可以从单台 2 GB 轻量 VPS 起步，随着业务增长平滑演进为“控制面网关 + 多台远端计算节点”架构，全程无需更换二进制或迁移数据库引擎。
+
+| 拓扑模式 | 运行时配置（Profile） | 控制面主机职责 | 典型适用场景 |
+| :--- | :--- | :--- | :--- |
+| **单机 / 混合部署模式** | `WEBCASA_PROFILE=full`（默认） | 同时运行控制面 API、Pingora 边缘反代、零容器静态站点、本机容器及远端 SSH 节点编排 | 拥有 1 至 3 台 VPS 的中小型团队起步架构 |
+| **独立纯控制面模式** | `WEBCASA_PROFILE=control-plane` | **本机运行零个业务容器**（空载常驻约 `62 MB`）；仅承载管理控制台、嵌入式 Turso、Pingora TLS 入口与远端 SSH 调度 | 将 1 vCPU / 2 GB 入口机专用于高可用网关与控制面，计算与构建压力 100% 卸载至工作节点 |
+
+<Aside type="tip" title="为什么 2 GB 入口服务器极力推荐 control-plane 模式">
+  前端或 Rust/Node 镜像构建阶段（如 `next build`、`bun build`、`cargo build`）瞬时内存峰值常超过 1.5 GB。在入口网关机（`203.0.113.10`）启用 `WEBCASA_PROFILE=control-plane` 后，所有构建与业务容器均在远端工作节点（`203.0.113.25`、`198.51.100.42`）执行，彻底杜绝构建突发内存争抢影响 Pingora 线上流量转发。
+</Aside>
+
+---
+
+## 在新建项目时直接绑定远端 SSH 目标主机
+
+在 Web.Casa 2.0 中，你无需先在本机部署项目再手动迁移至远端。**新建项目（New Project）** 向导原生集成了 **部署目标主机（Deployment Target）** 选择器，支持从第 `#1` 次构建起直接落位至远端工作节点。
+
+<Steps>
+1. **打开新建项目配置向导**
+
+   进入控制台 **项目 -> 新建项目**，连接 Git 代码库、粘贴 [Docker Compose](/zh/docs/deployments/docker-compose/) 编排文件，或由系统离线解析代码库根目录的 [`webcasa.json`](/zh/docs/deployments/webcasa-json/) 声明式预设。
+
+2. **直接点选目标 SSH 工作节点**
+
+   在 **部署目标（Target Host）** 区域，选择 **本机 Docker 引擎**（在 `WEBCASA_PROFILE=control-plane` 模式下会自动置灰并说明原因）或任意已通过 TOFU 校验的健康 SSH 节点，例如 `eu-worker-01 (203.0.113.25)`。
+
+   - 如果你选择了无需运行容器的纯静态站点预设（[静态站点部署](/zh/docs/deployments/static-sites/)，`ProjectType::Static`），界面会明确提示该类型产物直接由边缘层零容器高速分发，遵循“不静默隐藏控件、清晰告知原因”的交互准则。
+
+3. **收敛远端工作节点防火墙白名单**
+
+   在远端工作节点防火墙上，**仅放行来自 Web.Casa 控制面 IP（`203.0.113.10`）** 的 SSH 端口与容器映射端口段，无需也不应将工作节点上的业务容器端口暴露给公网 `0.0.0.0/0`：
+
+   ```bash
+   # 在远端工作节点 203.0.113.25 上执行（以 UFW 为例）
+   sudo ufw allow from 203.0.113.10 to any port 22 proto tcp
+   sudo ufw allow from 203.0.113.10 to any port 32768:60999 proto tcp
+   ```
+
+4. **触发部署并自动挂载域名证书**
+
+   点击 **立即部署（Deploy）**。Web.Casa 通过 `russh` 加密通道实时拉取结构化 JSONL 构建与启动日志，待容器健康探针就绪后，自动将自定义 HTTPS 域名路由原子切换至该远端实例。
+</Steps>
+
+---
+
+## 远端命名空间目录与 `/run/secrets` 服务级密钥隔离
+
+向远端 SSH 主机下发容器或 Compose 应用时，Web.Casa 严格禁止通过命令行参数明文传递敏感变量（如 `docker run -e DB_PASS=...`，这会导致宿主机任何执行 `ps aux` 的进程直接窥探到密钥），也不会将所有密钥混写进同一个全局 `.env` 文件供所有子容器共享。
+
+`crates/webcasa-ssh` 会在远端主机维护一套带有**控制面实例级命名空间**的目录结构，即便两套独立的 Web.Casa 控制面共用同一台大型物理工作机，编排文件与容器标签也互不干扰：
+
+<FileTree>
+- var/
+  - lib/
+    - webcasa-remote/
+      - inst_01hxyz9a/
+        - billing-api/
+          - docker-compose.yml
+          - build-context/
+            - Dockerfile
+          - secrets/
+            - api.env
+            - worker.env
+        - analytics-pipeline/
+          - docker-compose.yml
+          - secrets/
+            - ingest.env
+</FileTree>
+
+### 远端密钥同步的三重安全保障
+
+1. **内存即时解密与 `0400` 原子落盘**：环境变量与密钥仅在同步前一刻于控制面内存中由 AES-256-GCM 解密，经 TOFU 锁定的 `russh` 通道直传远端，并以 `0400` 只读权限原子写入（属主锁定为部署账号 `webcasa-ops:webcasa-ops`）。
+2. **按 Compose 子服务严格隔离**：在包含 `web`、`api`、`worker` 的多服务 Compose 栈中，分配给 `api` 服务的数据库密码仅写入 `secrets/api.env`（声明了 Compose `secrets:` 块时则挂载至容器内独立的 `/run/secrets/<key>`），前端 `web` 容器无法越权读取后端专属密钥。
+3. **版本演进与下线自动清理**：当某个子服务从编排中移除或项目下线时，协调器会自动擦除陈旧的密钥文件，不留磁盘残余机密。
+
+```bash
+# 在远端工作节点 203.0.113.25 上核验密钥文件权限
+stat -c "%a %U:%G %n" /var/lib/webcasa-remote/inst_01hxyz9a/billing-api/secrets/*.env
+# 400 webcasa-ops:webcasa-ops /var/lib/webcasa-remote/inst_01hxyz9a/billing-api/secrets/api.env
+# 400 webcasa-ops:webcasa-ops /var/lib/webcasa-remote/inst_01hxyz9a/billing-api/secrets/worker.env
+```
+
+---
+
+## 60 秒批量健康巡检与动态端口漂移自愈机制
+
+在无 Agent 多机编排场景下，最棘手的生产故障往往发生在**远端宿主机重启**或**容器异常退出后由 Docker 自动拉起**时：如果容器采用了宿主机动态临时端口映射（例如 `0.0.0.0:0->3000/tcp`），重启后 Docker 分配的宿主机端口可能从 `:32791` 漂移到 `:32804`。传统静态反代配置不会感知远端端口变化，导致线上域名持续返回 `502 Bad Gateway`，直到运维人员半夜登录排查。
+
+Web.Casa 2.0 内置了 **60 秒批量 SSH 容器巡检与端口漂移自愈引擎**（`crates/webcasa-ssh/src/health.rs`），在零远端守护进程的前提下实现了完整的动态路由自愈闭环。
+
+### 端口漂移自愈流水线工作原理
+
+<Steps>
+1. **每 60 秒单会话多路复用批量巡检**
+
+   为避免按容器逐个发起 SSH 连接触发远端 `sshd` 的 `MaxStartups` 并发限流，巡检器每 60 秒对每台已启用工作节点仅建立**一条 `russh` 会话**，通过单次批量指令聚合采集该节点上所有带有 Web.Casa 命名空间标签（`com.webcasa.instance`、`com.webcasa.project_id`、`com.webcasa.environment_id`）的容器运行态与实时端口映射表。
+
+2. **精准识别容器重启与宿主机动态端口漂移**
+
+   控制面将采集到的实时 `HostIp:HostPort -> ContainerPort` 映射与内存中的 `CachedPeerTable` 逐项比对：
+
+   - **状态健康且端口未变**：仅静默刷新节点的 `last_seen_at` 心跳时间，不触发任何无意义的路由重载。
+   - **检测到动态端口漂移**：例如 `203.0.113.25` 宿主机重启后，`billing-api` 容器映射端口从 `203.0.113.25:32791` 变更为 `203.0.113.25:32804`，且容器探针处于健康运行态。
+   - **检测到容器崩溃或失联**：立即将该上游标记为异常并在控制台顶部 **行动中心（Action Center）** 生成可追溯告警。
+
+3. **更新上游节点表并触发 Pingora `ArcSwap` 无锁热重载**
+
+   一旦确认新端口健康可用，控制面立即在嵌入式 Turso 中更新上游端点记录，并构建全新的不可变路由快照，通过 Pingora 的 `ArcSwap` 原子指针交换（耗时约 `4.2 ms`）瞬时生效：
+
+   - 新进入的 HTTPS 请求立即无感转发至最新端口 `203.0.113.25:32804`。
+   - 全程无需重启任何代理进程，同机其他项目的存量 HTTP 与 WebSocket 长连接保持零断流。
+</Steps>
+
+<Tabs>
+  <TabItem label="手动立即触发节点巡检同步">
+    如果你刚在远端宿主机手动完成了内核维护或重启，无需等待下一个 60 秒周期，可在控制台节点详情页点击 **立即巡检（Inspect Now）** 或调用 REST API 即刻同步端口状态：
+
+    ```bash
+    curl -fsS -X POST http://127.0.0.1:3000/api/ssh-servers/2/inspect \
+      -H "Authorization: Bearer $WC_ADMIN_SESSION_TOKEN"
+    ```
+  </TabItem>
+  <TabItem label="MCP AI 只读巡检协同">
+    接入内置 `/mcp` 端点的 Claude Code 或 Codex 可直接调用 `webcasa_ssh_inspect_server` 工具，实时获取 `203.0.113.25` 的容器状态、磁盘水位、内存负载与当前活跃端口映射，而全程不会接触任何 SSH 私钥或 `.env` 机密内容。详见 [MCP 工具矩阵与人工审批](/zh/docs/ai-mcp/tools-and-approvals/)。
+  </TabItem>
+</Tabs>
+
+<Aside type="note" title="动态端口映射的多环境并存优势">
+  借助动态宿主机端口分配与 Pingora 自动漂移追踪，同一台远端 SSH 工作节点可以同时运行数十个内部均监听 `3000` 或 `8080` 端口的生产服务与多分支预览环境，彻底告别人工维护宿主机端口号分配表的繁琐工作。
+</Aside>
+
+## 下一步阅读
+
+<CardGrid>
+  <LinkCard
+    title="节点生命周期、删除影响预检与浏览器 PTY"
+    description="了解移除 SSH 主机前的事务级 Deletion Preview 阻断机制、系统重装后的指纹轮换与 WebSocket 容器交互终端。"
+    href="/zh/docs/ssh-fleet/lifecycle-and-pty/"
+  />
+  <LinkCard
+    title="Pingora 边缘路由架构与零停机切流"
+    description="深入了解 CachedPeerTable 与 ArcSwap 无锁路由表如何在毫秒级完成本机与远端 SSH 上游切换。"
+    href="/zh/docs/networking/pingora-routing/"
+  />
+</CardGrid>

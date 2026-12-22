@@ -1,0 +1,216 @@
+---
+title: Production Security Hardening & Single-Directory Cold Migration
+description: Harden your Web.Casa 2.0 control plane with loopback isolation, Trusted Proxy CIDRs, IP Access Shield, AES-256-GCM encryption at rest, zero-CDN offline verification, and /var/lib/webcasa cold host migration.
+---
+
+import { Aside, Badge, Card, CardGrid, FileTree, LinkCard, Steps, TabItem, Tabs } from '@astrojs/starlight/components';
+
+Self-hosted PaaS panels frequently compromise their own hosts in the first five minutes after installation by binding an uninitialized setup wizard to `0.0.0.0:3000` over plain HTTP. Automated internet scanners discover new cloud IPs within seconds. Web.Casa 2.0 eliminates first-boot race conditions by separating **public edge traffic** (`80/443` via Pingora) from **loopback-locked administration** (`127.0.0.1:3000`) out of the box.
+
+![Web.Casa 2.0 Security Gate, Trusted Proxy CIDRs, and IP Access Control](/product/security-gate-en-light.webp)
+
+## Why the Console Binds to `127.0.0.1:3000` by Default
+
+When `install.sh` starts `webcasa.service` on `203.0.113.10`, listener responsibilities are strictly partitioned:
+
+| Listener | Default Bind Address | Purpose | Public Firewall Rule |
+| :--- | :--- | :--- | :--- |
+| **Pingora HTTP/HTTPS Edge** | `0.0.0.0:80`, `0.0.0.0:443` | Serves deployed customer applications, ACME HTTP-01 challenges, and explicit console domain routes | **Allow** TCP `80`, `443` (and UDP `443` if HTTP/3 enabled) |
+| **Admin Console & `/mcp` API** | `127.0.0.1:3000` | Web console UI, REST control-plane API, WebSocket container PTY, and `/mcp` endpoint | **Deny / Closed** on public interface |
+| **Local Readiness Probe** | `127.0.0.1:3001` | Unauthenticated `/readyz` health check for `systemd` and local monitoring | **Deny / Closed** on public interface |
+
+Because `127.0.0.1:3000` is unreachable from external network interfaces:
+
+- Internet-wide port scanners cannot fingerprint your PaaS version or race you to the initial administrator onboarding screen.
+- Issuing session cookies over plain HTTP on external networks is prevented before TLS is configured.
+- Even if a cloud security group accidentally opens `0.0.0.0/0` on all TCP ports, the kernel drops external packets targeting `3000` and `3001`.
+
+## Exposing the Console Safely: Three Supported Topologies
+
+Choose the access model that fits your operational workflow. You never need to expose raw unencrypted port `3000` to `0.0.0.0`.
+
+<Tabs syncKey="console-exposure">
+  <TabItem label="1. SSH Loopback Tunnel (Default)">
+    Keep `127.0.0.1:3000` untouched and forward it over your existing hardened SSH connection whenever you administer the platform or connect local MCP tools:
+
+    ```bash
+    # From your workstation terminal
+    ssh -N -L 3000:127.0.0.1:3000 ubuntu@203.0.113.10
+    ```
+
+    Open `http://127.0.0.1:3000` in your local browser. Zero public admin surface exists on `203.0.113.10`.
+  </TabItem>
+
+  <TabItem label="2. WireGuard / Tailscale Mesh">
+    If your infrastructure runs an encrypted private overlay mesh (such as WireGuard or Tailscale with node IP `100.64.0.10`), bind the console listener specifically to the private mesh IP or keep `127.0.0.1:3000` and use Tailscale Serve / mesh forwarding:
+
+    ```bash
+    # Check your private WireGuard / Tailscale interface address
+    ip -4 addr show tailscale0
+
+    # Restrict firewall on port 3000 strictly to the mesh interface if re-binding
+    sudo ufw allow in on tailscale0 to any port 3000 proto tcp
+    ```
+
+    When using a private overlay without public DNS, pair access with mesh ACLs so only infrastructure operators can reach `:3000`.
+  </TabItem>
+
+  <TabItem label="3. HTTPS Domain + Trusted Proxy & Shield">
+    For multi-engineer teams and cloud-based MCP clients, route a dedicated HTTPS subdomain (such as `https://ops.example.com`) through Pingora to `127.0.0.1:3000` with **Trusted Proxy CIDRs** and **IP Access Control / Shield** enabled:
+
+    1. Point an `A` / `AAAA` DNS record for `ops.example.com` to `203.0.113.10`.
+    2. Tunnel into `http://127.0.0.1:3000` once and open **Platform Settings -> Security & Console Domain**.
+    3. Bind `ops.example.com` and enable automated Let's Encrypt TLS (see [TLS Certificates & Wildcard Domains](/en/docs/networking/tls-and-wildcards/)).
+    4. Configure **Trusted Proxy CIDRs** and **IP Access Shield** as detailed below before removing your SSH tunnel workflow.
+  </TabItem>
+</Tabs>
+
+## Trusted Proxy CIDRs & IP Access Control / Shield
+
+Whenever the Web.Casa console sits behind a reverse proxy, CDN, or corporate ingress gateway, naive `X-Forwarded-For` parsing allows attackers to spoof internal IP addresses and bypass rate limits or allowlists.
+
+Web.Casa enforces strict **Trusted Proxy CIDR** boundary evaluation:
+
+1. **Trusted Proxy CIDRs**: Declare the exact source subnets allowed to supply forwarding headers (defaulting strictly to `127.0.0.1/32` and `::1/128` for local Pingora termination). Web.Casa walks `X-Forwarded-For` from right to left and stops at the first hop **outside** your Trusted Proxy CIDRs. Spoofed leftmost headers injected by untrusted clients are ignored.
+2. **IP Access Control / Shield**: Enable the console IP allowlist under **Platform Settings -> Security Gate** to restrict `/api/*`, `/mcp`, and console login pages to your office egress CIDRs, VPN exit nodes, and developer workstation IPs (for example, `198.51.100.0/24`).
+3. **Brute-Force & Enumeration Protection**: Unauthorized IPs hit the edge Shield before reaching authentication handlers, while login and token endpoints enforce per-IP exponential rate limiting and structured audit logging.
+
+<Aside type="caution" title="Preventing accidental self-lockout">
+When enabling **IP Access Shield** in the web console, Web.Casa automatically previews your currently detected client IP and requires confirming that your active address matches at least one allowlist CIDR before persisting the rule to Turso. If your dynamic residential IP changes later, you can always connect via SSH loopback tunnel (`127.0.0.1` remains exempted for local emergency recovery).
+</Aside>
+
+## Cryptography at Rest (`EncryptionService`) & Session Security (`CookieCrypto`)
+
+Web.Casa never persists plaintext third-party credentials in SQLite/Turso tables, environment dumps, or structured logs.
+
+<CardGrid>
+  <Card title="EncryptionService (AES-256-GCM)" icon="approve-check-circle">
+    Every SSH private key, passphrase, S3 backup access secret, DNS provider API token, OIDC client secret, and secret project environment variable is encrypted individually using authenticated **AES-256-GCM** with a unique 96-bit random nonce per write.
+  </Card>
+  <Card title="CookieCrypto Session Integrity" icon="setting">
+    Interactive browser sessions are protected by `CookieCrypto` authenticated encryption, issued with `HttpOnly`, `SameSite=Lax`, and `Secure` (automatically enforced over HTTPS), preventing client-side XSS token theft and cookie tampering.
+  </Card>
+</CardGrid>
+
+- **Master Encryption Key Separation**: The data-encryption key file resides inside `<data_dir>/config/` with strict `0600` filesystem permissions owned by the service account. Without this key file, a leaked `webcasa.db` snapshot yields only authenticated ciphertext blobs that cannot be decrypted.
+- **Zero Plaintext Readback**: API endpoints never echo stored secrets back to the browser or `/mcp`. Responses return masked indicators (`***` or `has_secret: true`). Only newly minted credentials (such as a fresh MCP token) are returned once at creation time with `Cache-Control: no-store`.
+
+## 100% Offline Zero-CDN Console Verification (Air-Gapped Ready)
+
+Many self-hosted tools break or hang for 30 seconds in restricted enterprise VPCs, cross-border networks, or air-gapped data centers because they fetch Google Fonts, Iconify SVGs, Gravatar avatars, or external telemetry beacons at runtime.
+
+Web.Casa 2.0 embeds 100% of its bilingual React console assets, fonts, syntax highlighters, and SVG icons directly inside the compiled `webcasa` binary:
+
+- **Zero External Network Calls**: Loading the console makes requests exclusively to the same origin (`127.0.0.1:3000` or `ops.example.com`).
+- **Strict Content-Security-Policy (CSP)**: Responses ship with `default-src 'self'` semantics blocking unexpected third-party script or font origins.
+
+Verify zero-CDN compliance on an isolated network or from your terminal:
+
+```bash
+# Confirm every referenced asset path in the console HTML is relative/same-origin
+curl -fsS http://127.0.0.1:3000/ | grep -Eo '(src|href)="https?://[^"]+"' || echo "Verified: 0 external CDN URLs"
+```
+
+## Single-Directory Cold Backup & Host Migration (`/var/lib/webcasa`)
+
+Because Web.Casa 2.0 runs without external PostgreSQL, Redis, or ClickHouse control-plane containers, your entire platform state (projects, encrypted SSH credentials, TLS certificates, RBAC users, audit history, and Turso `F32_BLOB(384)` vector memory) lives inside a single directory: `/var/lib/webcasa` (or your custom `WEBCASA_DATA_DIR`).
+
+### Data Directory Layout
+
+<FileTree>
+- var/lib/webcasa/
+  - config/
+    - **master.key** 0600 AES-256-GCM & CookieCrypto master key (critical)
+  - data/
+    - **webcasa.db** Embedded Turso primary database file
+    - webcasa.db-wal Write-Ahead Log (flushed on clean shutdown or checkpoint)
+    - webcasa.db-shm Shared-memory WAL index
+  - tls/
+    - acme/ Let's Encrypt account keys & issued PEM certificates
+  - artifacts/
+    - static/ Zero-container static site build bundles
+</FileTree>
+
+<Aside type="danger" title="Always back up master.key alongside webcasa.db">
+`webcasa.db` and `config/master.key` form an inseparable cryptographic pair. Restoring `webcasa.db` onto a new server with a freshly generated `master.key` will cause `EncryptionService` AES-256-GCM authentication tag checks to fail when decrypting SSH keys, S3 credentials, and secret environment variables.
+</Aside>
+
+### Step-by-Step Cold Backup & Host Migration Procedure
+
+Follow this deterministic checklist to take a crash-consistent cold archive or migrate your Web.Casa control plane from Host A (`203.0.113.10`) to Host B (`203.0.113.20`) in under three minutes:
+
+<Steps>
+1. **Flush the Turso WAL and stop `webcasa.service` on Host A**
+
+   Stopping the `systemd` unit drains active control-plane writes cleanly and checkpoints `webcasa.db-wal` into `webcasa.db`. (Running customer Docker containers on local or remote SSH hosts continue serving traffic uninterrupted while you stop the control-plane binary briefly, or use control-plane-only migration before switching DNS.)
+
+   ```bash
+   sudo systemctl stop webcasa.service
+   ```
+
+   If `sqlite3` / `tursodb` CLI is installed and you want to verify WAL consolidation explicitly before archiving:
+
+   ```bash
+   sudo sqlite3 /var/lib/webcasa/data/webcasa.db "PRAGMA wal_checkpoint(TRUNCATE); PRAGMA integrity_check;"
+   ```
+
+2. **Create an encrypted, permission-preserving archive of `/var/lib/webcasa`**
+
+   Package the entire directory preserving `0600` / `0700` file modes, and encrypt the archive if storing it off-host:
+
+   ```bash
+   sudo tar --numeric-owner -czpf /root/webcasa-cold-backup-$(date +%F).tar.gz -C /var/lib webcasa
+
+   # Restart Host A immediately if you are only taking a cold backup:
+   # sudo systemctl start webcasa.service
+   ```
+
+3. **Install the matching Web.Casa binary version on Host B**
+
+   On the destination server (`203.0.113.20`), run the official installer with the same `WEBCASA_VERSION` and `WEBCASA_PROFILE`, then stop the freshly initialized service before replacing its data directory:
+
+   ```bash
+   curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/v2/scripts/install.sh \
+     | sudo WEBCASA_VERSION=v2.0.0-rc.10 bash
+
+   sudo systemctl stop webcasa.service
+   ```
+
+4. **Transfer and extract `/var/lib/webcasa` onto Host B**
+
+   Copy `webcasa-cold-backup-YYYY-MM-DD.tar.gz` to Host B, remove the empty bootstrap folder, extract your preserved state, and enforce strict ownership and file permissions:
+
+   ```bash
+   sudo rm -rf /var/lib/webcasa
+   sudo tar --numeric-owner -xzpf /root/webcasa-cold-backup-*.tar.gz -C /var/lib
+   sudo chmod 700 /var/lib/webcasa /var/lib/webcasa/config /var/lib/webcasa/data
+   sudo chmod 600 /var/lib/webcasa/config/master.key
+   ```
+
+5. **Start `webcasa.service` and verify `/readyz` and decryption health**
+
+   Boot the migrated control plane and verify readiness, Turso schema state, and SSH host reachability:
+
+   ```bash
+   sudo systemctl start webcasa.service
+   systemctl is-active webcasa.service
+   curl -fsS http://127.0.0.1:3001/readyz
+   ```
+
+   Once `/readyz` returns HTTP `200`, update your DNS records (`ops.example.com` and any local-hosted domains) to Host B's IP (`203.0.113.20`). Remote SSH servers pinned via TOFU reconnect automatically without re-keying because `master.key` and host fingerprints migrated intact.
+</Steps>
+
+## Next Steps
+
+<CardGrid>
+  <LinkCard
+    title="CLI Flags, Bootstrap Variables & Troubleshooting"
+    description="Consult the complete bootstrap input table, systemd diagnostics, port 80/443 fixes, ACME checks, and TOFU recovery."
+    href="/en/docs/reference/cli-env-and-troubleshooting/"
+  />
+  <LinkCard
+    title="SSH Onboarding & Two-Stage TOFU Pinning"
+    description="Review how Web.Casa locks remote SSH host fingerprints and isolates credentials per server."
+    href="/en/docs/ssh-fleet/onboarding-tofu/"
+  />
+</CardGrid>

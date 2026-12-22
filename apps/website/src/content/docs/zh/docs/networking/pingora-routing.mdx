@@ -1,0 +1,172 @@
+---
+title: Pingora 边缘网关与路由引擎
+description: 深入解析 Web.Casa 单二进制内置 Cloudflare Pingora 反向代理架构：4.2 ms ArcSwap 无锁路由热切换、上游连接池、AI SSE/WebSocket 无缓冲流式转发、HTTP/2 与 HTTP/3、HSTS 及 IP Shield 限流防护。
+---
+
+import { Aside, Badge, Card, CardGrid, LinkCard, Steps, TabItem, Tabs } from '@astrojs/starlight/components';
+
+传统的开源自托管 PaaS 普遍在控制面之外额外部署独立的 Traefik、Nginx 或 Caddy 容器。每次业务容器发版或变更域名，控制面都要向磁盘重写配置文件或高频轮询 Docker Socket，触发反代进程重载（Reload），不仅推高小规格 VPS 内存水位，还极易在高频发布时掐断在途长连接。
+
+Web.Casa 2.0 将 **Cloudflare Pingora** 高性能 Rust 代理引擎直接编译进同一个可执行文件中。流量转发平面与部署编排器共享内存安全进程空间，同时在转发热路径上做到**零锁竞争、零数据库查询、零磁盘阻塞**。
+
+<CardGrid>
+  <Card title="~4.2 ms 无锁原子切流" icon="rocket">
+    基于 `ArcSwap` 原子指针交换内存路由表（`CachedPeerTable`），无需重写磁盘配置、无需重启 Worker，在途连接零中断。
+  </Card>
+  <Card title="零锁 / 零 DB 纯内存热路径" icon="approve-check-circle">
+    单次请求转发绝不触碰 Turso 数据库或 `Mutex`/`RwLock`，即使在 1 vCPU / 2 GB 机器上也能轻松扛住突发高并发流量。
+  </Card>
+  <Card title="原生 AI SSE 与 WebSocket 直通" icon="random">
+    无缓冲流式转发 Server-Sent Events（`text/event-stream`）、WebSocket 与 HTTP/2 帧，大模型逐字吐词零卡顿。
+  </Card>
+  <Card title="路由级 IP 护盾与原子限流" icon="shield">
+    支持按域名或路径前缀配置分片无锁速率限制、CIDR 黑白名单、HSTS 以及自定义安全响应头。
+  </Card>
+</CardGrid>
+
+## 基于 `ArcSwap` 的无锁转发热路径架构
+
+Web.Casa 2.0 对 Pingora 流量平面的核心工程要求是在极小内存预算下保持确定性的亚毫秒级转发延迟：
+
+1. **不可变内存路由快照（`CachedPeerTable`）**：所有生效的精确域名、泛域名匹配树、内存 TLS 证书链、静态站点根目录句柄、上游连接池与限流策略，均收敛在不可变的内存快照结构中。
+2. **无等待（Wait-Free）并发读取**：每一个抵达边缘的 HTTP/HTTPS 请求仅通过单条 CPU 原子读取指令从 `ArcSwap<CachedPeerTable>` 获取当前快照引用。即便面对数万 QPS 突发请求，工作线程之间也完全不存在锁等待，更不会被后台部署写库阻塞。
+3. **约 4.2 毫秒原子发布切流**：当新部署容器通过[健康检查门禁](/zh/docs/deployments/git-and-dockerfile/)（或[远端 SSH 60 秒巡检器](/zh/docs/ssh-fleet/lifecycle-and-pty/)捕获到容器重启后的动态端口漂移）时，控制面在后台构建全新 `CachedPeerTable` 快照，并在约 **4.2 毫秒**内原子替换根指针。
+4. **存量 TCP/TLS 连接平滑排空**：切流前已建立的请求继续持有旧快照的 `Arc` 引用直至自然结束；新进入的请求瞬时路由至新版本上游，全程 `0` 断流报错。
+
+## 三类上游工作负载统一路由
+
+在 Pingora 中，同一套域名、TLS 与防护规则可以透明挂载至 Web.Casa 支持的任意负载形态：
+
+| 上游负载形态 | 寻址目标 | 转发链路特征 |
+| :--- | :--- | :--- |
+| **零容器静态站点（`ProjectType::Static`）** | 指向版本目录的原子 `current` 软链文件描述符 | 进程内由 Pingora 静态管线直接高速分发（参见[静态站点托管](/zh/docs/deployments/static-sites/)） |
+| **本机容器 / Compose 入口服务** | `127.0.0.1:<随机回环端口>` | 本机回环连接池复用；业务容器绝不绑定 `0.0.0.0` 公网裸端口 |
+| **远端无 Agent SSH 容器负载** | `<远端节点内网或公网 IP>:<映射端口>` | 长连接池复用，配合 `russh` 60 秒端口漂移自愈机制自动对齐上游 |
+
+## 上游连接池（Connection Pooling）与长连接复用
+
+如果反代在每次收到访客请求时都向后端容器新建一条 TCP 连接，不仅会平白增加握手延迟，还极易在高并发下耗尽宿主机临时端口（`TIME_WAIT` 堆积）。Pingora 默认为每个上游实例维护**异步 Keepalive 连接池**：
+
+- **空闲长连接热复用**：面向后端 Node.js、Go、Python 或 Rust 服务的 HTTP/1.1 与 HTTP/2 连接在请求结束后自动归还池中，显著降低尾延迟与内核态开销。
+- **陈旧连接快速透明重试**：当后端容器恰好关闭某条空闲连接时，Pingora 会自动摘除失效句柄并在全新连接上对幂等请求执行无感重试，避免向用户抛出偶发性 `502`。
+- **有界连接与读取超时保护**：严格的连接建立与首包读取超时边界可防止后端死锁拖垮边缘工作线程，超时后返回规范的 RFC 7807 网关诊断响应。
+
+## 流式优先：WebSocket 与 AI Server-Sent Events（SSE）
+
+AI 对话应用、MCP 端点、实时协同编辑器以及日志监控大屏高度依赖无缓冲的逐块流式输出。许多基于 Nginx 的传统面板默认开启 4 KB 至 64 KB 响应缓冲，常导致大模型流式接口“卡住好几秒后突然一次性蹦出一整段文字”。
+
+Pingora 原生针对现代流式协议深度优化，无需手写任何 `proxy_buffering off` Hack 指令：
+
+- **Server-Sent Events（`Content-Type: text/event-stream`）**：一旦识别到事件流响应，立即禁用响应缓冲与流式压缩攒包，后端每吐出一个 Token 字节即刻刷入客户端 Socket。
+- **WebSocket 协议升级（`101 Switching Protocols`）**：严格校验 `Connection: Upgrade` 与 `Upgrade: websocket` 握手头，无缝切入全双工帧转发通道，并支持按路由调整空闲保活超时。
+- **gRPC 与全双工 HTTP/2**：当上游服务启用 HTTP/2（`h2c` 或 `h2`）时，完整保留多路复用流与 HTTP Trailers 元数据。
+
+```bash
+# 验证经由 Pingora 边缘网关的无缓冲 AI SSE 流式响应
+curl -N -H "Accept: text/event-stream" https://api.example.com/v1/chat/stream
+```
+
+## HTTP/2、TLS 1.3 与可选 HTTP/3（QUIC）
+
+托管在 Web.Casa 上的所有 HTTPS 域名均在 TLS ALPN 握手阶段自动协商现代传输层协议：
+
+- **默认开启 HTTP/2 多路复用**：单条 TLS 连接并发承载脚本、样式与接口请求，配合 HPACK 头部压缩大幅削减首屏往返耗时。
+- **现代 TLS 1.2 / 1.3 加密套件**：优先协商 AEAD 高性能密码套件（`TLS_AES_128_GCM_SHA256`、`TLS_AES_256_GCM_SHA384`、`TLS_CHACHA20_POLY1305_SHA256`），基于内存 SNI 映射表实现零磁盘阻塞选证。
+- **按需启用 HTTP/3（QUIC）**：当边缘服务器防火墙放行 `443/udp` 端口后，可在 **平台设置 -> 网络策略** 中开启 HTTP/3 监听，Pingora 会自动下发 `Alt-Svc: h3=":443"; ma=86400`，显著改善弱网与移动网络下的建连体验。
+
+## 自定义响应头、HSTS 与规范域名重定向
+
+无需修改业务代码或在每个微服务里重复引入中间件，直接在 Pingora 边缘即可统一实施 HTTP 安全头与重定向策略。
+
+<Tabs>
+  <TabItem label="HSTS 与浏览器安全头">
+    支持按域名一键开启 **Strict-Transport-Security（HSTS）** 与标准 Web 安全响应头预设，也可精细覆盖单个键值：
+
+    ```http
+    Strict-Transport-Security: max-age=63072000; includeSubDomains; preload
+    X-Content-Type-Options: nosniff
+    X-Frame-Options: SAMEORIGIN
+    Referrer-Policy: strict-origin-when-cross-origin
+    Permissions-Policy: camera=(), microphone=(), geolocation=()
+    ```
+
+    <Aside type="caution" title="开启 HSTS includeSubDomains 前请确认子域名证书完备">
+      仅在确认 `example.com` 旗下所有子域名均已配妥有效证书（或已签发[泛域名 DNS-01 证书](/zh/docs/networking/tls-and-wildcards/)）后再勾选 `includeSubDomains; preload`，因为现代浏览器会将 HSTS 策略持久缓存长达两年。
+    </Aside>
+  </TabItem>
+
+  <TabItem label="自动 HTTPS 与主域名归一">
+    - **HTTP 自动跳转 HTTPS（`308 Permanent Redirect`）**：`80` 端口除精准拦截 `/.well-known/acme-challenge/*` 用于 Let's Encrypt 自动续签外，其余请求一律在边缘直接返回 `308` 升级至 `https://`，完整保留原请求方法与消息体。
+    - **裸域与 `www` 主域名重定向**：在 **域名管理** 中将 `example.com` 或 `www.example.com` 设为主域名（Primary）后，副域名请求会在边缘直接返回毫秒级 `301`/`308` 规范跳转，完全不消耗后端容器资源。
+  </TabItem>
+
+  <TabItem label="路径级自定义响应头">
+    支持按路由前缀新增、覆盖或剥离特定响应头（例如为 API 路径统一禁缓存，或抹除上游框架默认暴露的 `X-Powered-By` 指纹）：
+
+    ```json
+    {
+      "route_prefix": "/api/",
+      "set_response_headers": {
+        "X-Robots-Tag": "noindex, nofollow",
+        "Cache-Control": "no-store"
+      },
+      "remove_response_headers": [
+        "X-Powered-By"
+      ]
+    }
+    ```
+  </TabItem>
+</Tabs>
+
+## 路由级无锁速率限制与 IP Shield 访问护盾
+
+由于 Pingora 统一守卫在所有静态站点、容器服务与 Compose 栈的最前沿，恶意扫描与异常流量洪峰在触达业务容器和数据库连接池之前即可在边缘层直接卸力。
+
+### 分片原子计数器速率限制（Rate Limiting）
+
+限流器基于分片无锁原子计数器运行，按经校验的客户端真实 IP 子网（IPv4 `/32`、IPv6 `/64`）与路由规则 ID 高速计数：
+
+- 支持为敏感接口（例如 `/api/auth/login` 限制为 `5 req/s`、突发容量 `10`）与普通业务路径（如 `100 req/s`、突发容量 `200`）分别设定独立的 **每秒请求速率（RPS）** 与 **突发容忍桶（Burst）**。
+- 超限流量在 Pingora 边缘直接返回标准 `429 Too Many Requests` 与 `Retry-After` 响应头，对后端应用容器内存与线程开销为零。
+
+### IP Shield 与路由访问保护
+
+在 **项目 -> 域名与路由 -> 路由保护（Route Protection）** 中，可为任意域名或路径前缀叠加纵深防御规则：
+
+| 防护规则类型 | 边缘执行语义 | 典型适用场景 |
+| :--- | :--- | :--- |
+| **CIDR 白名单放行** | 仅允许指定 IPv4/IPv6 网段（如办公网 `203.0.113.0/24` 或 WireGuard/Tailscale 组网网段）访问，其余请求直接返回 `403 Forbidden` | 预发测试环境、内部运营管理后台、监控指标暴露口 |
+| **恶意 IP / 网段封禁** | 在进入上游代理前直接丢弃恶意爬虫或高频撞库源 IP | 快速处置异常 CC 扫描与定向抓取流量 |
+| **边缘门禁鉴权** | 在 Pingora 层先行完成口令或会话核验，未通过鉴权的流量绝不透传至容器 | 为尚未公开的 PR 预览环境（`pr-42.apps.example.com`）加锁 |
+
+### 可信代理边界与防伪造 `X-Forwarded-For`
+
+如果反向代理无条件信任客户端自带的 `X-Forwarded-For` 或 `CF-Connecting-IP` 请求头，任何外部攻击者只需伪造一行 HTTP 头就能轻松绕过限流器与 IP 白名单。Web.Casa 默认执行**零信任代理边界策略**：
+
+- **边缘公网直连模式**：Pingora 自动丢弃外部伪造的转发头，以真实 TCP 对端地址覆写 `X-Forwarded-For` 与 `X-Real-IP`，并注入 `X-Forwarded-Proto: https`。
+- **前置 Cloudflare CDN 或云负载均衡模式**：仅在 **平台设置 -> 网络与可信代理（Trusted Proxies）** 中显式录入前置 CDN/LB 的受信任 CIDR 网段后，Pingora 才会在来源连接命中可信网段时安全提取真实访客 IP。
+
+## 下一步阅读
+
+<CardGrid>
+  <LinkCard
+    title="自动 HTTPS 与泛域名 DNS-01 证书"
+    description="配置 Let's Encrypt HTTP-01 自动签发、Staging 预演防限流以及 AES-256-GCM 加密的泛域名证书。"
+    href="/zh/docs/networking/tls-and-wildcards/"
+  />
+  <LinkCard
+    title="零容器静态站点托管"
+    description="直接利用 Pingora 内置高速静态资源处理器分发前端产物。"
+    href="/zh/docs/deployments/static-sites/"
+  />
+  <LinkCard
+    title="平台安全加固指南"
+    description="核对可信代理网段边界、管理端回环监听保护与宿主机防火墙基线。"
+    href="/zh/docs/operations/security-hardening/"
+  />
+  <LinkCard
+    title="单二进制核心架构解析"
+    description="了解 Pingora、嵌入式 Turso WAL、russh 与 /mcp 如何在 62 MB 内存内协同运转。"
+    href="/zh/docs/concepts/architecture/"
+  />
+</CardGrid>

@@ -1,0 +1,49 @@
+---
+import BaseLayout from '@/layouts/BaseLayout.astro';
+import { FeaturesHubView } from '@/components/atelier/FeaturesViews';
+import { FEATURES_LIST } from '@/data/features-data';
+import { SITE_META, type Locale } from '@/data/site-content';
+
+export function getStaticPaths() {
+  return [{ params: { locale: 'en' } }, { params: { locale: 'zh' } }];
+}
+
+const { locale } = Astro.params as { locale: Locale };
+const isZh = locale === 'zh';
+const currentPath = `/${locale}/features/`;
+
+const itemListSchema = {
+  '@context': 'https://schema.org',
+  '@type': 'ItemList',
+  name: isZh ? 'Web.Casa 2.0 九大核心能力' : 'Web.Casa 2.0 Core Capabilities',
+  numberOfItems: FEATURES_LIST.length,
+  itemListElement: FEATURES_LIST.map((f, idx) => ({
+    '@type': 'ListItem',
+    position: idx + 1,
+    name: f.bentoTitle[locale],
+    url: `${SITE_META.url}/${locale}/features/${f.slug}/`,
+  })),
+};
+---
+
+<BaseLayout
+  locale={locale}
+  title={
+    isZh
+      ? '九大核心功能架构全景：Turso、Pingora、无 Agent SSH 与 MCP | Web.Casa 2.0'
+      : 'Core Capabilities: Embedded Turso, Pingora, Agentless SSH & MCP | Web.Casa 2.0'
+  }
+  description={
+    isZh
+      ? '全面解析 Web.Casa 2.0 单二进制内的九大核心工程模块：嵌入式 Turso、Pingora 反代、无 Agent SSH、8 工具 MCP 运维、托管数据库与版本固定回滚。'
+      : 'Explore all nine core engineering subsystems inside Web.Casa 2.0: embedded Turso WAL, Pingora TLS, agentless SSH, 8-tool MCP AI Ops, managed databases, and Restore Plan.'
+  }
+  canonicalPath={currentPath}
+  breadcrumbs={[
+    { name: isZh ? '首页' : 'Home', path: `/${locale}/` },
+    { name: isZh ? '核心功能' : 'Features', path: currentPath },
+  ]}
+  extraSchemas={[itemListSchema]}
+>
+  <FeaturesHubView client:load locale={locale} currentPath={currentPath} />
+</BaseLayout>

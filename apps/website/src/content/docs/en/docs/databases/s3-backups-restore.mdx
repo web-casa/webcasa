@@ -1,0 +1,187 @@
+---
+title: S3-Compatible Backups, Retention & Guided Restore
+description: Protect managed databases with AES-256-GCM encrypted S3, Cloudflare R2, MinIO, or Backblaze B2 destinations, preflight verification, cron retention schedules, protected snapshots, and guided restore workflows.
+sidebar:
+  order: 2
+---
+
+import {
+  Aside,
+  Badge,
+  Card,
+  CardGrid,
+  LinkCard,
+  Steps,
+  TabItem,
+  Tabs,
+} from '@astrojs/starlight/components';
+
+A self-hosted database without tested off-host backups is a single disk failure away from permanent data loss. Web.Casa 2.0 ships an end-to-end backup and recovery engine (`crates/temps-backup`) for [Managed Databases](/en/docs/databases/provisioning/) that streams compressed snapshots directly to any **S3-compatible object storage** without buffering multi-gigabyte dumps in RAM on a 2 GB VPS.
+
+## Configuring S3-Compatible Backup Destinations
+
+Web.Casa works with any storage provider implementing AWS Signature Version 4 (SigV4). Access keys and secret keys are encrypted at rest with **AES-256-GCM** via `EncryptionService` and masked permanently in all subsequent read endpoints.
+
+<Tabs>
+  <TabItem label="Cloudflare R2">
+    - **Endpoint URL**: `https://<account_id>.r2.cloudflarestorage.com`
+    - **Region**: `auto`
+    - **Addressing Style**: Path-style or Virtual-hosted (`path_style: false` supported)
+    - **Recommended Bucket Policy**: Scoped R2 API token limited to Object Read & Write on a dedicated `webcasa-backups-prod` bucket (zero egress fees during restore tests).
+  </TabItem>
+  <TabItem label="AWS S3">
+    - **Endpoint URL**: `https://s3.us-east-1.amazonaws.com` (match your bucket region)
+    - **Region**: `us-east-1` (or target region such as `eu-central-1`)
+    - **Recommended IAM Policy**: Least-privilege IAM user or role scoped strictly to `s3:PutObject`, `s3:GetObject`, `s3:DeleteObject`, and `s3:ListBucket` under `arn:aws:s3:::example-webcasa-backups/*`.
+  </TabItem>
+  <TabItem label="MinIO / Self-Hosted S3">
+    - **Endpoint URL**: `https://minio.example.com:9000`
+    - **Region**: `us-east-1` (default MinIO region)
+    - **Force Path Style**: **Enabled** (`force_path_style: true` is required for IP or single-host MinIO deployments without wildcard DNS).
+  </TabItem>
+  <TabItem label="Backblaze B2">
+    - **Endpoint URL**: `https://s3.us-west-004.backblazeb2.com` (match your B2 cluster endpoint)
+    - **Region**: `us-west-004`
+    - **Application Key Scope**: Restrict the Application Key to your dedicated backup bucket prefix.
+  </TabItem>
+</Tabs>
+
+---
+
+## Mandatory Destination & Service Preflight Checks
+
+Silent backup failures often happen because an S3 token has `PutObject` permission without `ListBucket`, or because a bucket region mismatch occurs at 03:00 UTC. Web.Casa eliminates silent misconfigurations with two explicit **Preflight** checks before any cron schedule goes live:
+
+### 1. Storage Destination Preflight (`/api/backups/s3-sources/test`)
+
+Before saving or activating a destination, Web.Casa executes a non-destructive four-step round-trip probe against your bucket prefix:
+
+1. **Write Verification**: Uploads a tiny timestamped canary object under `<prefix>/.webcasa-preflight/`.
+2. **List Verification**: Confirms bucket prefix listing permissions return the canary key accurately.
+3. **Read Integrity Verification**: Streams the canary back and verifies byte-exact SHA-256 digest parity.
+4. **Cleanup Verification**: Deletes the temporary canary object (confirming retention pruning permissions work).
+
+```bash
+# Run a live S3 destination preflight check before saving
+curl -fsS -X POST http://127.0.0.1:3000/api/backups/s3-sources/test \
+  -H "Authorization: Bearer $WC_ADMIN_SESSION_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "endpoint": "https://s3.us-east-1.amazonaws.com",
+    "region": "us-east-1",
+    "bucket": "example-webcasa-backups",
+    "prefix": "prod-cluster-01/",
+    "access_key_id": "AKIAIOSFODNN7EXAMPLE",
+    "secret_access_key": "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY",
+    "force_path_style": false
+  }'
+```
+
+### 2. Per-Database Backup Preflight (`/api/backups/external-services/{id}/run-preflight`)
+
+Before launching an on-demand or scheduled backup for a specific database container, Web.Casa verifies that the target container is running, native dump tooling (`pg_dump` / WAL-G, `redis-cli --rdb`, `mongodump`, or `mariadb-dump`) responds inside the container, and local temporary staging space satisfies safety thresholds.
+
+---
+
+## Cron Backup Policies & Retention Pruning
+
+Once your S3 destination passes preflight, attach one or more databases to an automated **Backup Schedule** (`/api/backups/schedules`).
+
+| Policy Setting | Example Configuration | Operational Behavior |
+| :--- | :--- | :--- |
+| **Cron Expression** | `0 2 * * *` (Daily at 02:00 UTC) or `0 */6 * * *` (Every 6 hours) | Evaluates in UTC with node-busy concurrency guards so overlapping runs never saturate a 1 vCPU VPS |
+| **Streaming Compression** | Chunked Zstandard / Gzip stream | Streams dump output directly to S3 multipart upload in bounded memory chunks without writing full uncompressed copies to disk |
+| **Retention Count / Age** | Keep last `14` daily runs or `30` days | Automatically prunes expired S3 objects and metadata rows after a new run completes and verifies cleanly |
+| **Failure Alerts** | Action Center + Webhook notifications | Surfaces any failed or degraded backup run immediately in `/api/backups/alerts` and the console **Action Center** |
+
+<Aside type="tip" title="Zero-OOM Streaming Design">
+  In accordance with Web.Casa's 2 GB host engineering standard, database exports stream over bounded pipes directly into multipart S3 uploads. Backing up a 20 GB PostgreSQL database never loads a 20 GB buffer into control-plane memory.
+</Aside>
+
+---
+
+## Snapshot `Protect` Locking Before Risky Schema Migrations
+
+Automated retention pruning is essential for keeping S3 storage bills predictable, yet standard FIFO pruning can accidentally delete your last clean pre-migration backup if an issue goes unnoticed for several days across frequent 6-hour backup cycles.
+
+Web.Casa solves this with **Protected Runs** (`Protect` snapshot locking), mirroring the operational safety of [Deployment Pinning](/en/docs/operations/pinning-and-rollback/):
+
+<Steps>
+1. **Trigger a clean pre-migration snapshot**
+
+   Right before running a destructive Prisma, Drizzle, Sea-ORM, or raw SQL migration, open **Databases -> pg-billing-prod -> Backups** and click **Run Backup Now** (`POST /api/backups/external-services/{id}/run`).
+
+2. **Toggle `Protect` on the verified snapshot**
+
+   Once the run status reaches `Completed` with a verified S3 object digest, click **Protect Snapshot** (lock icon) and add a note such as `Pre-v2.4 billing ledger schema split`.
+
+3. **Immunity from automated retention cleanup**
+
+   Protected snapshots are skipped unconditionally by scheduled retention pruning and `POST /api/backups/cleanup`, and cannot be manually deleted via `DELETE /api/backups/{id}` until an authorized operator explicitly unlocks protection.
+</Steps>
+
+---
+
+## Guided Point-in-Time Snapshot Restoration
+
+Restoring a production database under incident pressure is stressful and error-prone. Web.Casa enforces a **two-step Guided Restore** workflow (`/api/external-services/{id}/restore-plan` followed by `/api/external-services/{id}/restore`) so you always preview exact impact before overwriting live data.
+
+<Steps>
+1. **Select a verified backup artifact**
+
+   Navigate to **Databases -> pg-billing-prod -> Backups**, pick the target snapshot (for example, your locked `Protect` pre-migration run), and click **Prepare Restore**.
+
+2. **Review the pre-restore safety check (`Restore Plan`)**
+
+   Web.Casa generates a comprehensive pre-restore plan (`POST /api/external-services/{id}/restore-plan`) verifying:
+
+   - **Engine & Major Version Compatibility**: Blocks unsafe cross-engine or incompatible downgrade restores (such as restoring a PostgreSQL 18 physical artifact onto PostgreSQL 16).
+   - **S3 Artifact Reachability & Checksum**: Confirms the remote S3 object exists, matches expected byte size, and streams cleanly before touching the local database.
+   - **Active Connection & Linked App Impact**: Lists every linked application environment (`billing-api / production`) currently connected to the database so you can pause background workers or enable maintenance mode cleanly.
+   - **Disk Headroom Verification**: Checks free persistent volume capacity on the host against the uncompressed dataset estimate.
+
+3. **Execute and monitor the tracked Restore Run**
+
+   Confirm the safety checklist and click **Start Guided Restore** (`POST /api/external-services/{id}/restore`). Web.Casa streams progress stages (`Preflight -> Quiescing Connections -> Streaming Restore -> Verifying Readiness -> Completed`) through `/api/restore-runs/{id}` and writes a full audit trail (`DATABASE_BACKUP_RESTORED`).
+
+   ```bash
+   # 1. Generate pre-restore safety plan for service #5 from backup #42
+   curl -fsS -X POST http://127.0.0.1:3000/api/external-services/5/restore-plan \
+     -H "Authorization: Bearer $WC_ADMIN_SESSION_TOKEN" \
+     -H "Content-Type: application/json" \
+     -d '{ "backup_id": 42 }'
+
+   # 2. Execute tracked restore after reviewing warnings and compatibility
+   curl -fsS -X POST http://127.0.0.1:3000/api/external-services/5/restore \
+     -H "Authorization: Bearer $WC_ADMIN_SESSION_TOKEN" \
+     -H "Content-Type: application/json" \
+     -d '{ "backup_id": 42, "confirm_overwrite": true }'
+
+   # 3. Poll live restore run progress (or cancel via /cancel if needed)
+   curl -fsS http://127.0.0.1:3000/api/restore-runs/9 \
+     -H "Authorization: Bearer $WC_ADMIN_SESSION_TOKEN"
+   ```
+
+4. **Verify data in Data Explorer and resume traffic**
+
+   Use the built-in **Data Explorer** to spot-check restored rows and schema migration tables, then resume or verify your linked application endpoints.
+</Steps>
+
+<Aside type="caution" title="Test Restores Into a Staging Clone First">
+  Whenever time permits, Web.Casa supports restoring a production S3 snapshot into a freshly provisioned staging database instance (for example, `pg-billing-restore-verify`) so you can validate data integrity before overwriting your primary production volume.
+</Aside>
+
+## Next Steps
+
+<CardGrid>
+  <LinkCard
+    title="Deployment Pinning & Zero-Downtime Rollbacks"
+    description="Pair database snapshot Protect locks with pinned container images and application Restore Plans for coordinated full-stack rollbacks."
+    href="/en/docs/operations/pinning-and-rollback/"
+  />
+  <LinkCard
+    title="Connecting Claude Code, Codex & Cursor via MCP"
+    description="Connect your AI coding assistant to Web.Casa /mcp for read-only production diagnostics and human-approved operations."
+    href="/en/docs/ai-mcp/connecting-clients/"
+  />
+</CardGrid>

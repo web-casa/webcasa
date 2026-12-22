@@ -1,0 +1,167 @@
+---
+title: 黄金版本固定（Pinning）与确定性还原方案
+description: 将线上稳定发布锁定为免疫自动垃圾回收的黄金版本，并在一键执行 5 秒内零停机回滚前完整预检 Restore Plan 状态差异。
+---
+
+import { Aside, Badge, Card, CardGrid, LinkCard, Steps, TabItem, Tabs } from '@astrojs/starlight/components';
+
+自托管生产环境中的紧急回滚失败，绝大多数都源于两个本可提前规避的陷阱：一是宿主机定时磁盘清理任务在夜间把旧版容器镜像当成冗余层清掉了，导致急需回滚时拉不起旧容器；二是盲目点击“一键回滚”时静默覆盖了期间轮换过的数据库密码或新增环境变量。Web.Casa 2.0 通过 **黄金版本固定（Golden Deployment Pinning）** 与执行前 **还原方案（Restore Plan）** 确定性预检，从根源上消除这两类线上事故。
+
+![Web.Casa 2.0 黄金版本固定与 Restore Plan 差异比对](/product/deployments-pin-zh-light.webp)
+
+## 为什么生产回滚必须具备“版本锁定 + 前置差异预检”
+
+在主流的 20 GB 至 80 GB NVMe 轻量云主机上，高频 Git 自动构建很快就会堆积数以 GB 计的历史镜像层。Web.Casa 内置了自动化构建产物回收策略以保障磁盘水位健康，同时赋予运维工程师精确的生命周期控制权，确保关键保底版本随时处于“秒级热备”状态：
+
+<CardGrid>
+  <Card title="免疫镜像清理的黄金版本" icon="approve-check-circle">
+    将已验证的稳定部署标记为 Pinned 后，Turso 数据库记录与宿主机关联的 Docker 镜像或静态构建包会同步打上保护锁，本机与远端 SSH 定时清理任务将永久跳过该产物。
+  </Card>
+  <Card title="回滚前确定性 Restore Plan 比对" icon="document">
+    在停止或重启任何容器之前，系统会先生成强类型的 `Restore Plan` 差异报告，逐项对比目标快照与当前线上环境的镜像摘要、环境变量键名、监听端口及编排形态。
+  </Card>
+  <Card title="回滚容量与状态机前置校验" icon="setting">
+    实时探测目标本机或远端 SSH 节点的本地镜像缓存完整性、蓝绿并行启动所需的剩余内存与磁盘余量，并拦截不可直接镜像回滚的异常状态记录。
+  </Card>
+  <Card title="5 秒内健康检查切流（零掉线）" icon="rocket">
+    得益于已固定的本地镜像层缓存，回滚时无需重新编译或跨网拉取镜像；新容器就绪并通过探针后，Pingora 在毫秒级原子热切上游路由表。
+  </Card>
+</CardGrid>
+
+## 锁定线上稳定黄金版本（Deployment Pinning）
+
+每当重要版本上线通过冒烟验证，尤其是在执行大型数据库迁移、大促活动封网或节假日变更冻结前，建议立即将当前已知稳定的部署标记为 **固定黄金版本（Pinned Golden Deployment）**。
+
+<Tabs syncKey="pin-workflow">
+  <TabItem label="Web 控制台操作">
+    1. 进入控制台 **项目（Projects） -> `{你的项目}` -> 部署历史（Deployments）**。
+    2. 点开当前稳定运行或已验证的历史部署详情页（例如 `Deployment #18`）。
+    3. 点击右上角操作栏的 **固定黄金版本（Pin Golden Release）**。
+    4. 提交哈希与镜像摘要旁会立即显示 <Badge text="已固定 Pinned" variant="tip" /> 标记，同时系统审计日志（`deployments.pin`）会自动记录操作人身份与精确时间戳。
+  </TabItem>
+
+  <TabItem label="REST API 自动化">
+    你也可以在发布流水线验收通过后，使用具备 `DeploymentsWrite` 权限的项目级令牌自动调用接口固定或解除固定版本：
+
+    ```bash
+    # 将项目 #4 下已通过验收的部署 #18 锁定为黄金版本
+    curl -fsS -X POST http://127.0.0.1:3000/api/projects/4/deployments/18/pin \
+      -H "Authorization: Bearer wc_mcp_live_xxxxxxxxxxxx"
+
+    # 当新一代黄金基线稳定接替后，解除旧版本的固定锁以释放磁盘空间
+    curl -fsS -X DELETE http://127.0.0.1:3000/api/projects/4/deployments/18/pin \
+      -H "Authorization: Bearer wc_mcp_live_xxxxxxxxxxxx"
+    ```
+  </TabItem>
+</Tabs>
+
+### 自动化产物垃圾回收（GC）对不同版本的保留策略
+
+| 部署记录类别 | 默认生命周期策略 | 宿主机本地 Docker 镜像 / 静态产物是否保留？ |
+| :--- | :--- | :--- |
+| **当前线上活跃版本（Live）** | 承载流量期间自动强制锁定 | **始终完整保留** |
+| **已固定黄金版本（Pinned）** | 永久锁定保护，直至管理员主动取消固定 | **始终完整保留**（本机与远端 SSH 清理任务全部跳过） |
+| **近期未固定的成功版本** | 按项目配置的滚动回滚窗口保留最近 `N` 次构建 | 磁盘余量充足时保留本地层缓存 |
+| **超期历史版本与失败构建** | 纳入定时镜像层与临时构建目录清理范围 | 自动回收释放 SSD 空间，防止宿主机磁盘写满 |
+
+<Aside type="tip" title="黄金版本保留数量最佳实践">
+每个核心生产服务建议保持 **1 至 3 个已固定黄金版本**（通常是当前稳定基线 + 上一个大版本基线）。对于数月前且因数据库表结构演进而不再兼容的陈旧版本，及时取消固定即可让系统优雅回收磁盘空间。
+</Aside>
+
+## 执行前审阅 `Restore Plan` 还原方案预检
+
+点击控制台上的 **预览回滚方案（Preview Rollback）** 或请求 `restore-plan` 接口是一次纯只读的事务级预检，绝不会提前中断线上容器。系统会从四个关键维度输出精确的差异分析：
+
+### Restore Plan 核验的四大核心维度
+
+1. **镜像摘要与产物就绪度校验**：核实目标部署对应的不可变镜像摘要（如 `sha256:8e3b1f...`）或静态构建归档包是否仍缓存在目标宿主机（本机或远端 `russh` 节点 `203.0.113.10`）上，避免故障抢修时遭遇外部镜像仓库限流或拉取失败。
+2. **运行时环境变量与密钥快照比对**：将目标版本构建时冻结的环境配置快照与当前生产环境正在生效的配置逐键比对：
+   - 清晰列出自 `#18` 版本以来**新增**的变量键、**删除**的变量键，以及**密文指纹发生过变更**的密钥项。
+   - 所有敏感变量值全程保持脱敏掩码（`***`），但结构化差异能让你一眼识别出期间是否轮换过外部密钥，从而决定是还原历史配置快照，还是保留当前最新生效的密钥。
+3. **容器监听端口与反代路由兼容性**：比对容器内部暴露端口、宿主机映射端口及 Pingora 域名与证书绑定状态，确保切流瞬间无需重新折腾 DNS 或重新申请证书。
+4. **回滚资源水位与编排状态机校验**：检测目标宿主机剩余可用内存与磁盘是否足以支撑新旧容器短暂并行（蓝绿交接），并校验工作负载类型合法性。如果针对无有效产物的失败记录或不支持直接镜像回滚的状态发起请求，系统会在前置检查阶段干净地返回 RFC 7807 `400 Bad Request`，在 Turso 中保持 **0 孤儿脏记录**。
+
+```bash
+# 在正式执行回滚前调用类型化 Restore Plan 接口查看完整差异
+curl -fsS http://127.0.0.1:3000/api/projects/4/deployments/18/restore-plan \
+  -H "Authorization: Bearer wc_mcp_live_xxxxxxxxxxxx"
+```
+
+返回的 `Restore Plan` 结构化响应示例：
+
+```json
+{
+  "project_id": 4,
+  "target_deployment_id": 18,
+  "current_deployment_id": 23,
+  "eligible": true,
+  "is_pinned": true,
+  "estimated_cutover_seconds": 3,
+  "artifact": {
+    "kind": "docker_image",
+    "image_ref": "webcasa-local/checkout-api:dep-18",
+    "image_digest": "sha256:8e3b1f4c9a20d5e7f103c4a912b87c6e4d5f9a0b1c2d3e4f5a6b7c8d9e0f1a2b",
+    "cached_on_target_host": true
+  },
+  "capacity_check": {
+    "target_host": "prod-app-01 (203.0.113.10)",
+    "available_ram_mb": 2140,
+    "available_disk_gb": 38.4,
+    "can_stage_side_by_side": true
+  },
+  "config_diff": {
+    "port_change": null,
+    "added_env_keys_since_target": ["FEATURE_NEW_CHECKOUT_V2"],
+    "removed_env_keys_since_target": [],
+    "changed_secret_digests": ["STRIPE_WEBHOOK_SECRET"]
+  }
+}
+```
+
+<Aside type="caution" title="留意 config_diff 中已轮换的生产凭据">
+如果 `changed_secret_digests` 提示某个第三方 API 密钥或数据库密码在 `#18` 发布之后曾被轮换过，请在确认回滚弹窗中勾选 **保留当前生效密钥（Keep Current Live Secrets）**，以免旧版代码使用已作废的旧密码连接数据库报错。
+</Aside>
+
+## 一键执行 5 秒内零停机回滚
+
+确认 `Restore Plan` 预检全部绿灯后，Web.Casa 会按严格的蓝绿原子顺序完成回滚：
+
+<Steps>
+1. **打开还原方案确认弹窗**
+
+   前往 **项目 -> `{你的项目}` -> 部署历史**，点开已固定的黄金版本（如 `#18`），点击 **回滚至 `#18`（Rollback to `#18`）**，界面会即时渲染实时计算的 `Restore Plan` 差异与宿主机容量预检结果。
+
+2. **选择密钥保留策略并确认执行**
+
+   根据 `config_diff` 提示选择还原当时的环境快照或保留最新轮换密钥，点击 **确认回滚（Confirm Rollback）**。（如果该回滚由 AI 助手通过 `webcasa_ssh_request_action` 提议发起，则由管理员在顶部 **行动中心** 点击批准执行。）
+
+3. **基于本地固定缓存层并行拉起替换容器**
+
+   由于 `#18` 的镜像已在目标主机锁定缓存，Docker 完全跳过代码拉取、编译与远程镜像下载阶段，直接基于校验一致的 `sha256` 镜像摘要在当前 `#23` 容器旁并行启动一个全新的 `#18` 容器实例。
+
+4. **就绪探针放行与 Pingora 毫秒级原子切流**
+
+   Web.Casa 持续轮询替换容器的内部 HTTP/TCP 就绪探针。一旦新容器返回健康响应，Pingora 立即通过无锁内存指针（`ArcSwap`）将上游节点表原子切换至 `#18` 容器端口；待存量请求平滑排空后才优雅停止故障版本 `#23`，全程耗时通常低于 5 秒且用户端零 `502` 感知。
+</Steps>
+
+## 应用版本与数据库变更的协同回滚建议
+
+容器回滚恢复的是应用代码与运行环境。如果引发故障的新版本同时执行了破坏性的数据库表结构迁移（例如删除列或重命名字段），请按以下原则协同处置：
+
+- **向后兼容的增量迁移**（仅新增可空列、新增索引或新表）：可直接一键执行容器回滚，秒级恢复业务。
+- **破坏性表结构变更**：请先通过 [S3 加密定时备份与向导式恢复](/zh/docs/databases/s3-backups-restore/) 将关联的托管数据库恢复至变更前保护快照（Protected Backup Run），随后再执行应用侧的 `Restore Plan` 切流。
+
+## 下一步阅读
+
+<CardGrid>
+  <LinkCard
+    title="托管数据库 S3 加密备份与向导式恢复"
+    description="将应用黄金版本固定与数据库锁定备份点（Protect）结合，构建完整的数据加应用双保险。"
+    href="/zh/docs/databases/s3-backups-restore/"
+  />
+  <LinkCard
+    title="生产环境安全加固与单目录冷迁移"
+    description="配置管理面回环保护、可信代理 CIDR、IP 访问门禁与 /var/lib/webcasa 整机冷备迁移。"
+    href="/zh/docs/operations/security-hardening/"
+  />
+</CardGrid>

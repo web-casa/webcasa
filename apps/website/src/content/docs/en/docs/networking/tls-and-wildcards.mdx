@@ -1,0 +1,140 @@
+---
+title: Automatic HTTPS, Let's Encrypt & Wildcard TLS
+description: Configure automated Let's Encrypt HTTP-01 and DNS-01 wildcard (*.apps.example.com) certificates, Staging preflight validation, AES-256-GCM encrypted DNS credentials, 30-day proactive renewals, and custom PEM uploads.
+---
+
+import { Aside, Badge, Card, CardGrid, LinkCard, Steps, TabItem, Tabs } from '@astrojs/starlight/components';
+
+Web.Casa 2.0 manages the entire X.509 certificate lifecycle natively inside the single Rust binary. Whether you attach a single domain (`app.example.com`), issue a wildcard certificate (`*.apps.example.com`) for unlimited preview environments, or upload a custom enterprise PEM chain, certificates load directly into [Pingora's lock-free SNI store](/en/docs/networking/pingora-routing/) with zero proxy restarts and zero dropped TLS handshakes.
+
+![Web.Casa 2.0 Domains & TLS console showing Let's Encrypt status, wildcard DNS-01 bindings, and Staging preflight controls](/product/domains-tls-en-light.webp)
+
+## Choosing a Certificate Strategy
+
+| Provisioning Method | Supported Hostnames | Port `80` Public Access Required? | Primary Use Cases |
+| :--- | :--- | :--- | :--- |
+| **ACME HTTP-01** | Exact domains (`example.com`, `app.example.com`) | **Yes** (inbound TCP `80` must reach Pingora) | Public production domains and static sites pointing directly at your VPS IP (`203.0.113.10`) |
+| **ACME DNS-01** | Wildcards (`*.apps.example.com`) + exact domains | **No** (works behind firewalls, NAT, or private VPNs) | Ephemeral PR preview subdomains, internal intranet apps, and multi-tenant SaaS subdomains |
+| **Custom PEM Upload** | Any SANs present on the leaf certificate | **No** | Corporate PKI certificates, commercial EV/OV certificates, or Cloudflare Origin CA certs |
+
+## DNS Preflight Verification
+
+Let's Encrypt enforces strict failed-validation rate limits (5 failed authorizations per account, per hostname, per hour). Blindly triggering ACME challenges before DNS records finish propagating quickly locks out new deployments.
+
+Before contacting the ACME directory for HTTP-01 issuance, Web.Casa runs an **automated DNS preflight check**:
+
+1. Queries public and authoritative DNS resolvers for your hostname's `A`, `AAAA`, and `CNAME` records.
+2. Compares the resolved IP addresses against your target edge server's public address (for example `203.0.113.10`).
+3. Displays exact required DNS records in the **Domains** screen if propagation is still pending, holding ACME submission until resolution succeeds.
+
+## Zero-Config HTTP-01 Issuance & 30-Day Proactive Renewal
+
+Once DNS preflight passes for an exact hostname such as `app.example.com`:
+
+- **In-Memory ACME Challenge Responder**: Pingora answers `GET /.well-known/acme-challenge/{token}` directly from memory on port `80` without writing temporary files into your application container or interrupting your `Dockerfile` routing.
+- **Encrypted Key Storage**: Generated ECDSA P-256 / RSA private keys are encrypted at rest with **AES-256-GCM** inside the embedded Turso database (`EncryptionService`).
+- **30-Day Proactive Renewal Scheduler**: A background renewal job inspects certificate expiration timestamps daily and initiates renewal **30 days before expiry** (day 60 of a 90-day Let's Encrypt certificate).
+- **Zero-Drop SNI Hot Swap & Alerting**: Renewed chains swap atomically into Pingora's `CachedPeerTable`. If an unexpected DNS change blocks renewal, Web.Casa retries with exponential backoff and surfaces an actionable alert in the console **Action Center** weeks before expiration.
+
+## Encrypted DNS Provider Credentials
+
+Wildcard certificates (`*.apps.example.com`) require the ACME **DNS-01** challenge, where Web.Casa proves domain ownership by creating and cleaning up a temporary `_acme-challenge.apps.example.com` `TXT` record via your DNS provider's API.
+
+### Supported DNS Providers & Minimal Permissions
+
+Always create a **scoped API token** restricted exclusively to DNS record editing on the target zone rather than a global account root key:
+
+| DNS Provider | Credential Fields | Recommended Minimum Scope |
+| :--- | :--- | :--- |
+| **Cloudflare** | Scoped API Token | `Zone -> DNS -> Edit` + `Zone -> Zone -> Read` on `example.com` |
+| **AWS Route 53** | Access Key ID + Secret Access Key (or IAM role) | `route53:ChangeResourceRecordSets`, `route53:GetChange`, `route53:ListHostedZonesByName` |
+| **DigitalOcean** | Personal / Scoped Access Token | `domain:read`, `domain:update` |
+| **Aliyun (Alibaba Cloud DNS)** | RAM AccessKey ID + AccessKey Secret | `AliyunDNSFullAccess` (or custom RAM policy scoped to `alidns:AddDomainRecord` / `DeleteDomainRecord`) |
+| **DNSPod (Tencent Cloud)** | API Token ID + Token (or CAM SecretId/SecretKey) | Scoped CAM policy for `dnspod:CreateRecord`, `dnspod:DeleteRecord`, `dnspod:DescribeRecordList` |
+| **Azure DNS / PowerDNS** | Service Principal / API Key + Server URL | Zone DNS Contributor on target resource group or PowerDNS zone |
+
+<Aside type="note" title="AES-256-GCM encryption & write-only API masks">
+  As soon as you save a DNS credential under **Settings -> DNS Credentials**, Web.Casa encrypts the token with AES-256-GCM. Subsequent `GET /api/dns-credentials` responses return metadata and `has_secret: true` only; plaintext tokens are never echoed back to browsers or [MCP AI diagnostic tools](/en/docs/ai-mcp/tools-and-approvals/).
+</Aside>
+
+## Issuing Wildcard `*.apps.example.com` Certificates
+
+Wildcard TLS lets you route unlimited project environments and pull-request previews (`api.apps.example.com`, `pr-42.apps.example.com`, `grafana.apps.example.com`) without requesting a separate certificate for every deployment.
+
+<Steps>
+1. **Configure Wildcard DNS Record**
+
+   In your DNS provider dashboard, add an `A` (or `AAAA`) record pointing `*.apps.example.com` (and optionally `apps.example.com`) to your Web.Casa server IP (`203.0.113.10`).
+
+2. **Add & Verify Encrypted DNS Credential**
+
+   In Web.Casa, open **Domains & TLS -> DNS Credentials**, select your provider (for example Cloudflare or Aliyun), paste the scoped token, and click **Verify Zone**. Web.Casa performs a non-destructive zone lookup to confirm API permissions before persisting.
+
+3. **Run Let's Encrypt Staging Preflight (Recommended)**
+
+   Add `*.apps.example.com`, select your saved DNS credential, and toggle **Let's Encrypt Staging Preflight**. Web.Casa creates `_acme-challenge.apps.example.com`, waits for authoritative nameserver propagation, obtains a test Staging certificate, and removes the temporary `TXT` record.
+
+4. **Promote to Production TLS**
+
+   Once Staging verification reports `Verified`, click **Issue Production Certificate**. Web.Casa swaps the untrusted Staging leaf for a publicly trusted Let's Encrypt Production wildcard certificate in milliseconds.
+</Steps>
+
+## Let's Encrypt Staging Preflight Mode
+
+Let's Encrypt Production enforces a strict limit of **50 certificates per registered domain per week** and **5 duplicate certificates per week**. When automating new wildcard zones, testing custom CNAME delegations (`_acme-challenge` delegated to a separate DNS zone), or validating RAM/IAM policies on Aliyun or Route 53, enable **Staging Preflight Mode** first:
+
+- Issues real ACMEv2 challenges against Let's Encrypt's high-quota Staging environment (`letsencrypt.org/docs/staging-environment`).
+- Validates end-to-end DNS API write access, authoritative `TXT` propagation timing, and clean record deletion without consuming a single slot of your Production quota.
+- Prevents browser `ERR_CERT_AUTHORITY_INVALID` surprises in production by keeping Staging explicit and providing a one-click promotion workflow once validated.
+
+## Uploading Custom PEM Certificates
+
+For organizations running behind Cloudflare Full (Strict) Origin CA, internal enterprise PKI, or commercial Extended Validation (EV) certificates, Web.Casa supports direct PEM upload:
+
+<Tabs>
+  <TabItem label="Console Upload">
+    Navigate to **Domains & TLS -> Add Domain -> Custom Certificate** and provide:
+
+    1. **Certificate Chain (PEM)**: Leaf certificate first, followed immediately by intermediate CA certificates (`-----BEGIN CERTIFICATE-----`).
+    2. **Private Key (PEM)**: Unencrypted PKCS#8 (`-----BEGIN PRIVATE KEY-----`) or EC/RSA PEM key matching the leaf public key.
+  </TabItem>
+
+  <TabItem label="Validation & Lifecycle Checks">
+    Before accepting a custom upload, Web.Casa validates cryptographically offline:
+
+    - **Key-Pair Match**: Confirms the private key mathematically matches the leaf certificate's public key.
+    - **SAN Hostname Coverage**: Verifies the target domain (for example `app.example.com` or `*.apps.example.com`) matches the leaf `Subject Alternative Name` extension.
+    - **Chain Order & Expiry Window**: Rejects expired certificates or reversed intermediate chains and schedules expiration reminders in **Action Center** 30, 14, and 7 days before the custom certificate expires so operators remember to rotate it.
+  </TabItem>
+</Tabs>
+
+```bash
+# Inspect your live TLS 1.3 chain and negotiated ALPN protocol from a workstation
+openssl s_client -connect app.example.com:443 -servername app.example.com -alpn h2 </dev/null 2>/dev/null \
+  | openssl x509 -noout -subject -issuer -dates -ext subjectAltName
+```
+
+## Next Steps
+
+<CardGrid>
+  <LinkCard
+    title="Pingora Edge Gateway & Routing"
+    description="Configure HSTS, HTTP/2 & HTTP/3, rate limits, and lock-free upstream routing."
+    href="/en/docs/networking/pingora-routing/"
+  />
+  <LinkCard
+    title="Git Repositories & Preview Branches"
+    description="Pair *.apps.example.com wildcard TLS with automated pull-request preview deployments."
+    href="/en/docs/deployments/git-and-dockerfile/"
+  />
+  <LinkCard
+    title="Security Hardening Guide"
+    description="Protect the Web.Casa console over HTTPS and configure trusted proxy boundaries."
+    href="/en/docs/operations/security-hardening/"
+  />
+  <LinkCard
+    title="CLI, Environment & Troubleshooting"
+    description="Diagnose DNS propagation delays, port 80 firewall blocks, and ACME challenge logs."
+    href="/en/docs/reference/cli-env-and-troubleshooting/"
+  />
+</CardGrid>

@@ -1,0 +1,260 @@
+---
+const { entry, locale, sidebar } = Astro.locals.starlightRoute;
+const isZh = locale === 'zh';
+const title = entry.data.title;
+const description = entry.data.description;
+const currentPath = Astro.url.pathname.replace(/\/+$/, '') || '/';
+
+// Find the sidebar section label that owns this page for the editorial eyebrow
+function findGroupLabel(items: typeof sidebar, target: string): string | null {
+  for (const item of items) {
+    if (item.type === 'group') {
+      for (const child of item.entries) {
+        if (child.type === 'link') {
+          const href = child.href.replace(/\/+$/, '') || '/';
+          if (href === target) return item.label;
+        } else if (child.type === 'group') {
+          const nested = findGroupLabel([child], target);
+          if (nested) return nested;
+        }
+      }
+    }
+  }
+  return null;
+}
+
+const sectionLabel =
+  findGroupLabel(sidebar, currentPath) || (isZh ? '文档中心' : 'Documentation');
+
+// Estimate reading time from entry body (CJK chars + Latin words)
+const body = entry.body ?? '';
+const cjkCount = (body.match(/[\u4e00-\u9fff]/g) ?? []).length;
+const latinWords = (body.replace(/[\u4e00-\u9fff]/g, ' ').match(/[a-zA-Z0-9_]+/g) ?? []).length;
+const readingMinutes = Math.max(1, Math.round(cjkCount / 380 + latinWords / 220));
+---
+
+<div class="wc-doc-hero">
+  <div class="wc-doc-hero-glow" aria-hidden="true"></div>
+  <div class="wc-doc-hero-grid" aria-hidden="true"></div>
+
+  <div class="wc-doc-hero-inner">
+    <div class="wc-doc-eyebrow">
+      <span class="wc-doc-eyebrow-dot" aria-hidden="true"></span>
+      <span>{sectionLabel}</span>
+    </div>
+
+    <h1 id="_top" class="wc-doc-title">{title}</h1>
+
+    {description && <p class="wc-doc-lead">{description}</p>}
+
+    <div class="wc-doc-meta">
+      <span class="wc-doc-meta-pill">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="9" />
+          <path d="M12 7v5l3 2" />
+        </svg>
+        <span>{isZh ? `约 ${readingMinutes} 分钟阅读` : `${readingMinutes} min read`}</span>
+      </span>
+
+      <span class="wc-doc-meta-pill wc-doc-meta-version">
+        <span class="wc-doc-version-dot" aria-hidden="true"></span>
+        <span>Web.Casa v2.0</span>
+      </span>
+
+      <button
+        type="button"
+        class="wc-doc-copy-link"
+        data-wc-copy-url
+        data-label-default={isZh ? '复制页面链接' : 'Copy link'}
+        data-label-copied={isZh ? '已复制链接' : 'Copied'}
+      >
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
+          <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
+        </svg>
+        <span data-wc-copy-label>{isZh ? '复制页面链接' : 'Copy link'}</span>
+      </button>
+    </div>
+  </div>
+</div>
+
+<script is:inline>
+  (() => {
+    const bindCopyUrl = () => {
+      document.querySelectorAll('[data-wc-copy-url]').forEach((btn) => {
+        if (btn.hasAttribute('data-wc-bound')) return;
+        btn.setAttribute('data-wc-bound', '1');
+        btn.addEventListener('click', async () => {
+          try {
+            await navigator.clipboard.writeText(window.location.href);
+            const label = btn.querySelector('[data-wc-copy-label]');
+            const copied = btn.getAttribute('data-label-copied') || 'Copied';
+            const def = btn.getAttribute('data-label-default') || 'Copy link';
+            if (label) label.textContent = copied;
+            btn.classList.add('is-copied');
+            setTimeout(() => {
+              if (label) label.textContent = def;
+              btn.classList.remove('is-copied');
+            }, 1800);
+          } catch {}
+        });
+      });
+    };
+    bindCopyUrl();
+    document.addEventListener('DOMContentLoaded', bindCopyUrl);
+  })();
+</script>
+
+<style>
+  .wc-doc-hero {
+    position: relative;
+    padding: 0.35rem 0 1.35rem;
+    margin-bottom: 0.25rem;
+    border-bottom: 1px solid var(--sl-color-hairline-light);
+    overflow: hidden;
+  }
+
+  .wc-doc-hero-glow {
+    position: absolute;
+    inset: -60px -40px auto -40px;
+    height: 180px;
+    background: radial-gradient(
+      62% 100% at 18% 0%,
+      var(--wc-doc-hero-glow-color) 0%,
+      transparent 72%
+    );
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .wc-doc-hero-grid {
+    position: absolute;
+    inset: 0;
+    background-image:
+      linear-gradient(to right, var(--wc-doc-grid-line) 1px, transparent 1px),
+      linear-gradient(to bottom, var(--wc-doc-grid-line) 1px, transparent 1px);
+    background-size: 28px 28px;
+    mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.55), transparent 88%);
+    -webkit-mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.55), transparent 88%);
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .wc-doc-hero-inner {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 0.72rem;
+    animation: wc-fade-up 0.42s cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+
+  .wc-doc-eyebrow {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    padding-inline-start: 3px;
+    font-size: 0.75rem;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--wc-doc-sidebar-active-fg);
+  }
+
+  .wc-doc-eyebrow-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 999px;
+    background: var(--sl-color-accent);
+    box-shadow: 0 0 0 3px var(--wc-doc-sidebar-active-bg);
+  }
+
+  .wc-doc-title {
+    margin: 0 !important;
+    font-size: clamp(1.48rem, 3.2vw, 2.15rem) !important;
+    font-weight: 680 !important;
+    letter-spacing: -0.03em !important;
+    line-height: 1.22 !important;
+    text-wrap: balance;
+    color: var(--sl-color-white) !important;
+  }
+
+  .wc-doc-lead {
+    margin: 0 !important;
+    max-width: 62ch;
+    font-size: 0.96rem !important;
+    line-height: 1.66 !important;
+    text-wrap: pretty;
+    color: var(--sl-color-gray-3) !important;
+  }
+
+  .wc-doc-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    margin-top: 0.25rem;
+  }
+
+  .wc-doc-meta-pill,
+  .wc-doc-copy-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    height: 1.65rem;
+    padding: 0 0.6rem;
+    border-radius: 999px;
+    border: 1px solid var(--wc-doc-card-border);
+    background: var(--wc-doc-card-bg);
+    color: var(--sl-color-gray-3);
+    font-size: 0.74rem;
+    font-weight: 500;
+    line-height: 1;
+    transition: border-color 0.16s ease, color 0.16s ease, background-color 0.16s ease,
+      transform 0.16s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .wc-doc-version-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 999px;
+    background: #10b981;
+  }
+
+  .wc-doc-copy-link {
+    cursor: pointer;
+    font-family: inherit;
+  }
+
+  .wc-doc-copy-link:hover {
+    border-color: var(--wc-doc-card-hover-border);
+    color: var(--sl-color-white);
+    background: var(--wc-doc-card-hover-bg);
+  }
+
+  .wc-doc-copy-link.is-copied {
+    border-color: #10b981;
+    color: #059669;
+  }
+
+  :global(:root[data-theme='dark']) .wc-doc-copy-link.is-copied {
+    color: #34d399;
+  }
+
+  @keyframes wc-fade-up {
+    from {
+      opacity: 0;
+      transform: translateY(6px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .wc-doc-hero-inner {
+      animation: none;
+    }
+  }
+</style>

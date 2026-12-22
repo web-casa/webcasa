@@ -1,0 +1,175 @@
+---
+title: Node Lifecycle, Deletion Preview & Browser Container PTY
+description: Safeguard SSH worker decommissioning with transactional Deletion Preview checks, recover cleanly after OS rebuild host-key rotation, and debug containers via the live russh WebSocket PTY terminal.
+sidebar:
+  order: 3
+---
+
+import {
+  Aside,
+  Badge,
+  Card,
+  CardGrid,
+  LinkCard,
+  Steps,
+  TabItem,
+  Tabs,
+} from '@astrojs/starlight/components';
+
+Day-two operations on a multi-server fleet demand more than initial container placement. Servers get upgraded, reinstalled from fresh OS images, or retired when traffic consolidates, and engineers occasionally need an interactive shell inside a live container without distributing raw SSH private keys to every developer laptop. Web.Casa 2.0 addresses all three lifecycle stages natively inside the single-binary control plane.
+
+## Transactional Deletion Preview Before Detaching a Node
+
+Deleting a worker server record while production containers, Pingora routes, or queued MCP approvals still reference that host is one of the fastest ways to orphan live traffic. Web.Casa 2.0 prevents accidental node removal through a mandatory point-in-time **Deletion Preview** (`/api/ssh-servers/{id}/deletion-preview`).
+
+### What Deletion Preview Evaluates
+
+When an administrator clicks **Remove SSH Server** (or queries the preview endpoint), Web.Casa inspects the embedded Turso state inside a consistent read transaction and enumerates every dependent resource bound to that server:
+
+| Inspected Dimension | Example Blocking Condition | Required Resolution Before Detach |
+| :--- | :--- | :--- |
+| **Bound Environments & Projects** | Environment `production` of project `billing-api` targets `eu-worker-01` | Re-target the environment to another host or delete the environment |
+| **Active Compose & Container Placements** | Running containers or named persistent volumes remain tracked on `203.0.113.25` | Tear down or migrate active deployments so remote volumes are not orphaned |
+| **Live Pingora Upstream Routes** | Domain `api.example.com` still routes HTTPS traffic to peers on `203.0.113.25` | Cut traffic over to a replacement node and verify `0` active upstream peers |
+| **In-Flight Deployments or Pending MCP Actions** | A deployment job is currently building or an MCP action awaits approval in Action Center | Wait for the build to finish or reject pending approval tickets first |
+
+<Tabs>
+  <TabItem label="Preview Response (Blocked)">
+    ```bash
+    curl -fsS http://127.0.0.1:3000/api/ssh-servers/2/deletion-preview \
+      -H "Authorization: Bearer $WC_ADMIN_SESSION_TOKEN"
+    ```
+
+    ```json
+    {
+      "server_id": 2,
+      "server_name": "eu-worker-01",
+      "can_delete": false,
+      "bound_environments_count": 2,
+      "active_containers_count": 3,
+      "active_routes_count": 2,
+      "pending_approvals_count": 1,
+      "blocking_reasons": [
+        "2 environments are currently assigned to SSH server eu-worker-01 (id=2)",
+        "2 live Pingora domain routes forward traffic to upstreams on 203.0.113.25",
+        "1 pending MCP SSH action approval references this server"
+      ]
+    }
+    ```
+  </TabItem>
+  <TabItem label="Clean Decommission Sequence">
+    <Steps>
+    1. Re-deploy or migrate bound projects to a replacement worker (such as `eu-worker-02` at `198.51.100.42`) and confirm Pingora routes serve traffic from the new upstream.
+    2. Reject or expire any pending MCP action proposals targeting the retiring server in **Action Center**.
+    3. Re-run **Deletion Preview** in **Infrastructure -> SSH Servers -> eu-worker-01** and verify `can_delete: true` with `blocking_reasons: []`.
+    4. Confirm deletion. Web.Casa purges the AES-256-GCM encrypted credential row and writes an immutable `SSH_SERVER_DELETED` audit log entry.
+    </Steps>
+  </TabItem>
+</Tabs>
+
+<Aside type="note" title="Human-Only Lifecycle Guard">
+  Both `GET /api/ssh-servers/{id}/deletion-preview` and `DELETE /api/ssh-servers/{id}` enforce `SystemAdmin` permissions and `require_human_caller`. Autonomous MCP tokens cannot detach infrastructure nodes.
+</Aside>
+
+---
+
+## Host-Key Rotation Recovery After a Legitimate OS Rebuild
+
+Because Web.Casa pins each server's `SHA256:...` host key fingerprint during [Two-Stage TOFU Onboarding](/en/docs/ssh-fleet/onboarding-tofu/), reinstalling Ubuntu or Debian on `203.0.113.25` generates a brand-new `/etc/ssh/ssh_host_ed25519_key`. On the very next health check, `russh` immediately blocks the connection with **Host Key Mismatch** to protect your private key and workloads against MITM impersonation.
+
+When you know the key change was caused by your own planned OS rebuild, rotate the pinned fingerprint safely without deleting and recreating the server record:
+
+<Steps>
+1. **Verify the new host key out-of-band on the rebuilt server**
+
+   Connect to your cloud provider's serial/VNC console on `203.0.113.25`, restore the `webcasa-ops` user and `authorized_keys`, and display the new `ed25519` SHA-256 digest:
+
+   ```bash
+   ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub -E sha256
+   # Example output after OS rebuild:
+   # 256 SHA256:9fX8KpL2mN4qR7vT1wY3zB5cD8eF0gH2jK4lM6nP8qR root@eu-worker-01 (ED25519)
+   ```
+
+2. **Re-probe the host public key from Web.Casa**
+
+   Open **Infrastructure -> SSH Servers -> eu-worker-01 -> Rotate Host Key** (or call `POST /api/ssh-servers/probe-host-key`) to fetch the live public key banner without transmitting stored credentials.
+
+3. **Confirm digest match and commit the updated pin**
+
+   Compare the probed fingerprint character-for-character with step 1, then update the server record via the UI confirmation button or `PATCH /api/ssh-servers/{id}`:
+
+   ```bash
+   curl -fsS -X PATCH http://127.0.0.1:3000/api/ssh-servers/2 \
+     -H "Authorization: Bearer $WC_ADMIN_SESSION_TOKEN" \
+     -H "Content-Type: application/json" \
+     -d '{
+       "host_key_algorithm": "ssh-ed25519",
+       "host_key_fingerprint": "SHA256:9fX8KpL2mN4qR7vT1wY3zB5cD8eF0gH2jK4lM6nP8qR"
+     }'
+   ```
+
+4. **Trigger an immediate inspection and redeploy stateful workloads**
+
+   Click **Inspect Now** (`POST /api/ssh-servers/2/inspect`) to clear the mismatch alert, verify Docker Engine readiness, and trigger a fresh deployment for projects assigned to `eu-worker-01`.
+</Steps>
+
+---
+
+## Browser-Based WebSocket Interactive Container PTY
+
+Debugging a subtle configuration issue or inspecting live filesystem permissions inside a container should not require distributing worker SSH keys to developers or opening direct inbound SSH access from dynamic home IPs. Web.Casa 2.0 provides an in-browser interactive **WebSocket Container PTY** that works identically across local Docker containers and remote agentless SSH containers.
+
+### End-to-End Encrypted PTY Architecture
+
+```text
+Browser Terminal (xterm / Ghostty VT)
+   │  WSS / Authenticated Session + RBAC Guard
+   ▼
+Web.Casa Control Plane (127.0.0.1:3000)
+   │  TOFU-Pinned russh Multiplexed Channel (Zero Remote Agent)
+   ▼
+Remote Worker (203.0.113.25) -> docker exec -it <container_id> /bin/sh (or /bin/bash)
+```
+
+<CardGrid>
+  <Card title="Dynamic Window Resize Sync" icon="laptop">
+    Terminal `cols` and `rows` resize frames travel over the WebSocket control channel directly into `russh::Channel::window_change`, keeping `top`, `htop`, `less`, and `vi` aligned without line-wrapping corruption.
+  </Card>
+  <Card title="Idle Eviction & Clean Teardown" icon="approve-check-circle">
+    Closing a browser tab, losing Wi-Fi, or exceeding the session idle timeout immediately drops the underlying `russh` PTY channel and sends `SIGHUP` to the container shell so zombie `sh` processes never accumulate.
+  </Card>
+  <Card title="Concurrency Caps & Backpressure" icon="setting">
+    Per-user and per-node active PTY session limits prevent accidental resource exhaustion, while bounded WebSocket frame buffers protect the 2 GB control plane against `cat /dev/urandom` output floods.
+  </Card>
+  <Card title="Project-Scoped RBAC & Audit Trail" icon="shield">
+    Opening a terminal checks project-scoped operator permissions ([Projects & RBAC](/en/docs/concepts/projects-and-rbac/)) and records session start, target container ID, caller identity, and session duration in the audit log.
+  </Card>
+</CardGrid>
+
+### Opening a Container Shell in the Console
+
+<Steps>
+1. Navigate to **Projects**, select your project (for example, `billing-api`), and open the **Containers / Services** tab.
+2. Locate the running container instance (whether hosted locally or on `eu-worker-01`) and click **Terminal**.
+3. Select your preferred shell entrypoint (`/bin/sh` for minimal Alpine/Distroless-BusyBox images, or `/bin/bash` for Debian/Ubuntu images) and click **Connect**.
+4. Run interactive diagnostics (`ps aux`, `nc -zv`, `ls -la /run/secrets`, `df -h`). Click **Disconnect** when finished to terminate the remote PTY immediately.
+</Steps>
+
+<Aside type="caution" title="Ephemeral Filesystem Reminder">
+  Edits made inside a running container via the browser PTY (outside mounted persistent Docker volumes) are ephemeral and will be replaced on the next deployment or rollback. Commit permanent configuration changes to your repository or [`webcasa.json`](/en/docs/deployments/webcasa-json/).
+</Aside>
+
+## Next Steps
+
+<CardGrid>
+  <LinkCard
+    title="1-Click Managed Databases"
+    description="Provision tuned PostgreSQL 18, Redis 7, MongoDB 7, and MariaDB 11 instances with private host-gateway networking and an in-console Data Explorer."
+    href="/en/docs/databases/provisioning/"
+  />
+  <LinkCard
+    title="MCP AI Tools & Human Approval Gates"
+    description="See how AI coding agents propose remote SSH actions into Action Center while human operators retain exclusive approval control."
+    href="/en/docs/ai-mcp/tools-and-approvals/"
+  />
+</CardGrid>

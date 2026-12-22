@@ -1,0 +1,170 @@
+---
+title: "自托管 DBaaS：公网 TLS、PgDog 连接池、分支克隆与 AI 只读 SQL"
+description: "将 Web.Casa 2.0 托管数据库升级为可对外安全连接的自托管 DBaaS：强制 TLS 网关、Fail-Closed IP 白名单、PgDog 无服务器连接池、数据库分支与 TTL 自动回收、AI 引擎强制只读 SQL 及自定义域名一键 DNS-Only 绑定。"
+sidebar:
+  order: 2
+---
+
+import {
+  Aside,
+  Badge,
+  Card,
+  CardGrid,
+  LinkCard,
+  Steps,
+  TabItem,
+  Tabs,
+} from '@astrojs/starlight/components';
+
+当你的前端或 Serverless 函数运行在 Vercel、Cloudflare Workers 或多台外部服务器时，往往需要一套 **安全可控、支持高并发连接池、可随时拉起隔离测试分支** 的自托管数据库服务。Web.Casa 2.0 内置完整的自托管 DBaaS 能力栈，在保持轻量单机（2 GB VPS 亦可流畅运行）的同时，提供媲美 Neon / Supabase 的开发体验与零信任网络边界。
+
+<CardGrid>
+  <Card title="强制 TLS 公网网关与 Fail-Closed 白名单" icon="approve-check-circle">
+    所有对外开放的 PostgreSQL（STARTTLS）、MariaDB（原生 Server TLS + STARTTLS）与 Redis（隐式 TLS）均由内嵌网关强制加密终止；未配置有效 CIDR 白名单时默认拒绝全部公网连接。
+  </Card>
+  <Card title="PgDog 隔离连接池（Serverless 友好）" icon="rocket">
+    针对 PostgreSQL 一键启用独立隔离的 PgDog Sidecar（`128 MiB` 内存硬上限、`cap_drop=ALL`），同时提供 **Pooled（交易级复用）** 与 **Direct（直连迁移）** 双连接串，完美适配 Vercel / Prisma / Drizzle。
+  </Card>
+  <Card title="数据库分支克隆与 TTL 自动回收" icon="add-document">
+    一键从 PostgreSQL 或 MariaDB 主库流式克隆 `full`（结构+数据）或 `schema_only` 隔离分支，支持设置自动过期 TTL（15 分钟至 30 天）、随时延期或一键转正为永久实例。
+  </Card>
+  <Card title="AI 引擎级强制只读 SQL 与 Schema 概览" icon="magnifier">
+    专为 AI Agent / MCP 与控制台排查设计：由数据库最小权限 `SELECT`-only 账号 + `TRANSACTION READ ONLY` + 扩展查询单语句协议 + 5 秒超时在引擎层硬性锁死只读边界。
+  </Card>
+</CardGrid>
+
+---
+
+## 一、公网强制 TLS 网关与 PgDog 连接池
+
+### 安全边界设计
+
+Web.Casa 绝不直接把数据库容器端口裸露到 `0.0.0.0`。当你为某个托管数据库开启 **公网 TLS 端点（Public TLS Endpoint）** 时，流量链路如下：
+
+1. **统一端口租约与 Fail-Closed CIDR 白名单**：所有公网入站连接先经过 IPv4 / IPv6 CIDR 精确匹配；如果白名单为空，网关直接拒连，避免误开公网。
+2. **协议感知强制 TLS**：
+   - **PostgreSQL**：公网入口强制要求 `SSLRequest`（STARTTLS），明文握手直接拒绝；启用 PgDog 后，可同时为外部应用签发最小权限公网凭证并生成 `Pooled` 与 `Direct` 两套连接串。
+   - **MariaDB**：自动挂载只读证书卷启用原生 Server TLS，公网入口强制 STARTTLS 加密传输，且后端与 PgDog 管理库（`admin`/`pgdog`）在网关层被显式阻断。
+   - **Redis**：公网入口采用隐式 TLS（`rediss://`）直连终止，配合强密码认证。
+3. **支持一键开启 `pgvector`**：针对 PostgreSQL（如 `pgvector/pgvector:pg17` 等含扩展镜像），可在控制台或 MCP 中一键执行 `CREATE EXTENSION IF NOT EXISTS vector`。
+
+<Tabs>
+  <TabItem label="Vercel / Prisma / Drizzle（PostgreSQL）">
+    ```bash
+    # 运行时高并发短连接走 PgDog Pooled 端口（Transaction Pooling）
+    DATABASE_URL="postgresql://app_pub_xxx:<PASSWORD>@pg-prod.example.com:25433/appdb?sslmode=verify-full&sslrootcert=./webcasa-ca.pem"
+
+    # Prisma / Drizzle Schema 迁移走 Direct 直连端口
+    DIRECT_URL="postgresql://app_pub_xxx:<PASSWORD>@pg-prod.example.com:25432/appdb?sslmode=verify-full&sslrootcert=./webcasa-ca.pem"
+    ```
+  </TabItem>
+  <TabItem label="MariaDB 强制 TLS 连接">
+    ```bash
+    mysql \
+      --host=maria-prod.example.com \
+      --port=23306 \
+      --user=app_user \
+      --password \
+      --ssl-mode=VERIFY_CA \
+      --ssl-ca=./webcasa-ca.pem \
+      appdb
+    ```
+  </TabItem>
+  <TabItem label="Redis 隐式 TLS 连接">
+    ```bash
+    redis-cli \
+      -u "rediss://default:<PASSWORD>@redis-prod.example.com:26379/0" \
+      --cacert ./webcasa-ca.pem \
+      PING
+    ```
+  </TabItem>
+</Tabs>
+
+---
+
+## 二、自定义数据库域名一键 DNS-Only 绑定
+
+相比直接暴露服务器公网 IP，你可以为数据库公网端点绑定易记的自定义域名（例如 `pg-prod.example.com`）：
+
+<Steps>
+1. **在设置中配置受管 DNS 供应商**
+
+   前往控制台 **设置 → DNS 供应商（`/settings/dns`）** 接入 Cloudflare 等托管 DNS 区域。若尚未配置，数据库详情页会自动展示明确引导入口，不会静默隐藏功能。
+
+2. **一键绑定 DNS-Only（灰云）记录**
+
+   在数据库详情页的 **公网安全访问** 卡片中输入目标域名与服务器公网 IPv4/IPv6（后端自动拒绝 RFC1918 / 回环 / CGNAT 等私网段地址，且要求 `PlatformAdmin` 权限）。Web.Casa 会强制以 `proxied = false`（DNS-Only 灰云直连，避免 HTTP CDN 代理破坏 TCP 数据库协议）创建 A/AAAA 记录。
+
+3. **自动同步网关 TLS 证书 SAN**
+
+   记录生效后，系统会自动更新该端点的 `host_override` 并重新签发包含该自定义域名 SAN 的网关证书，所有客户端连接串自动切换为新域名并支持严格的 `sslmode=verify-full` 校验。
+</Steps>
+
+---
+
+## 三、数据库分支克隆（Branching）与 TTL 自动回收
+
+在上线新功能、验证数据迁移脚本或让 AI Agent 调试复杂 SQL 之前，你无需在生产库上冒险——可以直接从主库拉起一个完全隔离的 **数据库分支（Branch）**：
+
+| 克隆模式 | 适用场景 | 执行机制 |
+| :--- | :--- | :--- |
+| **`full`（结构 + 数据）** | PR 预览环境、真实数据回归测试、AI 排障复现 | 通过容器间流式管道（`pg_dump` / `mariadb-dump`）直接流式导入，不产生宿主机大体积临时转储文件 |
+| **`schema_only`（仅表结构）** | 迁移脚本预演、单元测试、轻量空库初始化 | 仅复制 DDL、索引与约束，秒级就绪 |
+
+- **并发与超时保护**：全局限制最多 2 个并发克隆任务，单次克隆 5 分钟超时自动回滚清理，保护 2 GB 轻量主机 I/O 与内存。
+- **TTL 自动回收（Reaper）**：创建分支时可选 `15 分钟` 至 `30 天`（`15..=43200` 分钟）自动过期时间。后台 Reaper 每 60 秒扫描到期分支并自动回收容器与卷；支持随时 **延长 TTL（Extend）** 或一键 **转正为永久实例（Promote）**。
+
+---
+
+## 四、AI 引擎级强制只读 SQL 与 Schema 概览
+
+为了让开发者和 AI Agent（Claude Code / Pi / Cursor）都能在不危及数据安全的前提下查看表结构与检索数据，Web.Casa 提供了两套只读接口（同时在控制台折叠沙箱与 MCP 中可用）：
+
+- **Schema 概览（`GET /api/external-services/{id}/schema-overview`）**：返回数据库表名、估算行数、列名、数据类型、可空性与主键标识。
+- **引擎级强制只读 SQL（`POST /api/external-services/{id}/readonly-query`）**：
+  - **PostgreSQL 四重防线**：自动创建并切换至最小权限 `SELECT`-only 角色（`wc_ro_<id>`，`NOSUPERUSER NOCREATEDB NOCREATEROLE`）+ **Extended Query Protocol（`prepare` + 流式 `query_raw`）在协议层彻底阻断多语句与反斜杠逃逸注入** + `BEGIN TRANSACTION READ ONLY` + `SET LOCAL statement_timeout = '5000ms'`。
+  - **MariaDB 三重防线**：自动创建并切换至 `'wc_ro'@'localhost'` 只读用户 + `START TRANSACTION READ ONLY` + `SET SESSION max_statement_time = 5` + 阻断多语句与 `/*!` 可执行注释。
+  - **流式体积熔断**：单次查询硬性限制最多返回 **200 行** 与 **64 KiB** 输出，并全量记录审计日志。
+
+<Aside type="caution" title="为什么绝不依赖前端或正则拦截写 SQL？">
+  纯靠字符串正则拦截 `DROP`/`DELETE` 很容易被引号转义、CTE `WITH ... DELETE` 或多语句拼接绕过。Web.Casa 将只读约束下沉到 **数据库角色权限 + 协议层单语句 + 只读事务** 三层纵深防御，即便传入构造的逃逸载荷（如 `SELECT '\'; COMMIT; DROP TABLE ...; --'`）也会被引擎硬性拒绝，确保原表零改动。
+</Aside>
+
+---
+
+## 五、PostgREST 自动 REST API 与 Edge HTTP SQL 网关（Phase 3A）
+
+当你的前端或边缘函数运行在 Vercel、Cloudflare Workers 或微信小程序中时，可以在 PostgreSQL 详情页一键开启两大 HTTPS 数据网关（复用现有 443 端口，零额外公网端口）：
+
+- **轻量 PostgREST 自动 REST API（`/api/public/dbaas/{id}/rest/*`）**：
+  - 拉起隔离的 `postgrest/postgrest:v12.2.8` Sidecar（`96 MiB` 内存硬上限、`cap_drop=ALL`、独立桥接网络、仅 `127.0.0.1` 回环），配置通过内存 tar 写入容器 `0400` 权限层，**`docker inspect` 零明文密钥**；
+  - 网关层强制校验固定 `HS256` JWT（`iss`、`aud=service:<id>`、`exp`、角色白名单）并独占 CORS 权责（剥离上游头、精确匹配 `https://` Origin、`Vary: Origin`）；
+  - 默认遵循最小权限：`wc_anon` 仅授予 Schema `USAGE`（并回收 `PUBLIC` 函数 `EXECUTE`），由管理员按需为公开表显式 `GRANT` 并配合 PostgreSQL 原生 RLS 策略。
+- **Edge / Serverless HTTP SQL 网关（`/api/public/dbaas/{id}/sql`）**：
+  - 独立非超管 PG 角色 `wc_sql_<id>`（`NOBYPASSRLS NOINHERIT` + 角色级 `statement_timeout` + 回收 `PUBLIC` 函数 `EXECUTE`），默认 **`read_only`**，管理员可显式开启 **`read_write`**（仅 DML，不含 DDL）；
+  - 支持参数化单语句与最多 20 条语句的原子事务批处理（失败自动 `ROLLBACK`，客户端断连或超时主动取消查询），通过严格首词白名单拦截 `DO`/`CALL`/`SET`/`COMMIT` 逃逸。
+
+---
+
+## 六、性能体检顾问、Studio Lite 行级编辑与 S3 备份分支（Phase 3B）
+
+- **PostgreSQL 性能体检与索引顾问（`GET /api/external-services/{id}/performance-advisor`）**：纯只读分析缓存命中率、活跃连接、死锁/临时溢出、高顺序扫描大表、零使用非唯一索引（给出带 `CONCURRENTLY` 的建议并提醒先核查统计窗口）与表膨胀告警；**不返回原始 SQL 文本**，可安全开放给 MCP 让 AI 自动诊断性能瓶颈。
+- **Studio Lite 受控行级编辑器**：在控制台对带主键的 PostgreSQL 普通表/分区表提供参数化单行插入、更新与删除；事务内先加 `ROW EXCLUSIVE` 表锁防 DDL 竞态、强制完整精确主键匹配、断言 `affected_rows == 1`（否则立即回滚）且审计日志不记录列明文值（明确禁入 MCP）。
+- **S3 备份恢复分支登记**：通过 `RestoreService`（`NewService` 模式）从历史 S3/R2 备份拉起隔离新库后，可一键登记为受 TTL Reaper 管理的临时分支（`clone_mode = "backup_restore"`），零风险完成恢复演练与数据核对。
+
+---
+
+## 下一步阅读
+
+<CardGrid>
+  <LinkCard
+    title="MCP 工具、DBaaS 风险分级与人工审批"
+    description="查看如何让 Claude Code / Pi / Cursor 安全调用数据库分支、Schema 概览与只读 SQL。"
+    href="/zh/docs/ai-mcp/tools-and-approvals/"
+  />
+  <LinkCard
+    title="S3 定时备份与时间点恢复"
+    description="为生产主库配置自动化 S3/R2 加密备份与可验证的恢复演练。"
+    href="/zh/docs/databases/s3-backups-restore/"
+  />
+</CardGrid>

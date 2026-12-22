@@ -14,12 +14,14 @@ on:
     paths-ignore:
       - "**/*.md"
       - "docs/**"
+      - "apps/website/**"
   pull_request:
     branches:
       - v2
     paths-ignore:
       - "**/*.md"
       - "docs/**"
+      - "apps/website/**"
   workflow_dispatch:
 
 concurrency:

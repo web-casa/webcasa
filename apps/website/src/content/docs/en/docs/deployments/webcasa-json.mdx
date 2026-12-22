@@ -1,0 +1,229 @@
+---
+title: Declarative webcasa.json Reference
+description: Complete schema reference, security invariants, CLI validation commands, and copyable examples for repository-level webcasa.json deployment configurations in Web.Casa 2.0.
+---
+
+import { Aside, Badge, Card, CardGrid, LinkCard, Steps, TabItem, Tabs } from '@astrojs/starlight/components';
+
+Placing a `webcasa.json` file at the root of your Git repository lets your codebase document its own build preset, commands, exposed port, healthcheck endpoint, and required environment variable contract. When you connect the repository in Web.Casa 2.0, the control plane parses `webcasa.json` **completely offline**, binds the suggestion to the exact Git commit SHA, and pre-populates the setup wizard with one click.
+
+## Security Model: Commit-Bound & Zero Secret Leakage
+
+Unlike naive `paas.yaml` parsers that execute unreviewed repository commands automatically or encourage developers to commit default secret values into Git, Web.Casa enforces strict parser invariants (`crates/temps-core/src/webcasa_config.rs`):
+
+- **Commit-SHA Pinning & Explicit Confirmation**: Web.Casa fetches `webcasa.json` at an immutable commit SHA and surfaces it as an advisory suggestion card. Repository edits never silently overwrite confirmed control-plane settings without operator approval.
+- **Zero Plaintext Secrets in Git**: `env` entries only accept `key`, `required`, and `description`. Including `"value"` or `"default"` fails validation immediately so credentials never land in version control.
+- **100% Offline Deterministic Parser**: Enforces a `64 KiB` size cap before parsing, opens local files with `O_NOFOLLOW` (rejecting symlinks and FIFOs), rejects duplicate JSON keys at every depth, denies unknown fields, and **never** makes network requests to `$schema` URLs.
+- **Path & Command Sanitization**: Rejects `..` traversal, leading slashes, backslashes, NUL bytes, and multi-line control characters across `output_directory`, `healthcheck_path`, and command fields.
+
+## Top-Level `webcasa.json` Schema
+
+All fields are optional, but unknown keys and duplicate keys are rejected (`deny_unknown_fields`).
+
+| Field | Type | Constraints | Description |
+| :--- | :--- | :--- | :--- |
+| `$schema` | `string` | Max `256` chars, no control chars | Editor autocomplete schema URI. Validated offline and never fetched over HTTP. |
+| `preset` | `string` | `1..=64` ASCII `[A-Za-z0-9_-]` | Workload / project type hint: `static`, `astro`, `vite`, `nextjs`, `dockerfile`, `docker-compose`, or `nixpacks`. |
+| `install_command` | `string` | Single line, max `1024` chars | Dependency installation step (for example `npm ci` or `bun install --frozen-lockfile`). |
+| `build_command` | `string` | Single line, max `1024` chars | Compilation step executed inside the isolated build container (for example `npm run build`). |
+| `start_command` | `string` | Single line, max `1024` chars | Container startup command override when not using a custom `Dockerfile` `ENTRYPOINT`. |
+| `output_directory` | `string` | Relative path, max `256` chars, no `/` prefix or `..` | Compiled artifact directory (such as `dist`, `out`, `public`, or `.next`). Required for [`ProjectType::Static`](/en/docs/deployments/static-sites/). |
+| `port` | `u16` | `1..=65535` | Internal TCP port your application container listens on (cross-checked against `Dockerfile` `EXPOSE`). |
+| `healthcheck_path` | `string` | Starts with `/`, max `256` chars, no whitespace | HTTP readiness endpoint probed before [Pingora Edge Routing](/en/docs/networking/pingora-routing/) cuts live traffic over (for example `/healthz`). |
+| `env` | `array` | Max `64` unique entries | Required and optional environment variable / secret contracts presented in the setup wizard. |
+
+### `env[]` Contract Item Schema
+
+| Field | Type | Required | Constraints & Purpose |
+| :--- | :--- | :--- | :--- |
+| `key` | `string` | **Yes** | POSIX identifier matching `^[A-Za-z_][A-Za-z0-9_]{0,127}$` (for example `DATABASE_URL` or `JWT_SIGNING_KEY`). Duplicate keys are rejected. |
+| `required` | `boolean` | No (`false`) | When `true`, the project creation wizard requires the operator to supply an encrypted value or secret reference before the first deployment starts. |
+| `description` | `string` | No | Max `256` characters. Explains the expected format or purpose right inside the console UI. |
+
+<Aside type="caution" title="Default values are rejected by design">
+  Adding `"default": "..."` or `"value": "..."` inside an `env` item returns a validation error: `webcasa.json env entries must not contain default values`. Supply actual runtime values and AES-256-GCM encrypted secrets in the Web.Casa console or API per environment (`staging` vs. `production`).
+</Aside>
+
+## Copyable `webcasa.json` Examples
+
+<Tabs>
+  <TabItem label="Static Site (Astro / Vite)">
+    Maps to `ProjectType::Static` so Pingora serves `dist/` directly with zero idle container memory:
+
+    ```json
+    {
+      "$schema": "https://web.casa/schemas/webcasa.v2.json",
+      "preset": "astro",
+      "install_command": "npm ci",
+      "build_command": "npm run build",
+      "output_directory": "dist",
+      "env": [
+        {
+          "key": "PUBLIC_API_ORIGIN",
+          "required": true,
+          "description": "Public HTTPS API origin embedded into client bundles"
+        },
+        {
+          "key": "PUBLIC_DOCS_LOCALE",
+          "required": false,
+          "description": "Default locale code (en or zh)"
+        }
+      ]
+    }
+    ```
+  </TabItem>
+
+  <TabItem label="Dockerfile API Service">
+    Pairs a repository `Dockerfile` with an explicit readiness gate on `/healthz`, port `8080` preflight validation, and mandatory secret prompts:
+
+    ```json
+    {
+      "$schema": "https://web.casa/schemas/webcasa.v2.json",
+      "preset": "dockerfile",
+      "port": 8080,
+      "healthcheck_path": "/healthz",
+      "env": [
+        {
+          "key": "DATABASE_URL",
+          "required": true,
+          "description": "PostgreSQL connection URI (use host.docker.internal for co-located managed DB)"
+        },
+        {
+          "key": "REDIS_URL",
+          "required": true,
+          "description": "Redis connection string for rate limiting and background queues"
+        },
+        {
+          "key": "WEBHOOK_SIGNING_SECRET",
+          "required": true,
+          "description": "HMAC-SHA256 secret used to verify incoming payment webhooks"
+        }
+      ]
+    }
+    ```
+  </TabItem>
+
+  <TabItem label="Node.js / Next.js SSR">
+    Full-stack server-rendered application without a custom `Dockerfile`, declaring install, build, start commands, and readiness probe:
+
+    ```json
+    {
+      "$schema": "https://web.casa/schemas/webcasa.v2.json",
+      "preset": "nextjs",
+      "install_command": "npm ci",
+      "build_command": "npm run build",
+      "start_command": "npm run start",
+      "port": 3000,
+      "healthcheck_path": "/api/health",
+      "env": [
+        {
+          "key": "DATABASE_URL",
+          "required": true,
+          "description": "Primary relational database connection URI"
+        },
+        {
+          "key": "SESSION_COOKIE_SECRET",
+          "required": true,
+          "description": "32-byte random key used to encrypt HTTP-only session cookies"
+        }
+      ]
+    }
+    ```
+  </TabItem>
+</Tabs>
+
+## Repository `webcasa.json` vs. Control-Plane Environment Settings
+
+To keep multi-environment deployments (`staging`, `production`, remote SSH nodes) flexible and tamper-resistant, Web.Casa divides configuration cleanly between **repository advisory metadata** (`webcasa.json`) and **audited control-plane environment settings** persisted in Turso:
+
+| Capability | Configured In | Scope & Behavior |
+| :--- | :--- | :--- |
+| **Workload Preset, Build Commands & Output Dir** | `webcasa.json` + Project Build Settings | Suggested per commit SHA from `webcasa.json`; confirmed and locked in Project Build Settings. |
+| **Custom `Dockerfile` Path & Monorepo Context** | Project Build Settings (`dockerfile_path`, `root_directory`) | Specify non-root paths such as `apps/billing/Dockerfile` with build context confined inside the repository. |
+| **Healthcheck Path, Interval & Timeout** | `webcasa.json` (`healthcheck_path`) + Environment Readiness Policy | `webcasa.json` suggests the HTTP path (e.g. `/healthz`); probe interval (default `2s`), per-probe timeout (`3s`), and readiness deadline (`60s`) are enforced per environment so slow-starting JVMs or migrations never flap. |
+| **CPU & Memory Resource Limits** | Environment Resource Policy | Set hard cgroup memory ceilings (e.g. `512 MiB`, `2 GiB`), CPU shares/quotas, and PID limits (`512` default in Compose) per environment according to target VPS capacity. |
+| **Secret Values & `/run/secrets` References** | Environment Secrets (`EncryptionService`) | `webcasa.json` declares required `env[].key` contracts; actual secret values are encrypted with AES-256-GCM in Turso and injected at runtime or mounted at `0400` `/run/secrets/<secret_name>`. |
+| **Pre-Deploy Migration Hooks** | Environment Pre-Deploy Hook / Release Command | Execute schema migrations (`npx prisma migrate deploy`, `sqlx migrate run`, `alembic upgrade head`) against the target database **before** the new container enters Pingora's readiness gate. |
+
+### Running Pre-Deploy Database Migrations Safely
+
+When rolling out a release that alters database tables, run forward-compatible migrations **before** traffic switches to the new container:
+
+1. **Idempotent Release Hook**: Configure your pre-deploy migration command (for example `sqlx migrate run` or `drizzle-kit migrate`) in the project's **Build & Deploy** settings, or invoke it inside a dedicated one-shot migration step prior to starting the server listener.
+2. **Fail-Closed Rollout Protection**: If the migration exits with a non-zero status code, Web.Casa aborts the deployment immediately in the JSONL build log while the existing production container continues serving live traffic without interruption.
+3. **Expand-and-Contract Schema Discipline**: Add nullable columns or new tables first so the currently running container remains functional while the candidate container finishes readiness checks.
+
+## Precedence & Coexisting Config Conflict Detection
+
+Many repositories already contain `Dockerfile`, `docker-compose.yml`, `compose.yml`, `nixpacks.toml`, `railpack.json`, or `autopack.json` alongside `webcasa.json`. Web.Casa detects coexisting root configuration files automatically and follows an explicit precedence hierarchy:
+
+1. **Confirmed Console / API Project Settings** (highest authority: never silently overridden by Git pushes).
+2. **Explicitly Accepted `webcasa.json` Commit Suggestion** (applied when you click **Apply Suggestion** in the wizard or project settings).
+3. **Repository Native Manifests** (`docker-compose.yml`, `Dockerfile`, framework `package.json` auto-detection).
+
+Whenever sibling build manifests exist alongside `webcasa.json`, both the Web.Casa UI and CLI surface a `config_conflicts` notice listing the coexisting files so operators always know which file drives the build.
+
+## Validating `webcasa.json` Offline in CI
+
+Because the validator is compiled directly into the `webcasa` binary and performs zero network I/O, you can validate `webcasa.json` locally or inside any CI workflow in under 10 milliseconds:
+
+```bash
+# Human-readable validation check (defaults to ./webcasa.json)
+webcasa config validate
+
+# Machine-readable JSON report for CI pipelines or pre-commit hooks
+webcasa config validate ./webcasa.json --json
+```
+
+Example JSON output from `webcasa config validate --json`:
+
+```json
+{
+  "valid": true,
+  "path": "./webcasa.json",
+  "config": {
+    "$schema": "https://web.casa/schemas/webcasa.v2.json",
+    "preset": "dockerfile",
+    "port": 8080,
+    "healthcheck_path": "/healthz",
+    "env": [
+      {
+        "key": "DATABASE_URL",
+        "required": true,
+        "description": "PostgreSQL connection URI"
+      }
+    ]
+  },
+  "errors": [],
+  "config_conflicts": [
+    "Dockerfile"
+  ]
+}
+```
+
+If validation fails (for example due to a duplicate JSON key, a path containing `..`, or an unauthorized `default` value in `env`), `webcasa config validate` prints every violation to `stderr` and exits with a non-zero exit code.
+
+## Next Steps
+
+<CardGrid>
+  <LinkCard
+    title="Zero-Container Static Sites"
+    description="Use preset: static or astro with output_directory for zero-RAM static hosting."
+    href="/en/docs/deployments/static-sites/"
+  />
+  <LinkCard
+    title="Git Repositories & Dockerfile Builds"
+    description="Learn how EXPOSE port checks and healthcheck_path drive zero-downtime cutovers."
+    href="/en/docs/deployments/git-and-dockerfile/"
+  />
+  <LinkCard
+    title="Multi-Service Docker Compose"
+    description="Mount per-service 0400 secrets under /run/secrets for stateful full-stack apps."
+    href="/en/docs/deployments/docker-compose/"
+  />
+  <LinkCard
+    title="CLI, Environment & Troubleshooting"
+    description="Explore all webcasa CLI subcommands, exit codes, and diagnostic workflows."
+    href="/en/docs/reference/cli-env-and-troubleshooting/"
+  />
+</CardGrid>

@@ -1,0 +1,261 @@
+---
+title: 连接 Claude Code、Codex 与 Cursor 至 /mcp
+description: 通过最小权限的项目级作用域令牌，将 Claude Code、OpenAI Codex 与 Cursor 直连至 Web.Casa 2.0 内置的 Streamable HTTP /mcp 端点。
+---
+
+import { Aside, Badge, Card, CardGrid, LinkCard, Steps, TabItem, Tabs } from '@astrojs/starlight/components';
+
+Web.Casa 2.0 在单个 Rust 二进制内原生集成了标准 Model Context Protocol（MCP）服务端，路径固定为 `/mcp`。团队无需在本地折腾额外的 Node.js / Python 桥接脚本，更无需将高危的裸机 SSH 私钥直接交给 AI 编程助手，即可通过 **Streamable HTTP** 协议与项目级 RBAC 最小权限令牌，让 **Claude Code**、**OpenAI Codex** 或 **Cursor / Windsurf** 安全接入生产与预发控制面。
+
+![Web.Casa 2.0 MCP AI 运维工作台](/product/mcp-ops-zh-light.webp)
+
+## 架构设计概览
+
+与依赖本地 CLI 包装器转发 Shell 命令的外部桥接方案不同，Web.Casa 在 `crates/webcasa-mcp` 模块中直接实现了内核级 MCP 协议栈：
+
+<CardGrid>
+  <Card title="原生内置 Streamable HTTP" icon="rocket">
+    由控制面在 `/mcp` 路径直接提供服务，单端点同时支持请求响应与流式事件推送，开发者电脑无需安装任何本地 stdio 附属进程或 Sidecar 容器。
+  </Card>
+  <Card title="项目级最小权限隔离" icon="approve-check-circle">
+    每枚 MCP API 令牌严格绑定项目作用域与操作权限等级（只读巡检、综合诊断或变更提案），任何跨项目越权调用均被实时拦截并返回 HTTP `403` Problem 详情。
+  </Card>
+  <Card title="单次明文签发保护" icon="setting">
+    签发响应强制附带 `Cache-Control: no-store`，令牌明文仅在创建瞬间展示一次；数据库仅保存密码学哈希摘要与 AES-256-GCM 加密元数据。
+  </Card>
+  <Card title="不可绕过的人工审批门禁" icon="warning">
+    只读巡检与排障工具在自动脱敏后即时返回上下文，而远端 SSH 执行或破坏性变更提案强制进入行动中心队列等待人类管理员签批。
+  </Card>
+</CardGrid>
+
+## 启用 `/mcp` 并选择接入网络拓扑
+
+默认情况下，Web.Casa 2.0 管理控制台及 `/mcp` 接口仅绑定本机回环地址 `127.0.0.1:3000`，确保新装服务器不会在公网裸露未加固的控制端口。在接入 AI 编程客户端时，你可以根据团队规模选择以下两种标准网络拓扑：
+
+| 接入拓扑 | 目标端点 URL | 适用场景 | 传输层安全边界 |
+| :--- | :--- | :--- | :--- |
+| **本地 SSH 回环隧道** | `http://127.0.0.1:3000/mcp` | 独立开发者、小微团队、追求公网零管理面暴露 | 全程经 SSH（`ed25519`）端到端加密，公网防火墙保持 `3000` 端口关闭 |
+| **HTTPS 反向代理域名** | `https://ops.example.com/mcp` | 多人研发协同、云端开发环境、常驻 CI 诊断 Agent | Pingora 自动签发 Let's Encrypt TLS 1.3 + 可信代理 CIDR + IP 访问白名单 |
+
+<Aside type="tip" title="确认 /mcp 服务开关状态">
+进入控制台 **平台设置 -> AI 与 MCP 运维**，确认 **Streamable HTTP `/mcp` 监听器** 状态显示为 <Badge text="已启用" variant="success" />。你可以随时通过该全局开关一键暂停所有 `/mcp` 接入而无需销毁已签发令牌；关闭期间，`/mcp` 会以标准 RFC 7807 `503 Service Unavailable` 拒绝外部调用。
+</Aside>
+
+## 签发最小权限的项目级 MCP 令牌
+
+切勿将管理员浏览器会话 Cookie 或拥有全局特权的通配 API Key 交给自动化编程 Agent。最佳实践是为每台开发终端、每个代码仓库单独签发精细定界的 MCP 令牌。
+
+<Steps>
+1. **打开 MCP 访问令牌管理页**
+
+   使用具备 `ApiKeysCreate` 权限的运维账号登录 Web.Casa 控制台，前往 **设置 -> AI 与 MCP -> 访问令牌**（或进入目标业务项目后选择 **项目设置 -> MCP 令牌**）。
+
+2. **限定项目范围与能力等级**
+
+   点击 **签发 MCP 令牌（Mint MCP Token）**，按最小够用原则配置作用域：
+   - **令牌名称**：标注清晰的工作站与仓库用途，例如 `cursor-billing-api-macbook`。
+   - **项目作用域（Project Scope）**：明确勾选单个项目（如 `billing-api`），避免勾选全局所有项目，确保前端仓库里的 AI 助手无法窥探支付或核心数据库项目。
+   - **能力分级（Capability Tier）**：
+     - `只读与综合诊断（Read & Diagnose）`（推荐默认项）：允许调用主机与项目状态巡检、生产就绪探针、部署计划预演以及 Turso 向量故障记忆检索。
+     - `诊断与变更提案（Diagnose + Propose Actions）`：额外允许写入故障复盘向量记忆，并向行动中心提交远端 SSH 运维提案（提交后仍须人类管理员在网页控制台点击批准才会真正执行）。
+   - **有效期（Expiration）**：建议设置明确过期时间（如 `7d`、`30d` 或 `90d`），防止闲置开发机配置长期有效。
+
+3. **立即复制仅展示一次的令牌明文**
+
+   点击确认后，服务端会以 `Cache-Control: no-store` 响应头返回完整令牌（格式形如 `wc_mcp_live_xxxxxxxxxxxx`），且**仅在当前弹窗展示一次**。Web.Casa 落盘时仅保留加盐哈希摘要与用于审计检索的短前缀（`wc_mcp_live_xxxx...`）。若遗失明文，请直接吊销旧条目并重新签发。
+
+4. **使用 `curl` 执行协议握手冒烟验证**
+
+   在写入 IDE 配置前，可先在终端用一条 `initialize` 请求验证令牌连通性：
+
+   ```bash
+   curl -fsS -X POST http://127.0.0.1:3000/mcp \
+     -H "Authorization: Bearer wc_mcp_live_xxxxxxxxxxxx" \
+     -H "Content-Type: application/json" \
+     -H "Accept: application/json, text/event-stream" \
+     -d '{
+       "jsonrpc": "2.0",
+       "id": 1,
+       "method": "initialize",
+       "params": {
+         "protocolVersion": "2025-03-26",
+         "capabilities": {},
+         "clientInfo": { "name": "cli-smoke-test", "version": "1.0.0" }
+       }
+     }'
+   ```
+</Steps>
+
+<Aside type="caution" title="切勿将令牌明文提交至 Git 仓库">
+请勿在团队共享的 `.mcp.json` 中硬编码 `wc_mcp_live_xxxxxxxxxxxx`。共享配置应统一引用本地环境变量（如 `$WEBCASA_MCP_TOKEN`）；若必须在 `.cursor/mcp.json` 中写入字面量令牌，请务必先将该文件加入 `.gitignore`。
+</Aside>
+
+## 客户端配置：通过本地 SSH 回环隧道直连
+
+当你的 Web.Casa 控制面保持默认安全绑定在服务器（如 `203.0.113.10`）的 `127.0.0.1:3000` 时，先在本地开发机终端建立一条轻量端口转发隧道：
+
+```bash
+ssh -N -L 3000:127.0.0.1:3000 ubuntu@203.0.113.10
+```
+
+保持隧道连接期间，按你使用的 AI 编程工具复制对应配置指向 `http://127.0.0.1:3000/mcp`：
+
+<Tabs syncKey="mcp-client">
+  <TabItem label="Claude Code">
+    使用 `claude mcp add` 注册基于 Streamable HTTP 传输的 `webcasa` 服务：
+
+    ```bash
+    export WEBCASA_MCP_TOKEN="wc_mcp_live_xxxxxxxxxxxx"
+
+    claude mcp add --transport http webcasa http://127.0.0.1:3000/mcp \
+      --header "Authorization: Bearer ${WEBCASA_MCP_TOKEN}"
+    ```
+
+    注册完成后核验连接状态及自动发现的 8 个内置工具：
+
+    ```bash
+    claude mcp list
+    # 或在 Claude Code 交互会话中输入：
+    # /mcp
+    ```
+  </TabItem>
+
+  <TabItem label="OpenAI Codex">
+    在 `~/.codex/config.toml` 中新增 `[mcp_servers.webcasa]` 配置段。Codex 原生支持通过 `bearer_token_env_var` 从环境变量读取 Bearer 令牌，避免将密钥明文落在磁盘配置文件中：
+
+    ```toml
+    # ~/.codex/config.toml
+    [mcp_servers.webcasa]
+    url = "http://127.0.0.1:3000/mcp"
+    bearer_token_env_var = "WEBCASA_MCP_TOKEN"
+    startup_timeout_sec = 15
+    tool_timeout_sec = 60
+    ```
+
+    启动 `codex` 前在当前 Shell 注入环境变量即可：
+
+    ```bash
+    export WEBCASA_MCP_TOKEN="wc_mcp_live_xxxxxxxxxxxx"
+    codex
+    ```
+  </TabItem>
+
+  <TabItem label="Cursor 与 Windsurf">
+    在项目工作区新建 `.cursor/mcp.json`（务必加入 `.gitignore`）或在全局 `~/.cursor/mcp.json` 中填入以下 Streamable HTTP 配置；Windsurf 用户可将完全一致的结构写入 `~/.codeium/windsurf/mcp_config.json`：
+
+    ```json
+    {
+      "mcpServers": {
+        "webcasa": {
+          "url": "http://127.0.0.1:3000/mcp",
+          "headers": {
+            "Authorization": "Bearer wc_mcp_live_xxxxxxxxxxxx"
+          }
+        }
+      }
+    }
+    ```
+
+    打开 **Cursor Settings -> Tools & MCP**，确认 `webcasa` 状态指示灯为绿色且已加载 8 个工具。
+  </TabItem>
+</Tabs>
+
+## 客户端配置：通过 HTTPS 反向代理域名接入
+
+当多位工程师协同排障，或从云端远程开发环境接入且不便各自维护 SSH 隧道时，可将控制台绑定至受控的专属 HTTPS 管理域名（例如 `https://ops.example.com`），并配合 TLS 1.3、可信代理 CIDR 与 IP 白名单加固（详见 [生产环境安全加固与冷迁移](/zh/docs/operations/security-hardening/)）。
+
+<Aside type="note" title="反向代理流式缓冲与超时注意事项">
+Web.Casa 内置的 Pingora 网关已针对 `/mcp` 的 Streamable HTTP 流式帧做了零缓冲直通优化。如果你在 `ops.example.com` 前方额外部署了第三方网关或 WAF（如 Cloudflare 或外部 Nginx），请关闭 `/mcp` 路径的响应缓冲（Response Buffering），并将空闲读取超时保持在 `120s` 或以上，防止多节点综合诊断流被中途截断。
+</Aside>
+
+<Tabs syncKey="mcp-client">
+  <TabItem label="Claude Code">
+    将 `claude mcp add` 的目标 URL 指向你的 HTTPS 管控域名：
+
+    ```bash
+    export WEBCASA_MCP_TOKEN="wc_mcp_live_xxxxxxxxxxxx"
+
+    claude mcp add --transport http webcasa-prod https://ops.example.com/mcp \
+      --header "Authorization: Bearer ${WEBCASA_MCP_TOKEN}"
+    ```
+
+    如果团队希望在代码仓库根目录提交共享的 `.mcp.json`，请使用环境变量占位符，确保每位成员各自使用独立可审计的令牌：
+
+    ```json
+    {
+      "mcpServers": {
+        "webcasa-prod": {
+          "type": "http",
+          "url": "https://ops.example.com/mcp",
+          "headers": {
+            "Authorization": "Bearer ${WEBCASA_MCP_TOKEN}"
+          }
+        }
+      }
+    }
+    ```
+  </TabItem>
+
+  <TabItem label="OpenAI Codex">
+    在 `~/.codex/config.toml` 中配置 HTTPS 端点：
+
+    ```toml
+    # ~/.codex/config.toml
+    [mcp_servers.webcasa_prod]
+    url = "https://ops.example.com/mcp"
+    bearer_token_env_var = "WEBCASA_MCP_TOKEN"
+    startup_timeout_sec = 15
+    tool_timeout_sec = 90
+    ```
+
+    如果你在边缘层叠加了额外的零信任服务鉴权头，可同时搭配 `env_http_headers` 从环境变量注入：
+
+    ```toml
+    [mcp_servers.webcasa_prod.env_http_headers]
+    "X-Ops-Client-Id" = "OPS_EDGE_CLIENT_ID"
+    ```
+  </TabItem>
+
+  <TabItem label="Cursor 与 Windsurf">
+    在 `.cursor/mcp.json`（或 `~/.codeium/windsurf/mcp_config.json`）中配置 `https://ops.example.com/mcp`：
+
+    ```json
+    {
+      "mcpServers": {
+        "webcasa-prod": {
+          "url": "https://ops.example.com/mcp",
+          "headers": {
+            "Authorization": "Bearer wc_mcp_live_xxxxxxxxxxxx"
+          }
+        }
+      }
+    }
+    ```
+  </TabItem>
+</Tabs>
+
+## MCP 会话审计与令牌即时吊销
+
+每一次 `/mcp` 工具调用都会在嵌入式 Turso 数据库中落盘一条结构化安全审计记录，完整包含：
+
+- 令牌唯一 ID 与识别短前缀（`wc_mcp_live_xxxx`）
+- 真实调用方源 IP（经可信代理 CIDR 边界校验后提取）
+- 调用的 MCP 工具名、目标 `project_id` 或 `server_id` 及执行耗时
+- 权限裁决结果（`allowed`、`denied_rbac` 或 `queued_for_human_approval`）
+
+一旦某台开发笔记本遗失或需要轮换凭据，前往 **设置 -> AI 与 MCP -> 访问令牌** 点击对应条目的 **吊销（Revoke）**。吊销立即生效，后续携带该令牌的所有 `/mcp` 请求均会直接收到 HTTP `401 Unauthorized`。
+
+## 下一步阅读
+
+<CardGrid>
+  <LinkCard
+    title="8 大内置 MCP 工具、自动脱敏与人工审批门禁"
+    description="查阅完整工具清单、出站敏感变量清洗规则、Turso F32_BLOB(384) 向量故障记忆与行动中心审批机制。"
+    href="/zh/docs/ai-mcp/tools-and-approvals/"
+  />
+  <LinkCard
+    title="项目模型与 RBAC 权限体系"
+    description="深入了解项目作用域与细粒度角色权限如何在运维人员与 API 令牌之间实现强隔离。"
+    href="/zh/docs/concepts/projects-and-rbac/"
+  />
+</CardGrid>

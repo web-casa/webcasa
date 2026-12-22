@@ -1,0 +1,116 @@
+---
+import { SITE_META } from '@/data/site-content';
+import { SOLAR_BOLD_DUOTONE } from '@/components/atelier/SolarIcons';
+
+const { locale } = Astro.locals.starlightRoute;
+const activeLocale = locale === 'zh' ? 'zh' : 'en';
+const isZh = activeLocale === 'zh';
+
+const pathname = Astro.url.pathname.endsWith('/') ? Astro.url.pathname : `${Astro.url.pathname}/`;
+const switchLocalePath = isZh
+  ? pathname.replace(/^\/zh\//, '/en/')
+  : pathname.replace(/^\/en\//, '/zh/');
+---
+
+<div class="wc-mobile-footer">
+  <div class="wc-mobile-footer-left">
+    <a href={switchLocalePath} class="wc-mobile-lang">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true" class="wc-mobile-globe" set:html={SOLAR_BOLD_DUOTONE.globe} />
+      <span>{isZh ? 'Switch to English' : '切换为简体中文'}</span>
+    </a>
+
+    <button
+      type="button"
+      class="wc-mobile-theme-btn"
+      data-wc-theme-toggle
+      aria-label={isZh ? '切换深浅色主题' : 'Toggle color theme'}
+    >
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true" class="wc-theme-moon" set:html={SOLAR_BOLD_DUOTONE.moon} />
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true" class="wc-theme-sun" set:html={SOLAR_BOLD_DUOTONE.sun} />
+      <span>{isZh ? '深浅色' : 'Theme'}</span>
+    </button>
+  </div>
+
+  <div class="wc-mobile-footer-right">
+    <a href={SITE_META.repoUrl} target="_blank" rel="noreferrer" class="wc-mobile-gh">
+      GitHub
+    </a>
+    <a href={`/${activeLocale}/install/`} class="wc-mobile-cta">
+      {isZh ? '安装 v2.0' : 'Install v2.0'}
+    </a>
+  </div>
+</div>
+
+<style>
+  .wc-mobile-footer {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    border-top: 1px solid var(--sl-color-hairline);
+    padding: 0.85rem 0 1.25rem;
+  }
+
+  .wc-mobile-footer-left,
+  .wc-mobile-footer-right {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+  }
+
+  .wc-mobile-lang {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    font-size: 0.84rem;
+    font-weight: 500;
+    color: var(--wc-nav-sub);
+    text-decoration: none;
+  }
+
+  .wc-mobile-globe {
+    color: var(--wc-nav-active);
+  }
+
+  .wc-mobile-theme-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    padding: 0.28rem 0.55rem;
+    border-radius: 8px;
+    border: 1px solid var(--wc-nav-pill-border);
+    background: var(--wc-nav-pill-bg);
+    color: var(--wc-nav-sub);
+    font-size: 0.78rem;
+    font-weight: 500;
+    cursor: pointer;
+  }
+
+  :global(:root[data-theme='light']) .wc-theme-sun {
+    display: none;
+  }
+
+  :global(:root:not([data-theme='light'])) .wc-theme-moon {
+    display: none;
+  }
+
+  .wc-mobile-gh {
+    font-size: 0.82rem;
+    font-weight: 500;
+    color: var(--wc-nav-sub);
+    text-decoration: none;
+  }
+
+  .wc-mobile-cta {
+    display: inline-flex;
+    align-items: center;
+    border-radius: 9px;
+    background: var(--wc-cta-bg);
+    color: var(--wc-cta-text);
+    padding: 0.42rem 0.85rem;
+    font-size: 0.78rem;
+    font-weight: 500;
+    text-decoration: none;
+  }
+</style>

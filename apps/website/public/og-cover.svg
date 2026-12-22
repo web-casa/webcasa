@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" fill="none">
+  <rect width="1200" height="630" fill="#0B0D12"/>
+  <g opacity="0.18" stroke="#FFFFFF" stroke-width="1">
+    <path d="M0 105H1200M0 210H1200M0 315H1200M0 420H1200M0 525H1200"/>
+    <path d="M150 0V630M300 0V630M450 0V630M600 0V630M750 0V630M900 0V630M1050 0V630"/>
+  </g>
+  <rect x="84" y="84" width="64" height="64" rx="16" fill="#161922" stroke="#2D3548" stroke-width="2"/>
+  <path d="M100 113L116 99L132 113V131C132 132.66 130.66 134 129 134H103C101.34 134 100 132.66 100 131V113Z" stroke="#F4F6FA" stroke-width="3.5" stroke-linejoin="round"/>
+  <rect x="109" y="116" width="14" height="11" rx="3" fill="#5B78FF"/>
+  <text x="84" y="258" fill="#FFFFFF" font-family="system-ui, -apple-system, sans-serif" font-size="74" font-weight="700" letter-spacing="-2.5">Web.Casa 2.0</text>
+  <text x="84" y="336" fill="#A1A8B8" font-family="system-ui, -apple-system, sans-serif" font-size="34" font-weight="400">Single-binary Rust PaaS with Turso, Pingora &amp; Agentless SSH</text>
+  <rect x="84" y="424" width="460" height="54" rx="27" fill="#171B24" stroke="#2D3548"/>
+  <text x="114" y="458" fill="#E2E8F0" font-family="ui-monospace, monospace" font-size="21">Built-in /mcp · 8 Native AI Ops Tools</text>
+</svg>

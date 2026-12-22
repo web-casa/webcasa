@@ -1,0 +1,216 @@
+---
+title: 生产环境安全加固与单目录整机冷迁移
+description: 通过回环监听隔离、可信代理 CIDR、IP 访问门禁、AES-256-GCM 静态加密、100% 离线零 CDN 校验与 /var/lib/webcasa 单目录冷备迁移全面加固 Web.Casa 2.0。
+---
+
+import { Aside, Badge, Card, CardGrid, FileTree, LinkCard, Steps, TabItem, Tabs } from '@astrojs/starlight/components';
+
+许多传统自托管面板在刚安装完成的前五分钟最为脆弱：安装脚本直接在公网 `0.0.0.0:3000` 暴露明文 HTTP 初始化向导，而全网自动化端口扫描器往往在数十秒内就会发现新开机的云主机 IP 并抢先注册管理员。Web.Casa 2.0 从底层彻底消除了这一首次启动竞态漏洞：开箱即将 **公网业务边缘流量**（Pingora 托管的 `80/443`）与 **仅限回环访问的管理控制面**（`127.0.0.1:3000`）做物理级分离。
+
+![Web.Casa 2.0 安全门禁、可信代理 CIDR 与 IP 访问控制](/product/security-gate-zh-light.webp)
+
+## 为什么管理控制台默认强制绑定 `127.0.0.1:3000`
+
+当一键安装脚本在服务器（如 `203.0.113.10`）拉起 `webcasa.service` 时，三个内部监听器的网络边界被严格隔离：
+
+| 监听器角色 | 默认绑定地址 | 核心职责说明 | 公网云安全组 / 防火墙策略 |
+| :--- | :--- | :--- | :--- |
+| **Pingora HTTP/HTTPS 边缘层** | `0.0.0.0:80`, `0.0.0.0:443` | 承载线上业务站点流量、ACME HTTP-01 证书校验以及显式绑定的加密管控域名 | **放行** TCP `80`、`443`（开启 HTTP/3 时同步放行 UDP `443`） |
+| **管理控制台与 `/mcp` 接口** | `127.0.0.1:3000` | 双语 Web 控制台、REST 控制面 API、WebSocket 容器 PTY 终端与 `/mcp` 服务端 | **禁止对公网开放**（保持关闭） |
+| **本地健康就绪探针** | `127.0.0.1:3001` | 供 `systemd` 与本机监控轮询的免鉴权 `/readyz` 状态探针 | **禁止对公网开放**（保持关闭） |
+
+由于 `127.0.0.1:3000` 在操作系统内核层不接收任何外部网卡流量：
+
+- 全网端口扫描器既无法探测你的 PaaS 版本指纹，也绝无可能抢注首次启动的初始化管理员账号。
+- 彻底杜绝在尚未配置 TLS 证书前通过公网明文 HTTP 传输登录密码或下发会话 Cookie。
+- 即便新手运维在云厂商控制台误将安全组设为“全端口对 `0.0.0.0/0` 放行”，Linux 内核也会直接丢弃发往 `3000` 与 `3001` 的外部数据包。
+
+## 安全访问管理控制台的三种标准拓扑
+
+你可以根据团队协同规模任选以下受控接入方案，任何场景下都无需将明文 `3000` 端口裸露到 `0.0.0.0`。
+
+<Tabs syncKey="console-exposure">
+  <TabItem label="1. SSH 本地回环隧道（默认推荐）">
+    保持服务器 `127.0.0.1:3000` 默认配置不变，日常运维或连接本地 MCP 客户端时，直接复用已加固的 SSH 密钥连接建立本地端口转发：
+
+    ```bash
+    # 在你本地开发机终端运行
+    ssh -N -L 3000:127.0.0.1:3000 ubuntu@203.0.113.10
+    ```
+
+    随后在本地浏览器打开 `http://127.0.0.1:3000` 即可流畅操作，服务器 `203.0.113.10` 在公网上保持 **零管理端口暴露**。
+  </TabItem>
+
+  <TabItem label="2. WireGuard / Tailscale 组网专网">
+    如果团队已部署加密虚拟组网（如 WireGuard 或 Tailscale，内网虚拟节点地址如 `100.64.0.10`），可将控制台仅对加密虚拟网卡放行，或通过组网内部转发访问：
+
+    ```bash
+    # 查看本机虚拟组网接口 IPv4 地址
+    ip -4 addr show tailscale0
+
+    # 如将监听地址调整至专网 IP，务必在防火墙层仅限虚拟网卡入站
+    sudo ufw allow in on tailscale0 to any port 3000 proto tcp
+    ```
+
+    搭配组网层的 ACL 访问控制策略，确保只有基础设施组成员设备可触达 `:3000`。
+  </TabItem>
+
+  <TabItem label="3. HTTPS 专属域名 + 可信代理与 IP 门禁">
+    当多人研发团队或云端 MCP Agent 需要直连时，可分配一个独立 HTTPS 管理子域名（如 `https://ops.example.com`），由内置 Pingora 终结 TLS 后反代至 `127.0.0.1:3000`，并同步开启 **可信代理 CIDR** 与 **IP 访问门禁（Shield）**：
+
+    1. 将 `ops.example.com` 的 DNS `A` / `AAAA` 记录解析至 `203.0.113.10`。
+    2. 先通过 SSH 隧道进入一次 `http://127.0.0.1:3000`，打开 **平台设置 -> 安全与控制台域名**。
+    3. 绑定 `ops.example.com` 并启用 Let's Encrypt 自动签发 TLS 证书（参阅 [TLS 证书自动化与泛域名配置](/zh/docs/networking/tls-and-wildcards/)）。
+    4. 按下方指南配置好 **可信代理 CIDR** 与 **IP 访问白名单**，实现兼具便捷与零信任级别边界防护的公网 HTTPS 管控。
+  </TabItem>
+</Tabs>
+
+## 可信代理 CIDR 边界与 IP 访问门禁（Shield）
+
+当管理控制台前方经过反向代理、CDN 或企业级入口网关时，如果后端盲目采信请求头中的 `X-Forwarded-For`，攻击者只需伪造一行 `X-Forwarded-For: 127.0.0.1` 就能绕过 IP 白名单与登录限流。
+
+Web.Casa 在网络入口层强制执行严格的可信跳数剥离逻辑：
+
+1. **可信代理 CIDR（Trusted Proxy CIDRs）**：明确声明允许传递转发头的上游代理网段（默认仅信任本机 Pingora 所在的 `127.0.0.1/32` 与 `::1/128`）。解析真实客户端 IP 时，Web.Casa 从 `X-Forwarded-For` 右侧向左侧逆向回溯，遇到第一个**不在**可信代理 CIDR 列表内的地址即判定为真实外部源 IP，客户端自行伪造的最左侧字段会被彻底忽略。
+2. **IP 访问控制门禁（IP Access Shield）**：在 **平台设置 -> 安全门禁** 中启用白名单后，仅允许办公网固定出口 CIDR、企业 VPN 出口及指定运维人员 IP（例如 `198.51.100.0/24`）访问 `/api/*`、`/mcp` 与控制台登录页。
+3. **暴力破解拦截与全量审计**：未命中白名单的扫描流量在边缘门禁层即被直接拦截，不会消耗后端鉴权算力；登录与令牌校验接口内置按真实源 IP 计数的指数级退避限流。
+
+<Aside type="caution" title="防误锁保护与紧急恢复通道">
+在网页端启用 **IP 访问门禁** 时，控制台会自动回显当前检测到的你的真实连接 IP，并强制校验该 IP 已被包含在待保存的白名单网段内，防止手误把自己锁在门外。即便日后办公网动态公网 IP 变更，你依然可以随时通过 SSH 回环隧道（`127.0.0.1` 本地应急访问始终保留豁免）安全登录并更新规则。
+</Aside>
+
+## 静态凭据加密（`EncryptionService`）与会话防护（`CookieCrypto`）
+
+Web.Casa 绝不会在嵌入式数据库表、环境变量导出或日志流中以明文落盘任何第三方敏感凭据：
+
+<CardGrid>
+  <Card title="EncryptionService (AES-256-GCM)" icon="approve-check-circle">
+    所有纳管主机的 SSH 私钥与口令、S3 备份存储密钥、DNS 服务商 API Token、OIDC 客户端密钥以及项目加密环境变量，均在写入前使用独立 96 位随机 Nonce 经 **AES-256-GCM** 认证加密。
+  </Card>
+  <Card title="CookieCrypto 会话完整性保护" icon="setting">
+    管理员浏览器会话由 `CookieCrypto` 认证加密签名保护，默认强制附带 `HttpOnly`、`SameSite=Lax` 以及 HTTPS 下的 `Secure` 属性，全面抵御前端脚本窃取与 Cookie 篡改重放。
+  </Card>
+</CardGrid>
+
+- **主密钥与数据库文件物理分离**：主加密密钥独立保存在 `<data_dir>/config/master.key`（文件权限严格锁定为 `0600`）。即便只拷贝走 `webcasa.db` 数据库文件而没有对应的 `master.key`，所有敏感列也只是无法通过认证标签校验的高强度密文。
+- **单向写入零明文回显**：任何 API 接口与 `/mcp` 工具均不会向客户端回传已存密钥明文（统一掩码为 `***` 或 `has_secret: true`）；仅在新签发 API/MCP 令牌当次响应中附带 `Cache-Control: no-store` 一次性展示。
+
+## 100% 离线零外部 CDN 验证（内网与跨境受限环境原生就绪）
+
+不少现代运维面板在内网隔离环境、企业严格出站防火墙或跨境弱网主机上打开时，会因为偷偷请求 Google Fonts、Iconify 在线图标库或第三方统计脚本而白屏卡顿数十秒。
+
+Web.Casa 2.0 将中英双语 React 控制台的全部静态构建产物、Geist 字体及中文排版回退栈、代码高亮器与 SVG 图标 **100% 编译内嵌于单个 `webcasa` 二进制中**：
+
+- **运行时零第三方域名请求**：浏览器加载控制台全流程仅请求当前同源地址（`127.0.0.1:3000` 或 `ops.example.com`）。
+- **严格的同源 CSP 策略**：HTTP 响应头默认施加 `default-src 'self'` 级别内容安全策略，阻断任何未授权外部脚本注入。
+
+你可以在完全断网的隔离网段中打开浏览器开发者工具 Network 面板验证，或直接在终端运行一行命令自检：
+
+```bash
+# 验证控制台首页 HTML 不包含任何指向外部 http(s) CDN 的静态资源引用
+curl -fsS http://127.0.0.1:3000/ | grep -Eo '(src|href)="https?://[^"]+"' || echo "校验通过：0 外部 CDN 依赖"
+```
+
+## `/var/lib/webcasa` 单目录冷备份与整机无缝迁移
+
+得益于 Web.Casa 2.0 无需外部 PostgreSQL、Redis 或 ClickHouse 控制面组件，整个平台的所有控制面状态（项目编排、AES-256-GCM 加密的 SSH 节点凭据、Let's Encrypt 证书、RBAC 权限表、安全审计日志与 Turso `F32_BLOB(384)` 向量故障记忆）全部收纳在单一持久化目录 `/var/lib/webcasa`（或自定义的 `WEBCASA_DATA_DIR`）之下。
+
+### 数据目录标准结构
+
+<FileTree>
+- var/lib/webcasa/
+  - config/
+    - **master.key** 0600 权限 AES-256-GCM 与 CookieCrypto 主密钥（核心必备份）
+  - data/
+    - **webcasa.db** 嵌入式 Turso 主数据库文件
+    - webcasa.db-wal 预写式事务日志（正常停机或 Checkpoint 时自动合并落盘）
+    - webcasa.db-shm WAL 共享内存索引
+  - tls/
+    - acme/ Let's Encrypt 账户私钥与已签发 PEM 证书链
+  - artifacts/
+    - static/ 零容器静态站点构建产物目录
+</FileTree>
+
+<Aside type="danger" title="必须同时备份 master.key 与 webcasa.db">
+`data/webcasa.db` 与 `config/master.key` 是密不可分的密码学配对。如果只将 `webcasa.db` 拷贝到新服务器而丢失了原有的 `master.key`，`EncryptionService` 在解密 SSH 私钥、S3 备份凭据和加密环境变量时会因 AES-256-GCM 认证标签不匹配而拒绝解密。
+</Aside>
+
+### 单目录冷备份与跨主机整机迁移五步法
+
+遵循以下确定性操作步骤，可在 3 分钟内完成一致性冷归档，或将控制面从旧主机 A（`203.0.113.10`）完整迁移至新主机 B（`203.0.113.20`）：
+
+<Steps>
+1. **在旧主机 A 优雅停止 `webcasa.service` 以刷盘 Turso WAL**
+
+   停止 `systemd` 服务会安全排空控制面进行中的事务，并将 `webcasa.db-wal` 中的增量页完整合并回 `webcasa.db`。（注意：短暂停止控制面进程期间，远端 SSH 节点与本机 Docker 已在运行的业务容器不会中断运行。）
+
+   ```bash
+   sudo systemctl stop webcasa.service
+   ```
+
+   如果宿主机装有 `sqlite3` / `tursodb` 命令行工具，可在打包前显式执行一次 WAL 截断与完整性自检：
+
+   ```bash
+   sudo sqlite3 /var/lib/webcasa/data/webcasa.db "PRAGMA wal_checkpoint(TRUNCATE); PRAGMA integrity_check;"
+   ```
+
+2. **保留权限打包 `/var/lib/webcasa` 数据目录**
+
+   使用 `--numeric-owner` 与 `-p` 完整保留 `0600` / `0700` 权限位打包（若需上传至异地对象存储，建议额外使用 `age` 或 `gpg` 加密归档包）：
+
+   ```bash
+   sudo tar --numeric-owner -czpf /root/webcasa-cold-backup-$(date +%F).tar.gz -C /var/lib webcasa
+
+   # 如果仅做日常冷备而非迁机，打包完成后立即恢复主机 A 服务即可：
+   # sudo systemctl start webcasa.service
+   ```
+
+3. **在新主机 B 安装同版本 Web.Casa 二进制并暂停初始服务**
+
+   登录目标新服务器（`203.0.113.20`），使用相同的 `WEBCASA_VERSION` 与 `WEBCASA_PROFILE` 执行一键安装脚本创建 `systemd` 单元，随后先暂停刚初始化的空实例：
+
+   ```bash
+   curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/v2/scripts/install.sh \
+     | sudo WEBCASA_VERSION=v2.0.0-rc.10 bash
+
+   sudo systemctl stop webcasa.service
+   ```
+
+4. **将冷备份归档解压覆盖至新主机 B 并复核文件权限**
+
+   将 `webcasa-cold-backup-YYYY-MM-DD.tar.gz` 传输至新主机 B，替换空白初始化目录，并严格收紧目录与主密钥访问权限：
+
+   ```bash
+   sudo rm -rf /var/lib/webcasa
+   sudo tar --numeric-owner -xzpf /root/webcasa-cold-backup-*.tar.gz -C /var/lib
+   sudo chmod 700 /var/lib/webcasa /var/lib/webcasa/config /var/lib/webcasa/data
+   sudo chmod 600 /var/lib/webcasa/config/master.key
+   ```
+
+5. **在新主机 B 启动服务并校验 `/readyz` 与解密连通性**
+
+   拉起迁移后的控制面并检查就绪探针：
+
+   ```bash
+   sudo systemctl start webcasa.service
+   systemctl is-active webcasa.service
+   curl -fsS http://127.0.0.1:3001/readyz
+   ```
+
+   确认 `/readyz` 返回 HTTP `200` 后，将管控域名（如 `ops.example.com`）及关联业务域名的 DNS 解析切换至新主机 B（`203.0.113.20`）。由于 `master.key` 与两阶段 TOFU 锁定的主机指纹完整保留，所有已纳管的远端 SSH 节点会自动无缝恢复连接与 60 秒容器巡检，无需重新录入任何密钥。
+</Steps>
+
+## 下一步阅读
+
+<CardGrid>
+  <LinkCard
+    title="CLI 参数、引导变量与故障排查手册"
+    description="查阅全部安装与启动引导变量说明、systemd 运维指令，以及 80/443 端口冲突、ACME 签发与 TOFU 报警排障方案。"
+    href="/zh/docs/reference/cli-env-and-troubleshooting/"
+  />
+  <LinkCard
+    title="纳管 SSH 主机与两阶段 TOFU 指纹锁定"
+    description="深入了解 Web.Casa 如何验证远端主机公钥指纹并以 AES-256-GCM 隔离多机凭据。"
+    href="/zh/docs/ssh-fleet/onboarding-tofu/"
+  />
+</CardGrid>
