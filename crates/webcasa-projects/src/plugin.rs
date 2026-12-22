@@ -72,6 +72,10 @@ impl TempsPlugin for ProjectsPlugin {
                 environment_service,
                 encryption_service,
             ));
+            let local_workloads = webcasa_core::policy_or_default(
+                context.get_service::<webcasa_core::LocalWorkloadPolicy>(),
+            );
+            project_service.set_local_workloads_enabled(local_workloads.local_workloads_enabled());
             if let Some(slot) =
                 context.get_service::<webcasa_core::environment_address::EnvironmentAddressSlot>()
             {

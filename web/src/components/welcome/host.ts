@@ -11,7 +11,7 @@ export interface FactRow {
   label: string
   value: string
   note?: string
-  tone?: 'warning' | 'error'
+  tone?: 'ok' | 'warning' | 'error'
 }
 
 /** Ports 80/443 currently held by a process other than Web.Casa. */
@@ -62,6 +62,7 @@ export function hostRows(
           note: t('welcome.host.diskUnknownNote'),
         }
   )
+  const localWorkloadsDisabled = facts.local_workloads_enabled === false
   rows.push(
     facts.docker.running
       ? {
@@ -71,12 +72,19 @@ export function hostRows(
               facts.docker.version ?? t('welcome.host.dockerVersionUnknown'),
           }),
         }
-      : {
-          label: t('welcome.host.dockerLabel'),
-          value: t('welcome.host.dockerNotReachable'),
-          note: facts.docker.error ?? t('welcome.host.dockerStartNote'),
-          tone: 'error',
-        }
+      : localWorkloadsDisabled
+        ? {
+            label: t('welcome.host.dockerLabel'),
+            value: t('welcome.host.dockerNotRequired'),
+            note: t('welcome.host.dockerControlPlaneNote'),
+            tone: 'ok',
+          }
+        : {
+            label: t('welcome.host.dockerLabel'),
+            value: t('welcome.host.dockerNotReachable'),
+            note: facts.docker.error ?? t('welcome.host.dockerStartNote'),
+            tone: 'error',
+          }
   )
   const busy = busyPorts(facts)
   const tlsDisabled = facts.tls_listener_enabled === false

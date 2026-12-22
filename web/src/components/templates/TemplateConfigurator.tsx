@@ -2,8 +2,9 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 import { DeliveryProjectOption } from '@/components/domains/DeliveryProjectOption'
+import { DeployTargetSelector } from '@/components/project/DeployTargetSelector'
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react'
-import { useNavigate } from 'react-router'
+import { Link, useNavigate } from 'react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useForm, useWatch, type FieldPath } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
@@ -17,6 +18,7 @@ import {
 import { invalidateProjectLists } from '@/lib/project-list-cache'
 import type {
   CreatableServiceTypeRoute,
+  CreateProjectFromTemplateRequest,
   TemplateResponse,
   ConnectionResponse,
   ExternalServiceInfo,
@@ -33,7 +35,7 @@ import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Badge } from '@/components/ui/badge'
-import { Alert, AlertDescription } from '@/components/ui/alert'
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import {
   Form,
   FormControl,
@@ -106,8 +108,17 @@ import {
   toggleDatabaseSelection,
 } from '@/lib/template-service-requirements'
 import { useAllServices } from '@/hooks/useAllServices'
+import { useNodeCapability } from '@/hooks/useNodeCapability'
 import { useSensitiveActionVerification } from '@/hooks/useSensitiveActionVerification'
 import { useJoinGroupAfterCreate } from '@/components/project-groups/useJoinGroupAfterCreate'
+import {
+  canAddWorkerNode,
+  canManageSshServers,
+  SSH_SERVERS_URL,
+  sshServersCount,
+  WORKER_NODES_URL,
+} from '@/lib/worker-nodes'
+import { isPresetUnsupportedForSsh } from '@/lib/ssh-deploy-support'
 import { MultiServiceTemplateConfigurator } from './MultiServiceTemplateConfigurator'
 import { isMultiServiceTemplate } from './multi-service-template'
 import {
@@ -351,6 +362,32 @@ function SingleServiceTemplateConfigurator({
   const [deliveryProvider, setDeliveryProvider] = useState<
     'none' | 'cloudflare' | 'bunny' | undefined
   >(undefined)
+  const [targetSshServerId, setTargetSshServerId] = useState<number | null>(
+    null
+  )
+  const { data: nodeCapability } = useNodeCapability()
+  const sshCount = sshServersCount(nodeCapability)
+  const canManageNodes = canAddWorkerNode(nodeCapability)
+  const canManageSsh = canManageSshServers(nodeCapability)
+  const sshUnsupportedReason = isPresetUnsupportedForSsh(template.preset)
+    ? t('deployTarget.sshUnsupportedPreset')
+    : null
+  if (sshUnsupportedReason && targetSshServerId !== null) {
+    setTargetSshServerId(null)
+  }
+  const effectiveTargetSshServerId = sshUnsupportedReason
+    ? null
+    : targetSshServerId
+  // Image-based templates pull and run a prebuilt image directly (no build, no Git).
+  // Source-build templates always require a local engine or build worker node.
+  const isImageTemplate = Boolean(template.image?.trim())
+  const needsWorkerForSourceBuild =
+    nodeCapability?.schedulable === false && !isImageTemplate
+  const noTargetSelected =
+    nodeCapability?.schedulable === false &&
+    isImageTemplate &&
+    effectiveTargetSshServerId == null
+  const deploymentBlocked = needsWorkerForSourceBuild || noTargetSelected
 
   // State
   const [showSecrets, setShowSecrets] = useState<Record<number, boolean>>({})
@@ -754,6 +791,18 @@ function SingleServiceTemplateConfigurator({
 
   // Form submission
   const handleSubmit = (data: FormValues) => {
+    if (sshUnsupportedReason && targetSshServerId !== null) {
+      toast.error(sshUnsupportedReason)
+      return
+    }
+    if (needsWorkerForSourceBuild) {
+      toast.error(t('templateConfig.sourceBuildWorkerRequired.toastBlocked'))
+      return
+    }
+    if (noTargetSelected) {
+      toast.error(t('templateConfig.noTarget.toastBlocked'))
+      return
+    }
     if (isLoadingServices) {
       toast.error(t('templateConfig.toast.waitDatabases'))
       return
@@ -811,30 +860,33 @@ function SingleServiceTemplateConfigurator({
         ? templateRuntimeOverrides(data.runtime)
         : undefined
 
-    createFromTemplateMutation.mutate({
-      body: {
-        delivery_provider: deliveryProvider,
-        template_slug: template.slug,
-        project_name: data.projectName,
-        git_provider_connection_id: data.gitProviderConnectionId ?? undefined,
-        repository_name: usePublicRepo ? undefined : data.repositoryName,
-        repository_owner: usePublicRepo
-          ? undefined
-          : data.repositoryOwner || undefined,
-        private: data.private,
-        // Auto-deploy on push is only possible against a fork we own.
-        automatic_deploy: usePublicRepo ? false : data.automaticDeploy,
-        storage_service_ids: allServiceIds,
-        ...runtimeOverrides,
-        environment_variables: data.environmentVariables
-          .filter((env) => env.key && env.value)
-          .map((env) => ({
-            name: env.key,
-            value: env.value,
-            is_secret: env.isSecret,
-          })),
-      },
-    })
+    const body: CreateProjectFromTemplateRequest = {
+      delivery_provider: deliveryProvider,
+      template_slug: template.slug,
+      project_name: data.projectName,
+      git_provider_connection_id: data.gitProviderConnectionId ?? undefined,
+      repository_name: usePublicRepo ? undefined : data.repositoryName,
+      repository_owner: usePublicRepo
+        ? undefined
+        : data.repositoryOwner || undefined,
+      private: data.private,
+      // Auto-deploy on push is only possible against a fork we own.
+      automatic_deploy: usePublicRepo ? false : data.automaticDeploy,
+      storage_service_ids: allServiceIds,
+      ...(effectiveTargetSshServerId != null
+        ? { target_ssh_server_id: effectiveTargetSshServerId }
+        : {}),
+      ...runtimeOverrides,
+      environment_variables: data.environmentVariables
+        .filter((env) => env.key && env.value)
+        .map((env) => ({
+          name: env.key,
+          value: env.value,
+          is_secret: env.isSecret,
+        })),
+    }
+
+    createFromTemplateMutation.mutate({ body })
   }
 
   // Add environment variable
@@ -889,10 +941,8 @@ function SingleServiceTemplateConfigurator({
   // fork-only fields (repository name/owner/visibility) are hidden in this mode.
   const usePublicRepo = watchedConnectionId == null
 
-  // Image-based template: deploys a prebuilt image directly (no build, no Git).
-  // The backend decides image-vs-build from `template.image`; when it's set we
-  // hide the entire Git/source section and show an "instant deploy" note.
-  const isImageTemplate = Boolean(template.image)
+  // Image-based template flag (`isImageTemplate`) is hoisted above so the
+  // deploy-target guard can distinguish prebuilt images from source builds.
   const effectiveRuntime = watchedRuntime ?? templateRuntimeDefaults(template)
 
   // Check if required env vars are filled
@@ -2267,11 +2317,86 @@ function SingleServiceTemplateConfigurator({
             </CardContent>
           </Card>
 
+          {/* Deploy target */}
+          <DeployTargetSelector
+            value={effectiveTargetSshServerId}
+            onChange={setTargetSshServerId}
+            disabled={createFromTemplateMutation.isPending}
+            unsupportedReason={sshUnsupportedReason}
+          />
+
           {/* Actions */}
           <DeliveryProjectOption
             value={deliveryProvider}
             onChange={setDeliveryProvider}
           />
+          {needsWorkerForSourceBuild && (
+            <Alert variant="warning">
+              <AlertCircle className="h-4 w-4" />
+              <AlertTitle>
+                {t('templateConfig.sourceBuildWorkerRequired.title')}
+              </AlertTitle>
+              <AlertDescription className="space-y-3">
+                <p>{t('templateConfig.sourceBuildWorkerRequired.body')}</p>
+                {(template.databases.length > 0 ||
+                  template.services.length > 0) && (
+                  <p>{t('templateConfig.noTarget.managedDbNote')}</p>
+                )}
+                {canManageNodes ? (
+                  <div className="flex flex-col gap-2 sm:flex-row">
+                    <Button asChild size="sm">
+                      <Link to={WORKER_NODES_URL}>
+                        {t('templateConfig.noTarget.addWorkerNode')}
+                      </Link>
+                    </Button>
+                  </div>
+                ) : (
+                  <p className="font-medium">{t('workerBanner.askAdmin')}</p>
+                )}
+              </AlertDescription>
+            </Alert>
+          )}
+          {noTargetSelected && (
+            <Alert variant="warning">
+              <AlertCircle className="h-4 w-4" />
+              <AlertTitle>{t('templateConfig.noTarget.title')}</AlertTitle>
+              <AlertDescription className="space-y-3">
+                <p>
+                  {sshCount > 0
+                    ? t('templateConfig.noTarget.selectSshBody')
+                    : t('templateConfig.noTarget.noTargetsBody')}
+                </p>
+                {(template.databases.length > 0 ||
+                  template.services.length > 0) && (
+                  <p>{t('templateConfig.noTarget.managedDbNote')}</p>
+                )}
+                {canManageSsh || canManageNodes ? (
+                  <div className="flex flex-col gap-2 sm:flex-row">
+                    {canManageSsh && (
+                      <Button asChild size="sm">
+                        <Link to={SSH_SERVERS_URL}>
+                          {t('templateConfig.noTarget.addSshServer')}
+                        </Link>
+                      </Button>
+                    )}
+                    {canManageNodes && (
+                      <Button
+                        asChild
+                        size="sm"
+                        variant={canManageSsh ? 'outline' : 'default'}
+                      >
+                        <Link to={WORKER_NODES_URL}>
+                          {t('templateConfig.noTarget.addWorkerNode')}
+                        </Link>
+                      </Button>
+                    )}
+                  </div>
+                ) : (
+                  <p className="font-medium">{t('workerBanner.askAdmin')}</p>
+                )}
+              </AlertDescription>
+            </Alert>
+          )}
           <div className="flex flex-col-reverse gap-3 sm:flex-row sm:items-center sm:justify-end">
             {targetGroup && (
               <p className="text-sm text-muted-foreground sm:mr-auto">
@@ -2295,7 +2420,8 @@ function SingleServiceTemplateConfigurator({
               disabled={
                 createFromTemplateMutation.isPending ||
                 missingRequiredVars.length > 0 ||
-                missingServiceRequirements.length > 0
+                missingServiceRequirements.length > 0 ||
+                deploymentBlocked
               }
             >
               {createFromTemplateMutation.isPending ? (

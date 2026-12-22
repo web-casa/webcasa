@@ -65,6 +65,68 @@ fn validate_storage_aliases(request: &CreateProjectRequest) -> Result<(), Projec
 }
 
 impl ProjectService {
+    /// Validate that an SSH server target may be bound to a project with the
+    /// given preset and source before creating rows or forking a repository.
+    pub async fn validate_ssh_target_for_project(
+        &self,
+        project_name: &str,
+        source_type: webcasa_entities::source_type::SourceType,
+        hosting: webcasa_entities::types::Hosting,
+        preset_slug: &str,
+        preset_config: Option<&serde_json::Value>,
+        server_id: i32,
+    ) -> Result<(), ProjectError> {
+        let resolved = resolve_preset_selection(preset_slug, preset_config, None)?;
+        self.validate_resolved_ssh_target(
+            project_name,
+            source_type,
+            hosting,
+            resolved.preset,
+            resolved.config.as_ref(),
+            server_id,
+        )
+        .await
+    }
+
+    async fn validate_resolved_ssh_target(
+        &self,
+        project_name: &str,
+        source_type: webcasa_entities::source_type::SourceType,
+        hosting: webcasa_entities::types::Hosting,
+        preset: webcasa_entities::preset::Preset,
+        preset_config: Option<&webcasa_entities::preset::PresetConfig>,
+        server_id: i32,
+    ) -> Result<(), ProjectError> {
+        webcasa_entities::deployment_config::DeploymentConfig::validate_ssh_target_supported(
+            project_name,
+            source_type,
+            hosting,
+            preset,
+            preset_config,
+        )
+        .map_err(ProjectError::InvalidInput)?;
+        if server_id <= 0 {
+            return Err(ProjectError::InvalidInput(format!(
+                "target_ssh_server_id must be a positive integer (got {server_id})"
+            )));
+        }
+        let server = webcasa_entities::ssh_servers::Entity::find_by_id(server_id)
+            .one(self.db.as_ref())
+            .await?
+            .ok_or_else(|| {
+                ProjectError::InvalidInput(format!(
+                    "Project '{project_name}': target_ssh_server_id {server_id} does not exist"
+                ))
+            })?;
+        if !server.is_host_key_deployable() {
+            return Err(ProjectError::InvalidInput(format!(
+                "Project '{project_name}': SSH server '{}' (id={server_id}) is not ready for deployment (host key must be verified and not in host_key_mismatch state; current status: '{}')",
+                server.name, server.status
+            )));
+        }
+        Ok(())
+    }
+
     pub async fn create_project(
         &self,
         request: CreateProjectRequest,
@@ -452,34 +514,15 @@ impl ProjectService {
         // dedicated, or explicit uncapped limits later via deployment settings.
         let deployment_config = Some(initial_deployment_config(&request));
         if let Some(server_id) = request.target_ssh_server_id {
-            webcasa_entities::deployment_config::DeploymentConfig::validate_ssh_target_supported(
+            self.validate_resolved_ssh_target(
                 &request.name,
                 request.source_type,
                 request.hosting,
                 preset,
                 preset_config.as_ref(),
+                server_id,
             )
-            .map_err(ProjectError::InvalidInput)?;
-            if server_id <= 0 {
-                return Err(ProjectError::InvalidInput(format!(
-                    "target_ssh_server_id must be a positive integer (got {server_id})"
-                )));
-            }
-            let server = webcasa_entities::ssh_servers::Entity::find_by_id(server_id)
-                .one(self.db.as_ref())
-                .await?
-                .ok_or_else(|| {
-                    ProjectError::InvalidInput(format!(
-                        "Project '{}': target_ssh_server_id {server_id} does not exist",
-                        request.name
-                    ))
-                })?;
-            if !server.is_host_key_deployable() {
-                return Err(ProjectError::InvalidInput(format!(
-                    "Project '{}': SSH server '{}' (id={server_id}) is not ready for deployment (host key must be verified and not in host_key_mismatch state; current status: '{}')",
-                    request.name, server.name, server.status
-                )));
-            }
+            .await?;
         }
         if let Some(config) = deployment_config.as_ref() {
             config.validate().map_err(|reason| {

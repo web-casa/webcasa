@@ -206,6 +206,8 @@ function formatBytes(bytes: number): string {
 }
 
 const APPROVALS_PAGE_SIZE = 20
+export const UNKNOWN_STATUS_POLL_INTERVAL_MS = 5_000
+export const UNKNOWN_STATUS_POLL_MAX_ATTEMPTS = 6
 
 const APPROVAL_STATUS_FILTERS = [
   'all',
@@ -218,6 +220,45 @@ const APPROVAL_STATUS_FILTERS = [
 ] as const
 
 type ApprovalStatusFilter = (typeof APPROVAL_STATUS_FILTERS)[number]
+
+export function serverStatusBadgeVariant(
+  status: string
+): 'default' | 'secondary' | 'destructive' | 'outline' {
+  switch (status) {
+    case 'online':
+      return 'default'
+    case 'offline':
+    case 'auth_failed':
+    case 'host_key_mismatch':
+      return 'destructive'
+    case 'unknown':
+    case 'pending_verification':
+    default:
+      return 'secondary'
+  }
+}
+
+export function translateServerStatus(
+  status: string,
+  t: (key: Parameters<ReturnType<typeof useI18n>['t']>[0]) => string
+): string {
+  switch (status) {
+    case 'online':
+      return t('ssh.status.online')
+    case 'offline':
+      return t('ssh.status.offline')
+    case 'unknown':
+      return t('ssh.status.unknown')
+    case 'pending_verification':
+      return t('ssh.status.pending_verification')
+    case 'auth_failed':
+      return t('ssh.status.auth_failed')
+    case 'host_key_mismatch':
+      return t('ssh.status.host_key_mismatch')
+    default:
+      return status
+  }
+}
 
 function statusVariant(
   status: string
@@ -326,6 +367,9 @@ export function SshServersPage({ apiBase = '/api' }: SshServersPageProps) {
   const testSeqRef = useRef(0)
   const testAbortRef = useRef<AbortController | null>(null)
   const approvalsSeqRef = useRef(0)
+  const unknownPollAttemptsRef = useRef(0)
+  const unknownPollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const [unknownPollEpoch, setUnknownPollEpoch] = useState(0)
 
   const invalidateConnectionTest = useCallback(() => {
     testSeqRef.current += 1
@@ -351,6 +395,10 @@ export function SshServersPage({ apiBase = '/api' }: SshServersPageProps) {
     return () => {
       probeAbortRef.current?.abort()
       testAbortRef.current?.abort()
+      if (unknownPollTimerRef.current !== null) {
+        clearTimeout(unknownPollTimerRef.current)
+        unknownPollTimerRef.current = null
+      }
     }
   }, [])
 
@@ -479,7 +527,10 @@ export function SshServersPage({ apiBase = '/api' }: SshServersPageProps) {
   }
 
   const loadServers = useCallback(
-    async (options?: { markLoading?: boolean; signal?: AbortSignal }) => {
+    async (options?: {
+      markLoading?: boolean
+      signal?: AbortSignal
+    }): Promise<boolean | undefined> => {
       if (options?.markLoading !== false) {
         setLoading(true)
         setError(null)
@@ -495,15 +546,18 @@ export function SshServersPage({ apiBase = '/api' }: SshServersPageProps) {
         const serversData = (await serversRes.json()) as {
           items: SshServerView[]
         }
-        if (options?.signal?.aborted) return
+        if (options?.signal?.aborted) return false
+        const items = serversData.items ?? []
         setError(null)
-        setServers(serversData.items ?? [])
+        setServers(items)
+        return items.some((server) => server.status === 'unknown')
       } catch (err) {
-        if (err instanceof DOMException && err.name === 'AbortError') return
-        if (options?.signal?.aborted) return
+        if (err instanceof DOMException && err.name === 'AbortError') return false
+        if (options?.signal?.aborted) return false
         setError(
           err instanceof Error ? err.message : 'Failed to load SSH servers'
         )
+        return undefined
       } finally {
         if (!options?.signal?.aborted) {
           setLoading(false)
@@ -593,6 +647,46 @@ export function SshServersPage({ apiBase = '/api' }: SshServersPageProps) {
       loadApprovals(approvalStatusFilter, approvalsPage),
     ])
   }, [loadServers, loadApprovals, approvalStatusFilter, approvalsPage])
+
+  const hasUnknownServer = servers.some((server) => server.status === 'unknown')
+
+  useEffect(() => {
+    if (!hasUnknownServer) {
+      unknownPollAttemptsRef.current = 0
+      if (unknownPollTimerRef.current !== null) {
+        clearTimeout(unknownPollTimerRef.current)
+        unknownPollTimerRef.current = null
+      }
+      return
+    }
+
+    let cancelled = false
+    const scheduleNext = () => {
+      if (cancelled) return
+      if (unknownPollAttemptsRef.current >= UNKNOWN_STATUS_POLL_MAX_ATTEMPTS) {
+        return
+      }
+      unknownPollTimerRef.current = setTimeout(() => {
+        unknownPollTimerRef.current = null
+        if (cancelled) return
+        unknownPollAttemptsRef.current += 1
+        void loadServers({ markLoading: false }).then((stillUnknown) => {
+          if (!cancelled && stillUnknown !== false) {
+            scheduleNext()
+          }
+        })
+      }, UNKNOWN_STATUS_POLL_INTERVAL_MS)
+    }
+
+    scheduleNext()
+    return () => {
+      cancelled = true
+      if (unknownPollTimerRef.current !== null) {
+        clearTimeout(unknownPollTimerRef.current)
+        unknownPollTimerRef.current = null
+      }
+    }
+  }, [hasUnknownServer, unknownPollEpoch, loadServers])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -852,10 +946,21 @@ export function SshServersPage({ apiBase = '/api' }: SshServersPageProps) {
       if (!res.ok) {
         throw new Error(await readProblemDetail(res))
       }
+      const created = (await res.json().catch(() => null)) as
+        | Partial<SshServerView>
+        | null
       toast.success('SSH server added with pinned host key')
       setAddOpen(false)
       resetAddForm()
-      await loadAll()
+      if (created?.status === 'unknown') {
+        unknownPollAttemptsRef.current = 0
+        setUnknownPollEpoch((prev) => prev + 1)
+      }
+      try {
+        await loadAll()
+      } catch (refreshErr) {
+        console.warn('SSH server list refresh failed after create:', refreshErr)
+      }
     } catch (err) {
       toast.error(
         err instanceof Error ? err.message : 'Failed to add SSH server'
@@ -1342,18 +1447,8 @@ export function SshServersPage({ apiBase = '/api' }: SshServersPageProps) {
                         {server.username}@{server.host}:{server.port}
                       </CardDescription>
                     </div>
-                    <Badge variant={statusVariant(server.status)}>
-                      {locale === 'zh-CN'
-                        ? server.status === 'online'
-                          ? '在线'
-                          : server.status === 'offline'
-                            ? '离线'
-                            : server.status === 'unreachable'
-                              ? '不可达'
-                              : server.status === 'pending'
-                                ? '待验证'
-                                : server.status
-                        : server.status}
+                    <Badge variant={serverStatusBadgeVariant(server.status)}>
+                      {translateServerStatus(server.status, t)}
                     </Badge>
                   </div>
                 </CardHeader>

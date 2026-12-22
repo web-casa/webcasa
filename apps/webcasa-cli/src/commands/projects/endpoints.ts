@@ -57,6 +57,7 @@ export function registerProjectsEndpoints(program: Command): void {
       repository_name: { kind: 'string', help: "Name for the new repository to create" },
       repository_owner: { kind: 'string', help: "Owner/organization for the new repository (defaults to authenticated user)" },
       storage_service_ids: { kind: 'ints', help: "External storage service IDs to attach to the project" },
+      target_ssh_server_id: { kind: 'int', help: "Optional verified agentless SSH server ID to deploy this project's container to (SystemAdmin, human caller only)" },
       template_slug: { kind: 'string!', help: "Template slug to use as the base" },
     },
   })

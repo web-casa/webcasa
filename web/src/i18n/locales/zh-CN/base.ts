@@ -1063,6 +1063,12 @@ export const zhCNBase = {
     '远端操作执行失败（退出码 {{code}}）：{{reason}}',
   'ssh.approval.toastFailed': '远端操作执行失败：{{reason}}',
   'ssh.approval.toastRejected': '已拒绝远端操作。',
+  'ssh.status.online': '在线',
+  'ssh.status.offline': '离线',
+  'ssh.status.unknown': '待巡检',
+  'ssh.status.pending_verification': '待校验主机指纹',
+  'ssh.status.auth_failed': '认证失败',
+  'ssh.status.host_key_mismatch': '主机指纹不匹配',
   'ssh.approval.noResultRecorded': '此审批记录未包含命令输出。',
   'ssh.approval.defaultFailureReason': '命令执行返回错误。',
 } as const satisfies Record<keyof typeof enBase, string>

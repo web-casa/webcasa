@@ -290,6 +290,9 @@ export function AiApprovalsPage() {
       void queryClient.invalidateQueries({
         queryKey: ['dashboard-ai-approvals-pending'],
       })
+      void queryClient.invalidateQueries({
+        queryKey: ['dashboard-ssh-approvals-pending'],
+      })
     },
     onError: (err: unknown, vars) => {
       if (

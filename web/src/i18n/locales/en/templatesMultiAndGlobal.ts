@@ -94,6 +94,28 @@ export const enTemplatesMultiAndGlobal = {
   'multiTemplate.actions.cancel': 'Cancel',
   'multiTemplate.actions.retry': 'Retry',
   'multiTemplate.actions.createServices': 'Create {{services}}',
+  'multiTemplate.noTarget.title': 'No deployment target selected',
+  'multiTemplate.noTarget.noTargetsBody':
+    'This control plane has no local Docker or worker node. Add and select an SSH server, or add a worker node before creating these services.',
+  'multiTemplate.noTarget.selectSshBody':
+    'This control plane has no local Docker or worker node. Select a verified SSH server above before creating these services.',
+  'multiTemplate.noTarget.managedDbNote':
+    'Managed databases require a worker node or an existing linked database.',
+  'multiTemplate.noTarget.addSshServer': 'Add SSH server',
+  'multiTemplate.noTarget.addWorkerNode': 'Add worker node',
+  'multiTemplate.noTarget.toastBlocked':
+    'Select a deployment target (SSH server or worker node) before creating these services.',
+  'multiTemplate.sourceBuildWorkerRequired.title': 'Build worker node required',
+  'multiTemplate.sourceBuildWorkerRequired.body':
+    'One or more services in this template build from source and require a worker node to build the image, even when deploying to an SSH server. Prebuilt container-image templates can deploy directly over SSH without a worker node.',
+  'multiTemplate.sourceBuildWorkerRequired.toastBlocked':
+    'Add a worker node to build this template before creating these services.',
+  'multiTemplate.managedDbWorkerRequired.title':
+    'Worker node required for new managed databases',
+  'multiTemplate.managedDbWorkerRequired.body':
+    'Creating a new managed database requires local Docker or a worker node. Link an existing database above, or add a worker node before creating these services.',
+  'multiTemplate.managedDbWorkerRequired.toastBlocked':
+    'Add a worker node or link an existing database before creating these services.',
   'multiTemplate.toast.ready': '{{name}} is ready: {{services}} created',
   'multiTemplate.toast.retryFailed': '#{{id}} could not be retried.',
   'multiTemplate.toast.reviewHighlighted':

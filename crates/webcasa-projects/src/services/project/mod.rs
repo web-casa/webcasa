@@ -169,6 +169,9 @@ pub struct ProjectService {
     /// (late-bound, optional: empty without the ingress plugin).
     environment_addresses:
         std::sync::OnceLock<Arc<webcasa_core::environment_address::EnvironmentAddressSlot>>,
+    /// Whether this process may run local workloads (defaults to `true` when
+    /// unset, matching `LocalWorkloadPolicy::default`).
+    local_workloads_enabled: std::sync::OnceLock<bool>,
 }
 
 impl ProjectService {
@@ -194,7 +197,87 @@ impl ProjectService {
             encryption_service,
             docker_socket_grant: webcasa_core::docker_socket_grant::process_grant().clone(),
             environment_addresses: std::sync::OnceLock::new(),
+            local_workloads_enabled: std::sync::OnceLock::new(),
         }
+    }
+
+    /// Wire the serve profile's local workload policy so template creation can
+    /// reject unschedulable requests before forking repositories or creating rows.
+    pub fn set_local_workloads_enabled(&self, enabled: bool) {
+        let _ = self.local_workloads_enabled.set(enabled);
+    }
+
+    /// Whether this process may run workloads locally (defaults to `true` when
+    /// unset, matching `LocalWorkloadPolicy::default`).
+    pub fn local_workloads_enabled(&self) -> bool {
+        self.local_workloads_enabled.get().copied().unwrap_or(true)
+    }
+
+    /// Count active worker nodes eligible to host workloads, mirroring
+    /// `NodeScheduler::scheduling_capability()`.
+    pub async fn active_worker_nodes_count(&self) -> Result<u32, ProjectError> {
+        use webcasa_entities::nodes;
+        let cutoff = chrono::Utc::now()
+            - chrono::Duration::seconds(nodes::PLACEMENT_HEARTBEAT_THRESHOLD_SECS);
+        let active = nodes::Entity::find()
+            .filter(nodes::Column::Status.eq("active"))
+            .filter(nodes::Column::LastHeartbeat.gte(cutoff))
+            .all(self.db.as_ref())
+            .await?;
+        let count = active
+            .iter()
+            .filter(|node| {
+                node.id != webcasa_core::CONTROL_PLANE_NODE_ID
+                    && node.role != "control-plane"
+                    && !webcasa_core::node_labels::is_edge_node(&node.role, &node.labels)
+                    && node
+                        .labels
+                        .get(webcasa_core::node_labels::NODE_ROLE_LABEL)
+                        .and_then(|v| v.as_str())
+                        != Some(webcasa_core::node_labels::BUILDER_NODE_ROLE)
+            })
+            .count() as u32;
+        Ok(count)
+    }
+
+    /// Reject template creation before irreversible side effects when the
+    /// installation has no local workloads and no active worker nodes.
+    ///
+    /// Prebuilt container-image templates without newly created managed
+    /// databases (`requires_local_or_worker == false`) can deploy directly
+    /// over SSH without a worker node when `target_ssh_server_id` is set.
+    /// Source-build templates run `BuildImageJob` on a local builder or worker
+    /// node, and creating a new managed database requires a local Docker engine
+    /// or worker node, so an SSH target alone does not satisfy schedulability
+    /// in either case.
+    pub async fn ensure_template_schedulable(
+        &self,
+        target_ssh_server_id: Option<i32>,
+        requires_local_or_worker: bool,
+    ) -> Result<(), webcasa_core::problemdetails::Problem> {
+        if (!requires_local_or_worker && target_ssh_server_id.is_some())
+            || self.local_workloads_enabled()
+        {
+            return Ok(());
+        }
+        let workers = self.active_worker_nodes_count().await.map_err(|error| {
+            error!(%error, "Failed to query active worker nodes before template creation");
+            webcasa_core::error_builder::internal_server_error()
+                .title("Scheduling Check Failed")
+                .detail(format!(
+                    "Could not verify whether a worker node is available for this deployment: {error}"
+                ))
+                .build()
+        })?;
+        if workers > 0 {
+            return Ok(());
+        }
+        let message = if requires_local_or_worker {
+            "This control plane runs no local workloads and no worker node has joined yet. Source-build templates and newly created managed databases require a local Docker engine or worker node, while prebuilt container-image templates without new managed databases can deploy directly to SSH servers"
+        } else {
+            "This control plane runs no local workloads and no worker node has joined yet"
+        };
+        Err(webcasa_core::worker_node_required_problem(message))
     }
 
     /// Wire the ADR 068 D5 reachability warning.

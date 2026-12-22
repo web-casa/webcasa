@@ -89,6 +89,27 @@ export const zhCNTemplatesMultiAndGlobal = {
   'multiTemplate.actions.cancel': '取消',
   'multiTemplate.actions.retry': '重试',
   'multiTemplate.actions.createServices': '创建 {{services}}',
+  'multiTemplate.noTarget.title': '尚未选择部署目标',
+  'multiTemplate.noTarget.noTargetsBody':
+    '当前控制面无本地 Docker 或工作节点。请先添加并选择 SSH 服务器，或添加工作节点后再创建这些服务。',
+  'multiTemplate.noTarget.selectSshBody':
+    '当前控制面无本地 Docker 或工作节点。请先在上方选择一台已核验指纹的 SSH 服务器后再创建这些服务。',
+  'multiTemplate.noTarget.managedDbNote':
+    '托管数据库仍需工作节点，或选择关联已有数据库。',
+  'multiTemplate.noTarget.addSshServer': '添加 SSH 服务器',
+  'multiTemplate.noTarget.addWorkerNode': '添加工作节点',
+  'multiTemplate.noTarget.toastBlocked':
+    '请先选择部署目标（SSH 服务器或工作节点）后再创建这些服务。',
+  'multiTemplate.sourceBuildWorkerRequired.title': '需要构建工作节点',
+  'multiTemplate.sourceBuildWorkerRequired.body':
+    '此模板包含需要从源码构建的服务，即使选择部署到 SSH 服务器，也需要工作节点来构建镜像。预构建容器镜像模板可直接通过 SSH 部署，无需工作节点。',
+  'multiTemplate.sourceBuildWorkerRequired.toastBlocked':
+    '请先添加工作节点以构建此模板后再创建这些服务。',
+  'multiTemplate.managedDbWorkerRequired.title': '新建托管数据库需要工作节点',
+  'multiTemplate.managedDbWorkerRequired.body':
+    '创建新的托管数据库需要本机 Docker 或工作节点。请在上方关联已有数据库，或先添加工作节点后再创建这些服务。',
+  'multiTemplate.managedDbWorkerRequired.toastBlocked':
+    '请先添加工作节点或关联已有数据库后再创建这些服务。',
   'multiTemplate.toast.ready': '{{name}} 已就绪：已创建 {{services}}',
   'multiTemplate.toast.retryFailed': '无法重试 #{{id}}。',
   'multiTemplate.toast.reviewHighlighted': '创建服务前请先检查高亮标记的字段。',

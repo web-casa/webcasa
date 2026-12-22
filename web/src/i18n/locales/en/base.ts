@@ -1114,6 +1114,12 @@ export const enBase = {
     'Remote action failed (exit code {{code}}): {{reason}}',
   'ssh.approval.toastFailed': 'Remote action failed: {{reason}}',
   'ssh.approval.toastRejected': 'Rejected remote action.',
+  'ssh.status.online': 'Online',
+  'ssh.status.offline': 'Offline',
+  'ssh.status.unknown': 'Pending inspection',
+  'ssh.status.pending_verification': 'Host key unverified',
+  'ssh.status.auth_failed': 'Authentication failed',
+  'ssh.status.host_key_mismatch': 'Host key mismatch',
   'ssh.approval.noResultRecorded': 'No command output was recorded for this approval.',
   'ssh.approval.defaultFailureReason': 'Command exited with an error.',
 } as const

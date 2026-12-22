@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2024-2026 Temps Contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
+import { Link } from 'react-router'
 import type { HostFacts } from '@/api/client/types.gen'
 import { Skeleton } from '@/components/ui/skeleton'
 import { problemDetail } from '@/lib/api-problem'
@@ -47,7 +48,8 @@ export function HostStep({
     )
   }
   const rows = hostRows(facts, t)
-  const dockerDown = !facts.docker.running
+  const localWorkloadsDisabled = facts.local_workloads_enabled === false
+  const dockerDown = !localWorkloadsDisabled && !facts.docker.running
   const tlsDisabled = facts.tls_listener_enabled === false
   const busy = busyPorts(facts)
   return (
@@ -57,6 +59,21 @@ export function HostStep({
           ? t('welcome.hostHeadingNamed', { hostname: facts.hostname })
           : t('welcome.hostHeadingGeneric')}
       </h2>
+      {localWorkloadsDisabled && (
+        <Callout
+          tone="info"
+          title={t('welcome.host.controlPlaneModeTitle')}
+        >
+          <p>{t('welcome.host.controlPlaneModeNote')}</p>
+          <div className="mt-3">
+            <Button asChild size="sm" variant="outline">
+              <Link to="/servers/ssh">
+                {t('welcome.host.addSshServerAction')}
+              </Link>
+            </Button>
+          </div>
+        </Callout>
+      )}
       {tlsDisabled && (
         <Callout tone="warning" title={t('welcome.host.tlsListenerDisabledTitle')}>
           {busy.length > 0
@@ -80,7 +97,9 @@ export function HostStep({
                     ? 'font-medium text-destructive'
                     : row.tone === 'warning'
                       ? 'font-medium text-warning-strong'
-                      : 'font-medium'
+                      : row.tone === 'ok'
+                        ? 'font-medium text-success-strong'
+                        : 'font-medium'
                 }
               >
                 {row.value}

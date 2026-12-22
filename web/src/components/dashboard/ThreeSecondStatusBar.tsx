@@ -19,6 +19,13 @@ interface AiApprovalsSummary {
   pending_count: number
 }
 
+interface SshApprovalsSummary {
+  total: number
+}
+
+export const APPROVALS_STALE_TIME_MS = 15_000
+export const APPROVALS_REFETCH_INTERVAL_MS = 30_000
+
 export function ThreeSecondStatusBar() {
   const { t } = useI18n()
   const isAdmin = useIsInstanceAdmin()
@@ -37,7 +44,7 @@ export function ThreeSecondStatusBar() {
     retry: false,
   })
 
-  const approvalsQuery = useQuery({
+  const aiApprovalsQuery = useQuery({
     queryKey: ['dashboard-ai-approvals-pending'],
     queryFn: async () => {
       const res = await fetch(
@@ -48,7 +55,24 @@ export function ThreeSecondStatusBar() {
       return (await res.json()) as AiApprovalsSummary
     },
     enabled: isAdmin,
-    staleTime: 30_000,
+    staleTime: APPROVALS_STALE_TIME_MS,
+    refetchInterval: APPROVALS_REFETCH_INTERVAL_MS,
+    retry: false,
+  })
+
+  const sshApprovalsQuery = useQuery({
+    queryKey: ['dashboard-ssh-approvals-pending'],
+    queryFn: async () => {
+      const res = await fetch(
+        '/api/ssh-servers/approvals?status=pending&page=1&page_size=1',
+        { credentials: 'include' }
+      )
+      if (!res.ok) return null
+      return (await res.json()) as SshApprovalsSummary
+    },
+    enabled: isAdmin,
+    staleTime: APPROVALS_STALE_TIME_MS,
+    refetchInterval: APPROVALS_REFETCH_INTERVAL_MS,
     retry: false,
   })
 
@@ -60,7 +84,41 @@ export function ThreeSecondStatusBar() {
   })
 
   const score = baselineQuery.data?.score
-  const pendingAi = approvalsQuery.data?.pending_count
+  const pendingAi = aiApprovalsQuery.data?.pending_count
+  const pendingSsh = sshApprovalsQuery.data?.total
+  const aiFailed = aiApprovalsQuery.isError || aiApprovalsQuery.data === null
+  const sshFailed = sshApprovalsQuery.isError || sshApprovalsQuery.data === null
+  const hasBoth = pendingAi !== undefined && pendingSsh !== undefined
+  const hasAnyLoaded = pendingAi !== undefined || pendingSsh !== undefined
+  const knownTotal = (pendingAi ?? 0) + (pendingSsh ?? 0)
+
+  let totalDisplay = '—'
+  let showActionRequired = false
+  let breakdownDisplay: string | null = null
+
+  if (hasBoth) {
+    totalDisplay = String(knownTotal)
+    showActionRequired = knownTotal > 0
+    if (knownTotal > 0) {
+      breakdownDisplay = t('dashboard.statusBar.approvalsBreakdown', {
+        ai: String(pendingAi),
+        ssh: String(pendingSsh),
+      })
+    }
+  } else if (hasAnyLoaded) {
+    if (knownTotal > 0) {
+      totalDisplay = `${knownTotal}+`
+      showActionRequired = true
+    } else {
+      totalDisplay = '—'
+    }
+    if (aiFailed || sshFailed || knownTotal > 0) {
+      breakdownDisplay = t('dashboard.statusBar.approvalsBreakdown', {
+        ai: pendingAi !== undefined ? String(pendingAi) : '—',
+        ssh: pendingSsh !== undefined ? String(pendingSsh) : '—',
+      })
+    }
+  }
   const pqcSummary = pqcQuery.data?.summary
   const pqcAlerts = pqcSummary
     ? pqcSummary.action_required_count + pqcSummary.attention_count
@@ -91,20 +149,25 @@ export function ThreeSecondStatusBar() {
           <div className="text-xs text-muted-foreground">
             {t('dashboard.statusBar.aiApprovals')}
           </div>
-          <div className="flex items-center gap-1.5">
+          <div className="flex flex-wrap items-center gap-1.5">
             <span className="text-base font-semibold tabular-nums">
-              {pendingAi !== undefined ? pendingAi : '—'}
+              {totalDisplay}
             </span>
-            {pendingAi !== undefined && pendingAi > 0 && (
+            {showActionRequired && (
               <Badge variant="default" className="text-[10px] px-1.5 py-0">
                 {t('dashboard.statusBar.actionRequired')}
               </Badge>
+            )}
+            {breakdownDisplay !== null && (
+              <span className="text-[11px] text-muted-foreground tabular-nums">
+                {breakdownDisplay}
+              </span>
             )}
           </div>
         </div>
         <ShieldAlert
           className={
-            pendingAi !== undefined && pendingAi > 0
+            showActionRequired
               ? 'h-4 w-4 text-amber-500 shrink-0'
               : 'h-4 w-4 text-muted-foreground shrink-0'
           }

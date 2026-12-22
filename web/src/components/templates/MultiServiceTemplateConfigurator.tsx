@@ -72,6 +72,7 @@ import {
   FormMessage,
 } from '@/components/ui/form'
 import { ServiceLogo } from '@/components/ui/service-logo'
+import { DeployTargetSelector } from '@/components/project/DeployTargetSelector'
 import { TemplateImage } from '@/components/templates/TemplateImage'
 import { ServicePresetIcon } from '@/components/project-groups/ServicePresetIcon'
 import {
@@ -85,8 +86,17 @@ import {
 } from '@/components/project-groups/follow-instantiation'
 import { useI18n } from '@/i18n'
 import { useAllServices } from '@/hooks/useAllServices'
+import { useNodeCapability } from '@/hooks/useNodeCapability'
 import { useSettings } from '@/hooks/useSettings'
 import { useSensitiveActionVerification } from '@/hooks/useSensitiveActionVerification'
+import {
+  canAddWorkerNode,
+  canManageSshServers,
+  SSH_SERVERS_URL,
+  sshServersCount,
+  WORKER_NODES_URL,
+} from '@/lib/worker-nodes'
+import { hasAnySshUnsupportedPreset } from '@/lib/ssh-deploy-support'
 import { ADD_SERVICE_TYPES } from '@/lib/addServiceTypes'
 import { normalizeTemplateServiceType } from '@/lib/template-service-requirements'
 import { groupHref, serviceCount } from '@/lib/terminology'
@@ -264,6 +274,39 @@ export function MultiServiceTemplateConfigurator({
   const groupsQuery = useProjectGroups()
   const servicesQuery = useAllServices()
   const { data: platformSettings } = useSettings()
+  const { data: nodeCapability } = useNodeCapability()
+  const [targetSshServerId, setTargetSshServerId] = useState<number | null>(
+    null
+  )
+  const sshCount = sshServersCount(nodeCapability)
+  const canManageNodes = canAddWorkerNode(nodeCapability)
+  const canManageSsh = canManageSshServers(nodeCapability)
+  const sshUnsupportedReason = useMemo(
+    () =>
+      hasAnySshUnsupportedPreset(
+        template.service_definitions.map((service) => service.preset)
+      )
+        ? t('deployTarget.sshUnsupportedPreset')
+        : null,
+    [template.service_definitions, t]
+  )
+  if (sshUnsupportedReason && targetSshServerId !== null) {
+    setTargetSshServerId(null)
+  }
+  const effectiveTargetSshServerId = sshUnsupportedReason
+    ? null
+    : targetSshServerId
+  const requiresSourceBuild = useMemo(
+    () =>
+      template.service_definitions.some((service) => !service.image?.trim()),
+    [template.service_definitions]
+  )
+  const needsWorkerForSourceBuild =
+    nodeCapability?.schedulable === false && requiresSourceBuild
+  const noTargetSelected =
+    nodeCapability?.schedulable === false &&
+    !requiresSourceBuild &&
+    effectiveTargetSshServerId == null
   const { handleSensitiveActionError, verificationDialog } =
     useSensitiveActionVerification()
 
@@ -373,6 +416,13 @@ export function MultiServiceTemplateConfigurator({
   const serviceNames = useWatch({ control: form.control, name: 'serviceNames' })
   const variables = useWatch({ control: form.control, name: 'variables' })
   const databases = useWatch({ control: form.control, name: 'databases' })
+  const needsWorkerForManagedDatabase =
+    nodeCapability?.schedulable === false &&
+    (databases ?? []).some((database) => database.mode === 'create')
+  const deploymentBlocked =
+    needsWorkerForSourceBuild ||
+    needsWorkerForManagedDatabase ||
+    noTargetSelected
 
   const groups = groupsQuery.groups
   const selectableGroups = useMemo(() => {
@@ -610,9 +660,34 @@ export function MultiServiceTemplateConfigurator({
   })
 
   const handleSubmit = (values: MultiServiceFormState) => {
+    if (sshUnsupportedReason && targetSshServerId !== null) {
+      toast.error(sshUnsupportedReason)
+      return
+    }
+    if (needsWorkerForSourceBuild) {
+      toast.error(t('multiTemplate.sourceBuildWorkerRequired.toastBlocked'))
+      return
+    }
+    if (
+      nodeCapability?.schedulable === false &&
+      values.databases.some((database) => database.mode === 'create')
+    ) {
+      toast.error(t('multiTemplate.managedDbWorkerRequired.toastBlocked'))
+      return
+    }
+    if (noTargetSelected) {
+      toast.error(t('multiTemplate.noTarget.toastBlocked'))
+      return
+    }
     if (!idempotencyKey.current) idempotencyKey.current = crypto.randomUUID()
     setSubmitError(null)
-    instantiate.mutate(buildInstantiateRequest(values, idempotencyKey.current))
+    instantiate.mutate(
+      buildInstantiateRequest(
+        values,
+        idempotencyKey.current,
+        effectiveTargetSshServerId
+      )
+    )
   }
 
   // Built when the form is submitted, not while rendering: `handleSubmit`
@@ -1028,6 +1103,105 @@ export function MultiServiceTemplateConfigurator({
             </Alert>
           )}
 
+          <DeployTargetSelector
+            value={effectiveTargetSshServerId}
+            onChange={setTargetSshServerId}
+            disabled={instantiate.isPending}
+            unsupportedReason={sshUnsupportedReason}
+          />
+
+          {needsWorkerForSourceBuild && (
+            <Alert variant="warning">
+              <AlertCircle className="h-4 w-4" />
+              <AlertTitle>
+                {t('multiTemplate.sourceBuildWorkerRequired.title')}
+              </AlertTitle>
+              <AlertDescription className="space-y-3">
+                <p>{t('multiTemplate.sourceBuildWorkerRequired.body')}</p>
+                {template.databases.length > 0 && (
+                  <p>{t('multiTemplate.noTarget.managedDbNote')}</p>
+                )}
+                {canManageNodes ? (
+                  <div className="flex flex-col gap-2 sm:flex-row">
+                    <Button asChild size="sm">
+                      <Link to={WORKER_NODES_URL}>
+                        {t('multiTemplate.noTarget.addWorkerNode')}
+                      </Link>
+                    </Button>
+                  </div>
+                ) : (
+                  <p className="font-medium">{t('workerBanner.askAdmin')}</p>
+                )}
+              </AlertDescription>
+            </Alert>
+          )}
+
+          {needsWorkerForManagedDatabase && !needsWorkerForSourceBuild && (
+            <Alert variant="warning">
+              <AlertCircle className="h-4 w-4" />
+              <AlertTitle>
+                {t('multiTemplate.managedDbWorkerRequired.title')}
+              </AlertTitle>
+              <AlertDescription className="space-y-3">
+                <p>{t('multiTemplate.managedDbWorkerRequired.body')}</p>
+                {canManageNodes ? (
+                  <div className="flex flex-col gap-2 sm:flex-row">
+                    <Button asChild size="sm">
+                      <Link to={WORKER_NODES_URL}>
+                        {t('multiTemplate.noTarget.addWorkerNode')}
+                      </Link>
+                    </Button>
+                  </div>
+                ) : (
+                  <p className="font-medium">{t('workerBanner.askAdmin')}</p>
+                )}
+              </AlertDescription>
+            </Alert>
+          )}
+
+          {noTargetSelected &&
+            !needsWorkerForSourceBuild &&
+            !needsWorkerForManagedDatabase && (
+            <Alert variant="warning">
+              <AlertCircle className="h-4 w-4" />
+              <AlertTitle>{t('multiTemplate.noTarget.title')}</AlertTitle>
+              <AlertDescription className="space-y-3">
+                <p>
+                  {sshCount > 0
+                    ? t('multiTemplate.noTarget.selectSshBody')
+                    : t('multiTemplate.noTarget.noTargetsBody')}
+                </p>
+                {template.databases.length > 0 && (
+                  <p>{t('multiTemplate.noTarget.managedDbNote')}</p>
+                )}
+                {canManageSsh || canManageNodes ? (
+                  <div className="flex flex-col gap-2 sm:flex-row">
+                    {canManageSsh && (
+                      <Button asChild size="sm">
+                        <Link to={SSH_SERVERS_URL}>
+                          {t('multiTemplate.noTarget.addSshServer')}
+                        </Link>
+                      </Button>
+                    )}
+                    {canManageNodes && (
+                      <Button
+                        asChild
+                        size="sm"
+                        variant={canManageSsh ? 'outline' : 'default'}
+                      >
+                        <Link to={WORKER_NODES_URL}>
+                          {t('multiTemplate.noTarget.addWorkerNode')}
+                        </Link>
+                      </Button>
+                    )}
+                  </div>
+                ) : (
+                  <p className="font-medium">{t('workerBanner.askAdmin')}</p>
+                )}
+              </AlertDescription>
+            </Alert>
+          )}
+
           <div className="flex flex-col-reverse gap-3 sm:flex-row sm:items-center sm:justify-end">
             {target === 'existing_project' && selectedGroup && (
               <p className="text-sm text-muted-foreground sm:mr-auto">
@@ -1048,7 +1222,11 @@ export function MultiServiceTemplateConfigurator({
             )}
             <Button
               type="submit"
-              disabled={instantiate.isPending || missingIndexes.length > 0}
+              disabled={
+                instantiate.isPending ||
+                missingIndexes.length > 0 ||
+                deploymentBlocked
+              }
             >
               {instantiate.isPending ? (
                 <Loader2 className="mr-2 h-4 w-4 animate-spin" />

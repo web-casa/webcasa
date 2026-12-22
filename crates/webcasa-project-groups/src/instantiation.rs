@@ -345,6 +345,10 @@ pub struct InstantiateTemplateRequest {
     /// template's service name.
     #[serde(default)]
     pub runtime_overrides: BTreeMap<String, TemplateRuntimeOverrides>,
+    /// Optional agentless SSH server target bound to each created service.
+    /// Requires unscoped SystemAdmin permission and a human caller.
+    #[serde(default)]
+    pub target_ssh_server_id: Option<i32>,
     /// Chosen by the client. Sending the same key again returns the same
     /// instantiation instead of creating the template twice.
     pub idempotency_key: String,
@@ -462,6 +466,9 @@ pub struct InstantiationPlan {
     pub storage_claim_ids: Vec<i32>,
     /// The project the services go into, once known.
     pub group_id: Option<i32>,
+    /// Optional agentless SSH server target applied to created services.
+    #[serde(default)]
+    pub target_ssh_server_id: Option<i32>,
     pub steps: Vec<InstantiationStep>,
 }
 
@@ -1337,6 +1344,7 @@ pub struct PlanInput<'a> {
     pub storage_claim_ids: Vec<i32>,
     pub group_id: Option<i32>,
     pub variables: &'a [TemplateVariableInput],
+    pub target_ssh_server_id: Option<i32>,
 }
 
 pub fn build_plan(
@@ -1421,6 +1429,7 @@ pub fn build_plan(
         services,
         storage_claim_ids: input.storage_claim_ids,
         group_id: input.group_id,
+        target_ssh_server_id: input.target_ssh_server_id,
         steps: Vec::new(),
     };
     plan.steps = plan_steps(&plan, &template);
@@ -2585,6 +2594,7 @@ impl InstantiationEngine {
                     deploy_mode,
                     cloudflare_enabled: None,
                     delivery_provider: None,
+                    target_ssh_server_id: plan.target_ssh_server_id,
                 },
                 &caller,
             )
@@ -3094,6 +3104,7 @@ routes:
             storage_claim_ids: Vec::new(),
             group_id: None,
             variables,
+            target_ssh_server_id: None,
         }
     }
 
@@ -3487,6 +3498,7 @@ routes:
             services,
             storage_claim_ids: Vec::new(),
             group_id: Some(3),
+            target_ssh_server_id: None,
             steps: steps
                 .iter()
                 .map(|(key, status)| InstantiationStep {
@@ -3636,6 +3648,42 @@ routes:
         let stored = serde_json::to_string(&plan).expect("serialize");
         assert!(stored.contains("API_TOKEN"));
         assert!(!stored.contains("sk-test-value"));
+    }
+
+    #[test]
+    fn instantiate_request_and_plan_preserve_target_ssh_server_id() {
+        let omitted: InstantiateTemplateRequest = serde_json::from_value(serde_json::json!({
+            "target": { "type": "no_project" },
+            "idempotency_key": "k-1"
+        }))
+        .expect("omitted target_ssh_server_id parses");
+        assert_eq!(omitted.target_ssh_server_id, None);
+
+        let with_ssh: InstantiateTemplateRequest = serde_json::from_value(serde_json::json!({
+            "target": { "type": "no_project" },
+            "target_ssh_server_id": 12,
+            "idempotency_key": "k-2"
+        }))
+        .expect("explicit target_ssh_server_id parses");
+        assert_eq!(with_ssh.target_ssh_server_id, Some(12));
+
+        let mut plan_input = input(
+            template(),
+            PlannedTarget::ExistingProject { group_id: 3 },
+            &[],
+        );
+        plan_input.target_ssh_server_id = Some(12);
+        let (plan, _) = build_plan(plan_input).expect("plan");
+        assert_eq!(plan.target_ssh_server_id, Some(12));
+
+        let mut legacy_json = serde_json::to_value(&plan).expect("serialize");
+        legacy_json
+            .as_object_mut()
+            .expect("object")
+            .remove("target_ssh_server_id");
+        let legacy_plan: InstantiationPlan =
+            serde_json::from_value(legacy_json).expect("legacy plan parses");
+        assert_eq!(legacy_plan.target_ssh_server_id, None);
     }
 
     #[test]
@@ -4313,6 +4361,7 @@ services:
             services,
             storage_claim_ids: Vec::new(),
             group_id: None,
+            target_ssh_server_id: None,
             steps: Vec::new(),
         };
         let now = Utc::now();
@@ -4478,6 +4527,7 @@ services:
             services,
             storage_claim_ids: Vec::new(),
             group_id: None,
+            target_ssh_server_id: None,
             steps: Vec::new(),
         };
         let now = Utc::now();
@@ -4909,6 +4959,7 @@ services:
             services,
             storage_claim_ids: Vec::new(),
             group_id: None,
+            target_ssh_server_id: None,
             steps: Vec::new(),
         };
         let now = Utc::now();

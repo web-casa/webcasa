@@ -5,7 +5,12 @@ import { afterEach, describe, expect, it, mock } from 'bun:test'
 import { cleanup, fireEvent, render, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { BreadcrumbProvider } from '@/contexts/BreadcrumbContext'
-import { SshServersPage } from './SshServersPage'
+import { I18nProvider } from '@/i18n'
+import {
+  SshServersPage,
+  UNKNOWN_STATUS_POLL_INTERVAL_MS,
+  UNKNOWN_STATUS_POLL_MAX_ATTEMPTS,
+} from './SshServersPage'
 
 const originalFetch = globalThis.fetch
 
@@ -1000,5 +1005,391 @@ describe('SshServersPage', () => {
     expect(requestedUrls).toContain(
       '/api/ssh-servers/approvals?status=approved&page=1&page_size=20'
     )
+  })
+
+  it('renders localized zh-CN labels for all backend SSH server statuses', async () => {
+    const now = new Date().toISOString()
+    const makeServer = (id: number, status: string) => ({
+      id,
+      name: `srv-${status}`,
+      host: `10.0.2.${id}`,
+      port: 22,
+      username: 'ops',
+      auth_type: 'private_key',
+      has_credential: true,
+      has_passphrase: false,
+      host_key_algorithm: 'ssh-ed25519',
+      host_key_fingerprint: 'SHA256:test',
+      host_key_verified_at: now,
+      config_version: 1,
+      status,
+      last_error: null,
+      last_inspected_at: null,
+      inspection: null,
+      tags: [],
+      created_at: now,
+      updated_at: now,
+    })
+
+    globalThis.fetch = mock(async (input: RequestInfo | URL) => {
+      const url = String(input)
+      if (url.includes('/ssh-servers/approvals')) {
+        return new Response(JSON.stringify({ items: [], total: 0 }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      }
+      return new Response(
+        JSON.stringify({
+          items: [
+            makeServer(1, 'unknown'),
+            makeServer(2, 'pending_verification'),
+            makeServer(3, 'auth_failed'),
+            makeServer(4, 'host_key_mismatch'),
+            makeServer(5, 'online'),
+            makeServer(6, 'offline'),
+          ],
+          total: 6,
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      )
+    }) as unknown as typeof fetch
+
+    const view = render(
+      <I18nProvider initialPreference="zh-CN">
+        <MemoryRouter initialEntries={['/servers/ssh']}>
+          <BreadcrumbProvider>
+            <SshServersPage />
+          </BreadcrumbProvider>
+        </MemoryRouter>
+      </I18nProvider>
+    )
+
+    await waitFor(() => {
+      expect(view.getByText('待巡检')).toBeTruthy()
+      expect(view.getByText('待校验主机指纹')).toBeTruthy()
+      expect(view.getByText('认证失败')).toBeTruthy()
+      expect(view.getByText('主机指纹不匹配')).toBeTruthy()
+      expect(view.getByText('在线')).toBeTruthy()
+      expect(view.getByText('离线')).toBeTruthy()
+    })
+  })
+
+  it('polls while any SSH server has status unknown, stops when resolved, caps attempts, and clears timer on unmount', async () => {
+    const scheduled: Array<{ delay: number; id: number; run: () => void }> = []
+    const clearedIds: number[] = []
+    let nextTimerId = 1000
+    const origSetTimeout = globalThis.setTimeout
+    const origClearTimeout = globalThis.clearTimeout
+
+    globalThis.setTimeout = ((
+      fn: (...args: unknown[]) => void,
+      ms?: number,
+      ...args: unknown[]
+    ) => {
+      if (ms === UNKNOWN_STATUS_POLL_INTERVAL_MS) {
+        const id = nextTimerId++
+        scheduled.push({ delay: ms, id, run: () => fn(...args) })
+        return id as unknown as ReturnType<typeof setTimeout>
+      }
+      return origSetTimeout(fn, ms, ...args)
+    }) as typeof setTimeout
+
+    globalThis.clearTimeout = ((id?: ReturnType<typeof setTimeout>) => {
+      if (typeof id === 'number' && id >= 1000) {
+        clearedIds.push(id)
+        return
+      }
+      origClearTimeout(id)
+    }) as typeof clearTimeout
+
+    let listCalls = 0
+    let resolveToOnlineAt = 999
+    globalThis.fetch = mock(
+      async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input)
+        if (url.includes('/ssh-servers/probe-host-key')) {
+          return new Response(
+            JSON.stringify({
+              algorithm: 'ssh-ed25519',
+              fingerprint: 'SHA256:auto-refresh-fp',
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } }
+          )
+        }
+        if (url.endsWith('/ssh-servers') && init?.method === 'POST') {
+          return new Response(
+            JSON.stringify({
+              id: 77,
+              name: 'edge-pending',
+              host: '10.0.3.77',
+              port: 22,
+              username: 'ops',
+              auth_type: 'private_key',
+              has_credential: true,
+              has_passphrase: false,
+              host_key_algorithm: 'ssh-ed25519',
+              host_key_fingerprint: 'SHA256:auto-refresh-fp',
+              host_key_verified_at: new Date().toISOString(),
+              config_version: 1,
+              status: 'unknown',
+              last_error: null,
+              last_inspected_at: null,
+              inspection: null,
+              tags: [],
+              created_at: new Date().toISOString(),
+              updated_at: new Date().toISOString(),
+            }),
+            { status: 201, headers: { 'Content-Type': 'application/json' } }
+          )
+        }
+        if (url.includes('/ssh-servers/approvals')) {
+          return new Response(JSON.stringify({ items: [], total: 0 }), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          })
+        }
+        listCalls += 1
+        const serverStatus = listCalls >= resolveToOnlineAt ? 'online' : 'unknown'
+        return new Response(
+          JSON.stringify({
+            items:
+              listCalls >= 2
+                ? [
+                    {
+                      id: 77,
+                      name: 'edge-pending',
+                      host: '10.0.3.77',
+                      port: 22,
+                      username: 'ops',
+                      auth_type: 'private_key',
+                      has_credential: true,
+                      has_passphrase: false,
+                      host_key_algorithm: 'ssh-ed25519',
+                      host_key_fingerprint: 'SHA256:auto-refresh-fp',
+                      host_key_verified_at: new Date().toISOString(),
+                      config_version: 1,
+                      status: serverStatus,
+                      last_error: null,
+                      last_inspected_at: new Date().toISOString(),
+                      inspection: null,
+                      tags: [],
+                      created_at: new Date().toISOString(),
+                      updated_at: new Date().toISOString(),
+                    },
+                  ]
+                : [],
+            total: listCalls >= 2 ? 1 : 0,
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        )
+      }
+    ) as unknown as typeof fetch
+
+    try {
+      const view = render(
+        <I18nProvider initialPreference="en">
+          <MemoryRouter initialEntries={['/servers/ssh']}>
+            <BreadcrumbProvider>
+              <SshServersPage />
+            </BreadcrumbProvider>
+          </MemoryRouter>
+        </I18nProvider>
+      )
+
+      await waitFor(() => {
+        expect(view.getByText('No SSH servers yet')).toBeTruthy()
+      })
+
+      fireEvent.click(view.getAllByRole('button', { name: /Add SSH server/i })[0])
+      fireEvent.change(view.getByLabelText('Host or IP'), {
+        target: { value: '10.0.3.77' },
+      })
+      fireEvent.click(view.getByRole('button', { name: /Fetch host key/i }))
+      await waitFor(() => {
+        expect(view.getByText('SHA256:auto-refresh-fp')).toBeTruthy()
+      })
+      fireEvent.click(view.getByRole('checkbox', { name: /fingerprint/i }))
+      fireEvent.change(view.getByLabelText('Display name'), {
+        target: { value: 'edge-pending' },
+      })
+      fireEvent.change(view.getByLabelText('SSH username'), {
+        target: { value: 'ops' },
+      })
+      fireEvent.change(view.getByLabelText('PEM / OpenSSH Private Key'), {
+        target: { value: '-----BEGIN OPENSSH PRIVATE KEY-----\ntest' },
+      })
+
+      fireEvent.click(view.getByRole('button', { name: /Save SSH server/i }))
+
+      await waitFor(() => {
+        expect(view.getByText('edge-pending')).toBeTruthy()
+        expect(scheduled.length).toBe(1)
+      })
+
+      // First poll stays unknown; schedules a second poll.
+      scheduled[0].run()
+      await waitFor(() => {
+        expect(scheduled.length).toBe(2)
+      })
+
+      // Second poll resolves to online; polling stops immediately.
+      resolveToOnlineAt = listCalls + 1
+      scheduled[1].run()
+      await waitFor(() => {
+        expect(view.getByText('Online')).toBeTruthy()
+      })
+      expect(scheduled.length).toBe(2)
+
+      // Now verify max attempts cap and unmount cleanup on a persistently unknown server.
+      cleanup()
+      scheduled.length = 0
+      clearedIds.length = 0
+      listCalls = 2
+      resolveToOnlineAt = 999
+
+      render(
+        <I18nProvider initialPreference="en">
+          <MemoryRouter initialEntries={['/servers/ssh']}>
+            <BreadcrumbProvider>
+              <SshServersPage />
+            </BreadcrumbProvider>
+          </MemoryRouter>
+        </I18nProvider>
+      )
+
+      for (let i = 0; i < UNKNOWN_STATUS_POLL_MAX_ATTEMPTS; i += 1) {
+        await waitFor(() => {
+          expect(scheduled.length).toBe(i + 1)
+        })
+        scheduled[i].run()
+      }
+
+      // After reaching the cap, no extra poll is scheduled.
+      await new Promise((resolve) => origSetTimeout(resolve, 10))
+      expect(scheduled.length).toBe(UNKNOWN_STATUS_POLL_MAX_ATTEMPTS)
+
+      // Unmount cleanup cancels a pending timer when stopped early.
+      cleanup()
+      scheduled.length = 0
+      clearedIds.length = 0
+
+      const viewForUnmount = render(
+        <I18nProvider initialPreference="en">
+          <MemoryRouter initialEntries={['/servers/ssh']}>
+            <BreadcrumbProvider>
+              <SshServersPage />
+            </BreadcrumbProvider>
+          </MemoryRouter>
+        </I18nProvider>
+      )
+      await waitFor(() => {
+        expect(scheduled.length).toBe(1)
+      })
+      const pendingTimerId = scheduled[0].id
+      viewForUnmount.unmount()
+      expect(clearedIds).toContain(pendingTimerId)
+    } finally {
+      globalThis.setTimeout = origSetTimeout
+      globalThis.clearTimeout = origClearTimeout
+    }
+  })
+
+  it('does not show a create-failed error when post-create list refresh fails', async () => {
+    let listCalls = 0
+    globalThis.fetch = mock(
+      async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input)
+        if (url.includes('/ssh-servers/probe-host-key')) {
+          return new Response(
+            JSON.stringify({
+              algorithm: 'ssh-ed25519',
+              fingerprint: 'SHA256:refresh-err-fp',
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } }
+          )
+        }
+        if (url.endsWith('/ssh-servers') && init?.method === 'POST') {
+          return new Response(
+            JSON.stringify({
+              id: 88,
+              name: 'edge-created',
+              host: '10.0.3.88',
+              port: 22,
+              username: 'ops',
+              auth_type: 'private_key',
+              has_credential: true,
+              has_passphrase: false,
+              host_key_algorithm: 'ssh-ed25519',
+              host_key_fingerprint: 'SHA256:refresh-err-fp',
+              host_key_verified_at: new Date().toISOString(),
+              config_version: 1,
+              status: 'online',
+              last_error: null,
+              last_inspected_at: null,
+              inspection: null,
+              tags: [],
+              created_at: new Date().toISOString(),
+              updated_at: new Date().toISOString(),
+            }),
+            { status: 201, headers: { 'Content-Type': 'application/json' } }
+          )
+        }
+        if (url.includes('/ssh-servers/approvals')) {
+          if (listCalls >= 1) {
+            throw new TypeError('Transient network error on approvals refresh')
+          }
+          return new Response(JSON.stringify({ items: [], total: 0 }), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          })
+        }
+        listCalls += 1
+        return new Response(JSON.stringify({ items: [], total: 0 }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      }
+    ) as unknown as typeof fetch
+
+    const view = render(
+      <I18nProvider initialPreference="en">
+        <MemoryRouter initialEntries={['/servers/ssh']}>
+          <BreadcrumbProvider>
+            <SshServersPage />
+          </BreadcrumbProvider>
+        </MemoryRouter>
+      </I18nProvider>
+    )
+
+    await waitFor(() => {
+      expect(view.getByText('No SSH servers yet')).toBeTruthy()
+    })
+
+    fireEvent.click(view.getAllByRole('button', { name: /Add SSH server/i })[0])
+    fireEvent.change(view.getByLabelText('Host or IP'), {
+      target: { value: '10.0.3.88' },
+    })
+    fireEvent.click(view.getByRole('button', { name: /Fetch host key/i }))
+    await waitFor(() => {
+      expect(view.getByText('SHA256:refresh-err-fp')).toBeTruthy()
+    })
+    fireEvent.click(view.getByRole('checkbox', { name: /fingerprint/i }))
+    fireEvent.change(view.getByLabelText('Display name'), {
+      target: { value: 'edge-created' },
+    })
+    fireEvent.change(view.getByLabelText('SSH username'), {
+      target: { value: 'ops' },
+    })
+    fireEvent.change(view.getByLabelText('PEM / OpenSSH Private Key'), {
+      target: { value: '-----BEGIN OPENSSH PRIVATE KEY-----\ntest' },
+    })
+
+    fireEvent.click(view.getByRole('button', { name: /Save SSH server/i }))
+
+    await waitFor(() => {
+      expect(view.queryByLabelText('Display name')).toBeNull()
+    })
+    expect(view.queryByText('Failed to add SSH server')).toBeNull()
   })
 })

@@ -2467,6 +2467,46 @@ impl NodeService {
         Ok(nodes)
     }
 
+    /// Count registered, deployable SSH servers for scheduling capability
+    /// onboarding awareness (never exposes server inventory details).
+    ///
+    /// Matches the fail-closed host-key deployability contract and excludes
+    /// unverified, pending verification, host-key mismatch, and auth-failed
+    /// servers.
+    ///
+    /// Returns `0` with a warning when the table cannot be queried (e.g. in
+    /// isolated unit tests that skip SSH migrations or only mock `nodes`).
+    pub(crate) async fn count_ssh_servers(&self) -> u32 {
+        use sea_orm::FromQueryResult;
+
+        #[derive(FromQueryResult)]
+        struct CountRow {
+            cnt: i64,
+        }
+
+        match CountRow::find_by_statement(sea_orm::Statement::from_string(
+            self.db.get_database_backend(),
+            "SELECT COUNT(*) AS cnt FROM ssh_servers \
+             WHERE host_key_fingerprint IS NOT NULL \
+               AND TRIM(host_key_fingerprint) <> '' \
+               AND host_key_verified_at IS NOT NULL \
+               AND status NOT IN ('pending_verification', 'host_key_mismatch', 'auth_failed')",
+        ))
+        .one(self.db.as_ref())
+        .await
+        {
+            Ok(Some(row)) => u32::try_from(std::cmp::Ord::max(row.cnt, 0)).unwrap_or(u32::MAX),
+            Ok(None) => 0,
+            Err(err) => {
+                tracing::warn!(
+                    %err,
+                    "Failed to count ssh_servers for scheduling capability; defaulting to 0"
+                );
+                0
+            }
+        }
+    }
+
     /// How many deployment replicas each node runs (or is starting), keyed by
     /// node id with the control plane as [`temps_core::CONTROL_PLANE_NODE_ID`]
     /// (its containers have no node). The same containers the workload
@@ -8909,5 +8949,46 @@ mod tests {
 
         let stale = service.reconcile_containers(5, &[]).await.unwrap();
         assert_eq!(stale, 2);
+    }
+
+    #[tokio::test]
+    async fn count_ssh_servers_excludes_unverified_and_non_deployable_rows() {
+        use sea_orm::ConnectionTrait;
+
+        let dir = tempfile::TempDir::new().expect("tempdir");
+        let url = webcasa_database::default_database_url(dir.path());
+        let db = Arc::new(
+            webcasa_database::connect_pooled(&url)
+                .await
+                .expect("connect turso"),
+        );
+        db.execute_unprepared(
+            r#"CREATE TABLE ssh_servers (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT NOT NULL,
+                host_key_fingerprint TEXT,
+                host_key_verified_at TEXT,
+                status TEXT NOT NULL
+            )"#,
+        )
+        .await
+        .expect("create ssh_servers table");
+        db.execute_unprepared(
+            r#"INSERT INTO ssh_servers (name, host_key_fingerprint, host_key_verified_at, status) VALUES
+                ('deployable-online', 'SHA256:aaa', '2026-01-01T00:00:00Z', 'online'),
+                ('deployable-offline', 'SHA256:bbb', '2026-01-01T00:00:00Z', 'offline'),
+                ('deployable-unknown', 'SHA256:ccc', '2026-01-01T00:00:00Z', 'unknown'),
+                ('null-fp', NULL, '2026-01-01T00:00:00Z', 'online'),
+                ('blank-fp', '   ', '2026-01-01T00:00:00Z', 'online'),
+                ('unverified-at', 'SHA256:ddd', NULL, 'online'),
+                ('pending', 'SHA256:eee', '2026-01-01T00:00:00Z', 'pending_verification'),
+                ('mismatch', 'SHA256:fff', '2026-01-01T00:00:00Z', 'host_key_mismatch'),
+                ('auth-failed', 'SHA256:ggg', '2026-01-01T00:00:00Z', 'auth_failed')"#,
+        )
+        .await
+        .expect("seed ssh_servers");
+
+        let service = NodeService::new(db);
+        assert_eq!(service.count_ssh_servers().await, 3);
     }
 }

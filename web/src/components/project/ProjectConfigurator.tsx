@@ -75,6 +75,7 @@ import {
   TooltipTrigger,
 } from '@/components/ui/tooltip'
 import { cn, withMinDuration } from '@/lib/utils'
+import { isPresetUnsupportedForSsh } from '@/lib/ssh-deploy-support'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { format } from 'date-fns'
@@ -1318,19 +1319,9 @@ export function ProjectConfigurator({
     [presetData?.presets, selectedPreset]
   )
   const selectedPresetName = selectedPreset?.split('::')[0]?.toLowerCase()
-  const sshUnsupportedReason =
-    selectedPresetName &&
-    [
-      'docker-compose',
-      'static',
-      'vite',
-      'react',
-      'docusaurus',
-      'rsbuild',
-      'custom',
-    ].includes(selectedPresetName)
-      ? t('deployTarget.sshUnsupportedPreset')
-      : null
+  const sshUnsupportedReason = isPresetUnsupportedForSsh(selectedPreset)
+    ? t('deployTarget.sshUnsupportedPreset')
+    : null
   if (sshUnsupportedReason && targetSshServerId !== null) {
     setTargetSshServerId(null)
   }

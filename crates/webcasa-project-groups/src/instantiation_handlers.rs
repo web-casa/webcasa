@@ -379,7 +379,7 @@ async fn plan_service_slugs(
         (status = 400, description = "Invalid request"),
         (status = 403, description = "Insufficient permissions, or a reserved slug only an instance admin may claim"),
         (status = 404, description = "Template or project not found"),
-        (status = 409, description = "The idempotency key was used for a different request"),
+        (status = 409, description = "The idempotency key was used for a different request, or no worker node / local workload runtime is available"),
         (status = 428, description = "A reserved slug requires a recently MFA-verified session"),
     ),
     security(("bearer_auth" = []))
@@ -388,11 +388,15 @@ pub async fn instantiate_template(
     RequireAuth(auth): RequireAuth,
     State(state): State<Arc<InstantiationAppState>>,
     Extension(metadata): Extension<RequestMetadata>,
+    ai_call: Option<Extension<webcasa_core::ai_tool_call::AiToolCall>>,
     Path(slug): Path<String>,
     Json(request): Json<InstantiateTemplateRequest>,
 ) -> Result<impl IntoResponse, Problem> {
     reject_deployment_token(&auth)?;
     require_template_creation_permissions(&auth)?;
+    if request.target_ssh_server_id.is_some() {
+        webcasa_authz::require_ssh_target_admin(&auth, ai_call.is_some())?;
+    }
     validate_idempotency_key(&request.idempotency_key)?;
     let group_id = match request.target {
         InstantiationTarget::ExistingProject { group_id } => Some(group_id),
@@ -432,7 +436,36 @@ pub async fn instantiate_template(
         webcasa_projects::handlers::compose_security::reject_legacy_sandbox_grants(
             service.preset_config.as_ref(),
         )?;
+        if let Some(server_id) = request.target_ssh_server_id {
+            let source_type = if service.is_image() {
+                webcasa_entities::source_type::SourceType::DockerImage
+            } else {
+                webcasa_entities::source_type::SourceType::Git
+            };
+            state
+                .projects
+                .validate_ssh_target_for_project(
+                    &service.name,
+                    source_type,
+                    webcasa_entities::types::Hosting::Hosted,
+                    &service.preset,
+                    service.preset_config.as_ref(),
+                    server_id,
+                )
+                .await
+                .map_err(Problem::from)?;
+        }
     }
+    let requires_source_build = template.services.iter().any(|service| !service.is_image());
+    let creates_managed_database = request
+        .databases
+        .values()
+        .any(|choice| matches!(choice, DatabaseChoice::Create { .. }));
+    let requires_local_or_worker = requires_source_build || creates_managed_database;
+    state
+        .projects
+        .ensure_template_schedulable(request.target_ssh_server_id, requires_local_or_worker)
+        .await?;
 
     // Where the services go.
     let (target, base_name) = match &request.target {
@@ -649,6 +682,7 @@ pub async fn instantiate_template(
         storage_claim_ids,
         group_id,
         variables: &request.environment_variables,
+        target_ssh_server_id: request.target_ssh_server_id,
     })
     .map_err(|error| planning_problem("Invalid Template Request", error))?;
 
@@ -826,6 +860,7 @@ pub async fn import_project_services(
         storage_claim_ids: Vec::new(),
         group_id: Some(group_id),
         variables: &[],
+        target_ssh_server_id: None,
     })
     .map_err(|error| planning_problem("Invalid Import", error))?;
     plan.template.name = format!("Import into {}", group.group.name);
@@ -978,6 +1013,7 @@ pub async fn retry_instantiation(
     RequireAuth(auth): RequireAuth,
     State(state): State<Arc<InstantiationAppState>>,
     Extension(metadata): Extension<RequestMetadata>,
+    ai_call: Option<Extension<webcasa_core::ai_tool_call::AiToolCall>>,
     Path(id): Path<i32>,
 ) -> Result<impl IntoResponse, Problem> {
     reject_deployment_token(&auth)?;
@@ -1026,6 +1062,9 @@ pub async fn retry_instantiation(
                 .build());
         }
     }
+    if plan.target_ssh_server_id.is_some() {
+        webcasa_authz::require_ssh_target_admin(&auth, ai_call.is_some())?;
+    }
     // The retention cleanup clears the stored variable values of a failed
     // run. Retrying then would create services without what the caller
     // supplied and skip the shared variables, yet report success.
@@ -1067,6 +1106,19 @@ pub async fn retry_instantiation(
             .await
             .map_err(Problem::from)?;
     }
+    let requires_source_build = plan
+        .template
+        .services
+        .iter()
+        .any(|service| !service.is_image());
+    let creates_managed_database = plan.databases.iter().any(|database| {
+        database.service_id.is_none() && matches!(database.choice, DatabaseChoice::Create { .. })
+    });
+    let requires_local_or_worker = requires_source_build || creates_managed_database;
+    state
+        .projects
+        .ensure_template_schedulable(plan.target_ssh_server_id, requires_local_or_worker)
+        .await?;
     let retry_origin = origin(&metadata);
     {
         let group_id = plan.group_id.unwrap_or(0);
@@ -1157,5 +1209,326 @@ mod tests {
             },
         ));
         assert_eq!(variables.status_code, StatusCode::BAD_REQUEST);
+    }
+
+    struct RetryTestNoQueue;
+
+    #[async_trait::async_trait]
+    impl webcasa_core::JobQueue for RetryTestNoQueue {
+        async fn send(&self, _job: webcasa_core::Job) -> Result<(), webcasa_core::QueueError> {
+            Ok(())
+        }
+        fn subscribe(&self) -> Box<dyn webcasa_core::JobReceiver> {
+            unimplemented!("retry authz tests never subscribe")
+        }
+    }
+
+    fn build_retry_test_state(
+        db: Arc<sea_orm::DatabaseConnection>,
+    ) -> Arc<InstantiationAppState> {
+        let server_config = Arc::new(
+            webcasa_config::ServerConfig::new(
+                "127.0.0.1:3000".to_string(),
+                "postgresql://test".to_string(),
+                None,
+                None,
+            )
+            .expect("server config"),
+        );
+        let config = Arc::new(webcasa_config::ConfigService::new(server_config, db.clone()));
+        let encryption = Arc::new(
+            webcasa_core::EncryptionService::new(&"0".repeat(64)).expect("test encryption key"),
+        );
+        let queue: Arc<dyn webcasa_core::JobQueue> = Arc::new(RetryTestNoQueue);
+        let docker = Arc::new(
+            bollard::Docker::connect_with_http_defaults().expect("lazy http docker client"),
+        );
+        let audit: Arc<dyn webcasa_core::AuditLogger> = Arc::new(webcasa_core::NoopAuditLogger);
+        let external_services = Arc::new(webcasa_providers::ExternalServiceManager::new(
+            db.clone(),
+            encryption.clone(),
+            docker,
+            Arc::new(webcasa_providers::DnsRegistry::new(db.clone())),
+        ));
+        let git = Arc::new(webcasa_git::GitProviderManager::new(
+            db.clone(),
+            encryption.clone(),
+            queue.clone(),
+            config.clone(),
+            audit.clone(),
+        ));
+        let environments = Arc::new(webcasa_environments::EnvironmentService::new(
+            db.clone(),
+            config.clone(),
+        ));
+        let projects = Arc::new(ProjectService::new(
+            db.clone(),
+            queue,
+            config.clone(),
+            external_services.clone(),
+            git.clone(),
+            environments,
+            encryption.clone(),
+        ));
+        let groups_service = Arc::new(ProjectGroupService::new(db.clone()));
+        let env_vars = Arc::new(crate::env_vars::GroupEnvVarService::new(
+            db.clone(),
+            encryption.clone(),
+        ));
+        let repository = Arc::new(crate::repository::GroupRepositoryService::new(
+            db.clone(),
+            projects.clone(),
+            git.clone(),
+        ));
+        let routes = Arc::new(crate::routes::GroupRouteService::new(db.clone()));
+        let sensitive_action_authorizer: Arc<dyn webcasa_core::SensitiveActionAuthorizer> =
+            Arc::new(webcasa_auth::DefaultSensitiveActionAuthorizer::new(db.clone()));
+        let engine = InstantiationEngine::new(
+            db.clone(),
+            encryption,
+            groups_service.clone(),
+            env_vars.clone(),
+            repository.clone(),
+            routes.clone(),
+            webcasa_projects::template_creation::TemplateServiceCreator {
+                project_service: projects.clone(),
+                config_service: config,
+                public_hostname_resolver: Arc::new(webcasa_core::StandardHostnameResolver),
+                audit_service: audit.clone(),
+                telemetry: Arc::new(webcasa_core::NoopTelemetryReporter),
+            },
+            external_services.clone(),
+            git,
+            sensitive_action_authorizer.clone(),
+            audit.clone(),
+        );
+        let groups = Arc::new(ProjectGroupsAppState {
+            service: groups_service,
+            env_vars,
+            repository,
+            routes,
+            audit,
+            project_access_checker: None,
+        });
+        let templates = Arc::new(TemplateService::new(None).expect("template service"));
+        Arc::new(InstantiationAppState {
+            groups,
+            engine,
+            templates,
+            projects,
+            external_services,
+            sensitive_action_authorizer,
+        })
+    }
+
+    fn sample_retry_user(id: i32) -> webcasa_entities::users::Model {
+        let now = chrono::Utc::now();
+        webcasa_entities::users::Model {
+            id,
+            name: "test-user".to_string(),
+            email: "user@example.com".to_string(),
+            password_hash: None,
+            email_verified: true,
+            email_verification_token: None,
+            email_verification_expires: None,
+            password_reset_token: None,
+            password_reset_expires: None,
+            must_change_password: false,
+            deleted_at: None,
+            mfa_secret: None,
+            mfa_enabled: false,
+            mfa_recovery_codes: None,
+            oidc_subject: None,
+            oidc_provider_id: None,
+            created_at: now,
+            updated_at: now,
+        }
+    }
+
+    fn sample_failed_ssh_instantiation(user_id: i32) -> webcasa_entities::template_instantiations::Model {
+        let now = chrono::Utc::now();
+        let template = webcasa_presets::templates::ProjectTemplate {
+            slug: "ssh-app".to_string(),
+            name: "SSH App".to_string(),
+            version: "1.0.0".to_string(),
+            kind: TemplateKind::Starter,
+            description: Some("Test template".to_string()),
+            image_url: None,
+            screenshot_url: None,
+            git: webcasa_presets::templates::GitRef {
+                url: "https://github.com/example/ssh-app.git".to_string(),
+                path: None,
+                r#ref: "main".to_string(),
+            },
+            tags: vec![],
+            features: vec![],
+            databases: vec![],
+            shared_env_vars: vec![],
+            services: vec![webcasa_presets::templates::TemplateServiceSpec {
+                name: "web".to_string(),
+                git: None,
+                directory: None,
+                preset: "docker-image".to_string(),
+                preset_config: None,
+                image: Some("nginx:alpine".to_string()),
+                command: None,
+                resources: None,
+                exposed_port: Some(80),
+                health_check_path: None,
+                env_vars: vec![],
+                databases: vec![],
+                database_bindings: BTreeMap::new(),
+            }],
+            routes: vec![],
+            is_public: true,
+            is_featured: false,
+            sort_order: 0,
+        };
+        let plan = InstantiationPlan {
+            template,
+            carries_release: false,
+            provenance: None,
+            target: PlannedTarget::NoProject,
+            fork: None,
+            repository: None,
+            follow_repository: false,
+            databases: vec![],
+            services: vec![PlannedService {
+                template_service: "web".to_string(),
+                name: "ssh-app".to_string(),
+                slug: "ssh-app".to_string(),
+                runtime_overrides: Default::default(),
+                project_id: None,
+                creation_started: false,
+                supplied_variable_names: vec![],
+            }],
+            storage_claim_ids: vec![],
+            group_id: None,
+            target_ssh_server_id: Some(7),
+            steps: vec![InstantiationStep {
+                key: "service:web".to_string(),
+                label: "Create web".to_string(),
+                status: StepStatus::Failed,
+                error: Some("failed".to_string()),
+            }],
+        };
+        webcasa_entities::template_instantiations::Model {
+            id: 1,
+            user_id,
+            idempotency_key: "retry-ssh-key".to_string(),
+            kind: "template".to_string(),
+            template_slug: Some("ssh-app".to_string()),
+            name: "SSH App".to_string(),
+            group_id: None,
+            status: "failed".to_string(),
+            plan: serde_json::to_value(&plan).expect("serialize plan"),
+            secrets: None,
+            error: Some("failed".to_string()),
+            created_at: now,
+            updated_at: now,
+            finished_at: Some(now),
+            claimed_at: None,
+            heartbeat_at: None,
+            claim_token: None,
+        }
+    }
+
+    #[tokio::test]
+    async fn retry_instantiation_rejects_scoped_api_key_non_admin_and_ai_for_ssh_target() {
+        let user = sample_retry_user(10);
+        let row = sample_failed_ssh_instantiation(user.id);
+        let metadata = RequestMetadata {
+            ip_address: "127.0.0.1".to_string(),
+            user_agent: "test-agent".to_string(),
+            headers: axum::http::HeaderMap::new(),
+            visitor_id_cookie: None,
+            session_id_cookie: None,
+            base_url: "http://localhost".to_string(),
+            scheme: "http".to_string(),
+            host: "localhost".to_string(),
+            is_secure: false,
+        };
+
+        // 1. Project-scoped Admin API key -> 403
+        let scoped_admin = webcasa_authz::AuthContext::new_api_key(
+            user.clone(),
+            Some(webcasa_authz::permissions::Role::Admin),
+            None,
+            "scoped-admin".to_string(),
+            1,
+        )
+        .with_api_key_scope(Some(webcasa_authz::ApiKeyScope {
+            project_id: 99,
+            environment_id: None,
+        }));
+        let db = Arc::new(
+            sea_orm::MockDatabase::new(sea_orm::DatabaseBackend::Postgres)
+                .append_query_results([vec![row.clone()]])
+                .into_connection(),
+        );
+        let state = build_retry_test_state(db);
+        let err = retry_instantiation(
+            RequireAuth(scoped_admin),
+            State(state),
+            Extension(metadata.clone()),
+            None,
+            Path(1),
+        )
+        .await
+        .err()
+        .expect("project-scoped Admin API key must be rejected");
+        assert_eq!(err.status_code, StatusCode::FORBIDDEN);
+
+        // 2. Non-SystemAdmin user with template creation permissions -> 403
+        let non_admin = webcasa_authz::AuthContext::new_api_key(
+            user.clone(),
+            None,
+            Some(vec![
+                webcasa_authz::Permission::ProjectsCreate,
+                webcasa_authz::Permission::DeploymentsCreate,
+            ]),
+            "non-admin".to_string(),
+            2,
+        );
+        let db = Arc::new(
+            sea_orm::MockDatabase::new(sea_orm::DatabaseBackend::Postgres)
+                .append_query_results([vec![row.clone()]])
+                .into_connection(),
+        );
+        let state = build_retry_test_state(db);
+        let err = retry_instantiation(
+            RequireAuth(non_admin),
+            State(state),
+            Extension(metadata.clone()),
+            None,
+            Path(1),
+        )
+        .await
+        .err()
+        .expect("non-SystemAdmin must be rejected");
+        assert_eq!(err.status_code, StatusCode::FORBIDDEN);
+
+        // 3. Unscoped Admin session via AI tool call -> 403
+        let admin = webcasa_authz::AuthContext::new_session(
+            user,
+            webcasa_authz::permissions::Role::Admin,
+        );
+        let db = Arc::new(
+            sea_orm::MockDatabase::new(sea_orm::DatabaseBackend::Postgres)
+                .append_query_results([vec![row]])
+                .into_connection(),
+        );
+        let state = build_retry_test_state(db);
+        let err = retry_instantiation(
+            RequireAuth(admin),
+            State(state),
+            Extension(metadata),
+            Some(Extension(webcasa_core::ai_tool_call::AiToolCall)),
+            Path(1),
+        )
+        .await
+        .err()
+        .expect("AI tool call must be rejected for SSH target retry");
+        assert_eq!(err.status_code, StatusCode::FORBIDDEN);
     }
 }

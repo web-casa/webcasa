@@ -380,6 +380,11 @@ pub struct SchedulingCapability {
     /// Worker nodes that are `active` and have heartbeated recently. Excludes
     /// the control plane, which is never a row in `nodes`.
     pub active_worker_nodes: u32,
+    /// Configured agentless SSH servers (`ssh_servers` row count). Reported
+    /// for onboarding awareness; does not make `schedulable` true because
+    /// managed databases and cluster-scheduled jobs still require a worker node
+    /// or local workloads.
+    pub ssh_servers_count: u32,
     /// Whether any workload can be placed: local workloads, or ≥1 worker.
     pub schedulable: bool,
     /// Why nothing can be scheduled, when `schedulable` is false.
@@ -400,9 +405,17 @@ impl SchedulingCapability {
         Self {
             local_workloads,
             active_worker_nodes,
+            ssh_servers_count: 0,
             schedulable,
             reason: (!schedulable).then(|| Self::NO_TARGET_REASON.to_string()),
         }
+    }
+
+    /// Attach the count of configured SSH servers without changing
+    /// `schedulable`.
+    pub fn with_ssh_servers_count(mut self, count: u32) -> Self {
+        self.ssh_servers_count = count;
+        self
     }
 }
 
@@ -557,10 +570,13 @@ impl NodeScheduler {
             })
             .count() as u32;
 
+        let ssh_servers_count = self.node_service.count_ssh_servers().await;
+
         Ok(SchedulingCapability::evaluate(
             self.local_workloads_enabled,
             active_worker_nodes,
-        ))
+        )
+        .with_ssh_servers_count(ssh_servers_count))
     }
 
     /// Resolve the control plane's platform from the live image builder, so a
@@ -2622,6 +2638,34 @@ mod tests {
             .expect("mock query succeeds");
 
         assert_eq!(capability.active_worker_nodes, 0);
+        assert_eq!(capability.ssh_servers_count, 0);
+        assert!(!capability.schedulable);
+        assert_eq!(
+            capability.reason.as_deref(),
+            Some(SchedulingCapability::NO_TARGET_REASON)
+        );
+    }
+
+    #[tokio::test]
+    async fn capability_reports_ssh_servers_count_without_changing_schedulable() {
+        let db = sea_orm::MockDatabase::new(sea_orm::DatabaseBackend::Postgres)
+            .append_query_results([Vec::<nodes::Model>::new()])
+            .append_query_results([[std::collections::BTreeMap::from([(
+                "cnt".to_string(),
+                sea_orm::Value::BigInt(Some(3)),
+            )])]])
+            .into_connection();
+
+        let scheduler = NodeScheduler::new(Arc::new(NodeService::new(Arc::new(db))))
+            .with_local_workloads_enabled(false);
+
+        let capability = scheduler
+            .scheduling_capability()
+            .await
+            .expect("mock query succeeds");
+
+        assert_eq!(capability.active_worker_nodes, 0);
+        assert_eq!(capability.ssh_servers_count, 3);
         assert!(!capability.schedulable);
         assert_eq!(
             capability.reason.as_deref(),

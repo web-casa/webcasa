@@ -221,13 +221,10 @@ export function useActivationSignals(): ActivationSignals {
 
   const appsReachable = wildcardDomainReady
 
-  const appsReachTemps =
-    !!controlPlaneReach && !addressNeedsSetting(controlPlaneReach)
-
   const hasProject = (projectsData?.projects?.length ?? 0) > 0
   const firstDeploySucceeded = hasCompletedDeployment(projectStatistics)
 
-  const externalUrlSet = !!settings?.external_url
+  const externalUrlSet = Boolean(settings?.external_url?.trim())
 
   const notificationsConfigured =
     Array.isArray(providersData) && providersData.some((p) => p.enabled)
@@ -248,6 +245,12 @@ export function useActivationSignals(): ActivationSignals {
       : { externalUrl: true, dnsProviders: true, team: true }),
     controlPlaneReach: controlPlaneReachUnreadable,
   }
+
+  const appsReachTemps = appsReachTempsSignal(
+    externalUrlSet,
+    unreadable.externalUrl,
+    controlPlaneReach
+  )
   // `controlPlaneReach` backs a checklist step only; it is not one of the
   // counted signals below.
   const unreadableCount = [
@@ -301,6 +304,18 @@ export function useActivationSignals(): ActivationSignals {
 export interface PreviewDomainStatusSummary {
   status: string
   tunnel_environment_hosts?: string | null
+}
+
+export function appsReachTempsSignal(
+  externalUrlSet: boolean,
+  externalUrlUnreadable: boolean,
+  controlPlaneReach: Parameters<typeof addressNeedsSetting>[0]
+): boolean {
+  return (
+    (externalUrlUnreadable || externalUrlSet) &&
+    !!controlPlaneReach &&
+    !addressNeedsSetting(controlPlaneReach)
+  )
 }
 
 export function appsReachableSignal(

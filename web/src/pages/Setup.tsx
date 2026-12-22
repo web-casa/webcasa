@@ -98,7 +98,11 @@ export function buildRecommendations(
     })
   }
 
-  if (!s.externalUrlSet && !s.unreadable.externalUrl) {
+  if (
+    !s.unreadable.externalUrl &&
+    (!s.externalUrlSet ||
+      (!s.unreadable.controlPlaneReach && !s.appsReachTemps))
+  ) {
     recs.push({
       key: 'external-url',
       icon: Globe,

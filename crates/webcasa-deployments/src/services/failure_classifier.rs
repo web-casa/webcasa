@@ -284,6 +284,9 @@ pub enum DeploymentFailureCode {
     /// The entrypoint binary carries file capabilities (`setcap`) that are
     /// not in the container's bounding set, so the kernel refused to exec it.
     EntrypointNeedsCapability,
+    /// This control plane runs no local builds or containers, and no worker
+    /// node or SSH deployment target was available for the deployment.
+    NoWorkerNode,
     Unknown,
 }
 
@@ -341,6 +344,7 @@ impl DeploymentFailureCode {
             Self::BuildNodeUnreachable => "build_node_unreachable",
             Self::StaticDeployFailed => "static_deploy_failed",
             Self::EntrypointNeedsCapability => "entrypoint_needs_capability",
+            Self::NoWorkerNode => "no_worker_node",
             Self::Unknown => "unknown",
         }
     }
@@ -398,6 +402,7 @@ impl DeploymentFailureCode {
         Self::BuildNodeUnreachable,
         Self::StaticDeployFailed,
         Self::EntrypointNeedsCapability,
+        Self::NoWorkerNode,
         Self::Unknown,
     ];
 }
@@ -814,6 +819,11 @@ pub const fn guidance_for(code: DeploymentFailureCode) -> FailureGuidance {
             "Dockerfile COPY source not found",
             "A COPY or ADD instruction in the Dockerfile names a path that is not in the build context, so the build stopped before an image existed. The failing path is the one quoted in the build error (see cancelled_reason or the build_image log). Check its spelling relative to the build context and that it is not excluded by .dockerignore. Uploaded sources never include node_modules, .git, environment files or OS metadata: install dependencies inside the Dockerfile (RUN npm ci) instead of copying them, and put secrets in the environment's variables.",
             Some(S::Build),
+        ),
+        C::NoWorkerNode => (
+            "No deployment target available",
+            "This control plane runs no local builds or containers, and no worker node or SSH server was configured for this deployment. Add an SSH server under Servers -> SSH Servers or join a worker node with `webcasa join`, then redeploy.",
+            None,
         ),
         C::Unknown => (
             "Deployment failed",
@@ -1870,6 +1880,25 @@ fn classify_lowercase(raw: &str) -> DeploymentFailureClassification {
     ) {
         return make(S::Deploy, C::RouteActivation);
     }
+    if contains_any(
+        r,
+        &[
+            "has no worker node to build on",
+            "this control plane runs no builds",
+            "this control plane does not run application containers",
+            "runs no local compose deployments",
+            "has no local docker daemon",
+            "no eligible worker node is available",
+            "no active worker node",
+            "no worker node available",
+            "worker_node_required",
+            "cannot select a build node",
+            "no schedulable node",
+            "no machine available to run workloads",
+        ],
+    ) {
+        return make(S::Platform, C::NoWorkerNode);
+    }
     if is_compose
         && contains_any(
             r,
@@ -1943,6 +1972,67 @@ mod tests {
     fn assert_class(reason: &str, stage: S, code: C) {
         let got = classify_failure_reason(Some(reason));
         assert_eq!((got.stage, got.code), (stage, code), "reason: {reason}");
+    }
+
+    #[test]
+    fn no_worker_node_on_control_plane_is_not_classified_as_build_error() {
+        let exact = "Deployment 42 has no worker node to build on: this control plane \
+                     runs no builds — add an SSH server under Servers -> SSH Servers or join a \
+                     worker with `webcasa join`";
+        let legacy_exact = "Deployment 42 has no worker node to build on: this control plane \
+                            runs no builds — join a worker with `temps join`";
+        let local_workloads_disabled = "This control plane does not run application containers \
+                                        (serve profile 'control-plane'), and no eligible worker node \
+                                        is available for the 1 requested replica(s). Join a worker \
+                                        node with `temps join` — or run the control plane with \
+                                        `--profile full` if it should host workloads itself";
+        let compose_disabled = "This control plane runs no local Compose deployments; pin the \
+                                environment to a worker node in its Node scheduling settings, or \
+                                run the full profile on a node with Docker";
+        let docker_unavailable = "This process has no local Docker daemon (serve profile \
+                                  'control-plane'): disabled by profile. Operations that run \
+                                  containers, build images or manage local services are unavailable \
+                                  here; they run on worker nodes joined with `temps join`";
+        let workflow_no_worker = "no active worker node runs linux/amd64 for this deployment. \
+                                  Join one with `temps join`, or label a node `role=builder` to \
+                                  dedicate it to builds";
+        let cases = [
+            wrapped("build_image", exact),
+            exact.to_string(),
+            wrapped("build_image", legacy_exact),
+            local_workloads_disabled.to_string(),
+            wrapped("deploy_container", local_workloads_disabled),
+            compose_disabled.to_string(),
+            wrapped("deploy_compose", compose_disabled),
+            docker_unavailable.to_string(),
+            wrapped("deploy_compose", docker_unavailable),
+            workflow_no_worker.to_string(),
+            wrapped("build_image", workflow_no_worker),
+            "no worker node available for this deployment".to_string(),
+            "WORKER_NODE_REQUIRED: this control plane runs no local workloads".to_string(),
+            wrapped(
+                "build_image",
+                "Deployment 42 cannot select a build node: node scheduler is unavailable",
+            ),
+            "no schedulable node found".to_string(),
+            "no machine available to run workloads".to_string(),
+        ];
+        for reason in cases {
+            assert_class(&reason, S::Platform, C::NoWorkerNode);
+            let classified = classify_failure_reason(Some(&reason)).code;
+            assert_ne!(
+                classified, C::BuildError,
+                "must not misclassify as build_error: {reason}"
+            );
+            assert_ne!(
+                classified, C::ComposeUpFailed,
+                "must not misclassify as compose_up_failed: {reason}"
+            );
+        }
+        let guidance = guidance_for(C::NoWorkerNode);
+        assert_eq!(guidance.title, "No deployment target available");
+        assert_eq!(guidance.settings_section, None);
+        assert!(guidance.remediation.contains("webcasa join"));
     }
 
     #[test]

@@ -3876,6 +3876,7 @@ pub async fn list_project_template_tags(
         (status = 401, description = "Unauthorized"),
         (status = 403, description = "Insufficient permissions, or the slug is reserved for host Docker access and only an instance admin may claim it (ADR 045)"),
         (status = 404, description = "Template not found"),
+        (status = 409, description = "No worker node or local workload runtime is available for this deployment"),
         (status = 428, description = "The reserved slug requires a recently MFA-verified session; complete step-up verification and retry (ADR 045)"),
         (status = 500, description = "Internal server error")
     ),
@@ -3885,9 +3886,13 @@ pub async fn create_project_from_template(
     State(state): State<Arc<AppState>>,
     RequireAuth(auth): RequireAuth,
     Extension(metadata): Extension<RequestMetadata>,
+    ai_call: Option<Extension<webcasa_core::ai_tool_call::AiToolCall>>,
     Json(request): Json<super::templates::CreateProjectFromTemplateRequest>,
 ) -> Result<impl IntoResponse, Problem> {
     require_template_creation_permissions(&auth)?;
+    if request.target_ssh_server_id.is_some() {
+        webcasa_auth::require_ssh_target_admin(&auth, ai_call.is_some())?;
+    }
     let storage_service_claim_ids = if !request.storage_service_ids.is_empty() {
         permission_guard!(auth, ExternalServicesWrite);
         require_storage_services_access(state.as_ref(), &auth, &request.storage_service_ids).await?
@@ -4016,6 +4021,14 @@ pub async fn create_project_from_template(
         return Err(template_service_selection_problem(&template.name, error));
     }
 
+    preflight_template_deployment_target(
+        &state.project_service,
+        &request.project_name,
+        &service,
+        request.target_ssh_server_id,
+    )
+    .await?;
+
     // 2. Resolve where the service builds from:
     //      * "image"       — the template carries a prebuilt image: create a
     //        docker_image project and pull/run the image (instant, no build).
@@ -4126,6 +4139,7 @@ pub async fn create_project_from_template(
                 deploy_mode,
                 cloudflare_enabled: request.cloudflare_enabled,
                 delivery_provider: request.delivery_provider.clone(),
+                target_ssh_server_id: request.target_ssh_server_id,
             },
             &caller,
         )
@@ -4157,6 +4171,37 @@ pub async fn create_project_from_template(
     };
 
     Ok((StatusCode::CREATED, Json(response)))
+}
+
+/// Validate an explicit SSH target and installation schedulability before
+/// any irreversible template creation side effect (forking or DB writes).
+async fn preflight_template_deployment_target(
+    project_service: &crate::services::project::ProjectService,
+    project_name: &str,
+    service: &webcasa_presets::templates::TemplateServiceSpec,
+    target_ssh_server_id: Option<i32>,
+) -> Result<(), Problem> {
+    if let Some(server_id) = target_ssh_server_id {
+        let source_type = if service.is_image() {
+            webcasa_entities::source_type::SourceType::DockerImage
+        } else {
+            webcasa_entities::source_type::SourceType::Git
+        };
+        project_service
+            .validate_ssh_target_for_project(
+                project_name,
+                source_type,
+                webcasa_entities::types::Hosting::Hosted,
+                &service.preset,
+                service.preset_config.as_ref(),
+                server_id,
+            )
+            .await
+            .map_err(Problem::from)?;
+    }
+    project_service
+        .ensure_template_schedulable(target_ssh_server_id, !service.is_image())
+        .await
 }
 
 /// The creator used by both template endpoints.
@@ -4812,6 +4857,7 @@ mod tests {
             memory_limit: None,
             exposed_port: None,
             health_check_path: None,
+            target_ssh_server_id: None,
         }
     }
 
@@ -5139,6 +5185,58 @@ mod tests {
                     .expect("template lookup"),
             "database authorization must precede template/repository side effects"
         );
+    }
+
+    #[test]
+    fn template_request_supports_target_ssh_server_id_and_enforces_preflight() {
+        let omitted: super::super::templates::CreateProjectFromTemplateRequest =
+            serde_json::from_value(serde_json::json!({
+                "template_slug": "keycloak",
+                "project_name": "Identity"
+            }))
+            .expect("omitted target_ssh_server_id parses");
+        assert_eq!(omitted.target_ssh_server_id, None);
+
+        let with_ssh: super::super::templates::CreateProjectFromTemplateRequest =
+            serde_json::from_value(serde_json::json!({
+                "template_slug": "keycloak",
+                "project_name": "Identity",
+                "target_ssh_server_id": 9
+            }))
+            .expect("explicit target_ssh_server_id parses");
+        assert_eq!(with_ssh.target_ssh_server_id, Some(9));
+
+        let source = include_str!("handlers.rs");
+        let start = source
+            .find("pub async fn create_project_from_template")
+            .expect("template handler exists");
+        let tail = &source[start + 1..];
+        let end = tail.find("fn template_creator(").unwrap_or(tail.len());
+        let body = &source[start..start + 1 + end];
+
+        let auth_pos = body
+            .find("require_ssh_target_admin(")
+            .expect("SSH target admin check");
+        let preflight_pos = body
+            .find("preflight_template_deployment_target(")
+            .expect("deployment target preflight");
+        let fork_pos = body
+            .find("create_repository_and_push_template(")
+            .expect("fork creation");
+        assert!(auth_pos < fork_pos);
+        assert!(preflight_pos < fork_pos);
+        assert!(body.contains("target_ssh_server_id: request.target_ssh_server_id"));
+
+        let helper_start = source
+            .find("async fn preflight_template_deployment_target(")
+            .expect("helper exists");
+        let helper_tail = &source[helper_start + 1..];
+        let helper_end = helper_tail
+            .find("fn template_creator(")
+            .unwrap_or(helper_tail.len());
+        let helper_body = &source[helper_start..helper_start + 1 + helper_end];
+        assert!(helper_body.contains("validate_ssh_target_for_project("));
+        assert!(helper_body.contains("ensure_template_schedulable("));
     }
 
     fn drop_test_zip(files: &[(&str, &str)]) -> tempfile::NamedTempFile {

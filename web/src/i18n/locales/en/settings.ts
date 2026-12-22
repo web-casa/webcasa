@@ -815,7 +815,8 @@ export const enSettings = {
   'domains.tlsListenerDisabled.httpAddress':
     'Current HTTP listener: {{address}}',
   'dashboard.statusBar.security': 'Security Baseline',
-  'dashboard.statusBar.aiApprovals': 'AI Approvals Pending',
+  'dashboard.statusBar.aiApprovals': 'Pending approvals',
+  'dashboard.statusBar.approvalsBreakdown': 'AI: {{ai}} · SSH: {{ssh}}',
   'dashboard.statusBar.actionRequired': 'Review',
   'dashboard.statusBar.pqc': '2027-03 PQC Shield',
   'dashboard.statusBar.pqcReady': 'Ready',

@@ -858,6 +858,8 @@ pub struct TemplateServiceRequest {
     /// CDN delivery provider (`none`, `cloudflare`, `bunny`) the project
     /// starts with; `None` inherits the instance default.
     pub delivery_provider: Option<String>,
+    /// Optional agentless SSH server target bound to the created project.
+    pub target_ssh_server_id: Option<i32>,
 }
 
 /// A service created from a template.
@@ -968,7 +970,7 @@ impl TemplateServiceCreator {
                     source_type: SourceType::DockerImage,
                     template_slug: request.provenance.clone(),
                     hosting: Default::default(),
-                    target_ssh_server_id: None,
+                    target_ssh_server_id: request.target_ssh_server_id,
                 }
             }
             (None, Some(repository)) => {
@@ -1001,7 +1003,7 @@ impl TemplateServiceCreator {
                     source_type: SourceType::Git,
                     template_slug: request.provenance.clone(),
                     hosting: Default::default(),
-                    target_ssh_server_id: None,
+                    target_ssh_server_id: request.target_ssh_server_id,
                 }
             }
             (None, None) => {

@@ -1475,7 +1475,8 @@ impl WorkflowExecutionService {
         else {
             return Err(WorkflowExecutionError::JobCreationFailed(format!(
                 "Deployment {deployment_id} has no worker node to build on: this control plane \
-                 runs no builds — join a worker with `temps join`"
+                 runs no builds — add an SSH server under Servers -> SSH Servers or join a \
+                 worker with `webcasa join`"
             )));
         };
         let platform = target_platform

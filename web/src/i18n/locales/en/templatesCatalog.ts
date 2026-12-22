@@ -216,6 +216,23 @@ export const enTemplatesCatalog = {
   'templateConfig.actions.cancel': 'Cancel',
   'templateConfig.actions.creating': 'Creating Service...',
   'templateConfig.actions.create': 'Create service from template',
+  'templateConfig.noTarget.title': 'No deployment target selected',
+  'templateConfig.noTarget.noTargetsBody':
+    'This control plane has no local Docker or worker node. Add and select an SSH server, or add a worker node before creating this service.',
+  'templateConfig.noTarget.selectSshBody':
+    'This control plane has no local Docker or worker node. Select a verified SSH server above before creating this service.',
+  'templateConfig.noTarget.managedDbNote':
+    'Managed databases require a worker node or an existing linked database.',
+  'templateConfig.noTarget.addSshServer': 'Add SSH server',
+  'templateConfig.noTarget.addWorkerNode': 'Add worker node',
+  'templateConfig.noTarget.toastBlocked':
+    'Select a deployment target (SSH server or worker node) before creating this service.',
+  'templateConfig.sourceBuildWorkerRequired.title':
+    'Build worker node required',
+  'templateConfig.sourceBuildWorkerRequired.body':
+    'Source-build templates require a worker node to build the container image, even when deploying to an SSH server. Prebuilt container-image templates can deploy directly over SSH without a worker node.',
+  'templateConfig.sourceBuildWorkerRequired.toastBlocked':
+    'Add a worker node to build this source-based template before creating it.',
 
   // Built-in template descriptions (by slug)
   'templateCatalog.desc.browserless':

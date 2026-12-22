@@ -224,7 +224,7 @@ export function Storage() {
         />
         {/* Managed services are containers: without something to run
             them, creating one cannot succeed. */}
-        <WorkerNodeRequiredBanner />
+        <WorkerNodeRequiredBanner context="databases" />
         <Tabs value={activeTab} onValueChange={handleTabChange}>
           <TabsList className="w-full lg:w-auto">
             <TabsTrigger value="external" icon={Database}>

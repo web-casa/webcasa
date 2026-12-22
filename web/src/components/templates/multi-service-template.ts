@@ -343,7 +343,8 @@ export function validateMultiServiceForm(
 
 export function buildInstantiateRequest(
   state: MultiServiceFormState,
-  idempotencyKey: string
+  idempotencyKey: string,
+  targetSshServerId?: number | null
 ): InstantiateTemplateRequest {
   const target: InstantiateTemplateRequest['target'] =
     state.target === 'new_project'
@@ -381,6 +382,9 @@ export function buildInstantiateRequest(
     environment_variables: environmentVariables,
     databases,
     idempotency_key: idempotencyKey,
+    ...(targetSshServerId != null
+      ? { target_ssh_server_id: targetSshServerId }
+      : {}),
   }
 }
 

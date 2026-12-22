@@ -2758,6 +2758,7 @@ fn stack_app_service_request(
         deploy_mode: "public_repo",
         cloudflare_enabled: None,
         delivery_provider: None,
+        target_ssh_server_id: None,
     }
 }
 
@@ -9553,5 +9554,163 @@ fn a_managed_service_name_taken_by_a_racing_request_is_a_conflict() {
             ProjectError::ManagedServiceCreationFailed { project_id: 12, .. }
         ),
         "{failed:?}"
+    );
+}
+
+#[tokio::test]
+async fn ensure_template_schedulable_checks_policy_workers_and_ssh_override() {
+    let db_full = Arc::new(MockDatabase::new(DatabaseBackend::Postgres).into_connection());
+    let full = create_test_services(db_full, Arc::new(MockJobQueue::new())).await;
+    assert!(full.local_workloads_enabled());
+    assert!(full.ensure_template_schedulable(None, false).await.is_ok());
+    assert!(full.ensure_template_schedulable(None, true).await.is_ok());
+
+    let db_empty = Arc::new(
+        MockDatabase::new(DatabaseBackend::Postgres)
+            .append_query_results([
+                Vec::<webcasa_entities::nodes::Model>::new(),
+                Vec::<webcasa_entities::nodes::Model>::new(),
+                Vec::<webcasa_entities::nodes::Model>::new(),
+            ])
+            .into_connection(),
+    );
+    let control_plane_empty = create_test_services(db_empty, Arc::new(MockJobQueue::new())).await;
+    control_plane_empty.set_local_workloads_enabled(false);
+    let err = control_plane_empty
+        .ensure_template_schedulable(None, false)
+        .await
+        .expect_err("control plane with no workers must reject template creation");
+    assert_eq!(err.status_code, http::StatusCode::CONFLICT);
+    assert_eq!(
+        err.body.get("error_code").and_then(|v| v.as_str()),
+        Some(webcasa_core::WORKER_NODE_REQUIRED_ERROR_CODE)
+    );
+    // Prebuilt image template with explicit SSH server target bypasses cluster worker check.
+    assert!(control_plane_empty
+        .ensure_template_schedulable(Some(7), false)
+        .await
+        .is_ok());
+    // Source-build template requires a worker node even when an SSH server is selected.
+    let src_ssh_err = control_plane_empty
+        .ensure_template_schedulable(Some(7), true)
+        .await
+        .expect_err("source-build template must require a worker node even with SSH target");
+    assert_eq!(src_ssh_err.status_code, http::StatusCode::CONFLICT);
+    assert_eq!(
+        src_ssh_err.body.get("error_code").and_then(|v| v.as_str()),
+        Some(webcasa_core::WORKER_NODE_REQUIRED_ERROR_CODE)
+    );
+    let detail = src_ssh_err
+        .body
+        .get("detail")
+        .and_then(|v| v.as_str())
+        .unwrap_or_default();
+    assert!(
+        detail.contains("Source-build templates and newly created managed databases require a local Docker engine or worker node"),
+        "unexpected detail: {detail}"
+    );
+    let src_no_ssh_err = control_plane_empty
+        .ensure_template_schedulable(None, true)
+        .await
+        .expect_err("source-build template with no target must require a worker node");
+    assert_eq!(src_no_ssh_err.status_code, http::StatusCode::CONFLICT);
+
+    let now = chrono::Utc::now();
+    let active_worker = webcasa_entities::nodes::Model {
+        id: 5,
+        name: "worker-1".to_string(),
+        token_hash: "hash".to_string(),
+        token_encrypted: None,
+        address: "https://10.0.0.5:3100".to_string(),
+        private_address: "10.0.0.5".to_string(),
+        public_endpoint: None,
+        wg_public_key: None,
+        role: "worker".to_string(),
+        status: "active".to_string(),
+        labels: serde_json::json!({}),
+        capacity: serde_json::json!({}),
+        last_heartbeat: Some(now),
+        edge_public_key: None,
+        compute_cidr: None,
+        architecture: Some("linux/amd64".to_string()),
+        underlay_address: None,
+        mesh_wg_public_key: None,
+        mesh_wg_endpoint: None,
+        mesh_wg_address: None,
+        dns_resolver_running: None,
+        dns_resolver_tasks_alive: None,
+        dns_resolver_last_sync_at: None,
+        dns_resolver_consecutive_failures: 0,
+        dns_resolver_last_error: None,
+        dns_resolver_record_count: None,
+        deployments_without_resolver: None,
+        failover_at: None,
+        drain_requested_at: None,
+        build_limits: None,
+        public_ingress_enabled: false,
+        public_ingress_running: None,
+        public_ingress_last_error: None,
+        public_ingress_certificate_count: None,
+        public_ingress_route_count: None,
+        public_ingress_unsupported_route_count: None,
+        public_ingress_unsupported_reasons: serde_json::json!([]),
+        public_ingress_lease_secs: None,
+        occupied_ranges: None,
+        overlay_network_name: None,
+        overlay_status: None,
+        overlay_last_error: None,
+        overlay_ready_cidr: None,
+        overlay_remediation: None,
+        overlay_vxlan_vni: None,
+        created_at: now,
+        updated_at: now,
+    };
+    let db_with_worker = Arc::new(
+        MockDatabase::new(DatabaseBackend::Postgres)
+            .append_query_results([vec![active_worker.clone()], vec![active_worker]])
+            .into_connection(),
+    );
+    let control_plane_with_worker =
+        create_test_services(db_with_worker, Arc::new(MockJobQueue::new())).await;
+    control_plane_with_worker.set_local_workloads_enabled(false);
+    assert!(control_plane_with_worker
+        .ensure_template_schedulable(None, false)
+        .await
+        .is_ok());
+    assert!(control_plane_with_worker
+        .ensure_template_schedulable(Some(7), true)
+        .await
+        .is_ok());
+}
+
+#[tokio::test]
+async fn ensure_template_schedulable_blocks_managed_db_creation_with_ssh_target() {
+    let db_empty = Arc::new(
+        MockDatabase::new(DatabaseBackend::Postgres)
+            .append_query_results([Vec::<webcasa_entities::nodes::Model>::new()])
+            .into_connection(),
+    );
+    let control_plane = create_test_services(db_empty, Arc::new(MockJobQueue::new())).await;
+    control_plane.set_local_workloads_enabled(false);
+
+    // Prebuilt image template creating a new managed database (`requires_local_or_worker = true`)
+    // cannot be satisfied by an SSH target alone on a pure control plane.
+    let err = control_plane
+        .ensure_template_schedulable(Some(7), true)
+        .await
+        .expect_err("managed DB creation must require local Docker engine or worker node");
+    assert_eq!(err.status_code, http::StatusCode::CONFLICT);
+    assert_eq!(
+        err.body.get("error_code").and_then(|v| v.as_str()),
+        Some(webcasa_core::WORKER_NODE_REQUIRED_ERROR_CODE)
+    );
+    let detail = err
+        .body
+        .get("detail")
+        .and_then(|v| v.as_str())
+        .unwrap_or_default();
+    assert!(
+        detail.contains("managed databases require a local Docker engine or worker node"),
+        "unexpected detail: {detail}"
     );
 }

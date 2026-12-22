@@ -396,7 +396,7 @@ export function Projects() {
       />
 
       {/* Nothing here can be built or deployed until something can run it. */}
-      <WorkerNodeRequiredBanner />
+      <WorkerNodeRequiredBanner context="apps" />
       <ThreeSecondStatusBar />
       <QuickDeployIntentCard />
 

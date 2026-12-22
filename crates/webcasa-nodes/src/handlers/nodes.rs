@@ -13,7 +13,7 @@ use webcasa_core::crypto::constant_time_eq;
 use webcasa_core::crypto::sha256_hex;
 
 use axum::{
-    extract::{ConnectInfo, Path, Query, State},
+    extract::{ConnectInfo, Extension, Path, Query, State},
     http::{HeaderMap, StatusCode},
     response::IntoResponse,
     routing::{delete, get, post, put},
@@ -3516,6 +3516,10 @@ pub struct NodeCapabilityResponse {
     /// Worker nodes that are active and heartbeating. Excludes the control
     /// plane, which `local_workloads` already reports.
     pub active_worker_nodes: u32,
+    /// Number of configured agentless SSH servers. Does not affect
+    /// `schedulable`, which reflects local workloads and cluster worker nodes.
+    #[serde(default)]
+    pub ssh_servers_count: u32,
     /// Whether a workload can be placed at all.
     pub schedulable: bool,
     /// Why nothing can be placed, when `schedulable` is false. Rendered
@@ -3533,6 +3537,10 @@ pub struct NodeCapabilityResponse {
     /// Clients render a non-admin variant ("ask an administrator") when this
     /// is false rather than a dead link.
     pub can_manage_nodes: bool,
+    /// Whether *this caller* is allowed to bind or manage instance-wide SSH
+    /// servers (unscoped human `SystemAdmin`, not a deployment token or AI tool call).
+    #[serde(default)]
+    pub can_manage_ssh_servers: bool,
 }
 
 /// Whether `auth` can actually add a worker node, not merely learn that one is
@@ -3570,6 +3578,7 @@ fn can_manage_worker_nodes(auth: &webcasa_auth::AuthContext) -> bool {
 async fn node_capability(
     RequireAuth(auth): RequireAuth,
     State(app_state): State<Arc<NodeAdminState>>,
+    ai_call: Option<Extension<webcasa_core::ai_tool_call::AiToolCall>>,
 ) -> Result<impl IntoResponse, Problem> {
     // Deliberately no permission beyond a session: this answers "can this
     // installation run anything at all", which every user who can open the
@@ -3589,10 +3598,13 @@ async fn node_capability(
     Ok(Json(NodeCapabilityResponse {
         local_workloads: capability.local_workloads,
         active_worker_nodes: capability.active_worker_nodes,
+        ssh_servers_count: capability.ssh_servers_count,
         schedulable: capability.schedulable,
         reason: capability.reason,
         setup_path: crate::services::NODE_SETUP_PATH.to_string(),
         can_manage_nodes: can_manage_worker_nodes(&auth),
+        can_manage_ssh_servers: webcasa_auth::require_ssh_target_admin(&auth, ai_call.is_some())
+            .is_ok(),
     }))
 }
 
@@ -5492,6 +5504,63 @@ mod tests {
             8,
         );
         assert!(can_manage_worker_nodes(&auth));
+    }
+
+    #[test]
+    fn capability_reports_ssh_servers_and_ssh_admin_permission() {
+        let admin =
+            webcasa_auth::AuthContext::new_session(sample_user(), webcasa_auth::Role::Admin);
+        let user = webcasa_auth::AuthContext::new_session(sample_user(), webcasa_auth::Role::User);
+        let settings_only = webcasa_auth::AuthContext::new_api_key(
+            sample_user(),
+            None,
+            Some(vec![
+                webcasa_auth::Permission::SettingsRead,
+                webcasa_auth::Permission::SettingsWrite,
+            ]),
+            "settings-only".to_string(),
+            9,
+        );
+        let scoped_admin = webcasa_auth::AuthContext::new_api_key(
+            sample_user(),
+            Some(webcasa_auth::Role::Admin),
+            None,
+            "scoped-admin".to_string(),
+            10,
+        )
+        .with_api_key_scope(Some(webcasa_auth::ApiKeyScope {
+            project_id: 42,
+            environment_id: None,
+        }));
+
+        assert!(webcasa_auth::require_ssh_target_admin(&admin, false).is_ok());
+        assert!(webcasa_auth::require_ssh_target_admin(&admin, true).is_err());
+        assert!(webcasa_auth::require_ssh_target_admin(&user, false).is_err());
+        assert!(webcasa_auth::require_ssh_target_admin(&settings_only, false).is_err());
+        assert!(webcasa_auth::require_ssh_target_admin(&scoped_admin, false).is_err());
+
+        let resp = NodeCapabilityResponse {
+            local_workloads: false,
+            active_worker_nodes: 0,
+            ssh_servers_count: 2,
+            schedulable: false,
+            reason: Some(crate::services::SchedulingCapability::NO_TARGET_REASON.to_string()),
+            setup_path: crate::services::NODE_SETUP_PATH.to_string(),
+            can_manage_nodes: can_manage_worker_nodes(&admin),
+            can_manage_ssh_servers: webcasa_auth::require_ssh_target_admin(&admin, false).is_ok(),
+        };
+        let json = serde_json::to_value(&resp).expect("serialize capability");
+        assert_eq!(json["ssh_servers_count"], 2);
+        assert_eq!(json["can_manage_ssh_servers"], true);
+        assert_eq!(json["schedulable"], false);
+
+        let scoped_resp = NodeCapabilityResponse {
+            can_manage_ssh_servers: webcasa_auth::require_ssh_target_admin(&scoped_admin, false)
+                .is_ok(),
+            ..resp
+        };
+        let scoped_json = serde_json::to_value(&scoped_resp).expect("serialize scoped capability");
+        assert_eq!(scoped_json["can_manage_ssh_servers"], false);
     }
 
     fn sample_node() -> nodes::Model {

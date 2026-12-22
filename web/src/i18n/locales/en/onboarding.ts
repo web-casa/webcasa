@@ -204,8 +204,20 @@ export const enOnboarding = {
   'workerBanner.title': 'No worker node connected',
   'workerBanner.message':
     'Deployments need at least one worker node to run containers. Connect a worker node to deploy projects and services.',
-  'workerBanner.askAdmin': 'Ask an administrator to add a worker node.',
+  'workerBanner.bothPathsMessage':
+    'This control plane runs no local workloads. Add an SSH server for agentless Docker and Compose app deploys, or add a worker node for managed databases and Git source builds.',
+  'workerBanner.sshAppsTitle': 'Deploying via SSH servers',
+  'workerBanner.sshAppsMessage':
+    'Deploying apps via {{count}} SSH server(s). Managed databases and Git source builds require a worker node.',
+  'workerBanner.databasesTitle': 'Worker node required for managed databases',
+  'workerBanner.databasesMessage':
+    'Managed databases require local Docker or a worker node. You can also add an SSH server for container and Compose app deploys.',
+  'workerBanner.databasesWithSshMessage':
+    'Your {{count}} SSH server(s) can run app deploys, while managed databases require local Docker or a worker node.',
+  'workerBanner.askAdmin': 'Ask an administrator to add a worker node or SSH server.',
   'workerBanner.addWorkerNode': 'Add worker node',
+  'workerBanner.addSshServer': 'Add SSH server',
+  'workerBanner.manageSshServers': 'Manage SSH servers',
   'workerBanner.learnHow': 'Learn how',
 
   // Drop, ProjectDrop & components/drop/*
@@ -442,6 +454,13 @@ export const enOnboarding = {
   'welcome.host.dockerNotReachable': 'not reachable',
   'welcome.host.dockerStartNote':
     'Start Docker, then check again. Apps run as containers.',
+  'welcome.host.dockerNotRequired': 'Not required (control-plane mode)',
+  'welcome.host.dockerControlPlaneNote':
+    'Remote workloads run on SSH servers or worker nodes instead of this control plane.',
+  'welcome.host.controlPlaneModeTitle': 'Running in pure control-plane mode',
+  'welcome.host.controlPlaneModeNote':
+    'Local Docker is not required. Next step: add an SSH server or worker node to deploy applications.',
+  'welcome.host.addSshServerAction': 'Add SSH server',
   'welcome.host.portsLabel': 'Ports 80 and 443',
   'welcome.host.portsJoiner': ' and ',
   'welcome.host.portsInUse': '{{ports}} in use by another program',

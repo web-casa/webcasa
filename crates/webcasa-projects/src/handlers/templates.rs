@@ -327,6 +327,10 @@ pub struct CreateProjectFromTemplateRequest {
     /// Relative HTTP health-check path override.
     #[serde(default)]
     pub health_check_path: Option<String>,
+    /// Optional agentless SSH server to deploy this project's container to.
+    /// Requires unscoped SystemAdmin permission and a human caller.
+    #[serde(default)]
+    pub target_ssh_server_id: Option<i32>,
 }
 
 fn default_private() -> bool {

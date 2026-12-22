@@ -261,6 +261,13 @@ describe('buildInstantiateRequest', () => {
     )
     expect(body.target).toEqual({ type: 'existing_project', group_id: 4 })
     expect(body.databases).toEqual({ postgres: { type: 'create' } })
+    expect(body.target_ssh_server_id).toBeUndefined()
+  })
+
+  test('includes target_ssh_server_id when provided', () => {
+    const t = template()
+    const body = buildInstantiateRequest(state(t), 'k-ssh', 17)
+    expect(body.target_ssh_server_id).toBe(17)
   })
 })
 

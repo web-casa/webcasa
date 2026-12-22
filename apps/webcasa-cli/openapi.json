@@ -9799,6 +9799,14 @@
             },
             "type": "array"
           },
+          "target_ssh_server_id": {
+            "description": "Optional agentless SSH server to deploy this project's container to.\nRequires unscoped SystemAdmin permission and a human caller.",
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
           "template_slug": {
             "description": "Template slug to use as the base",
             "type": "string"
@@ -13046,6 +13054,7 @@
           "build_node_unreachable",
           "static_deploy_failed",
           "entrypoint_needs_capability",
+          "no_worker_node",
           "unknown"
         ],
         "type": "string"
@@ -20803,9 +20812,7 @@
           "docker",
           "ports",
           "tailscale",
-          "inbound",
-          "tls_listener_enabled",
-          "local_workloads_enabled"
+          "inbound"
         ],
         "type": "object"
       },
@@ -22706,6 +22713,14 @@
           },
           "target": {
             "$ref": "#/components/schemas/InstantiationTarget"
+          },
+          "target_ssh_server_id": {
+            "description": "Optional agentless SSH server target bound to each created service.\nRequires unscoped SystemAdmin permission and a human caller.",
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
           }
         },
         "required": [
@@ -25767,6 +25782,10 @@
             "description": "Whether *this caller* can act on `setup_path`.\n\nThe capability itself is readable by every authenticated session, but\nthe remedy is not: the Worker Nodes page needs `SettingsRead` to list\nthe node inventory and `SettingsWrite` to mint an enrollment token.\nSending a caller without both to that page produces \"Failed to load\nworker nodes\" — an advertised fix that denies the user who followed it.\nClients render a non-admin variant (\"ask an administrator\") when this\nis false rather than a dead link.",
             "type": "boolean"
           },
+          "can_manage_ssh_servers": {
+            "description": "Whether *this caller* has `SystemAdmin` permission to manage SSH servers.",
+            "type": "boolean"
+          },
           "local_workloads": {
             "description": "Whether the control plane itself may run containers, builds and\nmanaged services (false in the `control-plane` serve profile).",
             "type": "boolean"
@@ -25785,6 +25804,12 @@
           "setup_path": {
             "description": "Console path that fixes it: where an operator joins a worker node.",
             "type": "string"
+          },
+          "ssh_servers_count": {
+            "description": "Number of configured agentless SSH servers. Does not affect\n`schedulable`, which reflects local workloads and cluster worker nodes.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
           }
         },
         "required": [
@@ -77371,6 +77396,9 @@
           "404": {
             "description": "Template not found"
           },
+          "409": {
+            "description": "No worker node or local workload runtime is available for this deployment"
+          },
           "428": {
             "description": "The reserved slug requires a recently MFA-verified session; complete step-up verification and retry (ADR 045)"
           },
@@ -97898,7 +97926,7 @@
             "description": "Template or project not found"
           },
           "409": {
-            "description": "The idempotency key was used for a different request"
+            "description": "The idempotency key was used for a different request, or no worker node / local workload runtime is available"
           },
           "428": {
             "description": "A reserved slug requires a recently MFA-verified session"

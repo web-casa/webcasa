@@ -5409,6 +5409,11 @@ export type CreateProjectFromTemplateRequest = {
    */
   storage_service_ids?: Array<number>;
   /**
+   * Optional agentless SSH server to deploy this project's container to.
+   * Requires unscoped SystemAdmin permission and a human caller.
+   */
+  target_ssh_server_id?: number | null;
+  /**
    * Template slug to use as the base
    */
   template_slug: string;
@@ -7042,6 +7047,7 @@ export type DeploymentFailureCode =
   | "build_node_unreachable"
   | "static_deploy_failed"
   | "entrypoint_needs_capability"
+  | "no_worker_node"
   | "unknown";
 
 /**
@@ -10648,7 +10654,7 @@ export type HostFacts = {
   /**
    * Whether this process runs local Docker workloads (`full` profile) or is control-plane only.
    */
-  local_workloads_enabled: boolean;
+  local_workloads_enabled?: boolean;
   memory: MemoryFact;
   /**
    * Ports 80 and 443 on this machine.
@@ -10667,7 +10673,7 @@ export type HostFacts = {
   /**
    * Whether the proxy is configured with a TLS listener (`--tls-address`).
    */
-  tls_listener_enabled: boolean;
+  tls_listener_enabled?: boolean;
 };
 
 /**
@@ -11692,6 +11698,11 @@ export type InstantiateTemplateRequest = {
     [key: string]: string;
   };
   target: InstantiationTarget;
+  /**
+   * Optional agentless SSH server target bound to each created service.
+   * Requires unscoped SystemAdmin permission and a human caller.
+   */
+  target_ssh_server_id?: number | null;
 };
 
 export type InstantiatedService = {
@@ -13276,6 +13287,10 @@ export type NodeCapabilityResponse = {
    */
   can_manage_nodes: boolean;
   /**
+   * Whether *this caller* has `SystemAdmin` permission to manage SSH servers.
+   */
+  can_manage_ssh_servers?: boolean;
+  /**
    * Whether the control plane itself may run containers, builds and
    * managed services (false in the `control-plane` serve profile).
    */
@@ -13293,6 +13308,11 @@ export type NodeCapabilityResponse = {
    * Console path that fixes it: where an operator joins a worker node.
    */
   setup_path: string;
+  /**
+   * Number of configured agentless SSH servers. Does not affect
+   * `schedulable`, which reflects local workloads and cluster worker nodes.
+   */
+  ssh_servers_count?: number;
 };
 
 export type NodeContainerListResponse = {
@@ -44220,6 +44240,10 @@ export type CreateProjectFromTemplateErrors = {
    */
   404: unknown;
   /**
+   * No worker node or local workload runtime is available for this deployment
+   */
+  409: unknown;
+  /**
    * The reserved slug requires a recently MFA-verified session; complete step-up verification and retry (ADR 045)
    */
   428: unknown;
@@ -57463,7 +57487,7 @@ export type InstantiateTemplateErrors = {
    */
   404: unknown;
   /**
-   * The idempotency key was used for a different request
+   * The idempotency key was used for a different request, or no worker node / local workload runtime is available
    */
   409: unknown;
   /**

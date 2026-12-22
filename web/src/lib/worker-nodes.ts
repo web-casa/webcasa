@@ -18,6 +18,26 @@ const defaultT: TranslateFn = (key, values) => translate('en', key, values)
  */
 export const WORKER_NODES_URL = '/settings/nodes'
 
+/** Console route for the agentless SSH Servers page. */
+export const SSH_SERVERS_URL = '/servers/ssh'
+
+/** Number of registered SSH servers reported by the capability endpoint. */
+export function sshServersCount(
+  capability: NodeCapability | undefined | null
+): number {
+  const count = capability?.ssh_servers_count
+  return typeof count === 'number' && Number.isFinite(count) && count > 0
+    ? count
+    : 0
+}
+
+/** Whether this user may manage SSH servers, defaulting to `false`. */
+export function canManageSshServers(
+  capability: NodeCapability | undefined | null
+): boolean {
+  return capability?.can_manage_ssh_servers === true
+}
+
 /**
  * Anchors for the cards in the Worker Nodes page's collapsed "Advanced"
  * section. Linking to one (`/settings/nodes#cluster-dns`) opens the section

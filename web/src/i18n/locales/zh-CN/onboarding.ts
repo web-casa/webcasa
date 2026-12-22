@@ -194,8 +194,20 @@ export const zhCNOnboarding = {
   'workerBanner.title': '尚未连接工作节点',
   'workerBanner.message':
     '部署需要至少一个工作节点来运行容器。请先连接工作节点，再部署项目与服务。',
-  'workerBanner.askAdmin': '请联系管理员添加工作节点。',
+  'workerBanner.bothPathsMessage':
+    '当前控制面不运行本地工作负载。你可以添加 SSH 服务器进行无 Agent 容器与 Compose 应用部署，或添加工作节点以支持托管数据库与 Git 源码构建。',
+  'workerBanner.sshAppsTitle': '正在通过 SSH 服务器部署应用',
+  'workerBanner.sshAppsMessage':
+    '当前已连接 {{count}} 台 SSH 服务器，可直接部署容器与 Compose 应用；托管数据库和 Git 源码构建仍需工作节点。',
+  'workerBanner.databasesTitle': '托管数据库需要工作节点',
+  'workerBanner.databasesMessage':
+    '托管数据库需要本机 Docker 或工作节点。如需部署容器与 Compose 应用，也可以添加 SSH 服务器。',
+  'workerBanner.databasesWithSshMessage':
+    '当前已连接的 {{count}} 台 SSH 服务器可用于应用部署，但托管数据库仍需本机 Docker 或工作节点。',
+  'workerBanner.askAdmin': '请联系管理员添加工作节点或 SSH 服务器。',
   'workerBanner.addWorkerNode': '添加工作节点',
+  'workerBanner.addSshServer': '添加 SSH 服务器',
+  'workerBanner.manageSshServers': '管理 SSH 服务器',
   'workerBanner.learnHow': '了解如何配置',
 
   // Drop, ProjectDrop & components/drop/*
@@ -416,6 +428,13 @@ export const zhCNOnboarding = {
   'welcome.host.dockerNotReachable': '不可达',
   'welcome.host.dockerStartNote':
     '请先启动 Docker，然后重新检测。应用将以容器方式运行。',
+  'welcome.host.dockerNotRequired': '无需本地 Docker（纯控制面模式）',
+  'welcome.host.dockerControlPlaneNote':
+    '远程工作负载将运行在 SSH 服务器或工作节点上，无需在本控制面主机启动 Docker。',
+  'welcome.host.controlPlaneModeTitle': '当前以纯控制面模式运行',
+  'welcome.host.controlPlaneModeNote':
+    '无需启动本地 Docker。下一步：添加 SSH 服务器或工作节点即可部署应用。',
+  'welcome.host.addSshServerAction': '添加 SSH 服务器',
   'welcome.host.portsLabel': '80 和 443 端口',
   'welcome.host.portsJoiner': ' 和 ',
   'welcome.host.portsInUse': '端口 {{ports}} 正被其他程序占用',

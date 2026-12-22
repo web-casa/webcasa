@@ -58,7 +58,7 @@ export function GetStarted() {
 
       {projectSlug ? (
         <>
-          <WorkerNodeRequiredBanner />
+          <WorkerNodeRequiredBanner context="apps" />
           <SampleDeployTracker
             projectSlug={projectSlug}
             startError={startError}

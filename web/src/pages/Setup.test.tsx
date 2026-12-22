@@ -56,3 +56,46 @@ test('Setup recommendations never point to /ai-gateway and recommend MCP + SSH s
     '接入无 Agent SSH 服务器'
   )
 })
+
+test('Setup external-url recommendation agrees with appsReachTemps for localhost and valid URLs', () => {
+  const t = (key: Parameters<typeof translate>[1], vars?: Record<string, string | number>) =>
+    translate('en', key, vars)
+
+  // Set to localhost => appsReachTemps is false => still recommend configuring external-url
+  const localhostRecs = buildRecommendations(
+    { ...BASE_SIGNALS, externalUrlSet: true, appsReachTemps: false },
+    t
+  )
+  expect(localhostRecs.map((r) => r.key)).toContain('external-url')
+
+  // Valid external URL and reachable => no external-url recommendation
+  const healthyRecs = buildRecommendations(
+    { ...BASE_SIGNALS, externalUrlSet: true, appsReachTemps: true },
+    t
+  )
+  expect(healthyRecs.map((r) => r.key)).not.toContain('external-url')
+
+  // External URL is set, but control-plane-reach check failed/unreadable => do not falsely prompt
+  const unreadableReachRecs = buildRecommendations(
+    {
+      ...BASE_SIGNALS,
+      externalUrlSet: true,
+      appsReachTemps: false,
+      unreadable: { ...BASE_SIGNALS.unreadable, controlPlaneReach: true },
+    },
+    t
+  )
+  expect(unreadableReachRecs.map((r) => r.key)).not.toContain('external-url')
+
+  // External URL is NOT set and control-plane-reach is unreadable => still prompt to set it
+  const unsetUnreadableReachRecs = buildRecommendations(
+    {
+      ...BASE_SIGNALS,
+      externalUrlSet: false,
+      appsReachTemps: false,
+      unreadable: { ...BASE_SIGNALS.unreadable, controlPlaneReach: true },
+    },
+    t
+  )
+  expect(unsetUnreadableReachRecs.map((r) => r.key)).toContain('external-url')
+})

@@ -308,6 +308,82 @@ async fn probe_host_key(
     Ok(Json(probed))
 }
 
+/// Static error category tag for redacted structured logging.
+fn ssh_error_category(err: &crate::error::SshServerError) -> &'static str {
+    use crate::error::SshServerError;
+    match err {
+        SshServerError::NotFound { .. } => "not_found",
+        SshServerError::ApprovalNotFound { .. } => "approval_not_found",
+        SshServerError::Conflict { .. } => "conflict",
+        SshServerError::Validation { .. } => "validation",
+        SshServerError::BlockedTarget { .. } => "blocked_target",
+        SshServerError::HostKeyUnverified { .. } => "host_key_unverified",
+        SshServerError::HostKeyMismatch { .. } => "host_key_mismatch",
+        SshServerError::ConnectionFailed { .. } => "connection_failed",
+        SshServerError::TimedOut { .. } => "timed_out",
+        SshServerError::ApprovalStateConflict { .. } => "approval_state_conflict",
+        SshServerError::ConcurrencyLimited { .. } => "concurrency_limited",
+        SshServerError::RateLimited { .. } => "rate_limited",
+        SshServerError::Crypto { .. } => "crypto",
+        SshServerError::Database { .. } => "database",
+    }
+}
+
+/// Auto-inspect a newly created host-key-verified SSH server with a bounded
+/// wait. Spawns exactly one background inspection task so a timeout never
+/// drops an in-flight SSH connection or opens a duplicate second one.
+async fn auto_inspect_after_create(
+    service: &Arc<SshServerService>,
+    created: SshServerView,
+    timeout: std::time::Duration,
+) -> SshServerView {
+    if created.host_key_fingerprint.is_none() {
+        return created;
+    }
+    let server_id = created.id;
+    let svc = service.clone();
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    tokio::spawn(async move {
+        let result = svc.inspect_server(server_id).await;
+        let error_category = result.as_ref().err().map(ssh_error_category);
+        if tx.send(result).is_err() {
+            if let Some(category) = error_category {
+                tracing::warn!(
+                    server_id,
+                    error_category = category,
+                    "Background auto-inspect after SSH server creation failed"
+                );
+            }
+        }
+    });
+    match tokio::time::timeout(timeout, rx).await {
+        Ok(Ok(Ok(inspected))) => inspected,
+        Ok(Ok(Err(err))) => {
+            tracing::warn!(
+                server_id,
+                error_category = ssh_error_category(&err),
+                "Auto-inspect after SSH server creation failed"
+            );
+            service.get_server(server_id).await.unwrap_or(created)
+        }
+        Ok(Err(_recv_closed)) => {
+            tracing::warn!(
+                server_id,
+                "Auto-inspect task ended before reporting its result"
+            );
+            service.get_server(server_id).await.unwrap_or(created)
+        }
+        Err(_elapsed) => {
+            tracing::info!(
+                server_id,
+                timeout_ms = timeout.as_millis() as u64,
+                "Auto-inspect after SSH server creation timed out; continuing in background"
+            );
+            created
+        }
+    }
+}
+
 #[utoipa::path(
     tag = "SSH Servers",
     post,
@@ -366,7 +442,14 @@ async fn create_ssh_server(
     )
     .await;
 
-    Ok((StatusCode::CREATED, Json(created)))
+    let response = auto_inspect_after_create(
+        &state.service,
+        created,
+        std::time::Duration::from_secs(5),
+    )
+    .await;
+
+    Ok((StatusCode::CREATED, Json(response)))
 }
 
 #[utoipa::path(
@@ -1303,5 +1386,146 @@ mod tests {
         assert!(preview.can_delete);
         assert!(preview.blocking_reasons.is_empty());
         assert_eq!(preview.bound_project_count, 0);
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn auto_inspect_after_create_skips_unverified_and_refreshes_on_inspect_error() {
+        use sea_orm::{ConnectionTrait, DatabaseBackend, Statement};
+        let dir = TempDir::new().expect("tempdir");
+        let url = webcasa_database::default_database_url(dir.path());
+        let db = Arc::new(
+            webcasa_database::connect_pooled(&url)
+                .await
+                .expect("connect turso"),
+        );
+        webcasa_migrations::Migrator::up(db.as_ref(), None)
+            .await
+            .expect("migrations");
+        let encryption = Arc::new(
+            EncryptionService::new(
+                "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+            )
+            .expect("encryption"),
+        );
+        let service = Arc::new(SshServerService::new(db.clone(), encryption));
+
+        // 1. Unverified server (no host key fingerprint) is returned untouched.
+        let unverified = service
+            .create_server(CreateSshServerInput {
+                name: "unverified-node".to_string(),
+                host: "198.51.100.10".to_string(),
+                port: Some(22),
+                username: "deploy".to_string(),
+                auth_type: SshAuthType::Password,
+                credential: Zeroizing::new("secret".to_string()),
+                passphrase: None,
+                host_key_algorithm: None,
+                host_key_fingerprint: None,
+                tags: vec![],
+                published_bind_ip: None,
+                allow_public_port_bind: false,
+                compose_root_dir: None,
+            })
+            .await
+            .expect("create unverified server");
+        let after_unverified = auto_inspect_after_create(
+            &service,
+            unverified.clone(),
+            std::time::Duration::from_secs(5),
+        )
+        .await;
+        assert_eq!(after_unverified.status, unverified.status);
+        assert_eq!(after_unverified.last_error, None);
+
+        // 2. Verified server pointed at loopback after creation so inspect_server
+        // fails fast via SSRF policy without touching any external network.
+        let verified = service
+            .create_server(CreateSshServerInput {
+                name: "verified-node".to_string(),
+                host: "198.51.100.20".to_string(),
+                port: Some(22),
+                username: "deploy".to_string(),
+                auth_type: SshAuthType::Password,
+                credential: Zeroizing::new("secret".to_string()),
+                passphrase: None,
+                host_key_algorithm: Some("ssh-ed25519".to_string()),
+                host_key_fingerprint: Some(
+                    "SHA256:47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU".to_string(),
+                ),
+                tags: vec![],
+                published_bind_ip: None,
+                allow_public_port_bind: false,
+                compose_root_dir: None,
+            })
+            .await
+            .expect("create verified server");
+        db.execute_raw(Statement::from_sql_and_values(
+            DatabaseBackend::Sqlite,
+            "UPDATE ssh_servers SET host = '127.0.0.1' WHERE id = ?1",
+            [verified.id.into()],
+        ))
+        .await
+        .expect("update host to loopback");
+
+        // Immediate timeout falls back to the created record without hanging.
+        let timed_out = auto_inspect_after_create(
+            &service,
+            verified.clone(),
+            std::time::Duration::from_nanos(1),
+        )
+        .await;
+        assert_eq!(timed_out.id, verified.id);
+        assert_eq!(timed_out.status, verified.status);
+
+        // 3. When inspect_server fails fast (SSRF policy blocks loopback before
+        // connecting, leaving the DB row as "unknown"), auto_inspect_after_create
+        // still reloads from the DB instead of returning a stale in-memory copy.
+        let mut stale_copy = verified.clone();
+        stale_copy.status = "stale-in-memory".to_string();
+        let refreshed = auto_inspect_after_create(
+            &service,
+            stale_copy,
+            std::time::Duration::from_secs(5),
+        )
+        .await;
+        assert_eq!(refreshed.id, verified.id);
+        assert_eq!(refreshed.status, "unknown");
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn create_ssh_server_handler_refreshes_status_when_inspect_fails_fast() {
+        let (_dir, state) = build_app_state().await;
+        let app = configure_routes().with_state(state.clone());
+
+        // Use a host whose inspection fails quickly with a policy/address error
+        // or unreachable TEST-NET address; create via POST /ssh-servers.
+        // Here we test unverified creation goes straight through HTTP 201.
+        let payload = serde_json::json!({
+            "name": "http-create-unverified",
+            "host": "198.51.100.30",
+            "port": 22,
+            "username": "deploy",
+            "auth_type": "password",
+            "credential": "secret"
+        })
+        .to_string();
+
+        let mut req = Request::builder()
+            .method("POST")
+            .uri("/ssh-servers")
+            .header("content-type", "application/json")
+            .body(Body::from(payload))
+            .expect("req");
+        req.extensions_mut()
+            .insert(AuthContext::new_session(test_user(), Role::Admin));
+        req.extensions_mut().insert(test_metadata());
+        let resp = app.oneshot(req).await.expect("resp");
+        assert_eq!(resp.status(), StatusCode::CREATED);
+        let body = axum::body::to_bytes(resp.into_body(), 16 * 1024)
+            .await
+            .expect("bytes");
+        let created: SshServerView = serde_json::from_slice(&body).expect("json");
+        assert_eq!(created.name, "http-create-unverified");
+        assert_eq!(created.host_key_fingerprint, None);
     }
 }

@@ -110,3 +110,45 @@ describe('hostRows TLS listener warning', () => {
     expect(callout).not.toContain('Ports 80 and 443 are free')
   })
 })
+
+describe('hostRows pure control-plane mode', () => {
+  it('renders Docker row with ok tone when local_workloads_enabled is false and docker is not running', () => {
+    const facts = baseFacts({
+      local_workloads_enabled: false,
+      docker: {
+        running: false,
+        version: null,
+        error: 'Docker socket unavailable',
+      },
+    })
+
+    const enRows = hostRows(facts, enT)
+    const dockerEn = enRows.find((r) => r.label === 'Docker')
+    expect(dockerEn?.tone).toBe('ok')
+    expect(dockerEn?.value).toBe('Not required (control-plane mode)')
+    expect(dockerEn?.note).toContain('SSH servers')
+
+    const zhRows = hostRows(facts, zhT)
+    const dockerZh = zhRows.find((r) => r.label === 'Docker')
+    expect(dockerZh?.tone).toBe('ok')
+    expect(dockerZh?.value).toBe('无需本地 Docker（纯控制面模式）')
+    expect(dockerZh?.note).toContain('SSH')
+  })
+
+  it('keeps Docker row as error when local_workloads_enabled is true and docker is not running', () => {
+    const facts = baseFacts({
+      local_workloads_enabled: true,
+      docker: {
+        running: false,
+        version: null,
+        error: 'Docker daemon is not running',
+      },
+    })
+
+    const enRows = hostRows(facts, enT)
+    const dockerEn = enRows.find((r) => r.label === 'Docker')
+    expect(dockerEn?.tone).toBe('error')
+    expect(dockerEn?.value).toBe('not reachable')
+    expect(dockerEn?.note).toBe('Docker daemon is not running')
+  })
+})

@@ -197,6 +197,22 @@ export const zhCNTemplatesCatalog = {
   'templateConfig.actions.cancel': '取消',
   'templateConfig.actions.creating': '正在创建服务…',
   'templateConfig.actions.create': '从模板创建服务',
+  'templateConfig.noTarget.title': '尚未选择部署目标',
+  'templateConfig.noTarget.noTargetsBody':
+    '当前控制面无本地 Docker 或工作节点。请先添加并选择 SSH 服务器，或添加工作节点后再创建此服务。',
+  'templateConfig.noTarget.selectSshBody':
+    '当前控制面无本地 Docker 或工作节点。请先在上方选择一台已核验指纹的 SSH 服务器后再创建此服务。',
+  'templateConfig.noTarget.managedDbNote':
+    '托管数据库仍需工作节点，或选择关联已有数据库。',
+  'templateConfig.noTarget.addSshServer': '添加 SSH 服务器',
+  'templateConfig.noTarget.addWorkerNode': '添加工作节点',
+  'templateConfig.noTarget.toastBlocked':
+    '请先选择部署目标（SSH 服务器或工作节点）后再创建服务。',
+  'templateConfig.sourceBuildWorkerRequired.title': '需要构建工作节点',
+  'templateConfig.sourceBuildWorkerRequired.body':
+    '源码构建模板即使选择部署到 SSH 服务器，也需要工作节点来构建镜像。预构建容器镜像模板可直接通过 SSH 部署，无需工作节点。',
+  'templateConfig.sourceBuildWorkerRequired.toastBlocked':
+    '请先添加工作节点以构建此源码模板后再创建服务。',
 
   // Built-in template descriptions (by slug)
   'templateCatalog.desc.browserless':
