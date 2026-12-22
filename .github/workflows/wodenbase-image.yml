@@ -1,0 +1,155 @@
+# SPDX-FileCopyrightText: 2024-2026 Temps Contributors
+# SPDX-License-Identifier: MIT OR Apache-2.0
+
+name: WodenBase Image
+
+on:
+  push:
+    branches: [main, v2]
+    paths:
+      - 'images/wodenbase/**'
+      - '.github/workflows/wodenbase-image.yml'
+  pull_request:
+    paths:
+      - 'images/wodenbase/**'
+      - '.github/workflows/wodenbase-image.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: wodenbase-image-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  # On the canonical repository this resolves to ghcr.io/web-casa/wodenbase;
+  # forks publish only to their own namespace.
+  IMAGE_REPOSITORY: ghcr.io/${{ github.repository_owner }}/wodenbase
+  WODENBASE_VERSION: 1.1.3
+
+jobs:
+  verify:
+    name: Verify WodenBase image
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Lint entrypoint script
+        run: |
+          set -euo pipefail
+          shellcheck --severity=warning images/wodenbase/docker-entrypoint.sh
+
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Build multi-architecture image (verify only)
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: images/wodenbase
+          platforms: linux/amd64,linux/arm64
+          push: false
+          build-args: |
+            WODENBASE_VERSION=${{ env.WODENBASE_VERSION }}
+          tags: |
+            ${{ env.IMAGE_REPOSITORY }}:${{ env.WODENBASE_VERSION }}
+            ${{ env.IMAGE_REPOSITORY }}:${{ env.WODENBASE_VERSION }}-${{ github.sha }}
+            ${{ env.IMAGE_REPOSITORY }}:sha-${{ github.sha }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.version=${{ env.WODENBASE_VERSION }}
+            org.opencontainers.image.title=Web.Casa WodenBase
+            org.opencontainers.image.description=WodenBase MySQL-protocol-compatible database image built from pinned upstream releases
+          cache-from: type=gha,scope=wodenbase
+          provenance: false
+          sbom: false
+
+  publish:
+    name: Publish and sign WodenBase image
+    needs: verify
+    if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/v2')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push multi-architecture image
+        id: build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: images/wodenbase
+          platforms: linux/amd64,linux/arm64
+          push: true
+          build-args: |
+            WODENBASE_VERSION=${{ env.WODENBASE_VERSION }}
+          tags: |
+            ${{ env.IMAGE_REPOSITORY }}:${{ env.WODENBASE_VERSION }}
+            ${{ env.IMAGE_REPOSITORY }}:${{ env.WODENBASE_VERSION }}-${{ github.sha }}
+            ${{ env.IMAGE_REPOSITORY }}:sha-${{ github.sha }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.version=${{ env.WODENBASE_VERSION }}
+            org.opencontainers.image.title=Web.Casa WodenBase
+            org.opencontainers.image.description=WodenBase MySQL-protocol-compatible database image built from pinned upstream releases
+          cache-from: type=gha,scope=wodenbase
+          cache-to: type=gha,scope=wodenbase,mode=max
+          provenance: true
+          sbom: true
+
+      - name: Record immutable runtime reference
+        env:
+          IMAGE_REPOSITORY: ${{ env.IMAGE_REPOSITORY }}
+          IMAGE_DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          set -euo pipefail
+          [[ "$IMAGE_DIGEST" =~ ^sha256:[a-f0-9]{64}$ ]] || { echo "Invalid published image digest" >&2; exit 1; }
+          {
+            echo '### WodenBase immutable image'
+            echo ''
+            echo 'Use this reviewed manifest reference in the Web.Casa WodenBase default:'
+            echo ''
+            echo "\`${IMAGE_REPOSITORY}@${IMAGE_DIGEST}\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Set up Cosign for runtime image
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+
+      - name: Sign published runtime image digest
+        env:
+          IMAGE_REPOSITORY: ${{ env.IMAGE_REPOSITORY }}
+          IMAGE_DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          set -euo pipefail
+          [[ "$IMAGE_DIGEST" =~ ^sha256:[a-f0-9]{64}$ ]] || { echo "Invalid published image digest" >&2; exit 1; }
+          cosign sign --yes "$IMAGE_REPOSITORY@$IMAGE_DIGEST"
