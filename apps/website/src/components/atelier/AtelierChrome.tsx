@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { AnimatePresence, motion } from 'motion/react';
+import { AnimatePresence, MotionConfig, motion } from 'motion/react';
 import { SITE_META, type Locale } from '@/data/site-content';
 import { FEATURES_LIST, type AccentTone } from '@/data/features-data';
 import { COMPARISONS_LIST, SOLUTIONS_LIST } from '@/data/seo-pages-data';
@@ -111,6 +111,11 @@ export function AtelierHeader({
     }
     setOpenMenu(key);
     setOpenedBy(isKeyboard ? 'keyboard' : 'click');
+    if (isKeyboard) {
+      window.requestAnimationFrame(() => {
+        panelRef.current?.querySelector<HTMLElement>('button, a[href]')?.focus();
+      });
+    }
   };
 
   useEffect(() => {
@@ -201,8 +206,8 @@ export function AtelierHeader({
       }}
       className="sticky top-0 z-30 border-b border-[#15171C]/[0.07] bg-[#F7F8FA]/90 backdrop-blur-xl"
     >
-      <div className="mx-auto flex h-[68px] max-w-[1280px] items-center justify-between px-4 sm:px-8">
-        <a href={`/${locale}/`} className="flex items-center gap-2.5">
+      <div className="mx-auto flex h-[68px] max-w-[1280px] items-center justify-between gap-3 px-4 sm:px-8">
+        <a href={`/${locale}/`} className="flex shrink-0 items-center gap-2.5 whitespace-nowrap">
           <img src="/webcasa-icon.svg" alt="Web.Casa" width={28} height={28} className="h-7 w-7 rounded-[7px]" />
           <span className="font-editorial text-[22px] tracking-[-0.02em] text-[#15171C]">
             Web.Casa
@@ -211,7 +216,7 @@ export function AtelierHeader({
 
         <nav
           aria-label={isZh ? '主导航' : 'Primary navigation'}
-          className="hidden items-center gap-1.5 text-[14px] font-medium lg:mr-auto lg:flex lg:ml-14 lg:gap-2"
+          className="hidden items-center gap-1 text-[14px] font-medium lg:mr-auto lg:ml-6 lg:flex xl:ml-14 xl:gap-2"
         >
           {megaEntries.map((item) => {
             const isCurrent = normalized.includes(`/${item.key}/`);
@@ -232,8 +237,18 @@ export function AtelierHeader({
                     setOpenMenu(item.key);
                   }
                 }}
+                onKeyDown={(e) => {
+                  if (e.key === 'ArrowDown') {
+                    e.preventDefault();
+                    setOpenMenu(item.key);
+                    setOpenedBy('keyboard');
+                    window.requestAnimationFrame(() => {
+                      panelRef.current?.querySelector<HTMLElement>('button, a[href]')?.focus();
+                    });
+                  }
+                }}
                 onClick={(e) => handleTriggerClick(item.key, e.detail === 0)}
-                className={`inline-flex items-center gap-1 rounded-[10px] px-3 py-2 transition-colors ${
+                className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-[10px] px-2.5 py-2 transition-colors xl:px-3 ${
                   isOpen
                     ? 'bg-[#15171C]/[0.06] font-semibold text-[#3B5BFD]'
                     : isCurrent
@@ -257,10 +272,7 @@ export function AtelierHeader({
             onMouseEnter={() => {
               if (openedBy === 'hover') closeMenu(false);
             }}
-            onFocus={() => {
-              if (openMenu) closeMenu(false);
-            }}
-            className={`rounded-[10px] px-3 py-2 transition-colors ${
+            className={`shrink-0 whitespace-nowrap rounded-[10px] px-2.5 py-2 transition-colors xl:px-3 ${
               normalized.includes('/install/')
                 ? 'font-semibold text-[#3B5BFD]'
                 : 'text-[#3A3F4B] hover:bg-[#15171C]/[0.04] hover:text-[#15171C]'
@@ -270,7 +282,7 @@ export function AtelierHeader({
           </a>
         </nav>
 
-        <div className="hidden items-center gap-2.5 lg:flex">
+        <div className="hidden shrink-0 items-center gap-2 lg:flex xl:gap-2.5">
           <a
             href={switchLocalePath}
             className="inline-flex items-center gap-1.5 rounded-[9px] px-2.5 py-1.5 text-[13px] font-medium text-[#525866] transition-colors hover:bg-[#15171C]/[0.05] hover:text-[#15171C]"
@@ -642,6 +654,16 @@ export function AtelierHeader({
                   {item.label}
                 </a>
               ))}
+              <a
+                href={SITE_META.repoUrl}
+                target="_blank"
+                rel="noreferrer"
+                onClick={() => setMobileOpen(false)}
+                className="inline-flex items-center gap-1.5 text-[#15171C]"
+              >
+                <span>GitHub</span>
+                <SolarIcon name="arrowUpRight" size={15} className="text-[#525866]" />
+              </a>
               <div className="mt-2 flex items-center justify-between border-t border-[#15171C]/10 pt-3">
                 <a href={switchLocalePath} className="inline-flex items-center gap-1.5 text-sm text-[#525866]">
                   <SolarIcon name="globe" size={16} className="text-[#3B5BFD]" />
@@ -962,10 +984,12 @@ export function AtelierShell({
   showInstallDock?: boolean;
 }) {
   return (
-    <div className="min-h-[100dvh] bg-[#F7F8FA] font-geist text-[#15171C]">
-      <AtelierHeader locale={locale} currentPath={currentPath} />
-      <main>{children}</main>
-      <AtelierFooter locale={locale} showInstallDock={showInstallDock} />
-    </div>
+    <MotionConfig reducedMotion="user">
+      <div className="min-h-[100dvh] bg-[#F7F8FA] font-geist text-[#15171C]">
+        <AtelierHeader locale={locale} currentPath={currentPath} />
+        <main>{children}</main>
+        <AtelierFooter locale={locale} showInstallDock={showInstallDock} />
+      </div>
+    </MotionConfig>
   );
 }

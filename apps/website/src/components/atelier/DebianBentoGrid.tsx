@@ -51,7 +51,7 @@ export function DebianBentoGrid({ locale }: { locale: Locale }) {
             <span className="mt-3 text-[16px] text-[#454B59]">
               {isZh ? '控制面、数据库和反向代理加在一起的空载内存' : 'Idle memory for the console, database and proxy combined'}
             </span>
-            {/* Proportional to 310 / 62 / 1,676 of 2,048 MB */}
+            {/* Proportional to 310 / 62 / 1,676 of 2,048 MB (rounded to ~1,670 MB in copy) */}
             <div className="mt-8 flex h-12 overflow-hidden rounded-[12px]" aria-hidden="true">
               <span className="bg-[#B9C1D3]" style={{ width: '15.1%' }} />
               <span className="bg-[#C2500A]" style={{ width: '3%' }} />
@@ -78,10 +78,10 @@ export function DebianBentoGrid({ locale }: { locale: Locale }) {
           className="group relative flex min-h-[218px] flex-col justify-between overflow-hidden rounded-[24px] border border-transparent bg-[#FFE9F0] p-6 shadow-[inset_0_1px_0_rgba(255,255,255,0.9)] transition-all duration-500 ease-[cubic-bezier(0.32,0.72,0,1)] hover:-translate-y-0.5 hover:border-[#D6336C]/30 hover:shadow-[0_18px_40px_rgba(21,23,28,0.05)] sm:p-7 lg:col-span-5"
         >
           <div className="flex flex-1 flex-wrap items-center justify-center gap-2.5 py-4 font-mono text-[15px] sm:text-[17px]">
-            <span className="text-[#8B92A2] line-through decoration-[#D6336C] decoration-2">
+            <span className="text-[#5B6170] line-through decoration-[#D6336C] decoration-2">
               {isZh ? '后台暴露公网' : 'Public admin port'}
             </span>
-            <span className="text-[#9BA2B0]">&rarr;</span>
+            <span className="text-[#5B6170]">&rarr;</span>
             <span className="font-semibold text-[#15171C]">{isZh ? '只在本机 127.0.0.1' : '127.0.0.1 only'}</span>
           </div>
           <CardFooter feature={f1} locale={locale} />
@@ -107,8 +107,8 @@ export function DebianBentoGrid({ locale }: { locale: Locale }) {
         </a>
       </div>
 
-      {/* Middle Row: 3 Symmetric Micro-Visual Cards (Modules 4, 5, 6) */}
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+      {/* Lower 6 Symmetric Micro-Visual Cards (Modules 4–9): 2x3 on tablets, 3x2 on desktop */}
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
         {/* Module 4: Concentric Medallion Shield (Agentless SSH & TOFU) */}
         <a
           href={`/${locale}/features/${f3.slug}/`}
@@ -159,18 +159,15 @@ export function DebianBentoGrid({ locale }: { locale: Locale }) {
                 ['windowFrame', isZh ? '静态站点' : 'Static site'],
               ] as const
             ).map(([icon, label]) => (
-              <span key={label} className="flex items-center gap-2 rounded-[10px] bg-white px-3 py-3 shadow-[0_4px_14px_rgba(59,91,253,0.10)]">
+              <span key={label} className="flex min-w-0 items-center gap-1.5 rounded-[10px] bg-white px-2.5 py-2.5 shadow-[0_4px_14px_rgba(59,91,253,0.10)]">
                 <SolarIcon name={icon} size={18} className="text-[#3B5BFD]" />
-                {label}
+                <span className="truncate">{label}</span>
               </span>
             ))}
           </div>
           <CardFooter feature={f5} locale={locale} />
         </a>
-      </div>
 
-      {/* Bottom Row: 3 Symmetric Micro-Visual Cards (Modules 7, 8, 9) */}
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
         {/* Module 7: 4-Engine Managed Database Matrix */}
         <a
           href={`/${locale}/features/${f6.slug}/`}
@@ -183,9 +180,9 @@ export function DebianBentoGrid({ locale }: { locale: Locale }) {
               ['mongodb', 'MongoDB'],
               ['mariadb', 'MariaDB'],
             ].map(([icon, label]) => (
-              <span key={label} className="flex items-center gap-2 rounded-[10px] bg-white px-3 py-3 shadow-[0_4px_14px_rgba(14,135,84,0.10)]">
-                <img src={`/icons/${icon}.svg`} alt="" width={18} height={18} className="h-[18px] w-[18px] object-contain" />
-                {label}
+              <span key={label} className="flex min-w-0 items-center gap-1.5 rounded-[10px] bg-white px-2.5 py-2.5 shadow-[0_4px_14px_rgba(14,135,84,0.10)]">
+                <img src={`/icons/${icon}.svg`} alt="" width={18} height={18} className="h-[18px] w-[18px] shrink-0 object-contain" />
+                <span className="truncate">{label}</span>
               </span>
             ))}
           </div>
@@ -197,12 +194,12 @@ export function DebianBentoGrid({ locale }: { locale: Locale }) {
           href={`/${locale}/features/${f7.slug}/`}
           className="group relative flex min-h-[246px] flex-col justify-between overflow-hidden rounded-[24px] border border-transparent bg-[#FFEBDD] p-6 shadow-[inset_0_1px_0_rgba(255,255,255,0.9)] transition-all duration-500 ease-[cubic-bezier(0.32,0.72,0,1)] hover:-translate-y-0.5 hover:border-[#C2500A]/30 hover:shadow-[0_18px_40px_rgba(21,23,28,0.05)] sm:p-7"
         >
-          <div className="flex flex-1 items-center justify-center gap-2 py-4 font-mono text-[12px]">
+          <div className="flex flex-1 flex-wrap items-center justify-center gap-2 py-4 font-mono text-[12px]">
             <span className="inline-flex items-center gap-1 rounded-full bg-[#C2500A] px-3 py-1.5 font-semibold text-white shadow-xs">
               <SolarIcon name="pin" size={14} />
               <span>#18 Pinned</span>
             </span>
-            <span className="text-[#8B92A2]">&rarr;</span>
+            <span className="text-[#5B6170]">&rarr;</span>
             <span className="rounded-full border border-[#15171C]/12 bg-white px-3 py-1.5 font-medium text-[#15171C]">
               Restore Plan
             </span>
@@ -216,7 +213,7 @@ export function DebianBentoGrid({ locale }: { locale: Locale }) {
           className="group relative flex min-h-[246px] flex-col justify-between overflow-hidden rounded-[24px] border border-transparent bg-[#E6EBFF] p-6 shadow-[inset_0_1px_0_rgba(255,255,255,0.9)] transition-all duration-500 ease-[cubic-bezier(0.32,0.72,0,1)] hover:-translate-y-0.5 hover:border-[#3B5BFD]/30 hover:shadow-[0_18px_40px_rgba(21,23,28,0.05)] sm:p-7"
         >
           <div className="flex flex-1 items-center justify-center py-4">
-            <div className="rounded-[14px] border border-[#15171C]/12 bg-[#15171C] px-4 py-3 font-mono text-[12px] text-white shadow-md">
+            <div className="max-w-full overflow-x-auto whitespace-nowrap rounded-[14px] border border-[#15171C]/12 bg-[#15171C] px-4 py-3 font-mono text-[12px] text-white shadow-md">
               <span className="text-[#79C0FF]">russh</span>{' '}
               <span className="text-zinc-500">&gt;</span>{' '}
               <span className="text-[#FFA657]">docker</span>{' '}

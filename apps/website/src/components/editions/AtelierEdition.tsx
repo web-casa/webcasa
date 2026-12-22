@@ -432,6 +432,7 @@ export function AtelierEdition({ locale }: Props) {
                   <button
                     key={id}
                     type="button"
+                    aria-pressed={activeOrbNode === id}
                     onMouseEnter={() => setActiveOrbNode(id)}
                     onFocus={() => setActiveOrbNode(id)}
                     onClick={() => setActiveOrbNode(id)}
@@ -497,7 +498,10 @@ export function AtelierEdition({ locale }: Props) {
                 </a>
               </div>
 
-              <div className="mx-auto mt-8 inline-flex max-w-full items-center gap-2.5 rounded-2xl border border-[#15171C]/10 bg-white px-4 py-2.5 text-left shadow-[0_6px_24px_rgba(21,23,28,0.05)] sm:rounded-full sm:py-2">
+              <div
+                aria-live="polite"
+                className="mx-auto mt-8 inline-flex max-w-full items-center gap-2.5 rounded-2xl border border-[#15171C]/10 bg-white px-4 py-2.5 text-left shadow-[0_6px_24px_rgba(21,23,28,0.05)] sm:rounded-full sm:py-2"
+              >
                 <span
                   className="h-2 w-2 shrink-0 rounded-full"
                   style={{ backgroundColor: CUBE_PALETTE[orbNodes[activeOrbNode].color].badge }}
@@ -516,6 +520,7 @@ export function AtelierEdition({ locale }: Props) {
                 <button
                   key={node.id}
                   type="button"
+                  aria-pressed={activeOrbNode === node.id}
                   onClick={() => setActiveOrbNode(node.id)}
                   className={`flex flex-col items-center rounded-2xl border p-3 transition-colors ${
                     activeOrbNode === node.id
@@ -530,7 +535,7 @@ export function AtelierEdition({ locale }: Props) {
             </div>
           </div>
         </div>
-        <div id="console-preview" className="relative z-10 scroll-mt-24">
+        <div id="console-preview" className="relative scroll-mt-24">
           <ConsolePanoramicShowcase locale={locale} />
         </div>
       </section>
@@ -546,13 +551,13 @@ export function AtelierEdition({ locale }: Props) {
                 ['~62 MB', '控制面空载内存', '#3B5BFD'],
                 ['0', '个外部数据库要维护', '#0E8754'],
                 ['0', '个 Agent 装到远端服务器', '#C2500A'],
-                ['8', '个 AI 运维工具，开箱即用', '#D6336C'],
+                ['8', '个内置 AI 运维工具（按需启用）', '#D6336C'],
               ]
             : [
                 ['~62 MB', 'idle memory for the control plane', '#3B5BFD'],
                 ['0', 'external databases to maintain', '#0E8754'],
                 ['0', 'agents installed on remote hosts', '#C2500A'],
-                ['8', 'AI operations tools built in', '#D6336C'],
+                ['8', 'AI operations tools built in (opt-in)', '#D6336C'],
               ]
           ).map(([value, label, color]) => (
             <div key={label} className="flex flex-col-reverse justify-end gap-1">
@@ -707,7 +712,6 @@ export function AtelierEdition({ locale }: Props) {
       {/* SECTION 5: Three Layers, One Binary (Exploded 3D Isometric Stack) */}
       <section
         id="architecture"
-       
         className="border-y border-[#15171C]/[0.07] bg-white py-20 md:py-28"
       >
         <div className="mx-auto max-w-[1200px] px-4 sm:px-8">
@@ -879,7 +883,7 @@ export function AtelierEdition({ locale }: Props) {
           <div className="mt-14 grid grid-cols-1 gap-7 lg:grid-cols-3">
             <div className="flex flex-col">
               <div className="relative flex h-[290px] flex-col justify-between overflow-hidden rounded-[20px] bg-[#E4EAFF] p-5">
-                <div className="rounded-[12px] bg-white p-4 shadow-[0_10px_24px_-8px_rgba(21,23,28,0.18)] shadow-xs">
+                <div className="rounded-[12px] bg-white p-4 shadow-[0_10px_24px_-8px_rgba(21,23,28,0.18)]">
                   <div className="flex items-center justify-between text-[12px] font-semibold text-[#15171C]">
                     <span>webcasa_memory_search</span>
                     <span className="font-mono text-[12px] text-[#3B5BFD]">0.94 cosine</span>
