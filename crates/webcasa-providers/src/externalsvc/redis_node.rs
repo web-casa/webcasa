@@ -37,16 +37,21 @@ use thiserror::Error;
 use tokio_util::sync::CancellationToken;
 use tracing::{info, warn};
 
-use super::naming::{redis_container_name, shell_escape};
+use super::naming::shell_escape;
 use super::postgres_walg_backup::{
     refuse_overlapping_backup_push, run_walg_exec, walg_identity_env, WalgBaseBackupError,
 };
 use super::redis::restore_swap::keep_target_bookkeeping;
-use super::redis::{classify_redis_backup_location, RedisBackupLocationKind};
-use super::worker_data::{
-    helper_host_config, s3_credentials, s3_source_row, stream_helper_to_s3, StreamedHelper,
-    WorkerDataError,
+use super::redis::{
+    classify_redis_backup_location, parse_info_server_version, parse_rdb_header, RdbHeader,
+    RedisBackupLocationKind, RespEngineFlavor,
 };
+use super::worker_data::{
+    helper_host_config, s3_credentials, s3_source_row, stream_helper_to_s3_verified,
+    StreamObserver, StreamedHelper, WorkerDataError,
+};
+use sha2::{Digest, Sha256};
+use std::io::Write;
 use super::{
     managed_instance_name, EngineError, RedisService, S3Credentials, SensitiveValues,
     ServiceConfig, ServiceType,
@@ -69,6 +74,52 @@ pub const WALG_STREAM_RESTORE_COMMAND: &str = "cat > /data/dump.rdb";
 pub const RDB_HELPER_IMAGE: &str =
     "redis:7.4.10-alpine@sha256:e7723ff73d963f5cc6d9c4643ea3d989527a402a319239054e9472a7fb9219a2";
 
+/// Fallback Valkey RDB helper image (contains `valkey-cli` and `gzip`).
+/// Prefer the target container's own image when inspecting a live container so
+/// client and server major/minor versions match.
+pub const VALKEY_RDB_HELPER_IMAGE: &str = "valkey/valkey:9.2-alpine";
+
+/// Resolve the RDB backup/cleanup helper image for `flavor`.
+pub fn rdb_helper_image(flavor: RespEngineFlavor, target_image: Option<&str>) -> String {
+    match flavor {
+        RespEngineFlavor::Redis => RDB_HELPER_IMAGE.to_string(),
+        RespEngineFlavor::Valkey => target_image
+            .map(str::trim)
+            .filter(|img| !img.is_empty())
+            .map(ToString::to_string)
+            .unwrap_or_else(|| VALKEY_RDB_HELPER_IMAGE.to_string()),
+    }
+}
+
+/// Probe `valkey_version` / `redis_version` from `INFO server` inside a running
+/// container, passing auth via environment variables (`VALKEYCLI_AUTH` +
+/// `REDISCLI_AUTH` for Valkey, `REDISCLI_AUTH` for Redis).
+pub async fn probe_resp_server_version(
+    docker: &Docker,
+    container_name: &str,
+    flavor: RespEngineFlavor,
+    password: &str,
+) -> Option<String> {
+    let auth_env = flavor.auth_env(password);
+    let env = (!auth_env.is_empty()).then_some(auth_env);
+    let output = super::exec_util::run_exec(
+        docker,
+        container_name,
+        vec![
+            flavor.cli_binary().to_string(),
+            "--no-auth-warning".to_string(),
+            "INFO".to_string(),
+            "server".to_string(),
+        ],
+        env,
+        std::time::Duration::from_secs(10),
+    )
+    .await
+    .ok()?
+    .output;
+    parse_info_server_version(&output, flavor)
+}
+
 /// The object name of an RDB backup.
 pub const RDB_DUMP_FILE: &str = "dump.rdb.gz";
 
@@ -84,10 +135,14 @@ const SNAPSHOT_POLL_SECS: u64 = 2;
 /// The cleanup helper's exit code when it gave up waiting.
 const SNAPSHOT_STILL_SAVING_EXIT: i64 = 3;
 
-/// `<bucket_path>/external_services/redis/<service>`: where a Redis
-/// service's backups live inside its S3 source.
-fn service_root(bucket_path: &str, service_name: &str) -> String {
-    let root = format!("external_services/redis/{service_name}");
+/// `<bucket_path>/external_services/<engine>/<service>`: where a Redis or
+/// Valkey service's backups live inside its S3 source.
+fn service_root_for_flavor(
+    flavor: RespEngineFlavor,
+    bucket_path: &str,
+    service_name: &str,
+) -> String {
+    let root = format!("external_services/{}/{service_name}", flavor.engine_name());
     match bucket_path.trim_matches('/') {
         "" => root,
         base => format!("{base}/{root}"),
@@ -97,16 +152,36 @@ fn service_root(bucket_path: &str, service_name: &str) -> String {
 /// `WALG_S3_PREFIX` of a Redis service: the same on the control plane and
 /// on every worker, so either restores the other's backups.
 pub fn walg_prefix(bucket: &str, bucket_path: &str, service_name: &str) -> String {
+    walg_prefix_for_flavor(RespEngineFlavor::Redis, bucket, bucket_path, service_name)
+}
+
+pub fn walg_prefix_for_flavor(
+    flavor: RespEngineFlavor,
+    bucket: &str,
+    bucket_path: &str,
+    service_name: &str,
+) -> String {
     format!(
         "s3://{bucket}/{}/walg",
-        service_root(bucket_path, service_name)
+        service_root_for_flavor(flavor, bucket_path, service_name)
     )
 }
 
 /// The object-key prefix of [`walg_prefix`] inside its bucket, with a
 /// trailing slash.
 pub fn walg_key_prefix(bucket_path: &str, service_name: &str) -> String {
-    format!("{}/walg/", service_root(bucket_path, service_name))
+    walg_key_prefix_for_flavor(RespEngineFlavor::Redis, bucket_path, service_name)
+}
+
+pub fn walg_key_prefix_for_flavor(
+    flavor: RespEngineFlavor,
+    bucket_path: &str,
+    service_name: &str,
+) -> String {
+    format!(
+        "{}/walg/",
+        service_root_for_flavor(flavor, bucket_path, service_name)
+    )
 }
 
 /// The environment of `wal-g backup-push`: the repository, the source's
@@ -119,15 +194,31 @@ pub fn walg_backup_env(
     backup_uuid: &str,
     container_endpoint: Option<String>,
 ) -> Vec<String> {
+    walg_backup_env_for_flavor(
+        RespEngineFlavor::Redis,
+        walg_prefix,
+        s3,
+        password,
+        backup_uuid,
+        container_endpoint,
+    )
+}
+
+pub fn walg_backup_env_for_flavor(
+    flavor: RespEngineFlavor,
+    walg_prefix: &str,
+    s3: &S3Credentials,
+    password: &str,
+    backup_uuid: &str,
+    container_endpoint: Option<String>,
+) -> Vec<String> {
     let mut env = vec![
         format!("WALG_S3_PREFIX={walg_prefix}"),
         format!("AWS_ACCESS_KEY_ID={}", s3.access_key_id),
         format!("AWS_SECRET_ACCESS_KEY={}", s3.secret_key),
         format!("AWS_REGION={}", s3.region),
     ];
-    if !password.is_empty() {
-        env.push(format!("REDISCLI_AUTH={password}"));
-    }
+    env.extend(flavor.auth_env(password));
     env.extend([
         format!("WALG_STREAM_CREATE_COMMAND={WALG_STREAM_CREATE_COMMAND}"),
         format!("WALG_STREAM_RESTORE_COMMAND={WALG_STREAM_RESTORE_COMMAND}"),
@@ -171,6 +262,22 @@ pub fn rdb_dump_script(
     mounts: &[String],
     snapshot: &str,
 ) -> String {
+    rdb_dump_script_for_flavor(RespEngineFlavor::Redis, container, workdir, mounts, snapshot)
+}
+
+/// How long a Valkey 9+ `BGSAVE` backup waits for completion.
+const VALKEY_BGSAVE_WAIT_SECS: u64 = 3_600;
+/// How often the Valkey 9+ `BGSAVE` loop polls `INFO persistence`.
+const VALKEY_BGSAVE_POLL_SECS: u64 = 1;
+
+pub fn rdb_dump_script_for_flavor(
+    flavor: RespEngineFlavor,
+    container: &str,
+    workdir: &str,
+    mounts: &[String],
+    snapshot: &str,
+) -> String {
+    let cli = flavor.cli_binary();
     let mounts = mount_roots(mounts);
     let in_volume = if mounts.is_empty() {
         String::new()
@@ -189,13 +296,11 @@ pub fn rdb_dump_script(
     } else {
         mounts.join(", ")
     };
-    format!(
-        r#"set -e
-host={host}
-if redis-cli -h "$host" -p 6379 INFO server | grep -q '^dragonfly_version:'; then
-  reply=$(redis-cli -h "$host" -p 6379 --raw CONFIG GET dir 2>&1) || true
+    let resolve_dir = |label: &str| {
+        format!(
+            r#"reply=$({cli} -h "$host" -p 6379 --raw CONFIG GET dir 2>&1) || true
   if [ "$(printf '%s\n' "$reply" | sed -n 1p | tr -d '\r')" != dir ]; then
-    echo "Reading the snapshot dir of Dragonfly $host failed: $reply" >&2
+    echo "Reading the snapshot dir of {label} $host failed: $reply" >&2
     exit 1
   fi
   dir=$(printf '%s\n' "$reply" | sed -n 2p | tr -d '\r')
@@ -206,13 +311,105 @@ if redis-cli -h "$host" -p 6379 INFO server | grep -q '^dragonfly_version:'; the
   dir=$(printf '%s\n' "$dir" | awk -F/ '{{n = 0; for (i = 1; i <= NF; i++) {{ c = $i; if (c == "" || c == ".") continue; if (c == "..") {{ if (n > 0) n--; continue }} s[++n] = c }} o = ""; for (i = 1; i <= n; i++) o = o "/" s[i]; if (o == "") o = "/"; print o}}')
   case "$dir" in{in_volume}
     *)
-      echo "Dragonfly $host saves snapshots to $dir, which is not on a volume of its container (volumes: "{listed}"), so a backup could neither read nor remove one there; point its dir at a volume to back it up" >&2
+      echo "{label} $host saves snapshots to $dir, which is not on a volume of its container (volumes: "{listed}"), so a backup could neither read nor remove one there; point its dir at a volume to back it up" >&2
+      exit 1 ;;
+  esac"#,
+            cli = cli,
+            workdir = shell_escape(workdir),
+            in_volume = in_volume,
+            listed = shell_escape(&listed),
+        )
+    };
+    let dragonfly_dir = resolve_dir("Dragonfly");
+    let valkey_branch = match flavor {
+        RespEngineFlavor::Redis => String::new(),
+        RespEngineFlavor::Valkey => {
+            let valkey_dir = resolve_dir("Valkey");
+            let max_polls = VALKEY_BGSAVE_WAIT_SECS / VALKEY_BGSAVE_POLL_SECS;
+            format!(
+                r#"elif valkey_major=$(printf '%s\n' "$info_server" | tr -d '\r' | sed -n 's/^valkey_version:\([0-9][0-9]*\).*/\1/p' | head -n 1) && [ -n "$valkey_major" ] && [ "$valkey_major" -ge 9 ]; then
+  {valkey_dir}
+  dbf_reply=$({cli} -h "$host" -p 6379 --raw CONFIG GET dbfilename 2>&1) || true
+  if [ "$(printf '%s\n' "$dbf_reply" | sed -n 1p | tr -d '\r')" != dbfilename ]; then
+    echo "Reading dbfilename of Valkey $host failed: $dbf_reply" >&2
+    exit 1
+  fi
+  dbfilename=$(printf '%s\n' "$dbf_reply" | sed -n 2p | tr -d '\r')
+  case "$dbfilename" in
+    ""|.|..|*/*)
+      echo "Valkey $host reported an unsafe dbfilename '$dbfilename'" >&2
       exit 1 ;;
   esac
+  prev_save=$({cli} -h "$host" -p 6379 --raw LASTSAVE | tr -d '\r')
+  case "$prev_save" in
+    [0-9]*) ;;
+    *)
+      echo "Reading LASTSAVE of Valkey $host failed: $prev_save" >&2
+      exit 1 ;;
+  esac
+  echo "$host runs Valkey $valkey_major (>= 9), using BGSAVE + mounted volume read to preserve native RDB magic and HEXPIRE metadata" >&2
+  save_reply=$({cli} -h "$host" -p 6379 BGSAVE 2>&1) || true
+  save_reply=$(printf '%s' "$save_reply" | tr -d '\r')
+  case "$save_reply" in
+    "Background saving started"*|*"Background save already in progress"*) ;;
+    *)
+      echo "BGSAVE on Valkey $host failed: $save_reply" >&2
+      exit 1 ;;
+  esac
+  i=0
+  quiet=0
+  while :; do
+    persist=$({cli} -h "$host" -p 6379 INFO persistence | tr -d '\r')
+    in_prog=$(printf '%s\n' "$persist" | sed -n 's/^rdb_bgsave_in_progress://p' | head -n 1)
+    status=$(printf '%s\n' "$persist" | sed -n 's/^rdb_last_bgsave_status://p' | head -n 1)
+    cur_save=$({cli} -h "$host" -p 6379 --raw LASTSAVE | tr -d '\r')
+    if [ "$in_prog" = 0 ]; then
+      if [ "$status" != ok ]; then
+        echo "BGSAVE on Valkey $host finished with non-ok status: $status" >&2
+        exit 1
+      fi
+      if [ -n "$cur_save" ] && [ "$cur_save" -gt "$prev_save" ] 2>/dev/null; then
+        break
+      fi
+      quiet=$((quiet + 1))
+      if [ "$quiet" -ge 2 ]; then
+        break
+      fi
+    else
+      quiet=0
+    fi
+    i=$((i + 1))
+    if [ "$i" -ge {max_polls} ]; then
+      echo "BGSAVE on Valkey $host did not complete within {wait}s" >&2
+      exit 1
+    fi
+    sleep {poll}
+  done
+  f="$dir/$dbfilename"
+  if [ ! -f "$f" ]; then
+    echo "Valkey $host reported BGSAVE ok, but $f is not accessible on its mounted volumes" >&2
+    exit 1
+  fi
+  gzip -c "$f"
+"#,
+                cli = cli,
+                valkey_dir = valkey_dir,
+                max_polls = max_polls,
+                wait = VALKEY_BGSAVE_WAIT_SECS,
+                poll = VALKEY_BGSAVE_POLL_SECS,
+            )
+        }
+    };
+    format!(
+        r#"set -e
+host={host}
+info_server=$({cli} -h "$host" -p 6379 INFO server)
+if printf '%s\n' "$info_server" | grep -q '^dragonfly_version:'; then
+  {dragonfly_dir}
   f="$dir"/{snapshot}.rdb
   trap 'rm -f "$f" "$f.tmp"' EXIT
-  echo "$host runs Dragonfly, which does not serve redis-cli --rdb: saving a snapshot to $f instead" >&2
-  reply=$(redis-cli -h "$host" -p 6379 SAVE RDB {snapshot} 2>&1)
+  echo "$host runs Dragonfly, which does not serve {cli} --rdb: saving a snapshot to $f instead" >&2
+  reply=$({cli} -h "$host" -p 6379 SAVE RDB {snapshot} 2>&1)
   if [ "$reply" != OK ]; then
     echo "SAVE RDB on Dragonfly $host failed: $reply" >&2
     exit 1
@@ -222,16 +419,17 @@ if redis-cli -h "$host" -p 6379 INFO server | grep -q '^dragonfly_version:'; the
     exit 1
   fi
   gzip -c "$f"
-else
+{valkey_branch}else
   f="${{TMPDIR:-/tmp}}/temps-backup.rdb"
-  redis-cli -h "$host" -p 6379 --rdb "$f" >&2
+  {cli} -h "$host" -p 6379 --rdb "$f" >&2
   gzip -c "$f"
   rm -f "$f"
 fi"#,
+        cli = cli,
         host = shell_escape(container),
-        workdir = shell_escape(workdir),
-        listed = shell_escape(&listed),
+        dragonfly_dir = dragonfly_dir,
         snapshot = shell_escape(snapshot),
+        valkey_branch = valkey_branch,
     )
 }
 
@@ -258,6 +456,16 @@ fn mount_roots(mounts: &[String]) -> Vec<&str> {
 /// before it was killed shows up between them. On a server that is not
 /// Dragonfly no such file exists and nothing waits.
 pub fn rdb_snapshot_cleanup_script(container: &str, mounts: &[String], snapshot: &str) -> String {
+    rdb_snapshot_cleanup_script_for_flavor(RespEngineFlavor::Redis, container, mounts, snapshot)
+}
+
+pub fn rdb_snapshot_cleanup_script_for_flavor(
+    flavor: RespEngineFlavor,
+    container: &str,
+    mounts: &[String],
+    snapshot: &str,
+) -> String {
+    let cli = flavor.cli_binary();
     let polls = SNAPSHOT_SAVE_WAIT_SECS / SNAPSHOT_POLL_SECS;
     let roots: Vec<String> = mount_roots(mounts).into_iter().map(shell_escape).collect();
     format!(
@@ -268,7 +476,7 @@ snapshot_files() {{
 }}
 saving() {{
   [ -n "$(find {roots} -xdev -type f -name "$name.rdb.tmp" 2>/dev/null)" ] ||
-    redis-cli -h "$host" -p 6379 INFO persistence 2>/dev/null | grep -q '^saving:1'
+    {cli} -h "$host" -p 6379 INFO persistence 2>/dev/null | grep -q '^saving:1'
 }}
 i=0
 quiet=0
@@ -283,6 +491,7 @@ while [ "$quiet" -lt 2 ]; do
   if [ "$quiet" -lt 2 ]; then sleep {poll}; fi
 done
 snapshot_files -delete"#,
+        cli = cli,
         host = shell_escape(container),
         snapshot = shell_escape(snapshot),
         roots = roots.join(" "),
@@ -403,6 +612,7 @@ pub struct RedisWalgBackup {
     pub password: String,
     pub s3: S3Credentials,
     pub backup_uuid: String,
+    pub flavor: RespEngineFlavor,
 }
 
 impl std::fmt::Debug for RedisWalgBackup {
@@ -432,15 +642,22 @@ pub async fn redis_walg_backup(
         password,
         s3,
         backup_uuid,
+        flavor,
     } = backup;
-    refuse_overlapping_backup_push(docker, service_id, &container_name, "Redis", cancel)
-        .await
-        .map_err(|error| walg_error(error, &container_name))?;
-    let prefix = walg_prefix(&s3.bucket_name, &s3.bucket_path, &service);
+    refuse_overlapping_backup_push(
+        docker,
+        service_id,
+        &container_name,
+        flavor.display_name(),
+        cancel,
+    )
+    .await
+    .map_err(|error| walg_error(error, &container_name))?;
+    let prefix = walg_prefix_for_flavor(flavor, &s3.bucket_name, &s3.bucket_path, &service);
     let endpoint = s3
         .resolve_endpoint_for_container(docker, &container_name)
         .await;
-    let env = walg_backup_env(&prefix, &s3, &password, &backup_uuid, endpoint);
+    let env = walg_backup_env_for_flavor(flavor, &prefix, &s3, &password, &backup_uuid, endpoint);
     info!(
         service_id,
         container = %container_name,
@@ -476,6 +693,7 @@ pub struct RedisRdbBackup {
     pub destination: WorkerS3Destination,
     /// The `…/dump.rdb.gz` object it writes.
     pub key: String,
+    pub flavor: RespEngineFlavor,
 }
 
 impl std::fmt::Debug for RedisRdbBackup {
@@ -501,6 +719,10 @@ pub struct RdbSnapshot {
     /// The file's name without `.rdb`, unique to the backup.
     pub name: String,
     pub password: String,
+    pub flavor: RespEngineFlavor,
+    /// The exact helper image selected for the backup, reused by cleanup so
+    /// cleanup never tries to create a container from an unpulled fallback tag.
+    pub helper_image: Option<String>,
 }
 
 impl std::fmt::Debug for RdbSnapshot {
@@ -510,6 +732,7 @@ impl std::fmt::Debug for RdbSnapshot {
             .field("mounts", &self.mounts)
             .field("name", &self.name)
             .field("password", &"[REDACTED]")
+            .field("helper_image", &self.helper_image)
             .finish()
     }
 }
@@ -535,11 +758,18 @@ pub async fn remove_rdb_snapshot(
         snapshot.container_name.trim_start_matches('/'),
         rand::random::<u32>()
     );
-    let env = if snapshot.password.is_empty() {
-        vec![]
-    } else {
-        vec![format!("REDISCLI_AUTH={}", snapshot.password)]
-    };
+    let env = snapshot.flavor.auth_env(&snapshot.password);
+    let helper_image = snapshot
+        .helper_image
+        .clone()
+        .filter(|img| !img.trim().is_empty())
+        .unwrap_or_else(|| rdb_helper_image(snapshot.flavor, None));
+    if let Err(error) = docker.inspect_image(&helper_image).await {
+        return Err(RedisNodeError::HelperImage {
+            image: helper_image,
+            reason: format!("cleanup helper image is not present locally: {error}"),
+        });
+    }
     let created = docker
         .create_container(
             Some(
@@ -548,9 +778,10 @@ pub async fn remove_rdb_snapshot(
                     .build(),
             ),
             ContainerCreateBody {
-                image: Some(RDB_HELPER_IMAGE.to_string()),
+                image: Some(helper_image),
                 entrypoint: Some(vec!["sh".to_string(), "-c".to_string()]),
-                cmd: Some(vec![rdb_snapshot_cleanup_script(
+                cmd: Some(vec![rdb_snapshot_cleanup_script_for_flavor(
+                    snapshot.flavor,
                     &snapshot.container_name,
                     &snapshot.mounts,
                     &snapshot.name,
@@ -715,21 +946,122 @@ async fn wait_until_stopped(docker: &Docker, name: &str) {
     }
 }
 
-/// Whether `key` is an RDB backup of `service` (`…/external_services/redis/
+/// Whether `key` is an RDB backup of `service` (`…/external_services/<engine>/
 /// <service>/…/dump.rdb.gz`), the only object the RDB backup writes.
+#[cfg(test)]
 fn is_rdb_key_of(key: &str, service: &str) -> bool {
-    let root = format!("external_services/redis/{service}/");
+    is_rdb_key_of_flavor(key, service, RespEngineFlavor::Redis)
+}
+
+pub fn is_rdb_key_of_flavor(key: &str, service: &str, flavor: RespEngineFlavor) -> bool {
+    let root = format!("external_services/{}/{service}/", flavor.engine_name());
     key.ends_with(&format!("/{RDB_DUMP_FILE}"))
         && (key.starts_with(&root) || key.contains(&format!("/{root}")))
         && !key.split('/').any(|segment| segment == "..")
 }
 
-/// Take an RDB snapshot of `backup`'s Redis with the pinned helper and
-/// stream it, gzipped, into its key. Returns the bytes uploaded.
+/// Result of a single-pass streaming RDB backup upload.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RdbBackupReport {
+    pub size_bytes: u64,
+    pub rdb_header: RdbHeader,
+    pub sha256: String,
+}
+
+struct BoundedHeaderWriter {
+    buf: Vec<u8>,
+    cap: usize,
+}
+
+impl BoundedHeaderWriter {
+    fn new(cap: usize) -> Self {
+        Self {
+            buf: Vec::with_capacity(cap),
+            cap,
+        }
+    }
+
+    fn bytes(&self) -> &[u8] {
+        &self.buf
+    }
+}
+
+impl Write for BoundedHeaderWriter {
+    fn write(&mut self, data: &[u8]) -> std::io::Result<usize> {
+        let remaining = self.cap.saturating_sub(self.buf.len());
+        let take = remaining.min(data.len());
+        self.buf.extend_from_slice(&data[..take]);
+        Ok(data.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+/// Constant-memory single-pass observer computing SHA-256 over the compressed
+/// upload stream, verifying the full gzip stream (CRC32, ISIZE, EOF), and
+/// extracting/validating the leading 9-byte RDB header.
+struct RdbStreamVerifier {
+    hasher: Sha256,
+    gz_decoder: flate2::write::GzDecoder<BoundedHeaderWriter>,
+    gz_error: Option<String>,
+}
+
+impl RdbStreamVerifier {
+    fn new() -> Self {
+        Self {
+            hasher: Sha256::new(),
+            gz_decoder: flate2::write::GzDecoder::new(BoundedHeaderWriter::new(16)),
+            gz_error: None,
+        }
+    }
+}
+
+impl StreamObserver for RdbStreamVerifier {
+    type Output = (RdbHeader, String);
+
+    fn on_chunk(&mut self, bytes: &[u8]) {
+        self.hasher.update(bytes);
+        if self.gz_error.is_none() {
+            if let Err(err) = self.gz_decoder.write_all(bytes) {
+                self.gz_error = Some(format!("gzip stream verification failed: {err}"));
+            }
+        }
+    }
+
+    fn finish(self) -> Result<Self::Output, String> {
+        if let Some(err) = self.gz_error {
+            return Err(err);
+        }
+        let header_writer = self
+            .gz_decoder
+            .finish()
+            .map_err(|err| format!("gzip stream verification failed at EOF: {err}"))?;
+        let header = parse_rdb_header(header_writer.bytes())
+            .map_err(|err| format!("invalid RDB snapshot header: {err}"))?;
+        Ok((header, hex::encode(self.hasher.finalize())))
+    }
+}
+
+/// Take an RDB snapshot of `backup`'s Redis or Valkey service with a matching
+/// helper and stream it, gzipped, into its key. Returns the bytes uploaded.
 pub async fn redis_rdb_backup(
     docker: Arc<Docker>,
     backup: RedisRdbBackup,
 ) -> Result<u64, RedisNodeError> {
+    redis_rdb_backup_with_report(docker, backup)
+        .await
+        .map(|report| report.size_bytes)
+}
+
+/// Same as [`redis_rdb_backup`], computing SHA-256, verifying the entire gzip
+/// stream (CRC/EOF), and validating the leading 9-byte RDB header in the same
+/// single upload pass — no post-upload S3 `GetObject` download required.
+pub async fn redis_rdb_backup_with_report(
+    docker: Arc<Docker>,
+    backup: RedisRdbBackup,
+) -> Result<RdbBackupReport, RedisNodeError> {
     let RedisRdbBackup {
         service_id,
         service,
@@ -737,15 +1069,17 @@ pub async fn redis_rdb_backup(
         password,
         destination,
         key,
+        flavor,
     } = backup;
-    if !is_rdb_key_of(&key, &service) {
+    if !is_rdb_key_of_flavor(&key, &service, flavor) {
         return Err(RedisNodeError::Refused {
             service_id,
             service,
             operation: "backed up",
             reason: format!(
                 "the object key '{key}' is not a {RDB_DUMP_FILE} under the service's own \
-                 external_services/redis/ prefix"
+                 external_services/{}/ prefix",
+                flavor.engine_name()
             ),
         });
     }
@@ -769,6 +1103,10 @@ pub async fn redis_rdb_backup(
         .collect();
     // Where a relative snapshot `dir` of Dragonfly points; Docker
     // starts a process in `/` when the image sets no working directory.
+    let container_image = inspect
+        .config
+        .as_ref()
+        .and_then(|config| config.image.clone());
     let workdir = inspect
         .config
         .and_then(|config| config.working_dir)
@@ -785,25 +1123,27 @@ pub async fn redis_rdb_backup(
             ),
         });
     }
-    if docker.inspect_image(RDB_HELPER_IMAGE).await.is_err() {
-        webcasa_docker_util::pull_image(&docker, webcasa_docker_util::PullSpec::new(RDB_HELPER_IMAGE))
-            .await
-            .map_err(|error| RedisNodeError::HelperImage {
-                image: RDB_HELPER_IMAGE.to_string(),
-                reason: error.to_string(),
-            })?;
+    let helper_image = rdb_helper_image(flavor, container_image.as_deref());
+    if docker.inspect_image(&helper_image).await.is_err() {
+        webcasa_docker_util::pull_image(
+            &docker,
+            webcasa_docker_util::PullSpec::new(&helper_image),
+        )
+        .await
+        .map_err(|error| RedisNodeError::HelperImage {
+            image: helper_image.clone(),
+            reason: error.to_string(),
+        })?;
     }
-    let env = if password.is_empty() {
-        vec![]
-    } else {
-        vec![format!("REDISCLI_AUTH={password}")]
-    };
+    let env = flavor.auth_env(&password);
     info!(
         service_id,
+        engine = flavor.engine_name(),
         container = %container_name,
         bucket = %destination.bucket,
         key = %key,
-        "Taking a Redis RDB backup"
+        helper_image = %helper_image,
+        "Taking a RESP RDB backup"
     );
     let sensitive = SensitiveValues::new()
         .credential("", &password, None)
@@ -817,8 +1157,16 @@ pub async fn redis_rdb_backup(
         mounts,
         name: format!("temps-backup-{:08x}", rand::random::<u32>()),
         password: password.clone(),
+        flavor,
+        helper_image: Some(helper_image.clone()),
     };
-    let script = rdb_dump_script(&container_name, &workdir, &snapshot.mounts, &snapshot.name);
+    let script = rdb_dump_script_for_flavor(
+        flavor,
+        &container_name,
+        &workdir,
+        &snapshot.mounts,
+        &snapshot.name,
+    );
     let helper_name = format!(
         "temps-worker-backup-{}-{:08x}",
         container_name.trim_start_matches('/'),
@@ -829,32 +1177,43 @@ pub async fn redis_rdb_backup(
         helper: helper_name.clone(),
         snapshot: Some(snapshot),
     };
-    let result = stream_helper_to_s3(
+    let tool = match flavor {
+        RespEngineFlavor::Redis => "redis-cli --rdb",
+        RespEngineFlavor::Valkey => "valkey-cli RDB backup",
+    };
+    let result = stream_helper_to_s3_verified(
         docker.clone(),
         StreamedHelper {
             service: service.clone(),
             container: container_name.clone(),
-            tool: "redis-cli --rdb",
-            image: RDB_HELPER_IMAGE.to_string(),
+            tool,
+            image: helper_image,
             script,
             env,
-            // Dragonfly's snapshot is a file in its volume.
+            // Dragonfly's and Valkey 9+'s snapshots are files on their volumes.
             volumes_from: Some(container_name.clone()),
             name: Some(helper_name),
             sensitive,
         },
         &destination,
         &key,
+        RdbStreamVerifier::new(),
     )
     .await;
     if result.is_ok() {
         guard.disarm();
     }
-    result.map_err(|source| RedisNodeError::Rdb {
-        service_id,
-        service,
-        source: Box::new(source),
-    })
+    result
+        .map(|(size_bytes, (rdb_header, sha256))| RdbBackupReport {
+            size_bytes,
+            rdb_header,
+            sha256,
+        })
+        .map_err(|source| RedisNodeError::Rdb {
+            service_id,
+            service,
+            source: Box::new(source),
+        })
 }
 
 /// The managed container of `config`'s Redis on this node and its password,
@@ -865,17 +1224,23 @@ fn node_target(
     service_id: i32,
     config: &ServiceConfig,
     operation: &'static str,
-) -> Result<(String, String), RedisNodeError> {
+) -> Result<(RespEngineFlavor, String, String), RedisNodeError> {
     let refused = |reason: String| RedisNodeError::Refused {
         service_id,
         service: config.name.clone(),
         operation,
         reason,
     };
-    if !matches!(config.service_type, ServiceType::Redis | ServiceType::Kv) {
-        return Err(refused(format!("it is a {} service", config.service_type)));
+    if config.service_type == ServiceType::Valkey {
+        return Err(refused(
+            "worker-node Valkey backup and restore are not yet supported".to_string(),
+        ));
     }
-    let container = redis_container_name(&managed_instance_name(&config.name, config.service_type));
+    let Some(flavor) = RespEngineFlavor::from_service_type(config.service_type) else {
+        return Err(refused(format!("it is a {} service", config.service_type)));
+    };
+    let container =
+        flavor.container_name(&managed_instance_name(&config.name, config.service_type));
     if let Some(recorded) = config
         .parameters
         .get("container_name")
@@ -893,7 +1258,7 @@ fn node_target(
         .and_then(serde_json::Value::as_str)
         .unwrap_or_default()
         .to_string();
-    Ok((container, password))
+    Ok((flavor, container, password))
 }
 
 fn node_s3(destination: WorkerS3Destination, bucket_path: String) -> S3Credentials {
@@ -915,14 +1280,15 @@ pub async fn walg_backup_on_node(
         bucket_path,
         backup_uuid,
     } = request;
-    let (container_name, password) = match node_target(service_id, &service_config, "backed up") {
-        Ok(target) => target,
-        Err(error) => {
-            return RedisWalgBackupResult::Refused {
-                reason: error.to_string(),
+    let (flavor, container_name, password) =
+        match node_target(service_id, &service_config, "backed up") {
+            Ok(target) => target,
+            Err(error) => {
+                return RedisWalgBackupResult::Refused {
+                    reason: error.to_string(),
+                }
             }
-        }
-    };
+        };
     // The agent runs this detached under its own deadline, so it is never
     // cancelled midway; the token only serves the shared signature.
     let cancel = CancellationToken::new();
@@ -935,6 +1301,7 @@ pub async fn walg_backup_on_node(
             password,
             s3: node_s3(destination, bucket_path),
             backup_uuid,
+            flavor,
         },
         &cancel,
     )
@@ -961,14 +1328,15 @@ pub async fn rdb_backup_on_node(
         destination,
         key,
     } = request;
-    let (container_name, password) = match node_target(service_id, &service_config, "backed up") {
-        Ok(target) => target,
-        Err(error) => {
-            return RedisRdbBackupResult::Refused {
-                reason: error.to_string(),
+    let (flavor, container_name, password) =
+        match node_target(service_id, &service_config, "backed up") {
+            Ok(target) => target,
+            Err(error) => {
+                return RedisRdbBackupResult::Refused {
+                    reason: error.to_string(),
+                }
             }
-        }
-    };
+        };
     match redis_rdb_backup(
         docker,
         RedisRdbBackup {
@@ -978,6 +1346,7 @@ pub async fn rdb_backup_on_node(
             password,
             destination,
             key,
+            flavor,
         },
     )
     .await
@@ -1013,7 +1382,7 @@ pub async fn restore_on_node(
             "Redis service {service_id} ('{service}') cannot be restored on this node: {reason}"
         ),
     };
-    let (container, _) = match node_target(service_id, &service_config, "restored") {
+    let (flavor, container, _) = match node_target(service_id, &service_config, "restored") {
         Ok(target) => target,
         Err(error) => {
             return RedisRestoreResult::Refused {
@@ -1053,14 +1422,16 @@ pub async fn restore_on_node(
     let s3_source = s3_source_row(&source);
     info!(
         service_id,
+        engine = flavor.engine_name(),
         container = %container,
         location = %location,
         keep_target_bookkeeping = keep,
-        "Restoring a Redis service in place"
+        "Restoring a RESP service in place"
     );
-    let instance = RedisService::new(
+    let instance = RedisService::new_with_flavor(
         managed_instance_name(&service_config.name, service_config.service_type),
         docker,
+        flavor,
     );
     // The node's deadline is the restore's gate: entered before the
     // container is touched, so a restore past it before then never stops
@@ -1117,6 +1488,7 @@ mod tests {
             password: "redis-secret".to_string(),
             s3: credentials(Some("token-secret")),
             backup_uuid: "u-1".to_string(),
+            flavor: RespEngineFlavor::Redis,
         };
         let rdb = RedisRdbBackup {
             service_id: 8,
@@ -1133,12 +1505,15 @@ mod tests {
                 session_token: Some("token-secret".to_string()),
             },
             key: "fleet/external_services/redis/cache/u-1/dump.rdb.gz".to_string(),
+            flavor: RespEngineFlavor::Redis,
         };
         let snapshot = RdbSnapshot {
             container_name: "redis-cache".to_string(),
             mounts: vec!["/data".to_string()],
             name: "temps-backup-0000abcd".to_string(),
             password: "redis-secret".to_string(),
+            flavor: RespEngineFlavor::Redis,
+            helper_image: None,
         };
         for printed in [
             format!("{walg:?}"),
@@ -1464,14 +1839,20 @@ mod tests {
     /// Only the managed container of a Redis is backed up or restored here.
     #[test]
     fn the_node_target_is_the_managed_redis_container() {
-        let (container, password) = node_target(
+        let (flavor, container, password) = node_target(
             4,
             &config(serde_json::json!({ "password": "pw" })),
             "backed up",
         )
         .expect("a managed Redis");
+        assert_eq!(flavor, RespEngineFlavor::Redis);
         assert_eq!(container, "redis-cache");
         assert_eq!(password, "pw");
+        let mut valkey = config(serde_json::json!({ "password": "vp" }));
+        valkey.service_type = ServiceType::Valkey;
+        let valkey_err = node_target(5, &valkey, "backed up").expect_err("worker valkey refused");
+        assert!(valkey_err.is_refusal());
+        assert!(valkey_err.to_string().contains("Valkey"), "{valkey_err}");
         assert!(node_target(
             4,
             &config(serde_json::json!({ "container_name": "redis-cache" })),
@@ -1489,6 +1870,159 @@ mod tests {
         let mut mongo = config(serde_json::json!({}));
         mongo.service_type = ServiceType::Mongodb;
         assert!(node_target(4, &mongo, "backed up").is_err());
+    }
+
+    #[test]
+    fn valkey_rdb_helper_uses_valkey_cli_dual_auth_and_matching_image() {
+        let script = rdb_dump_script_for_flavor(
+            RespEngineFlavor::Valkey,
+            "valkey-cache",
+            "/data",
+            &["/data".to_string()],
+            "temps-backup-0000abcd",
+        );
+        assert!(script.contains("valkey-cli -h \"$host\" -p 6379 --rdb \"$f\""), "{script}");
+        assert!(script.contains("valkey_version:"), "{script}");
+        assert!(script.contains("BGSAVE"), "{script}");
+        assert!(script.contains("CONFIG GET dbfilename"), "{script}");
+        assert!(script.contains("rdb_last_bgsave_status"), "{script}");
+        assert!(!script.contains("rm -f \"$dir/$dbfilename\""), "{script}");
+        assert!(!script.contains("redis-cli"), "{script}");
+        assert_eq!(
+            rdb_helper_image(RespEngineFlavor::Valkey, Some("valkey/valkey:8.1")),
+            "valkey/valkey:8.1"
+        );
+        assert_eq!(
+            rdb_helper_image(RespEngineFlavor::Valkey, None),
+            VALKEY_RDB_HELPER_IMAGE
+        );
+        assert!(rdb_helper_image(RespEngineFlavor::Redis, Some("redis:8")).contains("redis:7.4.10-alpine"));
+        assert!(is_rdb_key_of_flavor(
+            "external_services/valkey/cache/u-1/dump.rdb.gz",
+            "cache",
+            RespEngineFlavor::Valkey
+        ));
+        assert!(!is_rdb_key_of_flavor(
+            "external_services/redis/cache/u-1/dump.rdb.gz",
+            "cache",
+            RespEngineFlavor::Valkey
+        ));
+        assert_eq!(
+            RespEngineFlavor::Valkey.auth_env("secret"),
+            vec!["VALKEYCLI_AUTH=secret", "REDISCLI_AUTH=secret"]
+        );
+        assert_eq!(
+            parse_info_server_version(
+                "redis_version:7.2.4\r\nvalkey_version:9.2.2\r\n",
+                RespEngineFlavor::Valkey
+            ),
+            Some("9.2.2".to_string())
+        );
+    }
+
+    #[test]
+    fn valkey_9_dump_script_uses_bgsave_and_stubbed_volume_read() {
+        use std::os::unix::fs::PermissionsExt;
+        let root = std::env::temp_dir().join(format!(
+            "temps-valkey9-node-{}-{:08x}",
+            std::process::id(),
+            rand::random::<u32>()
+        ));
+        let bin = root.join("bin");
+        let vol = root.join("data");
+        std::fs::create_dir_all(&bin).expect("bin dir");
+        std::fs::create_dir_all(&vol).expect("vol dir");
+        let payload = b"VALKEY081\xfa\x09redis-ver\x059.2.2\xff";
+        std::fs::write(vol.join("dump.rdb"), payload).expect("write dump.rdb");
+        let stub = bin.join("valkey-cli");
+        std::fs::write(
+            &stub,
+            "#!/bin/sh\n\
+             echo \"$*\" >> \"$STUB_LOG\"\n\
+             case \"$*\" in\n\
+             *'INFO server'*) printf 'redis_version:7.2.4\\r\\nvalkey_version:9.2.2\\r\\n' ;;\n\
+             *'CONFIG GET dir'*) printf 'dir\\r\\n%s\\r\\n' \"$STUB_DIR\" ;;\n\
+             *'CONFIG GET dbfilename'*) printf 'dbfilename\\r\\ndump.rdb\\r\\n' ;;\n\
+             *LASTSAVE*) printf '1700000001\\r\\n' ;;\n\
+             *BGSAVE*) echo 'Background saving started' ;;\n\
+             *'INFO persistence'*) printf 'rdb_bgsave_in_progress:0\\r\\nrdb_last_bgsave_status:ok\\r\\n' ;;\n\
+             esac\n",
+        )
+        .expect("stub");
+        std::fs::set_permissions(&stub, std::fs::Permissions::from_mode(0o755)).expect("chmod");
+        let log = root.join("calls");
+        let script = rdb_dump_script_for_flavor(
+            RespEngineFlavor::Valkey,
+            "valkey-cache",
+            &vol.display().to_string(),
+            &[vol.display().to_string()],
+            "temps-backup-0000abcd",
+        );
+        let path = format!(
+            "{}:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin",
+            bin.display()
+        );
+        let output = std::process::Command::new("sh")
+            .arg("-c")
+            .arg(&script)
+            .env("PATH", path)
+            .env("STUB_LOG", &log)
+            .env("STUB_DIR", &vol)
+            .output()
+            .expect("run sh");
+        let calls = std::fs::read_to_string(&log).unwrap_or_default();
+        let still_exists = vol.join("dump.rdb").exists();
+        let _ = std::fs::remove_dir_all(&root);
+        assert!(
+            output.status.success(),
+            "stderr: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        assert!(calls.contains("BGSAVE"), "{calls}");
+        assert!(!calls.contains("--rdb"), "{calls}");
+        assert!(still_exists, "Valkey's own dump.rdb must never be deleted");
+        let mut decoder = flate2::read::GzDecoder::new(&output.stdout[..]);
+        let mut out = Vec::new();
+        std::io::Read::read_to_end(&mut decoder, &mut out).expect("gunzip");
+        assert_eq!(out, payload);
+    }
+
+    #[test]
+    fn rdb_stream_verifier_validates_gzip_crc_eof_header_and_sha256() {
+        let payload = b"VALKEY081\xfa\x09redis-ver\x059.2.2\xff";
+        let mut encoder = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
+        encoder.write_all(payload).expect("write");
+        let gz = encoder.finish().expect("finish");
+        let expected_sha = hex::encode(Sha256::digest(&gz));
+
+        let mut verifier = RdbStreamVerifier::new();
+        for chunk in gz.chunks(7) {
+            verifier.on_chunk(chunk);
+        }
+        let (header, sha) = verifier.finish().expect("valid gzip + VALKEY081");
+        assert_eq!(header.to_string(), "VALKEY081");
+        assert_eq!(sha, expected_sha);
+
+        // Truncated gzip must fail verification at EOF.
+        let mut truncated = RdbStreamVerifier::new();
+        truncated.on_chunk(&gz[..gz.len() - 4]);
+        assert!(truncated.finish().is_err(), "truncated gzip must fail");
+
+        // Corrupted CRC trailer must fail verification.
+        let mut bad_crc = gz.clone();
+        let last = bad_crc.len() - 1;
+        bad_crc[last] ^= 0xff;
+        let mut corrupt = RdbStreamVerifier::new();
+        corrupt.on_chunk(&bad_crc);
+        assert!(corrupt.finish().is_err(), "corrupted gzip must fail");
+
+        // Valid gzip wrapping non-RDB bytes must fail header validation.
+        let mut bad_enc = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
+        bad_enc.write_all(b"NOTANRDB0011\xfa").expect("write");
+        let bad_gz = bad_enc.finish().expect("finish");
+        let mut bad_hdr = RdbStreamVerifier::new();
+        bad_hdr.on_chunk(&bad_gz);
+        assert!(bad_hdr.finish().is_err(), "invalid RDB magic must fail");
     }
 
     fn docker() -> Arc<Docker> {
@@ -1573,6 +2107,7 @@ mod docker_tests {
                 password: "redis-secret".to_string(),
                 s3: unreachable_s3(),
                 backup_uuid: "b-2".to_string(),
+                flavor: RespEngineFlavor::Redis,
             },
             &CancellationToken::new(),
         )

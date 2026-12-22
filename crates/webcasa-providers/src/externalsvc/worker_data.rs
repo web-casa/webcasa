@@ -796,6 +796,28 @@ pub(crate) struct StreamedHelper<'a> {
     pub(crate) sensitive: SensitiveValues<'a>,
 }
 
+/// Observer fed every stdout chunk of [`stream_helper_to_s3_verified`] in
+/// a single streaming pass (for hashing and integrity verification without
+/// re-downloading the finished S3 object).
+pub(crate) trait StreamObserver {
+    type Output;
+
+    fn on_chunk(&mut self, bytes: &[u8]);
+    fn finish(self) -> Result<Self::Output, String>;
+}
+
+struct NoopObserver;
+
+impl StreamObserver for NoopObserver {
+    type Output = ();
+
+    fn on_chunk(&mut self, _bytes: &[u8]) {}
+
+    fn finish(self) -> Result<(), String> {
+        Ok(())
+    }
+}
+
 /// Run `helper` on the service network, bounded in memory and processes,
 /// and stream its stdout into `key` one part at a time. The helper is
 /// removed and an unfinished upload aborted on every path, including a
@@ -806,6 +828,22 @@ pub(crate) async fn stream_helper_to_s3(
     destination: &WorkerS3Destination,
     key: &str,
 ) -> Result<u64, WorkerDataError> {
+    let (size, ()) =
+        stream_helper_to_s3_verified(docker, helper, destination, key, NoopObserver).await?;
+    Ok(size)
+}
+
+/// Same as [`stream_helper_to_s3`], feeding every stdout chunk to `observer`
+/// and running [`StreamObserver::finish`] before completing the S3 object.
+/// If verification fails, the multipart upload is aborted so corrupt data is
+/// never finalized in S3.
+pub(crate) async fn stream_helper_to_s3_verified<O: StreamObserver>(
+    docker: Arc<Docker>,
+    helper: StreamedHelper<'_>,
+    destination: &WorkerS3Destination,
+    key: &str,
+    mut observer: O,
+) -> Result<(u64, O::Output), WorkerDataError> {
     let StreamedHelper {
         service,
         container,
@@ -910,6 +948,7 @@ pub(crate) async fn stream_helper_to_s3(
         while let Some(frame) = output.next().await {
             match frame {
                 Ok(bollard::container::LogOutput::StdOut { message }) => {
+                    observer.on_chunk(&message);
                     upload.write(&message).await?;
                 }
                 Ok(bollard::container::LogOutput::StdErr { message }) => {
@@ -970,6 +1009,18 @@ pub(crate) async fn stream_helper_to_s3(
         upload.abort().await;
         return Err(WorkerDataError::EmptyDump { service, tool });
     }
+    let observed = match observer.finish() {
+        Ok(value) => value,
+        Err(reason) => {
+            upload.abort().await;
+            return Err(WorkerDataError::Upload {
+                service,
+                bucket: destination.bucket.clone(),
+                key: key.to_string(),
+                reason,
+            });
+        }
+    };
     let size = upload.finish().await?;
     info!(
         service = %service,
@@ -978,7 +1029,7 @@ pub(crate) async fn stream_helper_to_s3(
         size_bytes = size,
         "Worker service dump uploaded"
     );
-    Ok(size)
+    Ok((size, observed))
 }
 
 #[cfg(test)]

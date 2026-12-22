@@ -41,9 +41,98 @@ use webcasa_providers_core::query::{
 };
 use tracing::{debug, error};
 
-/// Redis data source implementation
+use crate::redis::RespEngineFlavor;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct RedactedRespTarget {
+    host: String,
+    port: String,
+    db: Option<String>,
+}
+
+/// Extract non-sensitive `(host, port, db)` fields from a Redis/Valkey URL for
+/// structured logging without ever exposing credentials or query strings.
+fn describe_resp_target(url: &str) -> RedactedRespTarget {
+    let without_scheme = url
+        .split_once("://")
+        .map(|(_, rest)| rest)
+        .unwrap_or(url);
+    let (authority_and_path, _) = without_scheme
+        .split_once('?')
+        .unwrap_or((without_scheme, ""));
+    let (authority_and_path, _) = authority_and_path
+        .split_once('#')
+        .unwrap_or((authority_and_path, ""));
+    let (authority, path) = match authority_and_path.split_once('/') {
+        Some((auth, path)) => (auth, Some(path)),
+        None => (authority_and_path, None),
+    };
+    let host_port = authority
+        .rsplit_once('@')
+        .map(|(_, hp)| hp)
+        .unwrap_or(authority);
+    let (host, port) = if let Some(bracket_end) = host_port.find(']') {
+        let host = &host_port[..=bracket_end];
+        let port = host_port[bracket_end + 1..]
+            .strip_prefix(':')
+            .filter(|p| !p.is_empty())
+            .unwrap_or("6379");
+        (host, port)
+    } else if let Some((h, p)) = host_port.rsplit_once(':') {
+        (h, if p.is_empty() { "6379" } else { p })
+    } else {
+        (host_port, "6379")
+    };
+    let db = path
+        .map(str::trim)
+        .filter(|p| !p.is_empty())
+        .map(ToString::to_string);
+    RedactedRespTarget {
+        host: if host.is_empty() {
+            "unknown".to_string()
+        } else {
+            host.to_string()
+        },
+        port: port.to_string(),
+        db,
+    }
+}
+
+/// Remove the raw URL and any embedded credential substrings from an error
+/// returned by the `redis` crate before logging or surfacing it.
+fn sanitize_resp_error(message: &str, url: &str) -> String {
+    let mut sanitized = message.replace(url, "***");
+    if let Some((_, rest)) = url.split_once("://") {
+        let authority = rest.split(['/', '?', '#']).next().unwrap_or(rest);
+        if let Some((userinfo, _)) = authority.rsplit_once('@') {
+            if !userinfo.is_empty() {
+                sanitized = sanitized.replace(userinfo, "***");
+            }
+            if let Some((_, raw_password)) = userinfo.split_once(':') {
+                if !raw_password.is_empty() {
+                    sanitized = sanitized.replace(raw_password, "***");
+                    if let Ok(decoded) = urlencoding::decode(raw_password) {
+                        if !decoded.is_empty() {
+                            sanitized = sanitized.replace(decoded.as_ref(), "***");
+                        }
+                    }
+                }
+            } else if !userinfo.is_empty() {
+                if let Ok(decoded) = urlencoding::decode(userinfo) {
+                    if !decoded.is_empty() {
+                        sanitized = sanitized.replace(decoded.as_ref(), "***");
+                    }
+                }
+            }
+        }
+    }
+    sanitized
+}
+
+/// Redis-compatible data source implementation (Redis and Valkey).
 pub struct RedisSource {
     connection: ConnectionManager,
+    flavor: RespEngineFlavor,
 }
 
 /// Bounds the work performed by the atomic SSCAN/HSCAN admission scripts so a
@@ -390,21 +479,60 @@ return {1, estimated, has_more, values}
     ///
     /// * `url` - Redis connection URL (e.g., "redis://localhost:6379")
     pub async fn new(url: &str) -> Result<Self> {
-        debug!("Creating Redis source for URL: {}", url);
+        Self::new_with_flavor(url, RespEngineFlavor::Redis).await
+    }
+
+    /// Create a new RESP data source with an explicit flavor (`Redis` or `Valkey`).
+    pub async fn new_with_flavor(url: &str, flavor: RespEngineFlavor) -> Result<Self> {
+        let target = describe_resp_target(url);
+        debug!(
+            flavor = flavor.engine_name(),
+            host = %target.host,
+            port = %target.port,
+            db = ?target.db,
+            "Creating RESP data source"
+        );
 
         let client = redis::Client::open(url).map_err(|e| {
-            error!("Failed to create Redis client: {}", e);
-            DataError::ConnectionFailed(format!("Failed to create Redis client: {}", e))
+            let safe_err = sanitize_resp_error(&e.to_string(), url);
+            error!(
+                flavor = flavor.engine_name(),
+                host = %target.host,
+                port = %target.port,
+                error = %safe_err,
+                "Failed to create RESP client"
+            );
+            DataError::ConnectionFailed(format!(
+                "Failed to create {} client: {}",
+                flavor.display_name(),
+                safe_err
+            ))
         })?;
 
         let connection = ConnectionManager::new(client).await.map_err(|e| {
-            error!("Failed to connect to Redis: {}", e);
-            DataError::ConnectionFailed(format!("Failed to connect to Redis: {}", e))
+            let safe_err = sanitize_resp_error(&e.to_string(), url);
+            error!(
+                flavor = flavor.engine_name(),
+                host = %target.host,
+                port = %target.port,
+                error = %safe_err,
+                "Failed to connect to RESP server"
+            );
+            DataError::ConnectionFailed(format!(
+                "Failed to connect to {}: {}",
+                flavor.display_name(),
+                safe_err
+            ))
         })?;
 
-        debug!("Redis client created successfully");
+        debug!(
+            flavor = flavor.engine_name(),
+            host = %target.host,
+            port = %target.port,
+            "RESP client created successfully"
+        );
 
-        Ok(Self { connection })
+        Ok(Self { connection, flavor })
     }
 
     /// Get connection to a specific Redis database
@@ -824,7 +952,7 @@ return {1, estimated, has_more, values}
 #[async_trait]
 impl DataSource for RedisSource {
     fn source_type(&self) -> &'static str {
-        "redis"
+        self.flavor.engine_name()
     }
 
     fn capabilities(&self) -> Vec<Capability> {
@@ -1169,8 +1297,7 @@ mod tests {
 
     use super::*;
     use webcasa_providers_core::query::QueryBudget;
-    use temps_test_containers::TestContainerExt;
-    use testcontainers::{core::WaitFor, runners::AsyncRunner, GenericImage};
+    use testcontainers::{core::WaitFor, runners::AsyncRunner, GenericImage, ImageExt};
 
     fn container_runtime_unavailable(error: &str) -> bool {
         let message = error.to_ascii_lowercase();
@@ -1189,7 +1316,30 @@ mod tests {
 
     #[test]
     fn test_source_type() {
-        assert_eq!("redis", "redis");
+        assert_eq!(RespEngineFlavor::Redis.engine_name(), "redis");
+        assert_eq!(RespEngineFlavor::Valkey.engine_name(), "valkey");
+    }
+
+    #[test]
+    fn redact_resp_url_never_leaks_credentials_or_raw_url() {
+        let secret_url = "rediss://admin:s3cr3t%21pass@valkey-prod.internal:6380/2?insecure=true";
+        let target = describe_resp_target(secret_url);
+        assert_eq!(target.host, "valkey-prod.internal");
+        assert_eq!(target.port, "6380");
+        assert_eq!(target.db.as_deref(), Some("2"));
+
+        let ipv6_url = "redis://:my-secret-pw@[::1]:16379/0";
+        let ipv6 = describe_resp_target(ipv6_url);
+        assert_eq!(ipv6.host, "[::1]");
+        assert_eq!(ipv6.port, "16379");
+        assert_eq!(ipv6.db.as_deref(), Some("0"));
+
+        let raw_err = format!("failed opening {secret_url} (password s3cr3t!pass / s3cr3t%21pass)");
+        let sanitized = sanitize_resp_error(&raw_err, secret_url);
+        assert!(!sanitized.contains("s3cr3t!pass"), "{sanitized}");
+        assert!(!sanitized.contains("s3cr3t%21pass"), "{sanitized}");
+        assert!(!sanitized.contains(secret_url), "{sanitized}");
+        assert!(sanitized.contains("***"), "{sanitized}");
     }
 
     #[test]
@@ -1243,7 +1393,7 @@ mod tests {
         let container = match GenericImage::new("redis", "7-alpine")
             .with_exposed_port(6379_u16.into())
             .with_wait_for(WaitFor::message_on_stdout("Ready to accept connections"))
-            .with_test_labels()
+            .with_label("org.webcasa.test", "true")
             .start()
             .await
         {

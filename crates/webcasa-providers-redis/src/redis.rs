@@ -167,10 +167,12 @@ const MIN_PASSWORD_LENGTH: usize = 8;
 /// Guard operation for a recreate that applies changed overrides.
 const ENV_OVERRIDES_OPERATION: &str = "applying its environment overrides";
 
-/// Environment of a Redis container: the password, then the operator's
-/// overrides (which never name a `REDIS*` variable: the policy refuses them).
-fn redis_container_env(config: &RedisConfig, password: &str) -> Vec<String> {
-    let mut env = vec![format!("REDIS_PASSWORD={}", password)];
+fn resp_container_env(
+    flavor: RespEngineFlavor,
+    config: &RedisConfig,
+    password: &str,
+) -> Vec<String> {
+    let mut env = vec![format!("{}={}", flavor.password_env_var(), password)];
     crate::env_overrides::apply_to_container_env(&mut env, &config.env_overrides);
     env
 }
@@ -292,16 +294,25 @@ fn is_dragonfly_image(image: &str) -> bool {
 /// The single source of this command, on the control plane and on workers.
 /// `appendonly` keeps what each of those already asks of a real Redis.
 pub fn redis_container_command(image: &str, password: &str, appendonly: bool) -> Vec<String> {
-    let mut command = if is_dragonfly_image(image) {
+    resp_container_command(RespEngineFlavor::Redis, image, password, appendonly)
+}
+
+pub fn resp_container_command(
+    flavor: RespEngineFlavor,
+    image: &str,
+    password: &str,
+    appendonly: bool,
+) -> Vec<String> {
+    let mut command = if flavor == RespEngineFlavor::Redis && is_dragonfly_image(image) {
         vec!["dragonfly".to_string(), "--logtostderr".to_string()]
     } else if appendonly {
         vec![
-            "redis-server".to_string(),
+            flavor.server_binary().to_string(),
             "--appendonly".to_string(),
             "yes".to_string(),
         ]
     } else {
-        vec!["redis-server".to_string()]
+        vec![flavor.server_binary().to_string()]
     };
 
     if !password.is_empty() {
@@ -315,6 +326,7 @@ use super::port_util::{find_available_port, find_available_port_async, is_port_c
 
 pub struct RedisService {
     name: std::sync::RwLock<String>,
+    flavor: RespEngineFlavor,
     config: Arc<RwLock<Option<RedisConfig>>>,
     /// Resource limits captured at init time, applied to recreate paths
     /// (start, upgrade) so the container keeps the same constraints.
@@ -339,12 +351,21 @@ impl RedisService {
     }
 
     pub fn new(name: String, docker: Arc<Docker>) -> Self {
+        Self::new_with_flavor(name, docker, RespEngineFlavor::Redis)
+    }
+
+    pub fn new_with_flavor(name: String, docker: Arc<Docker>, flavor: RespEngineFlavor) -> Self {
         Self {
             name: std::sync::RwLock::new(name),
+            flavor,
             config: Arc::new(RwLock::new(None)),
             resource_limits: Arc::new(RwLock::new(ServiceResourceLimits::default())),
             docker,
         }
+    }
+
+    pub fn flavor(&self) -> RespEngineFlavor {
+        self.flavor
     }
 
     /// The instance name this engine currently works under: the service name
@@ -437,7 +458,7 @@ impl RedisService {
     /// callers reasoning about the container should ask rather than re-derive
     /// `redis-{name}` themselves. See `externalsvc::naming`.
     pub fn get_container_name(&self) -> String {
-        redis_container_name(&self.instance_name())
+        self.flavor.container_name(&self.instance_name())
     }
 
     /// The container this service actually runs in: the imported container's
@@ -706,7 +727,7 @@ impl RedisService {
         super::recreate_guard::ReplacementStorage {
             data_dir: "/data".to_string(),
             mounts: vec![super::recreate_guard::PlannedMount {
-                volume: format!("redis_data_{}", self.instance_name()),
+                volume: self.flavor.volume_name(&self.instance_name()),
                 target: "/data".to_string(),
             }],
         }
@@ -729,16 +750,16 @@ impl RedisService {
         let (overrides_label_key, overrides_label_value) =
             crate::env_overrides::container_label(&config.env_overrides);
         let container_labels = HashMap::from([
-            (service_label_key.as_str(), "redis"),
+            (service_label_key.as_str(), self.flavor.engine_name()),
             (name_label_key.as_str(), instance_name.as_str()),
             (overrides_label_key.as_str(), overrides_label_value.as_str()),
         ]);
 
-        let env_vars = redis_container_env(config, password);
+        let env_vars = resp_container_env(self.flavor, config, password);
 
-        let redis_cmd = redis_container_command(&config.docker_image, password, true);
+        let redis_cmd = resp_container_command(self.flavor, &config.docker_image, password, true);
 
-        let volume_name = format!("redis_data_{}", self.instance_name());
+        let volume_name = self.flavor.volume_name(&self.instance_name());
         let mut host_config = bollard::models::HostConfig {
             port_bindings: Some(crate::utils::local_port_binding("6379/tcp", &config.port)),
             mounts: Some(vec![bollard::models::Mount {
@@ -794,7 +815,7 @@ impl RedisService {
                     docker,
                     webcasa_providers_core::externalsvc::recreate_guard::ManagedEngine::Redis,
                     &container_name,
-                    "redis-cli ping",
+                    self.flavor.healthcheck_cmd(),
                 )
                 .await,
             ),
@@ -1402,6 +1423,11 @@ impl RedisService {
     }
 
     fn get_redis_config(&self, service_config: ServiceConfig) -> Result<RedisConfig> {
+        let docker_image_missing = service_config
+            .parameters
+            .get("docker_image")
+            .and_then(serde_json::Value::as_str)
+            .is_none_or(|v| v.trim().is_empty());
         // Parse input config and transform to runtime config
         let input_config: RedisInputConfig = serde_json::from_value(service_config.parameters)
             .map_err(|e| {
@@ -1417,7 +1443,10 @@ impl RedisService {
             input_config.password.is_some()
         );
 
-        let redis_config = RedisConfig::from(input_config);
+        let mut redis_config = RedisConfig::from(input_config);
+        if docker_image_missing {
+            redis_config.docker_image = self.flavor.default_image().to_string();
+        }
 
         debug!(
             "get_redis_config - resulting config: port={}, password_len={}",
@@ -1446,7 +1475,9 @@ impl RedisService {
             host: string_parameter("host").unwrap_or_else(default_host),
             port: string_parameter("port").unwrap_or_else(|| "6379".to_string()),
             password: string_parameter("password").unwrap_or_default(),
-            docker_image: string_parameter("docker_image").unwrap_or_else(default_docker_image),
+            docker_image: string_parameter("docker_image")
+                .filter(|v| !v.trim().is_empty())
+                .unwrap_or_else(|| self.flavor.default_image().to_string()),
             container_name: string_parameter("container_name").filter(|value| !value.is_empty()),
             env_overrides: crate::env_overrides::from_parameters(&parameters),
         })
@@ -1495,14 +1526,10 @@ impl RedisService {
         // fsync() the output file, which fail on /dev/stdout (exit code 1).
         // Instead, write to a temp file and cat it to stdout for WAL-G to
         // capture the stream.
-        let stream_create_cmd = if redis_password.is_empty() {
-            "redis-cli --rdb /tmp/redis_backup.rdb && cat /tmp/redis_backup.rdb".to_string()
-        } else {
-            format!(
-                "redis-cli -a '{}' --rdb /tmp/redis_backup.rdb && cat /tmp/redis_backup.rdb",
-                redis_password
-            )
-        };
+        let cli = self.flavor.cli_binary();
+        let stream_create_cmd = format!(
+            "{cli} --rdb /tmp/redis_backup.rdb && cat /tmp/redis_backup.rdb"
+        );
 
         let mut walg_env: Vec<String> = vec![
             format!("WALG_S3_PREFIX={}", walg_s3_prefix),
@@ -1516,6 +1543,7 @@ impl RedisService {
                 serde_json::json!({ "temps_backup_id": backup_id })
             ),
         ];
+        walg_env.extend(self.flavor.auth_env(&redis_password));
         // Absent unless this source holds a temporary (STS-style)
         // credential, so a long-lived one produces the exact environment
         // it always did.
@@ -1606,14 +1634,21 @@ impl RedisService {
         // 3. Write a manifest that points to our base RDB only (no incremental files)
         //
         // This way Redis loads our restored data through its normal AOF loading path.
-        let restore_script = concat!(
-            "wal-g backup-fetch LATEST 2>&1 && ",
-            "rm -rf /data/appendonlydir && ",
-            "mkdir -p /data/appendonlydir && ",
-            "cp /data/dump.rdb /data/appendonlydir/appendonly.aof.1.base.rdb && ",
-            "printf 'file appendonly.aof.1.base.rdb seq 1 type b\\n' > /data/appendonlydir/appendonly.aof.manifest && ",
-            "chown -R redis:redis /data/appendonlydir && ",
-            "echo 'Restore helper completed successfully'"
+        let restore_script = format!(
+            "wal-g backup-fetch LATEST 2>&1 && \
+             rm -rf /data/appendonlydir && \
+             mkdir -p /data/appendonlydir && \
+             cp /data/dump.rdb /data/appendonlydir/appendonly.aof.1.base.rdb && \
+             {} \
+             chown -R {} /data/appendonlydir && \
+             echo 'Restore helper completed successfully'",
+            match self.flavor {
+                RespEngineFlavor::Redis =>
+                    "printf 'file appendonly.aof.1.base.rdb seq 1 type b\\n' > /data/appendonlydir/appendonly.aof.manifest &&",
+                RespEngineFlavor::Valkey =>
+                    ": > /data/appendonlydir/appendonly.aof.1.incr.aof && printf 'file appendonly.aof.1.base.rdb seq 1 type b\\nfile appendonly.aof.1.incr.aof seq 1 type i\\n' > /data/appendonlydir/appendonly.aof.manifest &&",
+            },
+            self.flavor.owner(),
         );
 
         // Join the same app network the original Redis container uses (see
@@ -1818,17 +1853,38 @@ impl RedisService {
         service_config: ServiceConfig,
         gate: &dyn super::RestoreGate,
     ) -> Result<()> {
-        info!("Starting Redis restore from S3: {}", backup_location);
+        info!(
+            "Starting {} restore from S3: {}",
+            self.flavor.display_name(),
+            backup_location
+        );
         let keep_target_bookkeeping = restore_swap::keeps_target_bookkeeping(&service_config);
-        // The running server's password, as stored; never a generated one.
-        let password = self.get_redis_probe_config(service_config)?.password;
+        let source_engine = restore_swap::restore_source_engine(&service_config);
+        // The running server's password and container name, as stored; never a
+        // generated password or a discarded imported container name.
+        let probe_config = self.get_redis_probe_config(service_config)?;
+        let password = probe_config.password;
+        let container_override = probe_config
+            .container_name
+            .filter(|name| !name.trim().is_empty());
 
         match classify_redis_backup_location(backup_location) {
             RedisBackupLocationKind::Walg => {
+                if self.flavor == RespEngineFlavor::Valkey {
+                    return Err(EngineError::invalid_input(
+                        self.instance_name(),
+                        format!(
+                            "Valkey backup location '{backup_location}' uses a WAL-G prefix; \
+                             only .rdb.gz snapshots are supported for Valkey"
+                        ),
+                    ));
+                }
                 self.restore_from_walg(
                     s3_credentials,
                     backup_location,
+                    container_override.as_deref(),
                     &password,
+                    source_engine.as_deref(),
                     keep_target_bookkeeping,
                     gate,
                 )
@@ -1840,7 +1896,9 @@ impl RedisService {
                     backup_location,
                     s3_source,
                     gate,
+                    container_override.as_deref(),
                     &password,
+                    source_engine.as_deref(),
                     keep_target_bookkeeping,
                 )
                 .await
@@ -1848,16 +1906,21 @@ impl RedisService {
             RedisBackupLocationKind::Unsupported => Err(EngineError::invalid_input(
                 self.instance_name(),
                 format!(
-                    "Redis backup location '{backup_location}' is neither a WAL-G prefix nor a \
-                     .rdb.gz object"
+                    "{} backup location '{backup_location}' is neither a WAL-G prefix nor a \
+                     .rdb.gz object",
+                    self.flavor.display_name()
                 ),
             )),
         }
     }
 
-    /// The container a restore writes to: the live one of the loaded
+    /// The container a restore writes to: the explicit imported container name
+    /// when passed in `service_config`, else the live one of the loaded
     /// configuration, else the managed name.
-    async fn restore_container_name(&self) -> String {
+    async fn restore_container_name(&self, configured: Option<&str>) -> String {
+        if let Some(name) = configured.map(str::trim).filter(|name| !name.is_empty()) {
+            return name.to_string();
+        }
         self.config
             .read()
             .await
@@ -1869,22 +1932,29 @@ impl RedisService {
     /// Restore in place from a WAL-G stream backup stored in S3: the
     /// snapshot is fetched beside the data and swapped in (see
     /// `restore_swap`), on the control plane and on a worker alike.
+    #[allow(clippy::too_many_arguments, reason = "internal restore dispatch helper")]
     async fn restore_from_walg(
         &self,
         s3_credentials: &super::S3Credentials,
         walg_s3_prefix: &str,
+        container_override: Option<&str>,
         password: &str,
+        source_engine: Option<&str>,
         keep_target_bookkeeping: bool,
         gate: &dyn super::RestoreGate,
     ) -> Result<()> {
-        let container_name = self.restore_container_name().await;
+        let container_name = self.restore_container_name(container_override).await;
         info!(
-            "Restoring Redis from WAL-G backup (prefix: {}) in container '{}'",
-            walg_s3_prefix, container_name
+            "Restoring {} from WAL-G backup (prefix: {}) in container '{}'",
+            self.flavor.display_name(),
+            walg_s3_prefix,
+            container_name
         );
         self.restore_swapped(restore_swap::SwapRestore {
+            flavor: self.flavor,
             container: &container_name,
             password,
+            source_engine,
             keep_target_bookkeeping,
             stage: restore_swap::Stage::Walg {
                 prefix: walg_s3_prefix,
@@ -1906,19 +1976,27 @@ impl RedisService {
     /// `gate` lets a cancelled restore stop while the snapshot downloads:
     /// the download checks it between chunks, and it is checked again after
     /// decompression, before the container is stopped or written.
+    #[allow(clippy::too_many_arguments, reason = "internal restore dispatch helper")]
     async fn restore_from_legacy(
         &self,
         s3_client: &aws_sdk_s3::Client,
         backup_location: &str,
         s3_source: &webcasa_entities::s3_sources::Model,
         gate: &dyn super::RestoreGate,
+        container_override: Option<&str>,
         password: &str,
+        source_engine: Option<&str>,
         keep_target_bookkeeping: bool,
     ) -> Result<()> {
-        info!("Restoring Redis from rdb.gz backup: {}", backup_location);
+        info!(
+            "Restoring {} from rdb.gz backup: {}",
+            self.flavor.display_name(),
+            backup_location
+        );
+        let container_name = self.restore_container_name(container_override).await;
         let cancelled = || {
             EngineError::from(super::RestoreCancelled {
-                target: self.get_container_name(),
+                target: container_name.clone(),
             })
         };
         if gate.is_cancelled() {
@@ -1928,8 +2006,10 @@ impl RedisService {
             EngineError::failed(
                 self.instance_name(),
                 format!(
-                    "Failed to create a temp dir to stage Redis backup {}: {}",
-                    backup_location, e
+                    "Failed to create a temp dir to stage {} backup {}: {}",
+                    self.flavor.display_name(),
+                    backup_location,
+                    e
                 ),
             )
         })?;
@@ -1946,7 +2026,7 @@ impl RedisService {
         super::restore_staging::gunzip_file(
             &gz_host_path,
             &rdb_host_path,
-            &format!("Redis backup {}", backup_location),
+            &format!("{} backup {}", self.flavor.display_name(), backup_location),
         )
         .await?;
         let _ = tokio::fs::remove_file(&gz_host_path).await;
@@ -1955,10 +2035,11 @@ impl RedisService {
         if gate.is_cancelled() {
             return Err(cancelled());
         }
-        let container_name = self.restore_container_name().await;
         self.restore_swapped(restore_swap::SwapRestore {
+            flavor: self.flavor,
             container: &container_name,
             password,
+            source_engine,
             keep_target_bookkeeping,
             stage: restore_swap::Stage::Rdb {
                 host_path: &rdb_host_path,
@@ -1966,7 +2047,10 @@ impl RedisService {
             gate,
         })
         .await?;
-        info!("Redis rdb.gz restore completed successfully");
+        info!(
+            "{} rdb.gz restore completed successfully",
+            self.flavor.display_name()
+        );
         Ok(())
     }
 
@@ -2034,6 +2118,14 @@ impl RedisService {
         use sea_orm::*;
         use std::io::Write;
 
+        if self.flavor == RespEngineFlavor::Valkey {
+            return Err(EngineError::failed(
+                self.instance_name(),
+                "Valkey legacy .tar backups are not supported because they cannot be restored; \
+                 use the control-plane S3 RDB backup engine (dump.rdb.gz) instead",
+            ));
+        }
+
         info!("Starting Redis backup to S3 via legacy BGSAVE");
 
         let backup_record = webcasa_entities::external_service_backups::Entity::insert(
@@ -2045,7 +2137,7 @@ impl RedisService {
                 started_at: Set(Utc::now()),
                 s3_location: Set("".to_string()),
                 metadata: Set(serde_json::json!({
-                    "service_type": "redis",
+                    "service_type": self.flavor.engine_name(),
                     "service_name": self.instance_name(),
                     "backup_tool": "bgsave",
                 })),
@@ -2072,7 +2164,7 @@ impl RedisService {
             .create_exec(
                 &container_name,
                 bollard::exec::CreateExecOptions {
-                    cmd: Some(vec!["redis-cli", "BGSAVE"]),
+                    cmd: Some(vec![self.flavor.cli_binary(), "BGSAVE"]),
                     attach_stdout: Some(true),
                     attach_stderr: Some(true),
                     ..Default::default()
@@ -2276,8 +2368,8 @@ impl ExternalService for RedisService {
 
     fn docker_resource_names(&self) -> Option<super::DockerResourceNames> {
         Some(super::DockerResourceNames {
-            containers: vec![redis_container_name(&self.instance_name())],
-            volumes: redis_volume_names(&self.instance_name()).to_vec(),
+            containers: vec![self.flavor.container_name(&self.instance_name())],
+            volumes: vec![self.flavor.volume_name(&self.instance_name())],
         })
     }
 
@@ -2482,7 +2574,7 @@ impl ExternalService for RedisService {
     }
 
     fn get_type(&self) -> ServiceType {
-        ServiceType::Redis
+        self.flavor.service_type()
     }
 
     fn get_name(&self) -> String {
@@ -2774,7 +2866,7 @@ impl ExternalService for RedisService {
 
         // Then remove container and volume if Docker is available
         let container_name = self.get_container_name();
-        let [volume_name] = redis_volume_names(&self.instance_name());
+        let volume_name = self.flavor.volume_name(&self.instance_name());
 
         info!(
             "Removing Redis container and volume for {}",
@@ -2905,6 +2997,14 @@ impl ExternalService for RedisService {
         use chrono::Utc;
         use sea_orm::*;
 
+        if self.flavor == RespEngineFlavor::Valkey {
+            return Err(EngineError::failed(
+                self.instance_name(),
+                "Valkey legacy .tar backups are not supported because they cannot be restored; \
+                 use the control-plane S3 RDB backup engine (dump.rdb.gz) instead",
+            ));
+        }
+
         let redis_config = self.get_redis_config(service_config.clone())?;
         let container_name = self.get_live_container_name(&redis_config);
 
@@ -2925,10 +3025,13 @@ impl ExternalService for RedisService {
                 .await;
         }
 
-        info!("Starting Redis backup to S3 via WAL-G");
+        info!(
+            "Starting {} backup to S3 via WAL-G",
+            self.flavor.display_name()
+        );
 
         let metadata = serde_json::json!({
-            "service_type": "redis",
+            "service_type": self.flavor.engine_name(),
             "service_name": self.instance_name(),
             "backup_tool": "wal-g",
         });
@@ -3089,6 +3192,19 @@ impl ExternalService for RedisService {
                 ctx.backup_location)));
         }
 
+        if backup_location_kind == RedisBackupLocationKind::Walg
+            && self.flavor == RespEngineFlavor::Valkey
+        {
+            return Err(EngineError::failed(
+                self.instance_name(),
+                format!(
+                    "Valkey backup location '{}' uses a WAL-G prefix; only .rdb.gz snapshots are supported for Valkey",
+                    ctx.backup_location
+                ),
+            ));
+        }
+
+        let source_engine = restore_swap::restore_source_engine(&ctx.source_config);
         // Parse the source config and apply parameter overrides.
         let mut new_redis_config = self.get_redis_config(ctx.source_config)?;
 
@@ -3131,7 +3247,11 @@ impl ExternalService for RedisService {
         // so the derived `redis-{name}` naming takes effect.
         new_redis_config.container_name = None;
 
-        let new_service = RedisService::new(new_service_name.clone(), self.docker.clone());
+        let new_service = RedisService::new_with_flavor(
+            new_service_name.clone(),
+            self.docker.clone(),
+            self.flavor,
+        );
         let password = new_redis_config.password.clone();
         let resource_limits = crate::externalsvc::ServiceResourceLimits::default();
 
@@ -3159,7 +3279,9 @@ impl ExternalService for RedisService {
                     ctx.backup_location,
                     ctx.s3_source,
                     ctx.gate,
+                    None,
                     &new_redis_config.password,
+                    source_engine.as_deref(),
                     false,
                 )
                 .await
@@ -3351,11 +3473,8 @@ impl ExternalService for RedisService {
     }
 
     fn get_default_docker_image(&self) -> (String, String) {
-        // Return (image_name, version)
-        (
-            DEFAULT_REDIS_REPOSITORY.to_string(),
-            DEFAULT_REDIS_TAG.to_string(),
-        )
+        let (repo, tag) = self.flavor.default_repository_and_tag();
+        (repo.to_string(), tag.to_string())
     }
 
     async fn get_current_docker_image(&self) -> Result<(String, String)> {
@@ -3629,6 +3748,9 @@ impl ExternalService for RedisService {
 
 /// Importing data from an external Redis server (see `crate::data_import`).
 mod data_import;
+/// Flavor parameterization and RDB header/version compatibility validation.
+pub mod flavor;
+pub use flavor::*;
 /// The in-place restore both planes run.
 pub mod restore_swap;
 
@@ -3945,7 +4067,9 @@ mod tests {
                 "external_services/redis/cache/backup.rdb.gz",
                 &s3_source,
                 &CancelledGate,
+                None,
                 "",
+                None,
                 false,
             )
             .await
@@ -4089,6 +4213,209 @@ mod tests {
                 RedisBackupLocationKind::Unsupported
             );
         }
+    }
+
+    #[test]
+    fn test_valkey_flavor_resources() {
+        let docker = Arc::new(
+            Docker::connect_with_http("http://127.0.0.1:1", 1, bollard::API_DEFAULT_VERSION)
+                .expect("http docker client"),
+        );
+        let svc = RedisService::new_with_flavor(
+            "cache".to_string(),
+            docker,
+            RespEngineFlavor::Valkey,
+        );
+        assert_eq!(svc.flavor(), RespEngineFlavor::Valkey);
+        assert_eq!(svc.get_type(), ServiceType::Valkey);
+        assert_eq!(svc.get_container_name(), "valkey-cache");
+        let resources = svc
+            .docker_resource_names()
+            .expect("valkey docker resource names");
+        assert_eq!(resources.containers, vec!["valkey-cache"]);
+        assert_eq!(resources.volumes, vec!["valkey_cache_data"]);
+        assert_eq!(
+            svc.get_default_docker_image(),
+            ("valkey/valkey".to_string(), "8.1".to_string())
+        );
+    }
+
+    #[tokio::test]
+    async fn test_valkey_config_defaults_and_imported_container_name() {
+        let docker = Arc::new(
+            Docker::connect_with_http("http://127.0.0.1:1", 1, bollard::API_DEFAULT_VERSION)
+                .expect("http docker client"),
+        );
+        let svc = RedisService::new_with_flavor(
+            "cache".to_string(),
+            docker,
+            RespEngineFlavor::Valkey,
+        );
+        // Missing docker_image must default to valkey/valkey:8.1, never the Redis image.
+        let cfg = svc
+            .get_redis_config(ServiceConfig {
+                name: "cache".to_string(),
+                service_type: ServiceType::Valkey,
+                version: Some("8.1".to_string()),
+                parameters: serde_json::json!({
+                    "host": "localhost",
+                    "port": "6379",
+                    "password": "testpassword1"
+                }),
+            })
+            .expect("valkey config");
+        assert_eq!(cfg.docker_image, DEFAULT_VALKEY_IMAGE);
+
+        let probe_cfg = svc
+            .get_redis_probe_config(ServiceConfig {
+                name: "cache".to_string(),
+                service_type: ServiceType::Valkey,
+                version: None,
+                parameters: serde_json::json!({
+                    "container_name": "imported-valkey-prod",
+                    "password": "pw"
+                }),
+            })
+            .expect("valkey probe config");
+        assert_eq!(probe_cfg.docker_image, DEFAULT_VALKEY_IMAGE);
+        assert_eq!(
+            svc.restore_container_name(probe_cfg.container_name.as_deref())
+                .await,
+            "imported-valkey-prod"
+        );
+        assert_eq!(svc.restore_container_name(None).await, "valkey-cache");
+    }
+
+    #[tokio::test]
+    async fn test_valkey_backup_to_s3_refuses_legacy_tar() {
+        let docker = Arc::new(
+            Docker::connect_with_http("http://127.0.0.1:1", 1, bollard::API_DEFAULT_VERSION)
+                .expect("http docker client"),
+        );
+        let svc = RedisService::new_with_flavor(
+            "cache".to_string(),
+            docker,
+            RespEngineFlavor::Valkey,
+        );
+        let s3_cfg = aws_sdk_s3::Config::builder()
+            .behavior_version(aws_sdk_s3::config::BehaviorVersion::latest())
+            .region(aws_sdk_s3::config::Region::new("us-east-1"))
+            .endpoint_url("http://127.0.0.1:1")
+            .credentials_provider(aws_sdk_s3::config::Credentials::new(
+                "k", "s", None, None, "test",
+            ))
+            .build();
+        let s3_client = aws_sdk_s3::Client::from_conf(s3_cfg);
+        let now = chrono::Utc::now();
+        let backup = webcasa_entities::backups::Model {
+            id: 1,
+            name: "b".to_string(),
+            backup_id: "u-1".to_string(),
+            schedule_id: None,
+            backup_type: "manual".to_string(),
+            state: "running".to_string(),
+            started_at: now,
+            finished_at: None,
+            size_bytes: None,
+            file_count: None,
+            s3_source_id: 1,
+            s3_location: String::new(),
+            error_message: None,
+            metadata: "{}".to_string(),
+            checksum: None,
+            compression_type: "none".to_string(),
+            created_by: 0,
+            expires_at: None,
+            tags: "[]".to_string(),
+            schedule_run_id: None,
+        };
+        let s3_source = webcasa_entities::s3_sources::Model {
+            id: 1,
+            name: "s".to_string(),
+            bucket_name: "b".to_string(),
+            region: "us-east-1".to_string(),
+            endpoint: None,
+            bucket_path: String::new(),
+            access_key_id: "a".to_string(),
+            secret_key: "s".to_string(),
+            session_token: None,
+            credentials_expire_at: None,
+            force_path_style: Some(true),
+            is_default: false,
+            managed_by_cloud: false,
+            lifecycle_reconcile_failed_at: None,
+            lifecycle_reconcile_generation: 0,
+            worker_credentials: "scoped".to_string(),
+            created_at: now,
+            updated_at: now,
+            backing_service_id: None,
+        };
+        let ext_svc = webcasa_entities::external_services::Model {
+            id: 1,
+            name: "cache".to_string(),
+            service_type: "valkey".to_string(),
+            version: Some("8.1".to_string()),
+            status: "running".to_string(),
+            created_at: now,
+            updated_at: now,
+            slug: None,
+            config: None,
+            node_id: None,
+            topology: "standalone".to_string(),
+            error_message: None,
+            health_status: None,
+            last_health_check_at: None,
+            last_health_error: None,
+            consecutive_health_failures: 0,
+            health_metadata: None,
+            metrics_enabled: false,
+            default_backup_provisioned: false,
+            container_name: None,
+            created_by_user_id: None,
+            continuous_archive_s3_source_id: None,
+            continuous_archive_pinned_at: None,
+            workload_mode:
+                webcasa_entities::external_service_workload_mode::ServiceWorkloadMode::Legacy,
+            log_ingest_lines_per_sec: None,
+            log_ingest_kib_per_sec: None,
+            healthcheck_interval_secs: None,
+            healthcheck_start_interval_secs: None,
+            healthcheck_start_period_secs: None,
+            healthcheck_timeout_secs: None,
+            healthcheck_retries: None,
+        };
+        let db = sea_orm::MockDatabase::new(sea_orm::DatabaseBackend::Postgres).into_connection();
+        let creds = super::super::S3Credentials {
+            access_key_id: "a".to_string(),
+            secret_key: "s".to_string(),
+            session_token: None,
+            region: "us-east-1".to_string(),
+            endpoint: None,
+            bucket_name: "b".to_string(),
+            bucket_path: String::new(),
+            force_path_style: true,
+        };
+        let err = svc
+            .backup_to_s3(
+                &s3_client,
+                &creds,
+                backup,
+                &s3_source,
+                "sub",
+                "root",
+                &db,
+                &ext_svc,
+                ServiceConfig {
+                    name: "cache".to_string(),
+                    service_type: ServiceType::Valkey,
+                    version: Some("8.1".to_string()),
+                    parameters: serde_json::json!({ "password": "testpassword1" }),
+                },
+            )
+            .await
+            .expect_err("Valkey legacy .tar backup must be refused");
+        let msg = err.to_string();
+        assert!(msg.contains("Valkey") && msg.contains(".tar"), "{msg}");
     }
 
     /// `restore_capabilities` must declare in-place and new-service restore as
@@ -5467,6 +5794,7 @@ mod tests {
                     &minio.s3_source,
                     &crate::externalsvc::NoopRestoreGate,
                     password,
+                    None,
                     false,
                 )
                 .await

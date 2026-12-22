@@ -378,6 +378,11 @@ fn build_masked_templates(
             let direct = format!("rediss://:***@{h}:{port}/0");
             (Some(direct.clone()), Some(direct))
         }
+        "valkey" => {
+            let direct = format!("rediss://:***@{h}:{port}/0");
+            let verified = format!("valkeys://:***@{h}:{port}/0");
+            (Some(direct), Some(verified))
+        }
         "mariadb" | "mysql" => {
             let db = urlencoding::encode(database.unwrap_or("app"));
             let direct = format!("mysql://<USER>:***@{h}:{port}/{db}?ssl-mode=REQUIRED");
@@ -872,6 +877,17 @@ mod tests {
         assert_eq!(
             redis_direct.as_deref(),
             Some("rediss://:***@db.example.com:16379/0")
+        );
+
+        let (valkey_direct, valkey_verified) =
+            build_masked_templates("valkey", "db.example.com", Some(16380), None, None);
+        assert_eq!(
+            valkey_direct.as_deref(),
+            Some("rediss://:***@db.example.com:16380/0")
+        );
+        assert_eq!(
+            valkey_verified.as_deref(),
+            Some("valkeys://:***@db.example.com:16380/0")
         );
     }
 

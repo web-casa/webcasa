@@ -756,17 +756,16 @@ impl RestoreService {
                     ));
                 }
             }
-            ResolvedBackupEngine::Unknown { has_producer: true } => errors.push(
-                "Cannot determine which engine produced this backup (no service_type in its \
-                 metadata and its producing service is gone), so it cannot be restored safely."
-                    .into(),
-            ),
-            ResolvedBackupEngine::Unknown {
-                has_producer: false,
-            } => warnings.push(
-                "Could not determine the backup's engine from metadata — proceeding as if it matches the target."
-                    .into(),
-            ),
+            ResolvedBackupEngine::Unknown { has_producer }
+                if should_refuse_unknown_backup_engine(*has_producer, &target.service_type) =>
+            {
+                errors.push(
+                    "Cannot determine which engine produced this backup (no service_type in its \
+                     metadata or producer link), so it cannot be restored safely."
+                        .into(),
+                )
+            }
+            ResolvedBackupEngine::Unknown { .. } => {}
         }
 
         // Classify backup format. For missing locations (pre-fix DB rows),
@@ -1110,18 +1109,27 @@ impl RestoreService {
                         &mut errors,
                     );
                 }
-                "redis" => {
-                    build_redis_steps(
-                        strategy,
-                        &mode,
-                        &container_name,
-                        &resolved_location,
-                        &mut steps,
-                        &mut destructive,
-                        &mut errors,
-                    );
-                    if origin_binding.cross_service && matches!(mode, RestoreRequestMode::InPlace) {
-                        steps.push(redis_bookkeeping_step());
+                "redis" | "valkey" => {
+                    if engine_lower == "valkey" && target.topology == "cluster" {
+                        errors.push(
+                            "Valkey cluster topology restore is not yet supported.".to_string(),
+                        );
+                    } else {
+                        build_redis_steps(
+                            strategy,
+                            &mode,
+                            &container_name,
+                            &resolved_location,
+                            &mut steps,
+                            &mut destructive,
+                            &mut errors,
+                        );
+                        if worker_redis::keeps_resp_bookkeeping(&engine_lower)
+                            && origin_binding.cross_service
+                            && matches!(mode, RestoreRequestMode::InPlace)
+                        {
+                            steps.push(redis_bookkeeping_step());
+                        }
                     }
                 }
                 "mongodb" => {
@@ -1375,27 +1383,7 @@ impl RestoreService {
                 // target. Admission re-checks this under the row lock.
                 ensure_backup_restorable(&backup)?;
 
-                // Fail closed: a backup some service produced must have a
-                // known engine, otherwise the compatibility check below
-                // would be skipped. Only producer-less (control-plane)
-                // backups, which are administrators-only, may proceed
-                // without one.
-                let engine = match self.resolve_backup_engine(&backup).await? {
-                    ResolvedBackupEngine::Known(engine) => Some(engine),
-                    ResolvedBackupEngine::Unknown {
-                        has_producer: false,
-                    } => None,
-                    ResolvedBackupEngine::Unknown { has_producer: true } => {
-                        return Err(RestoreError::Validation {
-                            message: format!(
-                                "Cannot determine which engine produced backup {}: its metadata \
-                                 has no service_type and its producing service is gone. \
-                                 Refusing to restore it without an engine compatibility check.",
-                                backup.id
-                            ),
-                        });
-                    }
-                };
+                let engine = self.resolve_backup_engine(&backup).await?;
                 (
                     Some(backup.id),
                     backup.s3_location.clone(),
@@ -1420,7 +1408,7 @@ impl RestoreService {
                 (
                     None,
                     location.clone(),
-                    Some(engine.clone()),
+                    ResolvedBackupEngine::Known(engine.clone()),
                     *s3_source_id,
                     None,
                 )
@@ -1436,17 +1424,35 @@ impl RestoreService {
         worker_restore_admitted(&target, &backup_location, &mode)?;
 
         // Engine-compat guard: refuse to restore a postgres backup onto a
-        // redis target, etc.
-        if let Some(engine) = &backup_engine_hint {
-            if !engines_compatible(engine, &target.service_type) {
+        // redis target, etc. Fail closed when a producer exists (all engines)
+        // or whenever a RESP target (redis/kv/valkey) lacks an engine; legacy
+        // producerless backups for Postgres/MariaDB/MongoDB keep their path.
+        let backup_engine_hint = match backup_engine_hint {
+            ResolvedBackupEngine::Known(engine) => {
+                if !engines_compatible(&engine, &target.service_type) {
+                    return Err(RestoreError::Validation {
+                        message: format!(
+                            "Engine mismatch: backup is '{}', target service '{}' is '{}'. Restore requires matching engines.",
+                            engine, target.name, target.service_type
+                        ),
+                    });
+                }
+                Some(engine)
+            }
+            ResolvedBackupEngine::Unknown { has_producer }
+                if should_refuse_unknown_backup_engine(has_producer, &target.service_type) =>
+            {
                 return Err(RestoreError::Validation {
                     message: format!(
-                        "Engine mismatch: backup is '{}', target service '{}' is '{}'. Restore requires matching engines.",
-                        engine, target.name, target.service_type
+                        "Cannot determine which engine produced backup {}: its metadata \
+                         has no service_type and no producer engine is available. \
+                         Refusing to restore it without an engine compatibility check.",
+                        resolved_backup_id.unwrap_or_default()
                     ),
                 });
             }
-        }
+            ResolvedBackupEngine::Unknown { .. } => None,
+        };
 
         // Capabilities come from the TARGET — we're going to run the
         // restore logic on its service instance.
@@ -1888,6 +1894,14 @@ enum ResolvedBackupEngine {
     },
 }
 
+/// Refuse backups with no resolvable engine whenever a producer service exists
+/// (all engines) or when targeting a RESP engine (`redis`/`kv`/`valkey`).
+/// Legacy producerless backups for Postgres/MariaDB/MongoDB keep their
+/// existing path.
+fn should_refuse_unknown_backup_engine(has_producer: bool, target_service_type: &str) -> bool {
+    has_producer || worker_redis::keeps_resp_bookkeeping(target_service_type)
+}
+
 /// Pick a backup's engine from its metadata JSON, else from its producer
 /// links as `(engine snapshot on the link, producing service's current type)`.
 fn pick_backup_engine(
@@ -1953,6 +1967,144 @@ async fn views_with_source_backups(
             view
         })
         .collect())
+}
+
+/// Hard upper bound on companion `metadata.json` read during RESP restore
+/// compatibility validation (prevents unbounded memory allocation).
+const MAX_COMPANION_METADATA_BYTES: usize = 256 * 1024;
+
+fn is_s3_not_found(
+    err: &aws_sdk_s3::error::SdkError<aws_sdk_s3::operation::get_object::GetObjectError>,
+) -> bool {
+    err.as_service_error()
+        .is_some_and(aws_sdk_s3::operation::get_object::GetObjectError::is_no_such_key)
+        || err
+            .raw_response()
+            .is_some_and(|resp| resp.status().as_u16() == 404)
+}
+
+/// Pre-restore check against companion `metadata.json` (bounded to
+/// [`MAX_COMPANION_METADATA_BYTES`]) so incompatible Valkey/Redis RDB versions
+/// and cross-engine snapshots are rejected before entering the write phase.
+///
+/// - Non-404 S3 errors, oversized companions, and corrupt JSON fail closed.
+/// - On 404: Valkey targets fail closed unless the DB row/producer link
+///   explicitly recorded `service_type = "valkey"`; legacy Redis backups may
+///   fall back to `fallback_source_engine`.
+/// - Returns the verified source engine string to propagate into `restore_swap`.
+async fn validate_resp_rdb_metadata_compatibility(
+    s3_client: &aws_sdk_s3::Client,
+    bucket: &str,
+    backup_location: &str,
+    db_recorded_engine: Option<&str>,
+    fallback_source_engine: &str,
+    target_engine: &str,
+    target_version: Option<&str>,
+) -> Result<String, String> {
+    if !backup_location.ends_with(".rdb.gz") {
+        if target_engine.eq_ignore_ascii_case("valkey") {
+            return Err(format!(
+                "Valkey backup location '{backup_location}' is not a .rdb.gz snapshot"
+            ));
+        }
+        return Ok(db_recorded_engine
+            .unwrap_or(fallback_source_engine)
+            .to_string());
+    }
+    let metadata_key = crate::engines::v2_common::derive_metadata_key(backup_location);
+    let resp = match s3_client
+        .get_object()
+        .bucket(bucket)
+        .key(&metadata_key)
+        .send()
+        .await
+    {
+        Ok(resp) => resp,
+        Err(err) if is_s3_not_found(&err) => {
+            if target_engine.eq_ignore_ascii_case("valkey") {
+                if db_recorded_engine.is_some_and(|e| e.eq_ignore_ascii_case("valkey")) {
+                    return Ok("valkey".to_string());
+                }
+                return Err(format!(
+                    "Companion metadata '{metadata_key}' was not found and the backup record does not attribute this snapshot to Valkey (fail-closed)"
+                ));
+            }
+            return Ok(db_recorded_engine
+                .unwrap_or(fallback_source_engine)
+                .to_string());
+        }
+        Err(err) => {
+            return Err(crate::engines::v2_common::describe_sdk_error(
+                &format!("read companion metadata s3://{bucket}/{metadata_key}"),
+                &err,
+            ));
+        }
+    };
+    let mut buf = Vec::new();
+    let mut body = resp.body;
+    while let Some(chunk) = body.next().await {
+        let bytes = chunk.map_err(|e| {
+            format!("Failed reading companion metadata s3://{bucket}/{metadata_key}: {e}")
+        })?;
+        if buf.len().saturating_add(bytes.len()) > MAX_COMPANION_METADATA_BYTES {
+            return Err(format!(
+                "Companion metadata '{metadata_key}' exceeds maximum allowed size of {MAX_COMPANION_METADATA_BYTES} bytes"
+            ));
+        }
+        buf.extend_from_slice(&bytes);
+    }
+    let meta: serde_json::Value = serde_json::from_slice(&buf).map_err(|e| {
+        format!("Companion metadata '{metadata_key}' contains invalid JSON: {e}")
+    })?;
+    let companion_engine = meta
+        .get("service_type")
+        .or_else(|| meta.get("engine"))
+        .and_then(serde_json::Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
+    let source_engine = match companion_engine {
+        Some(engine) => engine.to_string(),
+        None if target_engine.eq_ignore_ascii_case("valkey") => {
+            if db_recorded_engine.is_some_and(|e| e.eq_ignore_ascii_case("valkey")) {
+                "valkey".to_string()
+            } else {
+                return Err(format!(
+                    "Companion metadata '{metadata_key}' omits service_type/engine and the backup record does not attribute this snapshot to Valkey (fail-closed)"
+                ));
+            }
+        }
+        None => db_recorded_engine
+            .unwrap_or(fallback_source_engine)
+            .to_string(),
+    };
+    if !engines_compatible(&source_engine, target_engine) {
+        return Err(format!(
+            "Cross-engine RDB restore is forbidden: source engine '{source_engine}' cannot be restored into target engine '{target_engine}'"
+        ));
+    }
+    let (Some(magic_str), Some(version_u64)) = (
+        meta.get("rdb_magic").and_then(serde_json::Value::as_str),
+        meta.get("rdb_version").and_then(serde_json::Value::as_u64),
+    ) else {
+        return Ok(source_engine);
+    };
+    let version = u32::try_from(version_u64)
+        .map_err(|_| format!("Invalid rdb_version {version_u64} in metadata '{metadata_key}'"))?;
+    let header_raw = if magic_str == "VALKEY" {
+        format!("{magic_str}{version:03}")
+    } else {
+        format!("{magic_str}{version:04}")
+    };
+    let header = webcasa_providers::externalsvc::redis::parse_rdb_header(header_raw.as_bytes())
+        .map_err(|e| format!("Invalid RDB header in metadata '{metadata_key}': {e}"))?;
+    webcasa_providers::externalsvc::redis::validate_rdb_restore_compatibility(
+        &source_engine,
+        &header,
+        target_engine,
+        target_version,
+    )
+    .map_err(|e| e.to_string())?;
+    Ok(source_engine)
 }
 
 /// Engine-family check: two engines are restore-compatible if they
@@ -2181,6 +2333,13 @@ fn validate_pitr_backup_location(
                 backup_location
             ),
         });
+    } else if target_service_type.eq_ignore_ascii_case("valkey") {
+        return Err(RestoreError::Validation {
+            message: format!(
+                "PITR is not supported for Valkey RDB snapshots ('{}'). Pick a specific backup instead.",
+                backup_location
+            ),
+        });
     } else if !backup_location.starts_with("s3://") {
         return Err(RestoreError::Validation {
             message: format!(
@@ -2274,6 +2433,15 @@ fn classify_restore_strategy(service_type: &str, location: &str) -> &'static str
                 "unsupported"
             }
         }
+        "valkey" => {
+            if webcasa_providers::externalsvc::redis::classify_redis_backup_location(location)
+                == webcasa_providers::externalsvc::redis::RedisBackupLocationKind::RdbGzip
+            {
+                "valkey_rdb_restore"
+            } else {
+                "unsupported"
+            }
+        }
         _ if location.starts_with("s3://") => "walg_restore",
         "mongodb" if !location.trim().is_empty() => "mongodump_restore",
         "s3" | "rustfs" | "blob" | "minio" if !location.trim().is_empty() => "s3_mirror_restore",
@@ -2301,12 +2469,14 @@ fn restore_format(strategy: &str) -> &'static str {
         "mysql_dump_restore" => "mysql_dump",
         "mongodump_restore" => "mongodump",
         "redis_rdb_restore" => "redis_rdb",
+        "valkey_rdb_restore" => "valkey_rdb",
         "s3_mirror_restore" => "s3_mirror",
         _ => "unknown",
     }
 }
 
 /// What restoring into a service on a worker node runs, for a restore plan.
+#[derive(Debug)]
 struct WorkerRestorePlan {
     steps: Vec<String>,
     /// Why `start_restore` would refuse it.
@@ -2324,6 +2494,26 @@ fn worker_restore_plan(
     cross_service: bool,
 ) -> Option<WorkerRestorePlan> {
     let node = crate::engines::workload_job::worker_node(target)?;
+    if target.service_type == "valkey" {
+        let reason = if target.topology == "cluster" {
+            format!(
+                "Valkey cluster {} ('{}') on worker node {node} cannot be restored: Valkey cluster and worker-node restores are not yet supported.",
+                target.id, target.name
+            )
+        } else {
+            format!(
+                "Valkey service {} ('{}') runs on worker node {node}; worker-node Valkey restores are not yet supported.",
+                target.id, target.name
+            )
+        };
+        return Some(WorkerRestorePlan {
+            steps: vec![format!(
+                "Restore into Valkey service {} ('{}') on worker node {node} is currently unsupported.",
+                target.id, target.name
+            )],
+            refusal: Some(reason),
+        });
+    }
     if target.service_type == "mysql" {
         let reason = if target.topology == "cluster" {
             format!(
@@ -3129,7 +3319,7 @@ async fn run_restore_inner(
     // data: another service's backup must not bring its database mappings
     // and owners into the target. The restore keeps the target's.
     if matches!(mode, RestoreRequestMode::InPlace)
-        && worker_redis::is_redis(&target_service.service_type)
+        && worker_redis::keeps_resp_bookkeeping(&target_service.service_type)
         && worker_redis::keeps_target_bookkeeping(origin_service_id, target_service.id)
     {
         webcasa_providers::externalsvc::redis::restore_swap::keep_target_bookkeeping(
@@ -3257,7 +3447,8 @@ async fn run_restore_inner(
     let s3_client = build_s3_client(&s3_credentials);
 
     // Backfill an empty `s3_location` by probing the S3 source for a
-    // backup under the origin service's conventional path. Fixes restore
+    // backup under the origin service's conventional path BEFORE validating
+    // RESP `.rdb.gz` suffix and companion `metadata.json`. Fixes restore
     // for old `backups` rows written before the state/location update
     // bug was patched. We walk the same `external_services/<engine>/<svc>/`
     // prefix that `list_source_backups` uses and prefer a WAL-G prefix
@@ -3314,6 +3505,131 @@ async fn run_restore_inner(
                 ),
             });
         }
+    }
+
+    // Fail-closed RDB cross-engine / cross-version compatibility check for
+    // Valkey (and Redis `.rdb.gz`) snapshots before touching the target.
+    if target_service.service_type.eq_ignore_ascii_case("valkey")
+        || (worker_redis::is_redis(&target_service.service_type)
+            && backup_model.s3_location.ends_with(".rdb.gz"))
+    {
+        let flavor =
+            webcasa_providers::externalsvc::redis::RespEngineFlavor::from_engine_str(
+                &target_service.service_type,
+            )
+            .unwrap_or(webcasa_providers::externalsvc::redis::RespEngineFlavor::Redis);
+        let target_version = match &mode {
+            RestoreRequestMode::NewService {
+                parameter_overrides,
+                ..
+            } => parameter_overrides
+                .get("docker_image")
+                .and_then(serde_json::Value::as_str)
+                .and_then(webcasa_providers::externalsvc::redis::extract_image_version)
+                .map(|v| v.to_string())
+                .or_else(|| {
+                    live_target_config
+                        .parameters
+                        .get("docker_image")
+                        .and_then(serde_json::Value::as_str)
+                        .and_then(webcasa_providers::externalsvc::redis::extract_image_version)
+                        .map(|v| v.to_string())
+                })
+                .or_else(|| {
+                    webcasa_providers::externalsvc::redis::extract_image_version(
+                        flavor.default_image(),
+                    )
+                    .map(|v| v.to_string())
+                }),
+            _ => {
+                // Prefer the live container's INFO server version; fall back
+                // only to the stopped container's actual image tag, never a
+                // potentially stale DB `external_services.version` column.
+                let live_container = live_target_config
+                    .parameters
+                    .get("container_name")
+                    .and_then(serde_json::Value::as_str)
+                    .filter(|s| !s.trim().is_empty())
+                    .map(ToString::to_string)
+                    .unwrap_or_else(|| flavor.container_name(&target_service.name));
+                let live_password = live_target_config
+                    .parameters
+                    .get("password")
+                    .and_then(serde_json::Value::as_str)
+                    .unwrap_or_default();
+                match bollard::Docker::connect_with_local_defaults() {
+                    Ok(docker) => {
+                        match docker
+                            .inspect_container(
+                                &live_container,
+                                None::<bollard::query_parameters::InspectContainerOptions>,
+                            )
+                            .await
+                        {
+                            Ok(inspect) => {
+                                let running = inspect
+                                    .state
+                                    .as_ref()
+                                    .and_then(|s| s.running)
+                                    .unwrap_or(false);
+                                if running {
+                                    webcasa_providers::externalsvc::redis_node::probe_resp_server_version(
+                                        &docker,
+                                        &live_container,
+                                        flavor,
+                                        live_password,
+                                    )
+                                    .await
+                                } else {
+                                    inspect
+                                        .config
+                                        .as_ref()
+                                        .and_then(|c| c.image.as_deref())
+                                        .and_then(
+                                            webcasa_providers::externalsvc::redis::extract_image_version,
+                                        )
+                                        .map(|v| v.to_string())
+                                }
+                            }
+                            Err(_) => None,
+                        }
+                    }
+                    Err(_) => None,
+                }
+            }
+        };
+        let producers = webcasa_entities::external_service_backups::Entity::find()
+            .filter(webcasa_entities::external_service_backups::Column::BackupId.eq(backup_model.id))
+            .find_also_related(webcasa_entities::external_services::Entity)
+            .all(db.as_ref())
+            .await?;
+        let producer_engines: Vec<(Option<String>, Option<String>)> = producers
+            .into_iter()
+            .map(|(link, service)| (link.service_type_snapshot, service.map(|s| s.service_type)))
+            .collect();
+        let db_recorded_engine =
+            match pick_backup_engine(&backup_model.metadata, &producer_engines) {
+                ResolvedBackupEngine::Known(engine) => Some(engine),
+                ResolvedBackupEngine::Unknown { .. } => None,
+            };
+        let verified_source_engine = match validate_resp_rdb_metadata_compatibility(
+            &s3_client,
+            &s3_source.bucket_name,
+            &backup_model.s3_location,
+            db_recorded_engine.as_deref(),
+            &target_service.service_type,
+            &target_service.service_type,
+            target_version.as_deref(),
+        )
+        .await
+        {
+            Ok(source_engine) => source_engine,
+            Err(reason) => return Err(RestoreError::Validation { message: reason }),
+        };
+        webcasa_providers::externalsvc::redis::restore_swap::set_restore_source_engine(
+            &mut source_config,
+            &verified_source_engine,
+        );
     }
 
     // Leave `prepare`. Every move out of a cancellable phase is conditional
@@ -4894,6 +5210,7 @@ fn engine_container_name(engine_lower: &str, service_name: &str) -> String {
     match engine_lower {
         "postgres" => format!("postgres-{}", service_name),
         "redis" => format!("redis-{}", service_name),
+        "valkey" => format!("valkey-{}", service_name),
         // Matches MongodbService::get_container_name().
         "mongodb" => format!("temps-mongodb-{}", service_name),
         // Matches MariaDbService::get_container_name() and the dispatch-side
@@ -5356,40 +5673,48 @@ fn build_redis_steps(
                 );
             }
         },
-        "redis_rdb_restore" => match mode {
-            RestoreRequestMode::InPlace => {
-                *destructive = true;
-                steps.push(format!(
-                    "Download and decompress {} into a Redis RDB snapshot",
-                    resolved_location
-                ));
-                steps.push(format!(
-                    "Stop {} and stage the RDB beside its data; nothing is replaced until it is whole",
-                    container_name
-                ));
-                push_redis_swap_steps(container_name, steps);
+        "redis_rdb_restore" | "valkey_rdb_restore" => {
+            let (label, prefix) = if strategy == "valkey_rdb_restore" {
+                ("Valkey", "valkey")
+            } else {
+                ("Redis", "redis")
+            };
+            match mode {
+                RestoreRequestMode::InPlace => {
+                    *destructive = true;
+                    steps.push(format!(
+                        "Download and decompress {} into a {label} RDB snapshot",
+                        resolved_location
+                    ));
+                    steps.push(format!(
+                        "Stop {} and stage the RDB beside its data; nothing is replaced until it is whole",
+                        container_name
+                    ));
+                    push_redis_swap_steps(container_name, steps);
+                }
+                RestoreRequestMode::NewService { name, .. } => {
+                    steps.push(format!(
+                        "Allocate a new {label} container '{prefix}-{}' on a fresh volume",
+                        name
+                    ));
+                    steps.push(format!(
+                        "Download and decompress {} into the new service's data volume",
+                        resolved_location
+                    ));
+                    steps.push(format!(
+                        "Rebuild the {label} 7+ appendonlydir manifest and start the clone"
+                    ));
+                    steps.push(format!(
+                        "Persist the restored {label} service after its healthcheck passes"
+                    ));
+                }
+                RestoreRequestMode::Pitr { .. } => {
+                    errors.push(format!(
+                        "{label} does not support point-in-time recovery — RDB snapshots are discrete; pick a specific backup instead."
+                    ));
+                }
             }
-            RestoreRequestMode::NewService { name, .. } => {
-                steps.push(format!(
-                    "Allocate a new Redis container 'redis-{}' on a fresh volume",
-                    name
-                ));
-                steps.push(format!(
-                    "Download and decompress {} into the new service's data volume",
-                    resolved_location
-                ));
-                steps
-                    .push("Rebuild the Redis 7+ appendonlydir manifest and start the clone".into());
-                steps
-                    .push("Persist the restored Redis service after its healthcheck passes".into());
-            }
-            RestoreRequestMode::Pitr { .. } => {
-                errors.push(
-                    "Redis does not support point-in-time recovery — RDB snapshots are discrete; pick a specific backup instead."
-                        .into(),
-                );
-            }
-        },
+        }
         _ => {
             errors.push(format!(
                 "Redis backup location '{}' is neither a WAL-G prefix nor a current .rdb.gz object.",
@@ -6851,6 +7176,186 @@ mod tests {
                 has_producer: false
             }
         );
+        assert!(should_refuse_unknown_backup_engine(true, "postgres"));
+        assert!(!should_refuse_unknown_backup_engine(false, "postgres"));
+        assert!(!should_refuse_unknown_backup_engine(false, "mariadb"));
+        assert!(!should_refuse_unknown_backup_engine(false, "mongodb"));
+        assert!(should_refuse_unknown_backup_engine(false, "redis"));
+        assert!(should_refuse_unknown_backup_engine(false, "kv"));
+        assert!(should_refuse_unknown_backup_engine(false, "valkey"));
+    }
+
+    #[test]
+    fn worker_restore_plan_refuses_valkey_worker_and_cluster() {
+        let mut valkey = crashed_run_service();
+        valkey.service_type = "valkey".to_string();
+        valkey.node_id = Some(2);
+        let plan = worker_restore_plan(
+            &valkey,
+            "external_services/valkey/cache/u/dump.rdb.gz",
+            &RestoreRequestMode::InPlace,
+            "valkey-cache",
+            false,
+        )
+        .expect("worker valkey plan");
+        assert!(
+            plan.refusal
+                .as_deref()
+                .is_some_and(|r| r.contains("worker-node Valkey")),
+            "{plan:?}"
+        );
+
+        valkey.topology = "cluster".to_string();
+        let cluster_plan = worker_restore_plan(
+            &valkey,
+            "external_services/valkey/cache/u/dump.rdb.gz",
+            &RestoreRequestMode::InPlace,
+            "valkey-cache",
+            false,
+        )
+        .expect("worker valkey cluster plan");
+        assert!(
+            cluster_plan
+                .refusal
+                .as_deref()
+                .is_some_and(|r| r.contains("Valkey cluster")),
+            "{cluster_plan:?}"
+        );
+    }
+
+    #[tokio::test]
+    async fn validate_resp_rdb_metadata_handles_404_errors_size_cap_and_magic() {
+        use axum::http::StatusCode;
+        use axum::response::IntoResponse;
+        use std::sync::Mutex;
+
+        #[derive(Clone)]
+        enum StubReply {
+            Status(StatusCode, &'static str),
+            Body(Vec<u8>),
+        }
+        let reply = Arc::new(Mutex::new(StubReply::Status(
+            StatusCode::NOT_FOUND,
+            "<Error><Code>NoSuchKey</Code></Error>",
+        )));
+        let shared = Arc::clone(&reply);
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("bind");
+        let addr = listener.local_addr().expect("addr");
+        let app = axum::Router::new().fallback(move || {
+            let r = shared.lock().expect("lock").clone();
+            async move {
+                match r {
+                    StubReply::Status(code, xml) => {
+                        (code, [("content-type", "application/xml")], xml).into_response()
+                    }
+                    StubReply::Body(bytes) => {
+                        (StatusCode::OK, [("content-type", "application/json")], bytes)
+                            .into_response()
+                    }
+                }
+            }
+        });
+        tokio::spawn(async move { axum::serve(listener, app).await.expect("serve") });
+        let client = aws_sdk_s3::Client::from_conf(
+            aws_sdk_s3::Config::builder()
+                .behavior_version(aws_sdk_s3::config::BehaviorVersion::latest())
+                .region(aws_sdk_s3::config::Region::new("us-east-1"))
+                .force_path_style(true)
+                .endpoint_url(format!("http://{addr}"))
+                .credentials_provider(aws_sdk_s3::config::Credentials::new(
+                    "t", "t", None, None, "t",
+                ))
+                .build(),
+        );
+        let loc = "external_services/valkey/cache/u-1/dump.rdb.gz";
+
+        // 404 without DB attribution fails closed for Valkey, passes for legacy Redis.
+        assert!(validate_resp_rdb_metadata_compatibility(
+            &client, "b", loc, None, "valkey", "valkey", Some("9.2")
+        )
+        .await
+        .is_err());
+        assert_eq!(
+            validate_resp_rdb_metadata_compatibility(
+                &client,
+                "b",
+                loc,
+                Some("valkey"),
+                "valkey",
+                "valkey",
+                Some("9.2")
+            )
+            .await
+            .expect("DB-attributed Valkey 404 allowed"),
+            "valkey"
+        );
+        assert_eq!(
+            validate_resp_rdb_metadata_compatibility(
+                &client, "b", loc, None, "redis", "redis", None
+            )
+            .await
+            .expect("legacy Redis 404 fallback"),
+            "redis"
+        );
+
+        // Non-404 S3 error fails closed for both engines.
+        *reply.lock().expect("lock") = StubReply::Status(
+            StatusCode::FORBIDDEN,
+            "<Error><Code>AccessDenied</Code></Error>",
+        );
+        assert!(validate_resp_rdb_metadata_compatibility(
+            &client, "b", loc, Some("valkey"), "valkey", "valkey", Some("9.2")
+        )
+        .await
+        .is_err());
+        assert!(validate_resp_rdb_metadata_compatibility(
+            &client, "b", loc, Some("redis"), "redis", "redis", None
+        )
+        .await
+        .is_err());
+
+        // Corrupt JSON fails closed.
+        *reply.lock().expect("lock") = StubReply::Body(b"{broken".to_vec());
+        assert!(validate_resp_rdb_metadata_compatibility(
+            &client, "b", loc, Some("valkey"), "valkey", "valkey", Some("9.2")
+        )
+        .await
+        .is_err());
+
+        // Oversized companion (> 256 KiB) fails closed.
+        *reply.lock().expect("lock") = StubReply::Body(vec![b' '; MAX_COMPANION_METADATA_BYTES + 1]);
+        assert!(validate_resp_rdb_metadata_compatibility(
+            &client, "b", loc, Some("valkey"), "valkey", "valkey", Some("9.2")
+        )
+        .await
+        .is_err());
+
+        // Cross-engine companion rejected even without rdb_magic/rdb_version.
+        *reply.lock().expect("lock") = StubReply::Body(br#"{"service_type":"redis"}"#.to_vec());
+        assert!(validate_resp_rdb_metadata_compatibility(
+            &client, "b", loc, Some("valkey"), "valkey", "valkey", Some("9.2")
+        )
+        .await
+        .is_err());
+
+        // Real 9-byte VALKEY081 metadata passes for Valkey 9.2 and fails for 8.1.
+        *reply.lock().expect("lock") =
+            StubReply::Body(br#"{"service_type":"valkey","rdb_magic":"VALKEY","rdb_version":81}"#.to_vec());
+        assert_eq!(
+            validate_resp_rdb_metadata_compatibility(
+                &client, "b", loc, Some("valkey"), "valkey", "valkey", Some("9.2.2")
+            )
+            .await
+            .expect("VALKEY081 -> 9.2.2"),
+            "valkey"
+        );
+        assert!(validate_resp_rdb_metadata_compatibility(
+            &client, "b", loc, Some("valkey"), "valkey", "valkey", Some("8.1")
+        )
+        .await
+        .is_err());
     }
 
     #[test]
@@ -6859,6 +7364,9 @@ mod tests {
         assert!(engines_compatible("rustfs", "s3"));
         assert!(engines_compatible("minio", "blob"));
         assert!(!engines_compatible("postgres", "redis"));
+        assert!(!engines_compatible("redis", "valkey"));
+        assert!(!engines_compatible("valkey", "redis"));
+        assert!(engines_compatible("valkey", "Valkey"));
         assert!(!engines_compatible("mongodb", "mariadb"));
         assert!(!engines_compatible("s3", "postgres"));
     }

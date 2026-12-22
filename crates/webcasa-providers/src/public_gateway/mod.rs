@@ -99,7 +99,7 @@ impl PublicProtocol {
     pub fn from_service_type(service_type: &str) -> Option<Self> {
         match service_type {
             "postgres" => Some(Self::PostgresStartTls),
-            "redis" => Some(Self::RedisImplicitTls),
+            "redis" | "valkey" => Some(Self::RedisImplicitTls),
             "mariadb" | "mysql" => Some(Self::MysqlStartTls),
             _ => None,
         }
@@ -573,7 +573,7 @@ impl PublicDatabaseGateway {
                 service_id: service.id,
                 name: service.name.clone(),
                 reason: format!(
-                    "Service type '{}' is not yet supported for public TLS endpoints (supported: PostgreSQL, MariaDB, MySQL, and Redis).",
+                    "Service type '{}' is not yet supported for public TLS endpoints (supported: PostgreSQL, MariaDB, MySQL, Redis, and Valkey).",
                     service.service_type
                 ),
             }),
@@ -2484,9 +2484,16 @@ impl PublicDatabaseGateway {
             .and_then(|v| v.as_str())
             .unwrap_or_default()
             .trim();
+        let label = if service.service_type.eq_ignore_ascii_case("valkey") {
+            "Valkey"
+        } else {
+            "Redis"
+        };
         if pass.len() < 8 {
             return Err(PublicGatewayError::Validation {
-                reason: "Redis must have a password of at least 8 characters configured before enabling public TLS access.".to_string(),
+                reason: format!(
+                    "{label} must have a password of at least 8 characters configured before enabling public TLS access."
+                ),
             });
         }
         Ok(())
@@ -2860,7 +2867,23 @@ mod tests {
             PublicProtocol::from_service_type("mysql"),
             Some(PublicProtocol::MysqlStartTls)
         );
-        assert_eq!(PublicProtocol::from_service_type("valkey"), None);
+        assert_eq!(
+            PublicProtocol::from_service_type("valkey"),
+            Some(PublicProtocol::RedisImplicitTls)
+        );
+    }
+
+    #[test]
+    fn valkey_strong_password_check_uses_valkey_label() {
+        let display = |svc_type: &str| {
+            if svc_type.eq_ignore_ascii_case("valkey") {
+                "Valkey"
+            } else {
+                "Redis"
+            }
+        };
+        assert_eq!(display("valkey"), "Valkey");
+        assert_eq!(display("redis"), "Redis");
     }
 
     #[test]

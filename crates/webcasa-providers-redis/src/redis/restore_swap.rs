@@ -39,6 +39,10 @@ use tracing::{info, warn};
 
 use super::super::error::{EngineError, Result};
 use super::super::ServiceConfig;
+use super::flavor::{
+    extract_image_version, parse_info_server_version, parse_rdb_header,
+    validate_rdb_restore_compatibility, RespEngineFlavor,
+};
 use super::{RedisService, REDIS_BACKUP_EXEC_TIMEOUT};
 
 /// Parameter of a restore's service configuration that asks for Temps'
@@ -56,6 +60,32 @@ pub fn keep_target_bookkeeping(config: &mut ServiceConfig) {
             serde_json::Value::Bool(true),
         );
     }
+}
+
+/// Parameter of a restore's service configuration carrying the verified source
+/// engine name (`"redis"` or `"valkey"`) from companion metadata / DB records.
+/// Set by the orchestrator, never stored.
+pub const RESTORE_SOURCE_ENGINE: &str = "_restore_source_engine";
+
+/// Record the verified source engine on `config` for downstream RDB checks.
+pub fn set_restore_source_engine(config: &mut ServiceConfig, source_engine: &str) {
+    if let Some(parameters) = config.parameters.as_object_mut() {
+        parameters.insert(
+            RESTORE_SOURCE_ENGINE.to_string(),
+            serde_json::Value::String(source_engine.to_string()),
+        );
+    }
+}
+
+/// Read the verified source engine from `config`, if set by the orchestrator.
+pub(super) fn restore_source_engine(config: &ServiceConfig) -> Option<String> {
+    config
+        .parameters
+        .get(RESTORE_SOURCE_ENGINE)
+        .and_then(serde_json::Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(ToString::to_string)
 }
 
 /// Whether `config` asks for the target's bookkeeping to be kept.
@@ -94,8 +124,12 @@ pub(super) enum Stage<'a> {
 
 /// One in-place restore.
 pub(super) struct SwapRestore<'a> {
+    pub flavor: RespEngineFlavor,
     pub container: &'a str,
     pub password: &'a str,
+    /// Verified source engine (`"redis"` or `"valkey"`) from companion metadata
+    /// / DB records. Defaults to `flavor.engine_name()` for direct callers.
+    pub source_engine: Option<&'a str>,
     pub keep_target_bookkeeping: bool,
     pub stage: Stage<'a>,
     /// Entered before the container is touched, ahead of the restore's
@@ -128,43 +162,110 @@ fn refuse_leftover_script() -> String {
     )
 }
 
-/// The swap, once the snapshot is staged: refuse anything that is not a whole
-/// RDB, keep the original aside under `token`, move the snapshot in, write
-/// the AOF manifest.
-pub(super) fn swap_in_script(token: &str) -> String {
+/// Flavor-aware swap script:
+/// - `Redis` accepts `REDIS` magic, writes single-line base AOF manifest, chowns to `redis:redis`.
+/// - `Valkey` accepts 9-byte `REDISxxxx` (`<= 11`) or 9-byte `VALKEYxxx` (`080..=081`),
+///   rejects `REDIS0012..`, `VALKEY079`, `VALKEY082+`, and bogus 4-digit `VALKEY0081`,
+///   writes `appendonly.aof.1.base.rdb` + empty `appendonly.aof.1.incr.aof` and two-line
+///   `type b`/`type i` manifest, and chowns to `valkey:valkey`.
+///
+/// Step markers (`.moved-rdb`, `.moved-aof`, `.replaced-rdb`, `.replaced-aof`) let
+/// [`roll_back_script`] restore cleanly without ever deleting an original path that
+/// was never moved aside or replaced.
+pub(super) fn swap_in_script_for_flavor(token: &str, flavor: RespEngineFlavor) -> String {
     let kept = kept_original(token);
+    let magic_check = match flavor {
+        RespEngineFlavor::Redis => format!(
+            "[ \"$(LC_ALL=C head -c 5 {STAGED_SNAPSHOT})\" = REDIS ] || {{ echo 'the restored file is not an RDB snapshot' >&2; rm -f {STAGED_SNAPSHOT}; exit 3; }}\n"
+        ),
+        RespEngineFlavor::Valkey => format!(
+            "header9=$(LC_ALL=C head -c 9 {STAGED_SNAPSHOT})\n\
+             if [ \"${{#header9}}\" -ne 9 ]; then\n\
+               echo 'the restored file header is too short or contains NUL bytes' >&2\n\
+               rm -f {STAGED_SNAPSHOT}; exit 3\n\
+             fi\n\
+             magic5=$(LC_ALL=C printf '%s' \"$header9\" | LC_ALL=C cut -c 1-5)\n\
+             magic6=$(LC_ALL=C printf '%s' \"$header9\" | LC_ALL=C cut -c 1-6)\n\
+             if [ \"$magic5\" = REDIS ]; then\n\
+               rdb_ver=$(LC_ALL=C printf '%s' \"$header9\" | LC_ALL=C cut -c 6-9)\n\
+               case \"$rdb_ver\" in\n\
+                 [0-9][0-9][0-9][0-9]) ;;\n\
+                 *) echo 'the restored file has an invalid REDIS RDB version header' >&2; rm -f {STAGED_SNAPSHOT}; exit 3 ;;\n\
+               esac\n\
+               rdb_num=$(LC_ALL=C printf '%s' \"$rdb_ver\" | LC_ALL=C sed 's/^0*\\([0-9]\\)/\\1/')\n\
+               if [ \"$rdb_num\" -gt 11 ]; then\n\
+                 echo \"unsupported REDIS RDB version $rdb_ver for Valkey (only <= 11 is allowed)\" >&2\n\
+                 rm -f {STAGED_SNAPSHOT}; exit 3\n\
+               fi\n\
+             elif [ \"$magic6\" = VALKEY ]; then\n\
+               rdb_ver=$(LC_ALL=C printf '%s' \"$header9\" | LC_ALL=C cut -c 7-9)\n\
+               case \"$rdb_ver\" in\n\
+                 [0-9][0-9][0-9]) ;;\n\
+                 *) echo 'the restored file has an invalid VALKEY RDB version header' >&2; rm -f {STAGED_SNAPSHOT}; exit 3 ;;\n\
+               esac\n\
+               byte10=$(LC_ALL=C head -c 10 {STAGED_SNAPSHOT} | LC_ALL=C cut -c 10)\n\
+               case \"$byte10\" in\n\
+                 [0-9]) echo 'the restored file has an invalid 4-digit VALKEY RDB version header' >&2; rm -f {STAGED_SNAPSHOT}; exit 3 ;;\n\
+               esac\n\
+               rdb_num=$(LC_ALL=C printf '%s' \"$rdb_ver\" | LC_ALL=C sed 's/^0*\\([0-9]\\)/\\1/')\n\
+               if [ \"$rdb_num\" -lt 80 ] || [ \"$rdb_num\" -gt 81 ]; then\n\
+                 echo \"unsupported VALKEY RDB version $rdb_ver (supported: 080, 081)\" >&2\n\
+                 rm -f {STAGED_SNAPSHOT}; exit 3\n\
+               fi\n\
+             else\n\
+               echo 'the restored file is not a valid Valkey RDB snapshot' >&2\n\
+               rm -f {STAGED_SNAPSHOT}; exit 3\n\
+             fi\n"
+        ),
+    };
+    let aof_seed = match flavor {
+        RespEngineFlavor::Redis => {
+            "printf 'file appendonly.aof.1.base.rdb seq 1 type b\\n' > /data/appendonlydir/appendonly.aof.manifest\n"
+        }
+        RespEngineFlavor::Valkey => {
+            ": > /data/appendonlydir/appendonly.aof.1.incr.aof\n\
+             printf 'file appendonly.aof.1.base.rdb seq 1 type b\\nfile appendonly.aof.1.incr.aof seq 1 type i\\n' > /data/appendonlydir/appendonly.aof.manifest\n"
+        }
+    };
+    let owner = flavor.owner();
     format!(
         "[ -s {STAGED_SNAPSHOT} ] || {{ echo 'the restore produced no snapshot' >&2; rm -f {STAGED_SNAPSHOT}; exit 3; }}\n\
-         [ \"$(head -c 5 {STAGED_SNAPSHOT})\" = REDIS ] || {{ echo 'the restored file is not an RDB snapshot' >&2; rm -f {STAGED_SNAPSHOT}; exit 3; }}\n\
+         {magic_check}\
          mkdir {kept}\n\
-         if [ -e /data/dump.rdb ]; then mv /data/dump.rdb {kept}/; fi\n\
-         if [ -e /data/appendonlydir ]; then mv /data/appendonlydir {kept}/; fi\n\
+         if [ -e /data/dump.rdb ]; then mv /data/dump.rdb {kept}/dump.rdb && : > {kept}/.moved-rdb; fi\n\
+         if [ -e /data/appendonlydir ]; then mv /data/appendonlydir {kept}/appendonlydir && : > {kept}/.moved-aof; fi\n\
+         : > {kept}/.replaced-rdb\n\
          mv {STAGED_SNAPSHOT} /data/dump.rdb\n\
+         : > {kept}/.replaced-aof\n\
          mkdir /data/appendonlydir\n\
          cp /data/dump.rdb /data/appendonlydir/appendonly.aof.1.base.rdb\n\
-         printf 'file appendonly.aof.1.base.rdb seq 1 type b\\n' > /data/appendonlydir/appendonly.aof.manifest\n\
-         chown -R redis:redis /data/dump.rdb /data/appendonlydir\n\
+         {aof_seed}\
+         chown -R {owner} /data/dump.rdb /data/appendonlydir\n\
          echo 'restored snapshot swapped in; original kept at {kept}'\n"
     )
 }
 
 /// Put the original kept under `token` back. A no-op when the swap never
-/// happened, so it runs after any failure.
+/// happened, and never deletes `/data/dump.rdb` or `/data/appendonlydir` unless
+/// the swap script recorded that it moved or replaced that specific path.
 pub(super) fn roll_back_script(token: &str) -> String {
     let kept = kept_original(token);
     format!(
         "set -e\n\
          [ -d {kept} ] || exit 0\n\
-         rm -rf /data/dump.rdb /data/appendonlydir {STAGED_SNAPSHOT}\n\
-         if [ -e {kept}/dump.rdb ]; then mv {kept}/dump.rdb /data/; fi\n\
-         if [ -e {kept}/appendonlydir ]; then mv {kept}/appendonlydir /data/; fi\n\
+         rm -f {STAGED_SNAPSHOT}\n\
+         if [ -e {kept}/.replaced-rdb ] || [ -e {kept}/.moved-rdb ]; then rm -rf /data/dump.rdb; fi\n\
+         if [ -e {kept}/.replaced-aof ] || [ -e {kept}/.moved-aof ]; then rm -rf /data/appendonlydir; fi\n\
+         if [ -e {kept}/.moved-rdb ] && [ -e {kept}/dump.rdb ]; then mv {kept}/dump.rdb /data/dump.rdb; fi\n\
+         if [ -e {kept}/.moved-aof ] && [ -e {kept}/appendonlydir ]; then mv {kept}/appendonlydir /data/appendonlydir; fi\n\
+         rm -f {kept}/.moved-rdb {kept}/.moved-aof {kept}/.replaced-rdb {kept}/.replaced-aof\n\
          rmdir {kept}\n\
          echo 'original data put back'\n"
     )
 }
 
 /// The helper script of `stage`.
-fn stage_script(stage: &Stage<'_>, token: &str) -> String {
+fn stage_script(stage: &Stage<'_>, token: &str, flavor: RespEngineFlavor) -> String {
     let fetch = match stage {
         Stage::Walg { .. } => format!(
             "rm -f {STAGED_SNAPSHOT}\n\
@@ -179,7 +280,7 @@ fn stage_script(stage: &Stage<'_>, token: &str) -> String {
     format!(
         "set -e\n{}{fetch}{}",
         refuse_leftover_script(),
-        swap_in_script(token)
+        swap_in_script_for_flavor(token, flavor)
     )
 }
 
@@ -213,10 +314,60 @@ async fn walg_env(
 impl RedisService {
     /// Run `restore` against its container (see the module documentation).
     pub(super) async fn restore_swapped(&self, restore: SwapRestore<'_>) -> Result<()> {
+        let container = restore.container;
+        // Parse staged RDB header before entering the target write phase so
+        // corrupt or mismatched snapshots fail without touching the container.
+        let staged_rdb_header = if let Stage::Rdb { host_path } = &restore.stage {
+            let mut header_buf = [0u8; 16];
+            let read_len = {
+                use tokio::io::AsyncReadExt;
+                let mut file = tokio::fs::File::open(host_path).await.map_err(|e| {
+                    EngineError::failed(
+                        self.instance_name(),
+                        format!(
+                            "Failed to open staged {} RDB snapshot '{}' for header check: {e}",
+                            restore.flavor.display_name(),
+                            host_path.display()
+                        ),
+                    )
+                })?;
+                let mut total = 0usize;
+                while total < header_buf.len() {
+                    let n = file.read(&mut header_buf[total..]).await.map_err(|e| {
+                        EngineError::failed(
+                            self.instance_name(),
+                            format!(
+                                "Failed to read staged {} RDB snapshot '{}' header: {e}",
+                                restore.flavor.display_name(),
+                                host_path.display()
+                            ),
+                        )
+                    })?;
+                    if n == 0 {
+                        break;
+                    }
+                    total += n;
+                }
+                total
+            };
+            let header = parse_rdb_header(&header_buf[..read_len]).map_err(|e| {
+                EngineError::invalid_input(
+                    self.instance_name(),
+                    format!(
+                        "Staged {} RDB snapshot '{}' failed header validation: {e}",
+                        restore.flavor.display_name(),
+                        host_path.display()
+                    ),
+                )
+            })?;
+            Some(header)
+        } else {
+            None
+        };
+
         // The last safe point: the container is neither read nor written
         // before it.
         restore.gate.begin_target_writes().await?;
-        let container = restore.container;
         let inspect = self
             .docker
             .inspect_container(container, None::<InspectContainerOptions>)
@@ -224,7 +375,10 @@ impl RedisService {
             .map_err(|e| {
                 EngineError::failed(
                     self.instance_name(),
-                    format!("Failed to inspect Redis container '{container}' to restore it: {e}"),
+                    format!(
+                        "Failed to inspect {} container '{container}' to restore it: {e}",
+                        restore.flavor.display_name()
+                    ),
                 )
             })?;
         let image = inspect
@@ -235,9 +389,65 @@ impl RedisService {
             .ok_or_else(|| {
                 EngineError::failed(
                     self.instance_name(),
-                    format!("Redis container '{container}' reports no image to restore it with"),
+                    format!(
+                        "{} container '{container}' reports no image to restore it with",
+                        restore.flavor.display_name()
+                    ),
                 )
             })?;
+
+        // Always validate compatibility against the LIVE container version
+        // (`INFO server` when running; the container's actual image tag only
+        // when stopped). Never trust a potentially stale DB version column.
+        if let Some(header) = &staged_rdb_header {
+            let is_running = inspect
+                .state
+                .as_ref()
+                .and_then(|s| s.running)
+                .unwrap_or(false);
+            let live_target_version = if is_running {
+                match self
+                    .redis_cli_with_timeout(
+                        container,
+                        restore.password,
+                        &["INFO", "server"],
+                        VERSION_PROBE_TIMEOUT,
+                    )
+                    .await
+                {
+                    Ok(info) => parse_info_server_version(&info, restore.flavor),
+                    Err(error) => {
+                        warn!(
+                            container,
+                            flavor = restore.flavor.engine_name(),
+                            %error,
+                            "Live INFO server version probe failed before swap; failing closed if engine requires a known version"
+                        );
+                        None
+                    }
+                }
+            } else {
+                extract_image_version(&image).map(|v| v.to_string())
+            };
+            let source_engine = restore
+                .source_engine
+                .unwrap_or(restore.flavor.engine_name());
+            validate_rdb_restore_compatibility(
+                source_engine,
+                header,
+                restore.flavor.engine_name(),
+                live_target_version.as_deref(),
+            )
+            .map_err(|e| {
+                EngineError::invalid_input(
+                    self.instance_name(),
+                    format!(
+                        "Refusing {} restore into '{container}': {e}",
+                        restore.flavor.display_name()
+                    ),
+                )
+            })?;
+        }
         // The container's own policy (the agent's unless-stopped on a
         // worker, always on the control plane) is what it gets back.
         let restart_policy = inspect
@@ -295,7 +505,7 @@ impl RedisService {
             .run_volume_helper(
                 container,
                 &image,
-                stage_script(&restore.stage, &token),
+                stage_script(&restore.stage, &token, restore.flavor),
                 env,
                 upload,
             )
@@ -599,25 +809,31 @@ impl RedisService {
         Ok(())
     }
 
-    /// `redis-cli` in `container` against database 0, the password in the
+    /// CLI client in `container` against database 0, the password in the
     /// environment: its output.
     async fn redis_cli(&self, container: &str, password: &str, args: &[&str]) -> Result<String> {
+        self.redis_cli_with_timeout(container, password, args, BOOKKEEPING_EXEC_TIMEOUT)
+            .await
+    }
+
+    async fn redis_cli_with_timeout(
+        &self,
+        container: &str,
+        password: &str,
+        args: &[&str],
+        timeout: std::time::Duration,
+    ) -> Result<String> {
         let mut cmd = vec![
-            "redis-cli".to_string(),
+            self.flavor.cli_binary().to_string(),
             "--no-auth-warning".to_string(),
             "-n".to_string(),
             "0".to_string(),
         ];
         cmd.extend(args.iter().map(|arg| arg.to_string()));
-        let env = (!password.is_empty()).then(|| vec![format!("REDISCLI_AUTH={password}")]);
-        let result = super::super::exec_util::run_exec(
-            &self.docker,
-            container,
-            cmd,
-            env,
-            BOOKKEEPING_EXEC_TIMEOUT,
-        )
-        .await?;
+        let auth_env = self.flavor.auth_env(password);
+        let env = (!auth_env.is_empty()).then_some(auth_env);
+        let result =
+            super::super::exec_util::run_exec(&self.docker, container, cmd, env, timeout).await?;
         Ok(result.output)
     }
 
@@ -710,6 +926,8 @@ impl RedisService {
 
 /// How long one bookkeeping `redis-cli` call may take.
 const BOOKKEEPING_EXEC_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(60);
+/// How long the pre-swap `INFO server` version probe may take.
+const VERSION_PROBE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
 
 #[cfg(test)]
 mod tests {
@@ -726,6 +944,9 @@ mod tests {
         assert!(!keeps_target_bookkeeping(&config));
         keep_target_bookkeeping(&mut config);
         assert!(keeps_target_bookkeeping(&config));
+        assert_eq!(restore_source_engine(&config), None);
+        set_restore_source_engine(&mut config, "valkey");
+        assert_eq!(restore_source_engine(&config).as_deref(), Some("valkey"));
     }
 
     /// Nothing is replaced before the snapshot is whole, the original is
@@ -738,6 +959,7 @@ mod tests {
                 host_path: Path::new("/x"),
             },
             "abc123",
+            RespEngineFlavor::Redis,
         );
         let staged = swap.find("mv /tmp/temps-restore.rdb /data/.temps-restore.rdb");
         let leftover = swap.find("exit 4");
@@ -746,13 +968,111 @@ mod tests {
         let replaced = swap.find("mv /data/.temps-restore.rdb /data/dump.rdb");
         assert!(leftover < staged && staged < checked && checked < kept && kept < replaced);
         assert!(swap.starts_with("set -e\n"), "{swap}");
-        assert!(swap.contains("mv /data/dump.rdb /data/.temps-original-abc123/"));
+        assert!(swap.contains("mv /data/dump.rdb /data/.temps-original-abc123/dump.rdb && : > /data/.temps-original-abc123/.moved-rdb"));
+        assert!(swap.contains("mv /data/appendonlydir /data/.temps-original-abc123/appendonlydir && : > /data/.temps-original-abc123/.moved-aof"));
         assert!(swap.contains("appendonly.aof.1.base.rdb seq 1 type b"));
 
         let back = roll_back_script("abc123");
         assert!(back.contains("[ -d /data/.temps-original-abc123 ] || exit 0"));
-        assert!(back.contains("mv /data/.temps-original-abc123/dump.rdb /data/"));
+        assert!(back.contains("mv /data/.temps-original-abc123/dump.rdb /data/dump.rdb"));
+        assert!(back.contains(".replaced-aof"));
         assert!(!back.contains("temps-original-*"));
+    }
+
+    #[test]
+    fn rollback_preserves_unmoved_original_aof_on_partial_swap_failure() {
+        let root = std::env::temp_dir().join(format!(
+            "temps-rollback-test-{}-{:08x}",
+            std::process::id(),
+            rand::random::<u32>()
+        ));
+        let data = root.join("data");
+        let token = "partial1";
+        let script = roll_back_script(token).replace("/data", &data.display().to_string());
+        let kept = data.join(format!(".temps-original-{token}"));
+
+        // Case A: dump.rdb moved, appendonlydir move failed -> original AOF stays in place!
+        std::fs::create_dir_all(kept.clone()).expect("kept dir");
+        std::fs::create_dir_all(data.join("appendonlydir")).expect("aof dir");
+        std::fs::write(kept.join("dump.rdb"), b"orig-rdb").expect("orig rdb");
+        std::fs::write(kept.join(".moved-rdb"), b"").expect("marker");
+        std::fs::write(data.join("appendonlydir/appendonly.aof.manifest"), b"orig-aof")
+            .expect("orig aof");
+        std::fs::write(data.join(".temps-restore.rdb"), b"staged").expect("staged");
+
+        let status = std::process::Command::new("sh")
+            .arg("-c")
+            .arg(&script)
+            .status()
+            .expect("run rollback A");
+        assert!(status.success(), "{status:?}");
+        assert_eq!(
+            std::fs::read(data.join("dump.rdb")).expect("restored rdb"),
+            b"orig-rdb"
+        );
+        assert_eq!(
+            std::fs::read(data.join("appendonlydir/appendonly.aof.manifest")).expect("intact aof"),
+            b"orig-aof"
+        );
+        assert!(!kept.exists());
+        assert!(!data.join(".temps-restore.rdb").exists());
+
+        // Case B: both moved and both replaced with corrupt data -> both originals restored.
+        let _ = std::fs::remove_dir_all(&data);
+        std::fs::create_dir_all(kept.join("appendonlydir")).expect("kept aof");
+        std::fs::create_dir_all(data.join("appendonlydir")).expect("corrupt aof");
+        std::fs::write(kept.join("dump.rdb"), b"orig-rdb-b").expect("orig rdb b");
+        std::fs::write(kept.join("appendonlydir/appendonly.aof.manifest"), b"orig-aof-b")
+            .expect("orig aof b");
+        std::fs::write(kept.join(".moved-rdb"), b"").expect("m1");
+        std::fs::write(kept.join(".moved-aof"), b"").expect("m2");
+        std::fs::write(kept.join(".replaced-rdb"), b"").expect("r1");
+        std::fs::write(kept.join(".replaced-aof"), b"").expect("r2");
+        std::fs::write(data.join("dump.rdb"), b"corrupt-rdb").expect("corrupt rdb");
+        std::fs::write(data.join("appendonlydir/appendonly.aof.manifest"), b"corrupt-aof")
+            .expect("corrupt aof");
+
+        let status = std::process::Command::new("sh")
+            .arg("-c")
+            .arg(&script)
+            .status()
+            .expect("run rollback B");
+        assert!(status.success(), "{status:?}");
+        assert_eq!(
+            std::fs::read(data.join("dump.rdb")).expect("restored rdb b"),
+            b"orig-rdb-b"
+        );
+        assert_eq!(
+            std::fs::read(data.join("appendonlydir/appendonly.aof.manifest"))
+                .expect("restored aof b"),
+            b"orig-aof-b"
+        );
+        assert!(!kept.exists());
+
+        // Case C: only appendonlydir existed originally; swap wrote new dump.rdb -> new dump.rdb removed.
+        let _ = std::fs::remove_dir_all(&data);
+        std::fs::create_dir_all(kept.join("appendonlydir")).expect("kept aof c");
+        std::fs::write(kept.join("appendonlydir/appendonly.aof.manifest"), b"orig-aof-c")
+            .expect("orig aof c");
+        std::fs::write(kept.join(".moved-aof"), b"").expect("m-aof");
+        std::fs::write(kept.join(".replaced-rdb"), b"").expect("r-rdb");
+        std::fs::write(data.join("dump.rdb"), b"new-rdb").expect("new rdb");
+
+        let status = std::process::Command::new("sh")
+            .arg("-c")
+            .arg(&script)
+            .status()
+            .expect("run rollback C");
+        assert!(status.success(), "{status:?}");
+        assert!(!data.join("dump.rdb").exists());
+        assert_eq!(
+            std::fs::read(data.join("appendonlydir/appendonly.aof.manifest"))
+                .expect("restored aof c"),
+            b"orig-aof-c"
+        );
+        assert!(!kept.exists());
+
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]
@@ -773,9 +1093,66 @@ mod tests {
                 s3: &s3,
             },
             "abc123",
+            RespEngineFlavor::Redis,
         );
         assert!(script.contains("wal-g backup-fetch LATEST"));
         assert!(script.find("exit 4") < script.find("wal-g backup-fetch"));
         assert!(!script.contains("> /data/dump.rdb"), "{script}");
+    }
+
+    #[test]
+    fn valkey_swap_in_script_uses_valkey_owner_aof_manifest_and_magic_guard() {
+        let script = swap_in_script_for_flavor("deadbeef", RespEngineFlavor::Valkey);
+        assert!(script.contains("VALKEY"), "{script}");
+        assert!(script.contains("LC_ALL=C"), "{script}");
+        assert!(!script.contains("tr -d '\\0'"), "{script}");
+        assert!(script.contains("chown -R valkey:valkey /data/dump.rdb /data/appendonlydir"), "{script}");
+        assert!(script.contains("appendonly.aof.1.incr.aof"), "{script}");
+        assert!(script.contains("file appendonly.aof.1.base.rdb seq 1 type b"), "{script}");
+        assert!(script.contains("file appendonly.aof.1.incr.aof seq 1 type i"), "{script}");
+        assert!(!script.contains("chown -R redis:redis"), "{script}");
+
+        // Exercise the exact shell magic/version validation logic against real 9-byte headers.
+        let root = std::env::temp_dir().join(format!(
+            "temps-valkey-swap-{}-{:08x}",
+            std::process::id(),
+            rand::random::<u32>()
+        ));
+        std::fs::create_dir_all(&root).expect("temp dir");
+        let check_only = script
+            .split("mkdir /data/.temps-original-deadbeef")
+            .next()
+            .expect("magic guard prefix")
+            .replace(STAGED_SNAPSHOT, &root.join("staged.rdb").display().to_string());
+        let cases: &[(&[u8], bool)] = &[
+            (b"REDIS0011\xfa\x0apayload", true),
+            (b"REDIS0010\xfa\x00payload", true),
+            (b"REDIS0012\xfa\x00payload", false),
+            (b"REDIS0079\xfa\x00payload", false),
+            (b"VALKEY080\xfa\x00payload", true),
+            (b"VALKEY081\xfa\x0av", true),
+            (b"VALKEY081", true),
+            (b"VALKEY082\xfa\x00payload", false),
+            (b"VALKEY079\xfa\x00payload", false),
+            (b"VALKEY0081\xfa\x00payload", false),
+            (b"\x00REDIS0011\xfa", false),
+            (b"NOTANRDB0011\x00payload", false),
+        ];
+        for (bytes, expected_ok) in cases {
+            let staged = root.join("staged.rdb");
+            std::fs::write(&staged, bytes).expect("write header");
+            let status = std::process::Command::new("sh")
+                .arg("-c")
+                .arg(&format!("set -e\n{check_only}"))
+                .status()
+                .expect("run sh");
+            assert_eq!(
+                status.success(),
+                *expected_ok,
+                "header {:?}: expected ok={expected_ok}, got {status:?}",
+                String::from_utf8_lossy(bytes)
+            );
+        }
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

@@ -633,9 +633,37 @@ impl QueryService {
                 ));
             }
             crate::externalsvc::ServiceType::Valkey => {
-                return Err(DataError::OperationNotSupported(
-                    "Interactive data explorer is not yet enabled for Valkey".to_string(),
-                ));
+                let config: RedisInputConfig = serde_json::from_value(service.parameters.clone())
+                    .map_err(|e| {
+                    DataError::InvalidConfiguration(format!(
+                        "Failed to parse Valkey configuration: {}",
+                        e
+                    ))
+                })?;
+
+                let port = parse_query_port(service_id, config.port.as_deref().unwrap_or("6379"))?;
+                let dial_host =
+                    vet_dial_target(service_id, &config.host, port, host_from_node).await?;
+                let password = config.password.unwrap_or_default();
+
+                let connection_string = if password.is_empty() {
+                    format!("redis://{}:{}", dial_host, port)
+                } else {
+                    let encoded_password = urlencoding::encode(&password);
+                    format!("redis://:{}@{}:{}", encoded_password, dial_host, port)
+                };
+
+                let valkey_source = RedisSource::new_with_flavor(
+                    &connection_string,
+                    crate::externalsvc::redis::RespEngineFlavor::Valkey,
+                )
+                .await
+                .map_err(|e| {
+                    error!("Failed to connect to Valkey service {}: {}", service_id, e);
+                    e
+                })?;
+
+                Arc::new(valkey_source)
             }
             crate::externalsvc::ServiceType::Mongodb => {
                 // Deserialize parameters into typed MongodbInputConfig
@@ -996,8 +1024,9 @@ impl QueryService {
             let path_clone = path_clone.clone();
             let continuation_token = continuation_token.clone();
             async move {
-                // Check if this is Redis and use pagination (Redis can have millions of keys)
+                // Check if this is Redis/Valkey and use pagination (can have millions of keys)
                 if service_type == crate::externalsvc::ServiceType::Redis
+                    || service_type == crate::externalsvc::ServiceType::Valkey
                     || service_type == crate::externalsvc::ServiceType::Kv
                 {
                     if let Some(redis_source) = conn.downcast_ref::<RedisSource>() {

@@ -299,7 +299,9 @@ pub fn compute_service_capabilities(
             .get("container_name")
             .and_then(|v| v.as_str())
             .is_some_and(|v| !v.is_empty());
-    let is_remote = service.node_id.is_some();
+    let is_remote = service
+        .node_id
+        .is_some_and(|node_id| node_id != webcasa_core::CONTROL_PLANE_NODE_ID);
     let is_standalone = service.topology == "standalone";
     let svc_type = service.service_type.as_str();
 
@@ -317,7 +319,7 @@ pub fn compute_service_capabilities(
         None
     } else {
         Some(format!(
-            "Service type '{svc_type}' is not yet supported for public TLS endpoints (supported: PostgreSQL, MariaDB, MySQL, and Redis)."
+            "Service type '{svc_type}' is not yet supported for public TLS endpoints (supported: PostgreSQL, MariaDB, MySQL, Redis, and Valkey)."
         ))
     };
     let supports_public_endpoint = public_endpoint_reason.is_none();
@@ -369,7 +371,15 @@ pub fn compute_service_capabilities(
             }
         }
         "redis" | "mongodb" | "mongo" | "kv" | "s3" | "rustfs" | "blob" | "minio" => None,
-        "valkey" => Some("Valkey backup and restore is not yet enabled (planned for Wave 1B).".to_string()),
+        "valkey" => {
+            if !is_standalone {
+                Some("Backup and restore for clustered Valkey is not supported yet.".to_string())
+            } else if is_remote {
+                Some("Worker-node Valkey backup and restore is not yet implemented; run Valkey on the control plane.".to_string())
+            } else {
+                None
+            }
+        }
         other => Some(format!(
             "Backup and restore is not supported for service type '{other}'."
         )),
@@ -1267,8 +1277,20 @@ mod tests {
         assert!(!redis.supports_server_tls && redis.supports_public_endpoint && !redis.supports_branches && !redis.supports_readonly_sql && redis.supports_backup_restore);
 
         let valkey = compute_service_capabilities(&make("valkey", "standalone", None, None), &empty);
-        assert!(!valkey.supports_server_tls && !valkey.supports_public_endpoint && !valkey.supports_branches && !valkey.supports_readonly_sql && !valkey.supports_backup_restore);
-        assert!(valkey.backup_restore_reason.is_some());
+        assert!(!valkey.supports_server_tls && valkey.supports_public_endpoint && !valkey.supports_branches && !valkey.supports_readonly_sql && valkey.supports_backup_restore);
+        assert!(valkey.backup_restore_reason.is_none());
+
+        let valkey_worker = compute_service_capabilities(&make("valkey", "standalone", Some(2), None), &empty);
+        assert!(!valkey_worker.supports_public_endpoint && !valkey_worker.supports_backup_restore);
+        assert!(valkey_worker.backup_restore_reason.is_some());
+
+        let valkey_cp_zero = compute_service_capabilities(&make("valkey", "standalone", Some(0), None), &empty);
+        assert!(valkey_cp_zero.supports_public_endpoint && valkey_cp_zero.supports_backup_restore);
+        assert!(valkey_cp_zero.backup_restore_reason.is_none());
+
+        let valkey_cluster = compute_service_capabilities(&make("valkey", "cluster", None, None), &empty);
+        assert!(!valkey_cluster.supports_public_endpoint && !valkey_cluster.supports_backup_restore);
+        assert!(valkey_cluster.backup_restore_reason.is_some());
 
         let mongo = compute_service_capabilities(&make("mongodb", "standalone", None, None), &empty);
         assert!(!mongo.supports_server_tls && !mongo.supports_public_endpoint && !mongo.supports_branches && !mongo.supports_readonly_sql && mongo.supports_backup_restore);

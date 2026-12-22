@@ -414,7 +414,9 @@ impl MetricsScraper {
                     // Select collector by service_type.
                     let raw_points: Vec<MetricPoint> = match service_type.to_lowercase().as_str() {
                         "postgres" => collect_with_timeout(PostgresCollector::new(), &config).await,
-                        "redis" => collect_with_timeout(RedisCollector::new(), &config).await,
+                        "redis" | "valkey" => {
+                            collect_with_timeout(RedisCollector::new(), &config).await
+                        }
                         "mongodb" => collect_with_timeout(MongoCollector::new(), &config).await,
                         "mariadb" => {
                             let mut collector = MariaDbCollector::new();
@@ -892,7 +894,7 @@ fn build_connection_string(
                 ))
             }
         }
-        "redis" => {
+        "redis" | "valkey" => {
             let port = get_str("port");
             let port = if port.is_empty() {
                 "6379".to_string()
@@ -1795,6 +1797,20 @@ mod tests {
         let err = build_connection_string(&service, &params(&[]))
             .expect_err("no credentials at all cannot be scraped");
         assert!(err.contains("Service 6"), "error names the service: {err}");
+    }
+
+    #[test]
+    fn valkey_reuses_resp_connection_string_builder() {
+        let service = cluster_service(14, "valkey");
+        let p = params(&[("host", "127.0.0.1"), ("port", "16380"), ("password", "s3cr:et")]);
+        assert_eq!(
+            build_connection_string(&service, &p),
+            Ok("redis://:s3cr%3Aet@127.0.0.1:16380".to_string())
+        );
+        assert_eq!(
+            build_connection_string(&service, &params(&[])),
+            Ok("redis://localhost:6379".to_string())
+        );
     }
 
     /// Regression: a service placed on a worker node is stored with host

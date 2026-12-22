@@ -118,6 +118,7 @@ const RESTORABLE_SERVICE_TYPES: CreatableServiceTypeRoute[] = [
   'mysql',
   'postgres',
   'redis',
+  'valkey',
 ]
 
 type StartFrom = 'empty' | 'backup'

@@ -79,6 +79,9 @@ fn classify_backup_format(location: &str, engine: Option<&str>) -> Option<String
     if location.ends_with(".sql.gz") || location.ends_with(".pgdump.gz") {
         return Some("pg_dump".to_string());
     }
+    if location.ends_with(".rdb.gz") && engine.is_some_and(|e| e.eq_ignore_ascii_case("valkey")) {
+        return Some("valkey_rdb".to_string());
+    }
     if location.ends_with(".rdb.gz") {
         return Some("rdb".to_string());
     }
@@ -1311,6 +1314,15 @@ mod tests {
         assert_eq!(
             classify_backup_format(loc, Some("redis")),
             Some("rdb".to_string())
+        );
+        let valkey_loc = "external_services/valkey/cache/2026/12/22/u/dump.rdb.gz";
+        assert_eq!(
+            classify_backup_format(valkey_loc, Some("valkey")),
+            Some("valkey_rdb".to_string())
+        );
+        assert_eq!(
+            classify_backup_format(valkey_loc, Some("Valkey")),
+            Some("valkey_rdb".to_string())
         );
     }
 

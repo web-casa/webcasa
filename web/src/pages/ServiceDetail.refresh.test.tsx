@@ -121,3 +121,54 @@ test('Refresh also reads the service health shown in the header again', async ()
     expect(screen.getAllByText('Down').length).toBeGreaterThan(0)
   )
 })
+
+test('valkey cluster and worker services disable backup fallback when capabilities are absent', async () => {
+  for (const variant of [
+    { topology: 'cluster', node_id: null },
+    { topology: 'standalone', node_id: 2 },
+  ]) {
+    let backupsCalled = false
+    mockApi({
+      'GET /external-services/7': () =>
+        jsonResponse({
+          sensitive_parameters: [],
+          current_parameters: {},
+          service: {
+            id: 7,
+            name: 'valkey-edge',
+            service_type: 'valkey',
+            topology: variant.topology,
+            node_id: variant.node_id,
+            status: 'running',
+            created_at: '2026-01-01T00:00:00Z',
+            updated_at: '2026-01-01T00:00:00Z',
+          },
+        }),
+      'GET /external-services/7/backups': () => {
+        backupsCalled = true
+        return jsonResponse({ backups: [], total: 0 })
+      },
+    })
+    render(
+      <QueryClientProvider
+        client={
+          new QueryClient({ defaultOptions: { queries: { retry: false } } })
+        }
+      >
+        <MemoryRouter initialEntries={['/storage/7']}>
+          <BreadcrumbProvider>
+            <Routes>
+              <Route path="/storage/:id" element={<ServiceDetail />} />
+            </Routes>
+          </BreadcrumbProvider>
+        </MemoryRouter>
+      </QueryClientProvider>
+    )
+    await screen.findByRole('heading', { name: 'valkey-edge' })
+    await screen.findByText(
+      'Backup and restore is not yet enabled for this service type.'
+    )
+    expect(backupsCalled).toBe(false)
+    cleanup()
+  }
+})

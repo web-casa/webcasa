@@ -20,9 +20,17 @@ use tracing::info;
 
 use super::*;
 
-/// Whether `service_type` is a Redis.
+/// Whether `service_type` is a Redis (worker Redis path only; never Valkey).
 pub(super) fn is_redis(service_type: &str) -> bool {
     matches!(service_type, "redis" | "kv")
+}
+
+/// Whether `service_type` stores Temps' `_temps:*` bookkeeping keys in DB 0
+/// and must preserve the target's own keys on cross-service in-place restore.
+pub(super) fn keeps_resp_bookkeeping(service_type: &str) -> bool {
+    service_type.eq_ignore_ascii_case("redis")
+        || service_type.eq_ignore_ascii_case("kv")
+        || service_type.eq_ignore_ascii_case("valkey")
 }
 
 /// Whether a restore into `target` runs here: a standalone Redis on a
@@ -48,6 +56,14 @@ pub(super) fn restore_supported(
     location: &str,
     mode: &RestoreRequestMode,
 ) -> Result<(), RestoreError> {
+    if target.service_type.eq_ignore_ascii_case("valkey") {
+        return Err(RestoreError::Validation {
+            message: format!(
+                "Valkey service {} ('{}') cannot use the worker Redis restore path; worker-node and cluster Valkey restores are not yet supported",
+                target.id, target.name
+            ),
+        });
+    }
     let node = crate::engines::workload_job::worker_node(target).unwrap_or_default();
     if !matches!(mode, RestoreRequestMode::InPlace) {
         return Err(RestoreError::Validation {
@@ -231,6 +247,22 @@ mod tests {
         let mut mongo = worker.clone();
         mongo.service_type = "mongodb".into();
         assert!(!takes_redis_path(&mongo));
+        let mut valkey = worker.clone();
+        valkey.service_type = "valkey".into();
+        assert!(!takes_redis_path(&valkey));
+        assert!(!is_redis("valkey"));
+        assert!(keeps_resp_bookkeeping("redis"));
+        assert!(keeps_resp_bookkeeping("kv"));
+        assert!(keeps_resp_bookkeeping("valkey"));
+        assert!(keeps_resp_bookkeeping("Valkey"));
+        assert!(!keeps_resp_bookkeeping("postgres"));
+        let err = restore_supported(
+            &valkey,
+            "external_services/valkey/cache/u/dump.rdb.gz",
+            &RestoreRequestMode::InPlace,
+        )
+        .expect_err("worker valkey must be refused");
+        assert!(err.to_string().contains("Valkey"), "{err}");
     }
 
     /// Both backup formats are restored in place; a new service, a point in

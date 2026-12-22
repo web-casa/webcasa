@@ -359,6 +359,52 @@ fn classify_capability(
                 "ghcr.io/gotempsh/redis-walg:8-trixie",
             ),
         },
+        "valkey" => {
+            if service.topology == "cluster" {
+                ExternalServiceBackupCapability {
+                    cloud_backup_compatible: false,
+                    verified: true,
+                    wal_g_installed: false,
+                    engine: "unsupported".to_string(),
+                    artifact: "unsupported".to_string(),
+                    reason: Some(format!(
+                        "Valkey cluster topology for service {} is not yet supported by any backup engine.",
+                        service.id
+                    )),
+                    remediation: Some(
+                        "Use a standalone control-plane Valkey service for RDB backups."
+                            .to_string(),
+                    ),
+                    recommended_image: None,
+                }
+            } else if worker_node(service).is_some() {
+                ExternalServiceBackupCapability {
+                    cloud_backup_compatible: false,
+                    verified: true,
+                    wal_g_installed: false,
+                    engine: "unsupported".to_string(),
+                    artifact: "unsupported".to_string(),
+                    reason: Some(format!(
+                        "Valkey service {} runs on a worker node; worker-node Valkey backups are not yet supported.",
+                        service.id
+                    )),
+                    remediation: Some(
+                        "Run standalone Valkey on the control plane to use RDB backups."
+                            .to_string(),
+                    ),
+                    recommended_image: None,
+                }
+            } else {
+                local_only(
+                    service,
+                    "redis",
+                    "valkey_rdb",
+                    "Valkey standalone RDB backups remain local-only (no WAL-G stream).",
+                    "Use in-place or new-service RDB restore for this standalone Valkey service.",
+                    "valkey/valkey:8.1",
+                )
+            }
+        }
         "rustfs" | "s3" | "minio" | "blob" => compatible("s3_mirror", "object_set", false),
         _ => ExternalServiceBackupCapability {
             cloud_backup_compatible: false,
@@ -742,6 +788,20 @@ mod tests {
     }
 
     #[test]
+    fn valkey_node_id_zero_is_treated_as_control_plane_local() {
+        let mut cp_valkey = service("valkey", "standalone");
+        cp_valkey.node_id = Some(0);
+        let cap = classify_capability(&cp_valkey, ToolProbe::Missing);
+        assert_eq!(cap.engine, "redis");
+        assert_eq!(cap.artifact, "valkey_rdb");
+
+        let mut worker_valkey = service("valkey", "standalone");
+        worker_valkey.node_id = Some(2);
+        let worker_cap = classify_capability(&worker_valkey, ToolProbe::Missing);
+        assert_eq!(worker_cap.engine, "unsupported");
+    }
+
+    #[test]
     fn mariadb_distinguishes_physical_pitr_from_logical_dump() {
         let service = service("mariadb", "standalone");
         let physical = classify_capability(&service, ToolProbe::Available);
@@ -773,6 +833,29 @@ mod tests {
         assert_eq!(worker_cap.engine, "unsupported");
         assert!(worker_cap.verified);
         assert!(worker_cap
+            .reason
+            .as_deref()
+            .is_some_and(|r| r.contains("worker node")));
+
+        let local_valkey =
+            classify_capability(&self::service("valkey", "standalone"), ToolProbe::Available);
+        assert_eq!(local_valkey.engine, "redis");
+        assert_eq!(local_valkey.artifact, "valkey_rdb");
+        assert!(!local_valkey.cloud_backup_compatible);
+
+        let cluster_valkey =
+            classify_capability(&self::service("valkey", "cluster"), ToolProbe::Available);
+        assert_eq!(cluster_valkey.engine, "unsupported");
+        assert!(cluster_valkey
+            .reason
+            .as_deref()
+            .is_some_and(|r| r.contains("cluster")));
+
+        let mut worker_valkey = self::service("valkey", "standalone");
+        worker_valkey.node_id = Some(2);
+        let worker_valkey_cap = classify_capability(&worker_valkey, ToolProbe::Available);
+        assert_eq!(worker_valkey_cap.engine, "unsupported");
+        assert!(worker_valkey_cap
             .reason
             .as_deref()
             .is_some_and(|r| r.contains("worker node")));

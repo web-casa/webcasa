@@ -439,10 +439,16 @@ export function ServiceDetail() {
   )
   const BACKUPS_PAGE_SIZE = 5
 
+  const valkeyUnsupportedFallback =
+    service !== undefined &&
+    service.service.service_type === 'valkey' &&
+    (service.service.topology === 'cluster' ||
+      (service.service.node_id != null && service.service.node_id !== 0))
+
   const supportsBackupRestore = Boolean(
     service &&
       (service.service.capabilities?.supports_backup_restore ??
-        service.service.service_type !== 'valkey')
+        !valkeyUnsupportedFallback)
   )
   const isSqlEngine =
     service !== undefined &&

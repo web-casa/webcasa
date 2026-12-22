@@ -29,9 +29,12 @@ use tracing::{info, warn};
 use webcasa_providers_core::externalsvc::error::{EngineError, Result};
 use webcasa_providers_core::externalsvc::naming::valkey_container_name;
 use webcasa_providers_core::externalsvc::{
-    exact_container_name_filter, exact_named_container, DockerResourceNames, ExternalService,
-    HealthProbeResult, RuntimeEnvVar, ServiceConfig, ServiceResourceLimits, ServiceType,
+    exact_container_name_filter, exact_named_container, BackupOutcome, DockerResourceNames,
+    ExternalService, HealthProbeResult, NewServiceRestoreResult, RestoreCapabilities,
+    RestoreContext, RestoreGate, RuntimeEnvVar, S3Credentials, ServiceConfig,
+    ServiceResourceLimits, ServiceType,
 };
+use webcasa_providers_redis::redis::{RedisService, RespEngineFlavor};
 
 fn is_container_not_found(err: &bollard::errors::Error) -> bool {
     matches!(
@@ -43,7 +46,7 @@ fn is_container_not_found(err: &bollard::errors::Error) -> bool {
     )
 }
 
-pub const DEFAULT_VALKEY_IMAGE: &str = "valkey/valkey:8.1";
+pub use webcasa_providers_redis::redis::DEFAULT_VALKEY_IMAGE;
 
 const VALKEY_INTERNAL_PORT: &str = "6379";
 
@@ -129,7 +132,66 @@ impl ValkeyService {
     }
 
     fn volume_name(&self) -> String {
-        format!("valkey_{}_data", self.name)
+        RespEngineFlavor::Valkey.volume_name(&self.name)
+    }
+
+    fn resp_delegate(&self) -> RedisService {
+        RedisService::new_with_flavor(
+            self.name.clone(),
+            self.docker.clone(),
+            RespEngineFlavor::Valkey,
+        )
+    }
+
+    async fn with_loaded_container_name(&self, mut service_config: ServiceConfig) -> ServiceConfig {
+        let has_container_name = service_config
+            .parameters
+            .get("container_name")
+            .and_then(serde_json::Value::as_str)
+            .is_some_and(|s| !s.trim().is_empty());
+        if !has_container_name {
+            if let Some(loaded) = self
+                .config
+                .read()
+                .await
+                .as_ref()
+                .and_then(|c| c.container_name.clone())
+                .filter(|s| !s.trim().is_empty())
+            {
+                if let Some(obj) = service_config.parameters.as_object_mut() {
+                    obj.insert(
+                        "container_name".to_string(),
+                        serde_json::Value::String(loaded),
+                    );
+                }
+            }
+        }
+        service_config
+    }
+
+    /// Run an in-place Valkey restore with `gate` entered before stopping the
+    /// container. Reuses the parameterized RESP restore implementation with
+    /// [`RespEngineFlavor::Valkey`].
+    pub async fn restore_from_s3_gated(
+        &self,
+        s3_client: &aws_sdk_s3::Client,
+        s3_credentials: &S3Credentials,
+        backup_location: &str,
+        s3_source: &webcasa_entities::s3_sources::Model,
+        service_config: ServiceConfig,
+        gate: &dyn RestoreGate,
+    ) -> Result<()> {
+        let service_config = self.with_loaded_container_name(service_config).await;
+        self.resp_delegate()
+            .restore_from_s3_gated(
+                s3_client,
+                s3_credentials,
+                backup_location,
+                s3_source,
+                service_config,
+                gate,
+            )
+            .await
     }
 
     async fn ensure_network(&self) -> Result<()> {
@@ -628,6 +690,89 @@ impl ExternalService for ValkeyService {
     fn get_docker_internal_port(&self) -> String {
         VALKEY_INTERNAL_PORT.to_string()
     }
+
+    fn defers_target_writes(&self, _backup_location: &str) -> bool {
+        true
+    }
+
+    async fn backup_to_s3(
+        &self,
+        s3_client: &aws_sdk_s3::Client,
+        s3_credentials: &S3Credentials,
+        backup: webcasa_entities::backups::Model,
+        s3_source: &webcasa_entities::s3_sources::Model,
+        subpath: &str,
+        subpath_root: &str,
+        pool: &webcasa_database::DbConnection,
+        external_service: &webcasa_entities::external_services::Model,
+        service_config: ServiceConfig,
+    ) -> Result<BackupOutcome> {
+        self.resp_delegate()
+            .backup_to_s3(
+                s3_client,
+                s3_credentials,
+                backup,
+                s3_source,
+                subpath,
+                subpath_root,
+                pool,
+                external_service,
+                service_config,
+            )
+            .await
+    }
+
+    async fn restore_from_s3(
+        &self,
+        s3_client: &aws_sdk_s3::Client,
+        s3_credentials: &S3Credentials,
+        backup_location: &str,
+        s3_source: &webcasa_entities::s3_sources::Model,
+        service_config: ServiceConfig,
+    ) -> Result<()> {
+        let service_config = self.with_loaded_container_name(service_config).await;
+        self.resp_delegate()
+            .restore_from_s3(
+                s3_client,
+                s3_credentials,
+                backup_location,
+                s3_source,
+                service_config,
+            )
+            .await
+    }
+
+    async fn restore_in_place(&self, ctx: RestoreContext<'_>) -> Result<()> {
+        self.restore_from_s3_gated(
+            ctx.s3_client,
+            ctx.s3_credentials,
+            ctx.backup_location,
+            ctx.s3_source,
+            ctx.source_config,
+            ctx.gate,
+        )
+        .await
+    }
+
+    async fn restore_capabilities(
+        &self,
+        service_config: ServiceConfig,
+    ) -> Result<RestoreCapabilities> {
+        self.resp_delegate()
+            .restore_capabilities(service_config)
+            .await
+    }
+
+    async fn restore_to_new_service(
+        &self,
+        ctx: RestoreContext<'_>,
+        new_service_name: String,
+        parameter_overrides: serde_json::Value,
+    ) -> Result<NewServiceRestoreResult> {
+        self.resp_delegate()
+            .restore_to_new_service(ctx, new_service_name, parameter_overrides)
+            .await
+    }
 }
 
 #[cfg(test)]
@@ -664,5 +809,80 @@ mod tests {
             Some("redis://:s3cr3t%21pass@valkey-cache:6379")
         );
         assert_eq!(env.get("REDIS_URL"), env.get("VALKEY_URL"));
+    }
+
+    #[tokio::test]
+    async fn valkey_preserves_volume_name_and_exposes_restore_capabilities() {
+        let docker = Arc::new(
+            Docker::connect_with_http("http://127.0.0.1:1", 1, bollard::API_DEFAULT_VERSION)
+                .expect("http docker client"),
+        );
+        let svc = ValkeyService::new("cache".to_string(), docker);
+        let names = svc
+            .docker_resource_names()
+            .expect("valkey docker resources");
+        assert_eq!(names.containers, vec!["valkey-cache"]);
+        assert_eq!(names.volumes, vec!["valkey_cache_data"]);
+        assert!(svc.defers_target_writes("external_services/valkey/cache/u/dump.rdb.gz"));
+        let caps = svc
+            .restore_capabilities(ServiceConfig {
+                name: "cache".to_string(),
+                service_type: ServiceType::Valkey,
+                version: Some("8.1".to_string()),
+                parameters: serde_json::json!({ "password": "secretpassword" }),
+            })
+            .await
+            .expect("valkey restore capabilities");
+        assert!(caps.restore_in_place);
+        assert!(caps.restore_to_new_service);
+        assert!(!caps.pitr);
+    }
+
+    #[tokio::test]
+    async fn valkey_with_loaded_container_name_preserves_imported_container() {
+        let docker = Arc::new(
+            Docker::connect_with_http("http://127.0.0.1:1", 1, bollard::API_DEFAULT_VERSION)
+                .expect("http docker client"),
+        );
+        let svc = ValkeyService::new("cache".to_string(), docker);
+        // Explicit container_name on service_config is preserved even when self.config is empty.
+        let explicit = svc
+            .with_loaded_container_name(ServiceConfig {
+                name: "cache".to_string(),
+                service_type: ServiceType::Valkey,
+                version: Some("8.1".to_string()),
+                parameters: serde_json::json!({
+                    "password": "secretpassword",
+                    "container_name": "custom-imported-valkey"
+                }),
+            })
+            .await;
+        assert_eq!(
+            explicit.parameters.get("container_name").and_then(|v| v.as_str()),
+            Some("custom-imported-valkey")
+        );
+
+        // Loaded config container_name fills in when service_config omits it.
+        *svc.config.write().await = Some(ValkeyConfig {
+            host: "localhost".to_string(),
+            port: "6379".to_string(),
+            password: "secretpassword".to_string(),
+            docker_image: DEFAULT_VALKEY_IMAGE.to_string(),
+            container_name: Some("loaded-imported-valkey".to_string()),
+            resources: None,
+            env: BTreeMap::new(),
+        });
+        let filled = svc
+            .with_loaded_container_name(ServiceConfig {
+                name: "cache".to_string(),
+                service_type: ServiceType::Valkey,
+                version: Some("8.1".to_string()),
+                parameters: serde_json::json!({ "password": "secretpassword" }),
+            })
+            .await;
+        assert_eq!(
+            filled.parameters.get("container_name").and_then(|v| v.as_str()),
+            Some("loaded-imported-valkey")
+        );
     }
 }

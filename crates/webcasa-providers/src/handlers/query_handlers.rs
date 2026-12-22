@@ -455,7 +455,7 @@ fn ai_read_audit_categories(service_type: &str) -> (AiBackendCategory, AiEntityC
             (AiBackendCategory::Relational, AiEntityCategory::Table)
         }
         "mongodb" => (AiBackendCategory::Document, AiEntityCategory::Collection),
-        "redis" => (AiBackendCategory::KeyValue, AiEntityCategory::Key),
+        "redis" | "valkey" => (AiBackendCategory::KeyValue, AiEntityCategory::Key),
         "s3" | "rustfs" => (AiBackendCategory::ObjectStore, AiEntityCategory::Object),
         _ => (AiBackendCategory::Unknown, AiEntityCategory::Unknown),
     }
@@ -888,8 +888,8 @@ pub async fn check_explorer_support(
 
             (true, vec!["document".to_string()], None, hierarchy, None)
         }
-        crate::externalsvc::ServiceType::Redis => {
-            // Redis: flat key-value store (1 level)
+        crate::externalsvc::ServiceType::Redis | crate::externalsvc::ServiceType::Valkey => {
+            // Redis / Valkey: flat key-value store (1 level)
             let hierarchy = vec![HierarchyLevel {
                 level: 0,
                 name: "root".to_string(),
@@ -912,13 +912,6 @@ pub async fn check_explorer_support(
 
             (true, vec!["key-value".to_string()], None, hierarchy, None)
         }
-        crate::externalsvc::ServiceType::Valkey => (
-            false,
-            vec![],
-            None,
-            vec![],
-            Some("Interactive data explorer is not yet enabled for Valkey".to_string()),
-        ),
         // Temps Blob: Same as S3 (object store)
         crate::externalsvc::ServiceType::Blob => {
             let hierarchy = vec![
@@ -1680,6 +1673,10 @@ mod tests {
         );
         assert_eq!(
             ai_read_audit_categories("redis"),
+            (AiBackendCategory::KeyValue, AiEntityCategory::Key)
+        );
+        assert_eq!(
+            ai_read_audit_categories("valkey"),
             (AiBackendCategory::KeyValue, AiEntityCategory::Key)
         );
         assert_eq!(

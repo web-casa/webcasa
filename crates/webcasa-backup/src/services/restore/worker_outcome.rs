@@ -114,6 +114,19 @@ pub(super) fn restore_placement(
         }
         return RestorePlacement::ControlPlane;
     }
+    if target.service_type == "valkey" {
+        if target.topology == "cluster" {
+            return RestorePlacement::Unsupported {
+                reason: "Valkey cluster topology restore is not yet supported",
+            };
+        }
+        if workload_job::worker_node(target).is_some() {
+            return RestorePlacement::Unsupported {
+                reason: "Valkey worker-node restore is not yet supported",
+            };
+        }
+        return RestorePlacement::ControlPlane;
+    }
     if super::worker_walg::takes_walg_path(target, location) {
         RestorePlacement::Node(WorkerRestoreEngine::PostgresWalg)
     } else if super::worker_mariadb::takes_mariadb_path(target) {
@@ -1718,6 +1731,21 @@ mod tests {
         let mut cluster = service("mongodb", Some(2));
         cluster.topology = "cluster".to_string();
         assert_eq!(restore_placement(&cluster, "k"), ControlPlane);
+
+        assert_eq!(
+            restore_placement(&service("valkey", None), "k"),
+            ControlPlane
+        );
+        assert!(matches!(
+            restore_placement(&service("valkey", Some(2)), "k"),
+            RestorePlacement::Unsupported { .. }
+        ));
+        let mut valkey_cluster = service("valkey", None);
+        valkey_cluster.topology = "cluster".to_string();
+        assert!(matches!(
+            restore_placement(&valkey_cluster, "k"),
+            RestorePlacement::Unsupported { .. }
+        ));
     }
 
     /// A restore run as the previous process left it, without a database.

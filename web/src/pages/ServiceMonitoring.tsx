@@ -280,6 +280,57 @@ const ENGINE_GROUP_DEFS: Partial<Record<EngineKind, MetricGroupDef[]>> = {
       metrics: ['redis.replication_offset_lag'],
     },
   ],
+  valkey: [
+    {
+      id: 'valkey.clients',
+      titleKey: 'serviceMonitoring.group.clients',
+      metrics: ['redis.connected_clients', 'redis.blocked_clients'],
+    },
+    {
+      id: 'valkey.memory',
+      titleKey: 'serviceMonitoring.group.memory',
+      metrics: [
+        'redis.memory_used_bytes',
+        'redis.memory_peak_bytes',
+        'redis.memory_fragmentation_ratio',
+      ],
+    },
+    {
+      id: 'valkey.cache',
+      titleKey: 'serviceMonitoring.group.cache',
+      metrics: [
+        'redis.keyspace_hit_ratio',
+        'redis.keyspace_hits_total',
+        'redis.keyspace_misses_total',
+        'redis.evicted_keys_total',
+        'redis.expired_keys_total',
+      ],
+    },
+    {
+      id: 'valkey.operations',
+      titleKey: 'serviceMonitoring.group.operations',
+      metrics: [
+        'redis.ops_per_second',
+        'redis.commands_processed_total',
+        'redis.connections_received_total',
+      ],
+    },
+    {
+      id: 'valkey.network',
+      titleKey: 'serviceMonitoring.group.network',
+      metrics: ['redis.net_input_bytes_total', 'redis.net_output_bytes_total'],
+    },
+    {
+      id: 'valkey.persistence',
+      titleKey: 'serviceMonitoring.group.persistence',
+      metrics: ['redis.rdb_last_save_duration_ms'],
+    },
+    {
+      id: 'valkey.replication',
+      titleKey: 'serviceMonitoring.group.replication',
+      metrics: ['redis.replication_offset_lag'],
+    },
+  ],
   mongodb: [
     {
       id: 'mongodb.connections',
@@ -497,6 +548,7 @@ const ENGINE_METRICS: Record<EngineKind, string[]> = {
     ...PG_PER_DATABASE_GROUP_DEFS.flatMap((g) => g.metrics),
   ],
   redis: (ENGINE_GROUP_DEFS.redis ?? []).flatMap((g) => g.metrics),
+  valkey: (ENGINE_GROUP_DEFS.valkey ?? []).flatMap((g) => g.metrics),
   mongodb: (ENGINE_GROUP_DEFS.mongodb ?? []).flatMap((g) => g.metrics),
   mariadb: [
     ...MARIADB_METRIC_GROUPS.flatMap((g) => g.metrics),
@@ -523,6 +575,12 @@ const HERO_METRICS: Record<EngineKind, string[]> = {
     'pg.database_size_bytes',
   ],
   redis: [
+    'redis.connected_clients',
+    'redis.memory_used_bytes',
+    'redis.keyspace_hit_ratio',
+    'redis.evicted_keys_total',
+  ],
+  valkey: [
     'redis.connected_clients',
     'redis.memory_used_bytes',
     'redis.keyspace_hit_ratio',

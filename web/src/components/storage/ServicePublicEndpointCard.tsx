@@ -189,6 +189,7 @@ function ServicePublicEndpointCardInner({
   const isZh = locale === 'zh-CN'
   const queryClient = useQueryClient()
   const isMysqlFamily = serviceType === 'mariadb' || serviceType === 'mysql'
+  const isRespFamily = serviceType === 'redis' || serviceType === 'valkey'
   const displayEngineName = serviceType === 'mysql' ? 'MySQL' : 'MariaDB'
 
   const queryKey = ['external-service-public-endpoint', serviceId]
@@ -554,8 +555,8 @@ function ServicePublicEndpointCardInner({
               {unsupportedReason ??
                 data?.unsupported_reason ??
                 (isZh
-                  ? '公网 TLS 网关仅支持本机托管的 standalone PostgreSQL、MariaDB、MySQL 与 Redis。'
-                  : 'Public TLS gateway supports control-plane local standalone PostgreSQL, MariaDB, MySQL, and Redis.')}
+                  ? '公网 TLS 网关仅支持本机托管的 standalone PostgreSQL、MariaDB、MySQL、Redis 与 Valkey。'
+                  : 'Public TLS gateway supports control-plane local standalone PostgreSQL, MariaDB, MySQL, Redis, and Valkey.')}
             </AlertDescription>
           </Alert>
         ) : (
@@ -1045,13 +1046,17 @@ function ServicePublicEndpointCardInner({
                         ? isZh
                           ? `${displayEngineName} 强制 TLS 模板（ssl-mode=REQUIRED，密码已脱敏）`
                           : `${displayEngineName} TLS Template (ssl-mode=REQUIRED, masked)`
-                        : data.pooled_enabled
+                        : isRespFamily
                           ? isZh
-                            ? 'Direct 直连模板 — DIRECT_URL（用于数据库迁移）'
-                            : 'Direct Connection Template — DIRECT_URL (for migrations)'
-                          : isZh
-                            ? '加密连接串模板（sslmode=require，密码已脱敏）'
-                            : 'Encrypted Connection Template (masked)'}
+                            ? `${serviceType === 'valkey' ? 'Valkey' : 'Redis'} 隐式 TLS 模板（rediss://，密码已脱敏）`
+                            : `${serviceType === 'valkey' ? 'Valkey' : 'Redis'} Implicit TLS Template (rediss://, masked)`
+                          : data.pooled_enabled
+                            ? isZh
+                              ? 'Direct 直连模板 — DIRECT_URL（用于数据库迁移）'
+                              : 'Direct Connection Template — DIRECT_URL (for migrations)'
+                            : isZh
+                              ? '加密连接串模板（sslmode=require，密码已脱敏）'
+                              : 'Encrypted Connection Template (masked)'}
                     </span>
                     <Button
                       type="button"
@@ -1077,7 +1082,9 @@ function ServicePublicEndpointCardInner({
                   </ScrollRegion>
                 </div>
 
-                {(serviceType === 'postgres' || isMysqlFamily) &&
+                {(serviceType === 'postgres' ||
+                  isMysqlFamily ||
+                  serviceType === 'valkey') &&
                   data.verified_url_template && (
                     <div className="space-y-1.5">
                       <div className="flex items-center justify-between">
@@ -1086,9 +1093,13 @@ function ServicePublicEndpointCardInner({
                             ? isZh
                               ? 'CA 严格校验模板（推荐：VERIFY_IDENTITY，防中间人）'
                               : 'CA-Verified Template (Recommended: VERIFY_IDENTITY)'
-                            : isZh
-                              ? 'Direct CA 严格校验模板（推荐：verify-full，防中间人）'
-                              : 'Direct CA-Verified Template (Recommended: verify-full)'}
+                            : serviceType === 'valkey'
+                              ? isZh
+                                ? 'Valkey 原生 TLS 模板（valkeys://，密码已脱敏）'
+                                : 'Valkey Native TLS Template (valkeys://, masked)'
+                              : isZh
+                                ? 'Direct CA 严格校验模板（推荐：verify-full，防中间人）'
+                                : 'Direct CA-Verified Template (Recommended: verify-full)'}
                         </span>
                         <Button
                           type="button"

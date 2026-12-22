@@ -36,6 +36,8 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use sea_orm::{DatabaseConnection, EntityTrait};
 use serde_json::{json, Value};
+use std::io::Write;
+use webcasa_providers::externalsvc::redis::{parse_rdb_header, RdbHeader, RespEngineFlavor};
 use webcasa_providers::externalsvc::redis_node::{
     self, RedisNodeError, RedisRdbBackup, RedisWalgBackup, RDB_DUMP_FILE,
 };
@@ -107,6 +109,33 @@ impl BackupEngine for RedisEngine {
                 reason: format!("service {} not found", service_id),
             })?;
 
+        let flavor = RespEngineFlavor::from_engine_str(&service.service_type).ok_or_else(|| {
+            BackupError::PermanentFailure {
+                reason: format!(
+                    "service {} ('{}') has unsupported RESP engine type '{}'",
+                    service.id, service.name, service.service_type
+                ),
+            }
+        })?;
+        if flavor == RespEngineFlavor::Valkey {
+            if service.topology == "cluster" {
+                return Err(BackupError::PermanentFailure {
+                    reason: format!(
+                        "Valkey service {} ('{}') uses cluster topology; cluster Valkey backup is not yet supported",
+                        service.id, service.name
+                    ),
+                });
+            }
+            if worker_node(&service).is_some() {
+                return Err(BackupError::PermanentFailure {
+                    reason: format!(
+                        "Valkey service {} ('{}') runs on a worker node; worker-node Valkey backup is not yet supported",
+                        service.id, service.name
+                    ),
+                });
+            }
+        }
+
         let (s3_source, s3_client) = v2_common::load_and_build_s3_client(
             deps.db.as_ref(),
             &deps.encryption_service,
@@ -125,20 +154,26 @@ impl BackupEngine for RedisEngine {
                 None => {
                     return Err(BackupError::PermanentFailure {
                         reason: format!(
-                            "Redis service {} ('{}') runs on this server, which has no Docker \
+                            "{} service {} ('{}') runs on this server, which has no Docker \
                              daemon to back it up with",
-                            service.id, service.name
+                            flavor.display_name(),
+                            service.id,
+                            service.name
                         ),
                     })
                 }
             },
         };
-        let has_walg = match &node {
-            Node::Here(docker) => container_has_walg(docker, &target_container).await,
-            Node::Worker(node_id) => {
-                deps.manager
-                    .worker_has_walg(*node_id, &target_container)
-                    .await
+        let has_walg = if flavor == RespEngineFlavor::Valkey {
+            false
+        } else {
+            match &node {
+                Node::Here(docker) => container_has_walg(docker, &target_container).await,
+                Node::Worker(node_id) => {
+                    deps.manager
+                        .worker_has_walg(*node_id, &target_container)
+                        .await
+                }
             }
         };
 
@@ -148,6 +183,7 @@ impl BackupEngine for RedisEngine {
                 ctx,
                 &node,
                 &service,
+                flavor,
                 &s3_source,
                 &s3_client,
                 &target_container,
@@ -157,34 +193,42 @@ impl BackupEngine for RedisEngine {
         }
         warn!(
             backup_id,
+            engine = flavor.engine_name(),
             container = %target_container,
-            "RedisEngine: WAL-G is unavailable; using logical redis-cli fallback. This backup remains usable in OSS but is not eligible for managed Cloud restore verification",
+            "RedisEngine: using RDB snapshot backup ({} --rdb). This backup remains usable in OSS but is not eligible for managed Cloud restore verification",
+            flavor.cli_binary(),
         );
 
         let s3_key = v2_common::build_external_service_s3_key(
             &s3_source.bucket_path,
-            "redis",
+            flavor.engine_name(),
             &service.name,
             &backup_uuid,
             RDB_DUMP_FILE,
         );
-        let file_size = match &node {
+        let local_password = match &node {
+            Node::Here(_) => service_password(&deps, &service),
+            Node::Worker(_) => String::new(),
+        };
+        let (file_size, rdb_header, sha256_hex) = match &node {
             Node::Here(docker) => {
                 let backup = RedisRdbBackup {
                     service_id: service.id,
                     service: service.name.clone(),
                     container_name: target_container.clone(),
-                    password: service_password(&deps, &service),
+                    password: local_password.clone(),
                     destination: local_destination(&deps, &s3_source)?,
                     key: s3_key.clone(),
+                    flavor,
                 };
-                tokio::select! {
+                let report = tokio::select! {
                     // Dropping the upload removes its helper container.
                     _ = ctx.cancel.cancelled() => return Err(BackupError::Cancelled),
-                    result = redis_node::redis_rdb_backup(Arc::new(docker.clone()), backup) => {
+                    result = redis_node::redis_rdb_backup_with_report(Arc::new(docker.clone()), backup) => {
                         result.map_err(node_error)?
                     }
-                }
+                };
+                (report.size_bytes, report.rdb_header, Some(report.sha256))
             }
             Node::Worker(node_id) => {
                 // Write access to this snapshot's own directory, nothing else.
@@ -214,7 +258,7 @@ impl BackupEngine for RedisEngine {
                     },
                 )
                 .await?;
-                match result {
+                let size_bytes = match result {
                     RedisRdbBackupResult::Completed { size_bytes } => size_bytes,
                     RedisRdbBackupResult::Refused { reason } => {
                         return Err(worker_refused(&service, *node_id, "RDB backup", &reason))
@@ -222,38 +266,81 @@ impl BackupEngine for RedisEngine {
                     RedisRdbBackupResult::Failed { reason } => {
                         return Err(worker_failed(&service, *node_id, "RDB backup", &reason))
                     }
-                }
+                };
+                // The worker node already verified full gzip CRC/EOF and RDB header
+                // during its single-pass upload. Read only a bounded prefix range
+                // here to record rdb_magic/rdb_version without re-downloading the
+                // full snapshot from S3.
+                let rdb_header =
+                    inspect_s3_rdb_header_bounded(&s3_client, &s3_source.bucket_name, &s3_key)
+                        .await?;
+                (size_bytes, rdb_header, None)
             }
         };
         let file_size = i64::try_from(file_size).map_err(|_| BackupError::Failed {
-            reason: format!("Redis dump for backup {backup_id} is larger than i64::MAX bytes"),
+            reason: format!(
+                "{} dump for backup {backup_id} is larger than i64::MAX bytes",
+                flavor.display_name()
+            ),
         })?;
+
+        let server_version = match &node {
+            Node::Here(docker) => {
+                redis_node::probe_resp_server_version(
+                    docker,
+                    &target_container,
+                    flavor,
+                    &local_password,
+                )
+                .await
+            }
+            Node::Worker(_) => service.version.clone(),
+        };
 
         let tags = v2_common::BackupTags::load_for_backup(&ctx.db, ctx.backup_id).await;
         v2_common::apply_object_tags(&s3_client, &s3_source.bucket_name, &s3_key, &tags).await?;
         let metadata_key = v2_common::derive_metadata_key(&s3_key);
+        let mut extra = json!({
+            "service_type": flavor.engine_name(),
+            "backup_tool": match flavor {
+                RespEngineFlavor::Redis => "redis-cli-rdb",
+                RespEngineFlavor::Valkey => "valkey-cli-rdb",
+            },
+            "rdb_magic": rdb_header.magic.as_str(),
+            "rdb_version": rdb_header.version,
+            "service": { "id": service_id, "name": service.name },
+        });
+        if let (Some(sha256), Some(obj)) = (sha256_hex, extra.as_object_mut()) {
+            obj.insert("sha256".to_string(), Value::String(sha256));
+        }
+        if let (Some(ver), Some(obj)) = (server_version, extra.as_object_mut()) {
+            let key = match flavor {
+                RespEngineFlavor::Redis => "redis_version",
+                RespEngineFlavor::Valkey => "valkey_version",
+            };
+            obj.insert(key.to_string(), Value::String(ver));
+        }
         v2_common::write_metadata_companion(
             &s3_client,
             &s3_source.bucket_name,
             &metadata_key,
-            ENGINE_KEY,
+            flavor.engine_name(),
             &backup_uuid,
             &s3_key,
             file_size,
             s3_source_id,
             "gzip",
-            Some(json!({
-                "backup_tool": "redis-cli-rdb",
-                "service": { "id": service_id, "name": service.name },
-            })),
+            Some(extra),
         )
         .await?;
 
         info!(
             backup_id,
+            engine = flavor.engine_name(),
             bucket = %s3_source.bucket_name,
             key = %s3_key,
             size_bytes = file_size,
+            rdb_header = %rdb_header,
             "RedisEngine: backup complete",
         );
 
@@ -275,17 +362,20 @@ async fn run_walg_backup(
     ctx: &BackupContext,
     node: &Node,
     service: &webcasa_entities::external_services::Model,
+    flavor: RespEngineFlavor,
     s3_source: &webcasa_entities::s3_sources::Model,
     s3_client: &aws_sdk_s3::Client,
     container_name: &str,
     backup_uuid: &str,
 ) -> Result<BackupOutcome, BackupError> {
-    let walg_prefix = redis_node::walg_prefix(
+    let walg_prefix = redis_node::walg_prefix_for_flavor(
+        flavor,
         &s3_source.bucket_name,
         &s3_source.bucket_path,
         &service.name,
     );
-    let list_prefix = redis_node::walg_key_prefix(&s3_source.bucket_path, &service.name);
+    let list_prefix =
+        redis_node::walg_key_prefix_for_flavor(flavor, &s3_source.bucket_path, &service.name);
 
     info!(
         backup_id = ctx.backup_id,
@@ -301,6 +391,7 @@ async fn run_walg_backup(
                 password: service_password(deps, service),
                 s3: local_credentials(deps, s3_source)?,
                 backup_uuid: backup_uuid.to_string(),
+                flavor,
             };
             redis_node::redis_walg_backup(docker, backup, &ctx.cancel)
                 .await
@@ -542,6 +633,100 @@ fn node_error(error: RedisNodeError) -> BackupError {
     }
 }
 
+/// Maximum bytes fetched from S3 when inspecting only the RDB header of a
+/// worker-uploaded snapshot (never re-downloads the whole object).
+const MAX_RDB_HEADER_RANGE_BYTES: usize = 64 * 1024;
+
+/// Fetch at most [`MAX_RDB_HEADER_RANGE_BYTES`] from `s3://{bucket}/{key}` to
+/// extract and validate its leading 9-byte RDB header.
+async fn inspect_s3_rdb_header_bounded(
+    client: &aws_sdk_s3::Client,
+    bucket: &str,
+    key: &str,
+) -> Result<RdbHeader, BackupError> {
+    let range = format!("bytes=0-{}", MAX_RDB_HEADER_RANGE_BYTES - 1);
+    let mut output = client
+        .get_object()
+        .bucket(bucket)
+        .key(key)
+        .range(range)
+        .send()
+        .await
+        .map_err(|error| BackupError::Failed {
+            reason: v2_common::describe_sdk_error(
+                &format!("read bounded RDB header range of s3://{bucket}/{key}"),
+                &error,
+            ),
+        })?;
+    let mut gz_decoder = flate2::write::GzDecoder::new(BoundedHeaderWriter::new(16));
+    let mut fetched = 0usize;
+    let mut header_failed = false;
+    while let Some(chunk) = output.body.next().await {
+        let bytes = chunk.map_err(|error| BackupError::Failed {
+            reason: format!("stream RDB header range s3://{bucket}/{key} failed: {error}"),
+        })?;
+        let remaining = MAX_RDB_HEADER_RANGE_BYTES.saturating_sub(fetched);
+        if remaining == 0 {
+            break;
+        }
+        let slice = &bytes[..bytes.len().min(remaining)];
+        fetched += slice.len();
+        if !header_failed && gz_decoder.get_ref().len() < 9 {
+            if let Err(err) = gz_decoder.write_all(slice).and_then(|()| gz_decoder.flush()) {
+                if gz_decoder.get_ref().len() < 9 {
+                    header_failed = true;
+                    tracing::warn!(bucket, key, %err, "Failed decompressing bounded RDB header bytes");
+                }
+            }
+        }
+        if gz_decoder.get_ref().len() >= 9 {
+            break;
+        }
+    }
+    if !header_failed && gz_decoder.get_ref().len() < 9 {
+        let _ = gz_decoder.flush();
+    }
+    let header_bytes = gz_decoder.get_ref().bytes().to_vec();
+    parse_rdb_header(&header_bytes).map_err(|error| BackupError::Failed {
+        reason: format!("RDB backup s3://{bucket}/{key} has an invalid RDB header: {error}"),
+    })
+}
+
+struct BoundedHeaderWriter {
+    buf: Vec<u8>,
+    cap: usize,
+}
+
+impl BoundedHeaderWriter {
+    fn new(cap: usize) -> Self {
+        Self {
+            buf: Vec::with_capacity(cap),
+            cap,
+        }
+    }
+
+    fn len(&self) -> usize {
+        self.buf.len()
+    }
+
+    fn bytes(&self) -> &[u8] {
+        &self.buf
+    }
+}
+
+impl Write for BoundedHeaderWriter {
+    fn write(&mut self, data: &[u8]) -> std::io::Result<usize> {
+        let remaining = self.cap.saturating_sub(self.buf.len());
+        let take = remaining.min(data.len());
+        self.buf.extend_from_slice(&data[..take]);
+        Ok(data.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
 async fn list_total_s3_size(
     client: &aws_sdk_s3::Client,
     bucket: &str,
@@ -655,6 +840,22 @@ mod tests {
             matches!(&failed, BackupError::Failed { reason } if reason.contains("RDB backup")),
             "{failed:?}"
         );
+    }
+
+    #[test]
+    fn bounded_header_writer_extracts_rdb_magic_from_gzip_stream() {
+        let mut encoder = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
+        encoder
+            .write_all(b"VALKEY081\xfa\x09redis-ver\x059.2.2")
+            .expect("write");
+        let gz = encoder.finish().expect("finish gzip");
+
+        let mut decoder = flate2::write::GzDecoder::new(BoundedHeaderWriter::new(16));
+        decoder.write_all(&gz).expect("decompress");
+        decoder.flush().expect("flush");
+        let header = parse_rdb_header(decoder.get_ref().bytes()).expect("parse header");
+        assert_eq!(header.to_string(), "VALKEY081");
+        assert!(decoder.get_ref().len() <= 16);
     }
 
     #[test]

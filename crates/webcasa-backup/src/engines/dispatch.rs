@@ -130,7 +130,7 @@ pub enum ResolveEngineError {
     /// The service's `service_type` is not supported by any registered engine.
     #[error(
         "Service type '{service_type}' (service_id={service_id}) is not supported by any backup engine. \
-         Supported types: postgres, redis, mongodb, mariadb, mysql (standalone local), s3, minio, blob"
+         Supported types: postgres, redis, valkey (standalone local), mongodb, mariadb, mysql (standalone local), s3, minio, blob"
     )]
     Unsupported {
         service_id: i32,
@@ -222,6 +222,21 @@ fn engine_choice(
             Ok(EngineChoice::Known(super::worker_agent::ENGINE_KEY))
         }
         "redis" => Ok(EngineChoice::Known("redis")),
+        "valkey" => {
+            if service.topology.as_str() == "cluster" {
+                Err(ResolveEngineError::Unsupported {
+                    service_id: service.id,
+                    service_type: "valkey (cluster topology not yet supported)".to_string(),
+                })
+            } else if super::workload_job::worker_node(service).is_some() {
+                Err(ResolveEngineError::Unsupported {
+                    service_id: service.id,
+                    service_type: "valkey (worker node not yet supported)".to_string(),
+                })
+            } else {
+                Ok(EngineChoice::Known("redis"))
+            }
+        }
         "mongodb" | "mongo" => Ok(EngineChoice::Known("mongodb")),
         "mariadb" => Ok(EngineChoice::ProbeMariadb),
         "rustfs" | "s3" | "minio" | "blob" => Ok(EngineChoice::Known("s3_mirror")),
@@ -356,6 +371,7 @@ pub(crate) fn service_container_name(service: &webcasa_entities::external_servic
             "mariadb" => "mariadb",
             "mysql" => "mysql",
             "redis" => "redis",
+            "valkey" => "valkey",
             _ => service.service_type.as_str(),
         };
         format!("{prefix}-{}", service.name)
@@ -771,6 +787,31 @@ mod tests {
             engine_choice(&make_service("redis", "standalone")),
             Ok(EngineChoice::Known("redis"))
         ));
+        assert!(matches!(
+            engine_choice(&make_service("valkey", "standalone")),
+            Ok(EngineChoice::Known("redis"))
+        ));
+        assert_eq!(
+            service_container_name(&make_service("valkey", "standalone")),
+            "valkey-test-svc"
+        );
+        let mut remote_valkey = make_service("valkey", "standalone");
+        remote_valkey.node_id = Some(2);
+        let remote_valkey_err = engine_choice(&remote_valkey)
+            .err()
+            .expect("remote valkey must fail");
+        assert!(
+            remote_valkey_err.to_string().contains("worker node"),
+            "{remote_valkey_err}"
+        );
+        let cluster_valkey = make_service("valkey", "cluster");
+        let cluster_valkey_err = engine_choice(&cluster_valkey)
+            .err()
+            .expect("cluster valkey must fail");
+        assert!(
+            cluster_valkey_err.to_string().contains("cluster topology"),
+            "{cluster_valkey_err}"
+        );
         // Redis on a worker takes the control plane's own engine, resolved
         // without this host's Docker.
         let mut worker_redis = make_service("redis", "standalone");

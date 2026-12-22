@@ -14,6 +14,7 @@ describe('serviceMetricsEngine', () => {
     for (const engine of [
       'postgres',
       'redis',
+      'valkey',
       'mongodb',
       's3',
       'rustfs',

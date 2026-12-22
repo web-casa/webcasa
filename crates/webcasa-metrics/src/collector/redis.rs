@@ -449,4 +449,86 @@ slave_repl_offset:12300\r\n\
             "replication_offset_lag should not appear on master"
         );
     }
+
+    #[test]
+    fn test_valkey_info_all_parses_and_degrades_safely_when_fields_missing() {
+        let config = make_config(99);
+        let valkey_92 = "\
+# Server\r\n\
+redis_version:7.2.4\r\n\
+valkey_version:9.2.2\r\n\
+# Clients\r\n\
+connected_clients:5\r\n\
+# Memory\r\n\
+used_memory:4096\r\n\
+# Stats\r\n\
+keyspace_hits:12\r\n\
+keyspace_misses:4\r\n\
+instantaneous_ops_per_sec:30\r\n\
+";
+        let points = parse_info(&config, valkey_92);
+        assert_eq!(
+            points.iter().find(|p| p.name == "redis.connected_clients").map(|p| p.value),
+            Some(5.0)
+        );
+        assert_eq!(
+            points.iter().find(|p| p.name == "redis.memory_used_bytes").map(|p| p.value),
+            Some(4096.0)
+        );
+        assert_eq!(
+            points.iter().find(|p| p.name == "redis.keyspace_hit_ratio").map(|p| p.value),
+            Some(0.75)
+        );
+        assert_eq!(
+            points.iter().find(|p| p.name == "redis.ops_per_second").map(|p| p.value),
+            Some(30.0)
+        );
+        assert!(!points.iter().any(|p| p.name == "redis.blocked_clients"));
+        assert!(!points.iter().any(|p| p.name == "redis.replication_offset_lag"));
+        assert!(!points.iter().any(|p| p.name == "redis.evicted_keys_total"));
+
+        let empty_points = parse_info(&config, "# Server\r\nvalkey_version:7.2.7\r\n");
+        assert!(empty_points.is_empty());
+    }
+
+    #[test]
+    fn test_valkey_92_keyspace_with_volatile_items_is_compatible() {
+        let config = make_config(101);
+        let valkey_92_keyspace = "\
+# Server\r\n\
+valkey_version:9.2.2\r\n\
+# Clients\r\n\
+connected_clients:2\r\n\
+# Memory\r\n\
+used_memory:8192\r\n\
+# Stats\r\n\
+keyspace_hits:9\r\n\
+keyspace_misses:1\r\n\
+# Keyspace\r\n\
+db0:keys=3,expires=0,avg_ttl=0,keys_with_volatile_items=1\r\n\
+";
+        assert_eq!(parse_info_field(valkey_92_keyspace, "db0"), None);
+        let points = parse_info(&config, valkey_92_keyspace);
+        assert_eq!(
+            points
+                .iter()
+                .find(|p| p.name == "redis.connected_clients")
+                .map(|p| p.value),
+            Some(2.0)
+        );
+        assert_eq!(
+            points
+                .iter()
+                .find(|p| p.name == "redis.memory_used_bytes")
+                .map(|p| p.value),
+            Some(8192.0)
+        );
+        assert_eq!(
+            points
+                .iter()
+                .find(|p| p.name == "redis.keyspace_hit_ratio")
+                .map(|p| p.value),
+            Some(0.9)
+        );
+    }
 }
