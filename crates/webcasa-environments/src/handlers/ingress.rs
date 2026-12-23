@@ -441,8 +441,11 @@ fn mint_exchange_grant(
     permission: &str,
     user_id: i32,
     now: u64,
+    grant_expires_at: DateTime<Utc>,
 ) -> Result<String, Problem> {
     let owner = request.owner();
+    let max_expiry = u64::try_from(grant_expires_at.timestamp()).unwrap_or(now);
+    let exchange_expires_at = (now + grant::EXCHANGE_GRANT_TTL_SECS).min(max_expiry);
     grant::mint(
         &GrantKey::derive(master, owner),
         &GrantClaims {
@@ -452,7 +455,7 @@ fn mint_exchange_grant(
             host: &request.host,
             permission,
             user_id: i64::from(user_id),
-            expires_at: now + grant::EXCHANGE_GRANT_TTL_SECS,
+            expires_at: exchange_expires_at,
         },
     )
     .map_err(|e| {
@@ -640,6 +643,7 @@ async fn issue_sandbox_login_grant(
         permission,
         user_id,
         now,
+        issued.expires_at,
     )?;
     info!(
         sandbox_id = %target.public_id,
@@ -842,6 +846,9 @@ pub async fn create_ingress_login_grant(
                 .ingress_service
                 .get_settings_by_environment(environment_id)
                 .await?;
+            if !settings.login_enforced() {
+                return Err(IngressError::NotLoginProtected { environment_id }.into());
+            }
             let permission = settings
                 .login_permission
                 .clone()
@@ -871,6 +878,7 @@ pub async fn create_ingress_login_grant(
                 &permission,
                 user_id,
                 now,
+                issued.expires_at,
             )?;
             info!(
                 environment_id,
@@ -1109,6 +1117,7 @@ mod tests {
             SandboxPreviewAccess::LOGIN_PERMISSION,
             1,
             NOW,
+            session_expiry(NOW).1,
         )
         .expect("mint");
         let mut buffer = [0u8; grant::MAX_GRANT_PAYLOAD];
@@ -1305,8 +1314,30 @@ mod tests {
             SandboxPreviewAccess::LOGIN_PERMISSION,
             1,
             NOW,
+            session_expiry(NOW).1,
         )
         .expect("mint");
+        // An exchange token must never outlive a shorter-lived console session.
+        let clamped_expiry = DateTime::<Utc>::from_timestamp(i64::try_from(NOW + 10).unwrap(), 0)
+            .expect("clamped timestamp");
+        let clamped_token = mint_exchange_grant(
+            &MASTER,
+            &request,
+            41,
+            SandboxPreviewAccess::LOGIN_PERMISSION,
+            1,
+            NOW,
+            clamped_expiry,
+        )
+        .expect("mint clamped");
+        let mut clamped_buf = [0u8; grant::MAX_GRANT_PAYLOAD];
+        let clamped_claims = grant::verify(
+            &GrantKey::derive(&MASTER, request.owner()),
+            &clamped_token,
+            &mut clamped_buf,
+        )
+        .expect("clamped token verifies");
+        assert_eq!(clamped_claims.expires_at, NOW + 10);
         let key = GrantKey::derive(&MASTER, request.owner());
         let mut buffer = [0u8; grant::MAX_GRANT_PAYLOAD];
         let claims = grant::verify(&key, &token, &mut buffer).expect("verifies for its owner");

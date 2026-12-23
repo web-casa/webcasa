@@ -15,6 +15,7 @@
 use std::sync::Arc;
 
 use chrono::{DateTime, Utc};
+use sea_orm::sea_query::Expr;
 use sea_orm::{
     ActiveModelTrait, ColumnTrait, DatabaseConnection, DbErr, EntityTrait, QueryFilter, QueryOrder,
     QuerySelect, Set, TransactionTrait,
@@ -289,6 +290,7 @@ impl IngressService {
                 environment_id,
             })?;
 
+        let previous_mode = environment.ingress_mode;
         let environment = match update.mode {
             Some(mode) if mode != environment.ingress_mode => {
                 let mut active: environments::ActiveModel = environment.into();
@@ -301,6 +303,9 @@ impl IngressService {
             }
             _ => environment,
         };
+
+        let mut revoke_environment_grants =
+            previous_mode == IngressMode::Enforce && environment.ingress_mode != IngressMode::Enforce;
 
         if let Some(require_login) = update.require_login {
             let endpoint = Self::endpoint(&txn, environment_id).await?;
@@ -342,13 +347,28 @@ impl IngressService {
                     .exec(&txn)
                     .await
                     .map_err(Self::db_error(environment_id, "login policy delete"))?;
+                revoke_environment_grants = true;
             }
+        }
+
+        if revoke_environment_grants {
+            let now = Utc::now();
+            ingress_login_grants::Entity::update_many()
+                .col_expr(ingress_login_grants::Column::RevokedAt, Expr::value(now))
+                .filter(ingress_login_grants::Column::OwnerKind.eq(ProductKind::Environment.as_str()))
+                .filter(ingress_login_grants::Column::OwnerId.eq(i64::from(environment_id)))
+                .filter(ingress_login_grants::Column::RevokedAt.is_null())
+                .filter(ingress_login_grants::Column::ExpiresAt.gt(now))
+                .exec(&txn)
+                .await
+                .map_err(Self::db_error(environment_id, "login grant revoke"))?;
         }
 
         let settings = self.settings_for(&txn, &environment).await?;
         txn.commit()
             .await
             .map_err(Self::db_error(environment_id, "settings commit"))?;
+        webcasa_database::notify_channel("route_table_changes", "");
         Ok(settings)
     }
 
@@ -518,13 +538,16 @@ impl IngressService {
             return Err(InsertLoginGrantError::SessionEnded);
         }
 
+        // Never let an ingress grant outlive the console session that minted it.
+        let effective_expires_at = expires_at.min(session.expires_at);
+
         let row = ingress_login_grants::ActiveModel {
             user_id: Set(user_id),
             owner_kind: Set(owner_kind.as_str().to_string()),
             owner_id: Set(owner_id),
             host: Set(host.to_ascii_lowercase()),
             permission: Set(permission.to_string()),
-            expires_at: Set(expires_at),
+            expires_at: Set(effective_expires_at),
             ..Default::default()
         }
         .insert(&txn)
@@ -871,6 +894,14 @@ mod tests {
         assert_eq!(row.host, "shop.example.test");
         assert_eq!(row.owner_id, i64::from(environment.id));
         assert_eq!(row.revoked_at, None);
+        // Grant expiry must be clamped to the console session's 1-hour expiry
+        // rather than extending 12 hours past the session end.
+        assert!(
+            row.expires_at <= session.expires_at + chrono::Duration::seconds(1),
+            "grant expires_at ({}) must not exceed console session expires_at ({})",
+            row.expires_at,
+            session.expires_at
+        );
 
         // Once the console session is gone, recording another grant fails with
         // SessionEnded and leaves no new row behind.
@@ -946,6 +977,7 @@ mod tests {
             Err(IngressError::SessionEnded { .. })
         ));
 
+        let mut route_events = webcasa_database::control_plane_events().subscribe();
         let settings = service
             .update_settings(
                 project.id,
@@ -960,6 +992,29 @@ mod tests {
             .unwrap();
         assert_eq!(settings.mode, IngressMode::Shadow);
         assert_eq!(settings.login_permission, None);
+
+        // Turning off login / leaving Enforce must both revoke the environment's
+        // live grants and notify the proxy route table listener immediately.
+        let revoked_row = ingress_login_grants::Entity::find_by_id(grant.grant_id)
+            .one(db.as_ref())
+            .await
+            .unwrap()
+            .expect("grant row");
+        assert!(
+            revoked_row.revoked_at.is_some(),
+            "disabling login or leaving Enforce must revoke live grants on the environment"
+        );
+        let mut saw_reload = false;
+        while let Ok(event) = route_events.try_recv() {
+            if event.channel == "route_table_changes" {
+                saw_reload = true;
+                break;
+            }
+        }
+        assert!(
+            saw_reload,
+            "update_settings must publish route_table_changes after commit"
+        );
 
         // Another project's id does not reach this environment.
         assert!(matches!(

@@ -19,7 +19,7 @@ use openidconnect::{
     PkceCodeChallenge, PkceCodeVerifier, RedirectUrl, RequestTokenError, Scope, TokenResponse,
 };
 use sea_orm::{
-    ActiveModelTrait, ActiveValue::Set, ColumnTrait, Condition, ConnectionTrait, DatabaseBackend,
+    ActiveModelTrait, ActiveValue::Set, ColumnTrait, ConnectionTrait, DatabaseBackend,
     DatabaseConnection, EntityTrait, PaginatorTrait, QueryFilter, QueryOrder, QuerySelect,
     Statement, TransactionTrait,
 };
@@ -539,12 +539,17 @@ impl OidcService {
 
         let updated = active.update(&txn).await?;
 
-        if disabling {
+        let grants_revoked = if disabling {
             Self::purge_provider_login_states(&txn, provider_id).await?;
-            Self::revoke_sessions_for_provider(&txn, provider_id).await?;
-        }
+            Self::revoke_sessions_for_provider(&txn, provider_id).await?
+        } else {
+            0
+        };
 
         txn.commit().await?;
+        if grants_revoked > 0 {
+            crate::ingress_grants::notify_revocations_changed();
+        }
         self.discovery_cache.lock().await.remove(&provider_id);
 
         Ok(updated)
@@ -553,18 +558,20 @@ impl OidcService {
     /// Delete every active `sessions` row owned by a user linked to
     /// `provider_id` or issued by `provider_id` (`mfa_pending_origin =
     /// "oidc:<id>"`), and revoke the ingress login grants of every affected
-    /// user in the same transaction.
+    /// user in the same transaction. Returns the number of ingress grants
+    /// revoked so the caller can notify the proxy after commit.
     ///
-    /// Uses Sea-ORM typed queries in bounded batches of 500 so memory and SQL
-    /// bind parameters stay bounded on both embedded Turso/SQLite and
-    /// PostgreSQL. Sessions are locked and deleted before grants are revoked
-    /// (matching MFA session sweeps to avoid deadlocks). Unfinished MFA
-    /// challenges (`mfa_pending = true`) never minted an ingress grant, so
-    /// deleting one does not revoke the grants of that user's other sessions.
+    /// Both session rows and `linked_user_ids` `IN (...)` binds are chunked to
+    /// 500 elements so memory and SQL bind parameters stay strictly bounded on
+    /// both embedded Turso/SQLite and PostgreSQL. Sessions are locked and
+    /// deleted before grants are revoked (matching MFA session sweeps to avoid
+    /// deadlocks). Unfinished MFA challenges (`mfa_pending = true`) never
+    /// minted an ingress grant, so deleting one does not revoke the grants of
+    /// that user's other sessions.
     async fn revoke_sessions_for_provider<C: ConnectionTrait>(
         conn: &C,
         provider_id: i32,
-    ) -> Result<(), OidcError> {
+    ) -> Result<u64, OidcError> {
         const BATCH_SIZE: u64 = 500;
         let origin = format!("oidc:{provider_id}");
 
@@ -580,20 +587,15 @@ impl OidcService {
         let mut revoked_user_ids: BTreeSet<i32> = linked_user_ids.iter().copied().collect();
         let mut sessions_revoked: u64 = 0;
 
+        // Pass 1: drain sessions tagged with `mfa_pending_origin = "oidc:<id>"`
+        // (1 bind parameter per query, 500 rows per batch).
         loop {
-            let mut session_filter =
-                Condition::any().add(sessions::Column::MfaPendingOrigin.eq(origin.clone()));
-            if !linked_user_ids.is_empty() {
-                session_filter = session_filter
-                    .add(sessions::Column::UserId.is_in(linked_user_ids.iter().copied()));
-            }
-
             let batch: Vec<(i32, i32, bool)> = sessions::Entity::find()
                 .select_only()
                 .column(sessions::Column::Id)
                 .column(sessions::Column::UserId)
                 .column(sessions::Column::MfaPending)
-                .filter(session_filter)
+                .filter(sessions::Column::MfaPendingOrigin.eq(origin.clone()))
                 .order_by_asc(sessions::Column::Id)
                 .limit(BATCH_SIZE)
                 .lock_exclusive()
@@ -623,11 +625,38 @@ impl OidcService {
             sessions_revoked += deleted.rows_affected;
         }
 
-        let user_ids: Vec<i32> = revoked_user_ids.into_iter().collect();
-        let mut grants_revoked: u64 = 0;
-        for chunk in user_ids.chunks(BATCH_SIZE as usize) {
-            grants_revoked += crate::ingress_grants::revoke_for_users(conn, chunk).await?;
+        // Pass 2: drain remaining sessions owned by currently-linked users,
+        // chunking the `IN (...)` list to at most 500 user IDs per query.
+        for user_chunk in linked_user_ids.chunks(BATCH_SIZE as usize) {
+            loop {
+                let batch: Vec<(i32, i32, bool)> = sessions::Entity::find()
+                    .select_only()
+                    .column(sessions::Column::Id)
+                    .column(sessions::Column::UserId)
+                    .column(sessions::Column::MfaPending)
+                    .filter(sessions::Column::UserId.is_in(user_chunk.iter().copied()))
+                    .order_by_asc(sessions::Column::Id)
+                    .limit(BATCH_SIZE)
+                    .lock_exclusive()
+                    .into_tuple()
+                    .all(conn)
+                    .await?;
+
+                if batch.is_empty() {
+                    break;
+                }
+
+                let session_ids: Vec<i32> = batch.into_iter().map(|(id, _, _)| id).collect();
+                let deleted = sessions::Entity::delete_many()
+                    .filter(sessions::Column::Id.is_in(session_ids))
+                    .exec(conn)
+                    .await?;
+                sessions_revoked += deleted.rows_affected;
+            }
         }
+
+        let user_ids: Vec<i32> = revoked_user_ids.into_iter().collect();
+        let grants_revoked = crate::ingress_grants::revoke_for_users(conn, &user_ids).await?;
 
         tracing::info!(
             target: "webcasa_auth::oidc",
@@ -637,7 +666,7 @@ impl OidcService {
             "Revoked SSO sessions and ingress login grants for provider"
         );
 
-        Ok(())
+        Ok(grants_revoked)
     }
 
     /// Users that have logged in via this provider (matched by
@@ -692,12 +721,15 @@ impl OidcService {
         let txn = self.db.begin().await?;
         Self::lock_provider_for_write(&txn, provider_id).await?;
         Self::purge_provider_login_states(&txn, provider_id).await?;
-        Self::revoke_sessions_for_provider(&txn, provider_id).await?;
+        let grants_revoked = Self::revoke_sessions_for_provider(&txn, provider_id).await?;
         oidc_providers::Entity::delete_by_id(provider.id)
             .exec(&txn)
             .await?;
         txn.commit().await?;
 
+        if grants_revoked > 0 {
+            crate::ingress_grants::notify_revocations_changed();
+        }
         self.discovery_cache.lock().await.remove(&provider_id);
         Ok(())
     }
@@ -1044,7 +1076,7 @@ impl OidcService {
         // Session revocation before the row delete, same ordering
         // `delete_provider` uses and for the same reason: an admin account
         // whose provider just disappeared must not keep a live session.
-        Self::revoke_sessions_for_provider(&txn, provider.id).await?;
+        let grants_revoked = Self::revoke_sessions_for_provider(&txn, provider.id).await?;
         oidc_role_mappings::Entity::delete_many()
             .filter(oidc_role_mappings::Column::ProviderId.eq(provider.id))
             .exec(&txn)
@@ -1053,6 +1085,9 @@ impl OidcService {
             .exec(&txn)
             .await?;
         txn.commit().await?;
+        if grants_revoked > 0 {
+            crate::ingress_grants::notify_revocations_changed();
+        }
         self.discovery_cache.lock().await.remove(&provider.id);
         Ok(true)
     }
@@ -3203,6 +3238,8 @@ mod tests {
         let unrelated_grant =
             crate::ingress_grants::test_support::live_grant(&db.db, unrelated.id).await;
 
+        let mut route_events = webcasa_database::control_plane_events().subscribe();
+
         let updated = service
             .update_provider(
                 provider.id,
@@ -3224,6 +3261,18 @@ mod tests {
             .await
             .expect("disabling provider must succeed");
         assert!(!updated.enabled);
+
+        let mut saw_reload = false;
+        while let Ok(event) = route_events.try_recv() {
+            if event.channel == "route_table_changes" {
+                saw_reload = true;
+                break;
+            }
+        }
+        assert!(
+            saw_reload,
+            "disabling an OIDC provider that revoked ingress grants must notify route_table_changes"
+        );
 
         assert!(
             crate::ingress_grants::test_support::is_revoked(&db.db, relinked_grant).await,

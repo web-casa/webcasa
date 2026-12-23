@@ -1198,6 +1198,7 @@ impl UserService {
 
         let cleared = clear_mfa_enrollment(&transaction, user).await?;
         transaction.commit().await?;
+        crate::ingress_grants::notify_revocations_changed();
 
         info!(
             "MFA removed from user {}; {} session(s) revoked",
@@ -1515,8 +1516,11 @@ impl UserService {
 
         // Removing the second factor lowers the account's authentication
         // assurance, so revoke live ingress login grants in the same transaction.
-        crate::ingress_grants::revoke_for_user(&transaction, user_id).await?;
+        let revoked_grants = crate::ingress_grants::revoke_for_user(&transaction, user_id).await?;
         transaction.commit().await?;
+        if revoked_grants > 0 {
+            crate::ingress_grants::notify_revocations_changed();
+        }
 
         Ok(())
     }

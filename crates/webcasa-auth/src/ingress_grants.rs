@@ -6,9 +6,10 @@
 //! A grant is minted after the console checked the user's permission and
 //! project access, and the proxy then admits its session cookie for up to
 //! twelve hours without asking the database again. So every write that can
-//! take that access away must revoke the grants it invalidates; the proxy
-//! learns of it from the statement-level `revoked_at` trigger, which reloads
-//! the route snapshot that carries the revocation list.
+//! take that access away must revoke the grants it invalidates inside the same
+//! transaction and call [`notify_revocations_changed`] once the transaction
+//! commits so the proxy reloads its route snapshot immediately (rather than
+//! waiting for the idle reconciliation interval).
 //!
 //! The helpers revoke more than strictly necessary (all of a user's grants,
 //! or every grant on a project) rather than re-resolve exactly which access
@@ -22,14 +23,26 @@
 use chrono::Utc;
 use sea_orm::sea_query::{Expr, ExprTrait, Query};
 use sea_orm::{ColumnTrait, ConnectionTrait, DbErr, EntityTrait, QueryFilter};
-use webcasa_entities::{environments, ingress_login_grants, sandboxes, users};
+use webcasa_entities::{environments, ingress_login_grants, sandboxes};
+
+/// Maximum number of IDs bound into a single `IN (...)` clause so revocation
+/// stays well under SQLite/Turso's bind-parameter limit.
+const REVOKE_BATCH_SIZE: usize = 500;
+
+/// Notify the in-process proxy route table listener to reload its ingress
+/// revocation snapshot immediately. Call this **after** the transaction that
+/// updated `ingress_login_grants.revoked_at` commits.
+pub fn notify_revocations_changed() {
+    webcasa_database::notify_channel("route_table_changes", "");
+}
 
 /// Revokes every live grant held by `user_id`. Returns how many it revoked.
 pub async fn revoke_for_user<C: ConnectionTrait>(conn: &C, user_id: i32) -> Result<u64, DbErr> {
     revoke_for_users(conn, &[user_id]).await
 }
 
-/// Revokes every live grant held by any of `user_ids`.
+/// Revokes every live grant held by any of `user_ids`, chunked into bounded
+/// batches so large user sets never exceed SQLite/Turso parameter limits.
 pub async fn revoke_for_users<C: ConnectionTrait>(
     conn: &C,
     user_ids: &[i32],
@@ -38,40 +51,18 @@ pub async fn revoke_for_users<C: ConnectionTrait>(
         return Ok(0);
     }
     let now = Utc::now();
-    let result = ingress_login_grants::Entity::update_many()
-        .col_expr(ingress_login_grants::Column::RevokedAt, Expr::value(now))
-        .filter(ingress_login_grants::Column::UserId.is_in(user_ids.iter().copied()))
-        .filter(ingress_login_grants::Column::RevokedAt.is_null())
-        .filter(ingress_login_grants::Column::ExpiresAt.gt(now))
-        .exec(conn)
-        .await?;
-    Ok(result.rows_affected)
-}
-
-/// Revokes every live grant held by a user who signs in through OIDC provider
-/// `provider_id`. Mirrors the user set whose console sessions
-/// `OidcService::revoke_sessions_for_provider` deletes: removing or revoking
-/// the provider ends those sessions, so the ingress cookies minted from them
-/// must end with them.
-pub async fn revoke_for_oidc_provider<C: ConnectionTrait>(
-    conn: &C,
-    provider_id: i32,
-) -> Result<u64, DbErr> {
-    let now = Utc::now();
-    let provider_users = Query::select()
-        .column(users::Column::Id)
-        .from(users::Entity)
-        .and_where(Expr::col(users::Column::OidcProviderId).eq(provider_id))
-        .and_where(Expr::col(users::Column::DeletedAt).is_null())
-        .to_owned();
-    let result = ingress_login_grants::Entity::update_many()
-        .col_expr(ingress_login_grants::Column::RevokedAt, Expr::value(now))
-        .filter(Expr::col(ingress_login_grants::Column::UserId).in_subquery(provider_users))
-        .filter(ingress_login_grants::Column::RevokedAt.is_null())
-        .filter(ingress_login_grants::Column::ExpiresAt.gt(now))
-        .exec(conn)
-        .await?;
-    Ok(result.rows_affected)
+    let mut total_revoked = 0u64;
+    for chunk in user_ids.chunks(REVOKE_BATCH_SIZE) {
+        let result = ingress_login_grants::Entity::update_many()
+            .col_expr(ingress_login_grants::Column::RevokedAt, Expr::value(now))
+            .filter(ingress_login_grants::Column::UserId.is_in(chunk.iter().copied()))
+            .filter(ingress_login_grants::Column::RevokedAt.is_null())
+            .filter(ingress_login_grants::Column::ExpiresAt.gt(now))
+            .exec(conn)
+            .await?;
+        total_revoked += result.rows_affected;
+    }
+    Ok(total_revoked)
 }
 
 /// Revokes every live grant on the environments and sandboxes of
