@@ -663,6 +663,8 @@ dependencies = [
     }
 
     const DENY_TOML: &str = include_str!("../../../deny.toml");
+    const DEPENDENCY_SCAN_YML: &str =
+        include_str!("../../../.github/workflows/dependency-scan.yml");
 
     /// Advisory IDs in `deny.toml`'s `[advisories] ignore` list
     /// (`{ id = "RUSTSEC-...", reason = "..." }` entries).
@@ -677,6 +679,25 @@ dependencies = [
             .collect()
     }
 
+    /// Advisory IDs in `.github/workflows/dependency-scan.yml`'s `AUDIT_IGNORE` env var.
+    fn workflow_ignored_advisories(workflow: &str) -> std::collections::BTreeSet<&str> {
+        workflow
+            .lines()
+            .map(str::trim)
+            .find_map(|line| line.strip_prefix("AUDIT_IGNORE:"))
+            .map(|value| {
+                value
+                    .trim()
+                    .trim_matches('"')
+                    .trim_matches('\'')
+                    .split(',')
+                    .map(str::trim)
+                    .filter(|entry| !entry.is_empty())
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+
     #[test]
     fn advisory_ignore_parser_reads_deny_toml_format() {
         let deny = "[graph]\nall-features = true\n\n[advisories]\nignore = [\n    \
@@ -688,9 +709,74 @@ dependencies = [
                 .collect::<Vec<_>>(),
             vec!["RUSTSEC-1", "RUSTSEC-2"]
         );
+        let deny_ids = deny_ignored_advisories(DENY_TOML);
+        let workflow_ids = workflow_ignored_advisories(DEPENDENCY_SCAN_YML);
         assert!(
-            !deny_ignored_advisories(DENY_TOML).is_empty(),
+            !deny_ids.is_empty(),
             "expected advisory ignore entries in deny.toml"
         );
+        assert_eq!(
+            deny_ids, workflow_ids,
+            "deny.toml [advisories].ignore and .github/workflows/dependency-scan.yml AUDIT_IGNORE must stay synchronized"
+        );
+    }
+
+    /// RUSTSEC-2026-0459: `libsqlite3-sys 0.30.1` (C SQLite CVE-2026-119375,
+    /// fixed in `>=0.39.0`) appears in `Cargo.lock` only because `sqlx`
+    /// declares `sqlx-sqlite` as an optional dependency. Web.Casa uses
+    /// pure-Rust `turso` and never enables `sqlx-sqlite` or `sqlx/sqlite`, so
+    /// `libsqlite3-sys` is never compiled or linked. Fail loudly if any crate
+    /// adds a direct dependency on `libsqlite3-sys`/`sqlx-sqlite` or enables
+    /// a `sqlx` sqlite feature in any workspace manifest.
+    #[test]
+    fn libsqlite3_sys_is_only_an_unactivated_sqlx_optional_dependency() {
+        let unexpected_sys: Vec<_> = dependents_of(CARGO_LOCK, "libsqlite3-sys")
+            .into_iter()
+            .filter(|name| *name != "sqlx-sqlite")
+            .collect();
+        assert!(
+            unexpected_sys.is_empty(),
+            "{unexpected_sys:?} depend on libsqlite3-sys (RUSTSEC-2026-0459). \
+             Only the unactivated optional sqlx-sqlite lockfile entry is covered \
+             by the dependency-scan.yml exception."
+        );
+
+        let unexpected_sqlx_sqlite: Vec<_> = dependents_of(CARGO_LOCK, "sqlx-sqlite")
+            .into_iter()
+            .filter(|name| !matches!(*name, "sqlx" | "sqlx-macros-core"))
+            .collect();
+        assert!(
+            unexpected_sqlx_sqlite.is_empty(),
+            "{unexpected_sqlx_sqlite:?} depend directly on sqlx-sqlite (pulling \
+             libsqlite3-sys / RUSTSEC-2026-0459). Use pure-Rust `turso` instead."
+        );
+
+        let workspace_root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../..")
+            .canonicalize()
+            .expect("workspace root");
+        let mut manifests = vec![workspace_root.join("Cargo.toml")];
+        for entry in std::fs::read_dir(workspace_root.join("crates")).expect("read crates/") {
+            let candidate = entry.expect("dir entry").path().join("Cargo.toml");
+            if candidate.is_file() {
+                manifests.push(candidate);
+            }
+        }
+        for manifest in manifests {
+            let content = std::fs::read_to_string(&manifest).expect("read Cargo.toml");
+            for (lineno, raw_line) in content.lines().enumerate() {
+                let code = raw_line.split('#').next().unwrap_or("").trim();
+                assert!(
+                    !code.contains("\"sqlx-sqlite\"")
+                        && !code.contains("\"sqlite\"")
+                        && !code.starts_with("sqlx-sqlite")
+                        && !code.starts_with("libsqlite3-sys"),
+                    "{}:{} enables sqlx-sqlite or libsqlite3-sys ({code}), which would \
+                     compile C SQLite affected by RUSTSEC-2026-0459",
+                    manifest.display(),
+                    lineno + 1
+                );
+            }
+        }
     }
 }

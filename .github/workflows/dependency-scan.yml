@@ -1,0 +1,108 @@
+# SPDX-FileCopyrightText: 2024-2026 Temps Contributors
+# SPDX-License-Identifier: MIT OR Apache-2.0
+
+name: Dependency Security Scan
+
+on:
+  push:
+    branches: [main, v2]
+    paths:
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "deny.toml"
+      - "rust-toolchain.toml"
+      - "scripts/advisory_ignores.py"
+      - "web/package.json"
+      - "web/bun.lock"
+      - "web/packages/*/package.json"
+      - ".github/workflows/dependency-scan.yml"
+  pull_request:
+    paths:
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "deny.toml"
+      - "rust-toolchain.toml"
+      - "scripts/advisory_ignores.py"
+      - "web/package.json"
+      - "web/bun.lock"
+      - "web/packages/*/package.json"
+      - ".github/workflows/dependency-scan.yml"
+  schedule:
+    # Weekly scan to catch newly disclosed advisories against pinned locks
+    - cron: "30 3 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dependency-scan-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  # Keep in sync with [advisories].ignore in deny.toml (verified by
+  # scripts/advisory_ignores.py and webcasa-core unit tests).
+  AUDIT_IGNORE: "RUSTSEC-2023-0071,RUSTSEC-2024-0388,RUSTSEC-2024-0449,RUSTSEC-2025-0134,RUSTSEC-2026-0253,RUSTSEC-2026-0387,RUSTSEC-2026-0440,RUSTSEC-2026-0459,RUSTSEC-2026-0543,RUSTSEC-2026-0555"
+
+jobs:
+  rust-audit:
+    name: RustSec Audit (cargo-audit)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install cargo-audit
+        uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b # v2.91.7
+        with:
+          tool: cargo-audit
+
+      - name: Run cargo-audit
+        run: |
+          set -euo pipefail
+          IFS=',' read -r -a ignored <<< "$AUDIT_IGNORE"
+          args=()
+          for id in "${ignored[@]}"; do
+            if [ -n "$id" ]; then
+              args+=(--ignore "$id")
+            fi
+          done
+          cargo audit --deny warnings "${args[@]}"
+
+      - name: Verify advisory ignore lists stay in sync
+        run: python3 scripts/advisory_ignores.py
+
+  cargo-deny:
+    name: Cargo Deny (advisories, licenses, sources)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@4cda84d5c5c54efe2404f9d843567869ab1699d4
+
+      - name: Install cargo-deny
+        uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b # v2.91.7
+        with:
+          tool: cargo-deny
+
+      - name: Run cargo-deny checks
+        run: cargo deny check advisories licenses sources
+
+  web-audit:
+    name: Web Dependencies Audit (bun audit)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+
+      - name: Audit console dependencies (high & critical)
+        working-directory: web
+        run: bun audit --audit-level=high
