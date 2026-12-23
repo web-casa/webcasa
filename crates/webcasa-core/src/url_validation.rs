@@ -805,10 +805,12 @@ fn parse_database_host(raw_host: &str) -> Result<url::Host<String>, UrlValidatio
 /// - `https://user:secret@host/repo` → `https://***:***@host/repo`
 /// - `https://token@host/repo`       → `https://***@host/repo`
 /// - `https://host/repo`             → `https://host/repo`
-/// - non-URL strings are returned unchanged
+/// - malformed URLs with embedded credentials (e.g. invalid port or SCP syntax)
+///   still have their userinfo redacted fail-closed
+/// - plain non-URL strings without `@` are returned unchanged
 pub fn redact_url_password(url: &str) -> String {
     match Url::parse(url) {
-        Ok(mut parsed) => {
+        Ok(mut parsed) if !parsed.cannot_be_a_base() => {
             if !parsed.username().is_empty() {
                 let _ = parsed.set_username("***");
             }
@@ -817,8 +819,37 @@ pub fn redact_url_password(url: &str) -> String {
             }
             parsed.to_string()
         }
-        Err(_) => url.to_string(),
+        _ => redact_unparsed_url_credentials(url),
     }
+}
+
+/// Conservative fallback redactor for strings that failed `Url::parse` (for
+/// example invalid ports like `https://tok:sec@host:99999/`, malformed IPv6
+/// brackets, or SCP-style `user:sec@host:org/repo.git`). Never returns raw
+/// userinfo before `@` inside an authority segment.
+fn redact_unparsed_url_credentials(raw: &str) -> String {
+    if let Some(scheme_end) = raw.find("://") {
+        let (scheme_prefix, rest) = raw.split_at(scheme_end + 3);
+        let authority_end = rest
+            .find(|c: char| c.is_whitespace() || matches!(c, '/' | '?' | '#'))
+            .unwrap_or(rest.len());
+        let (authority, remainder) = rest.split_at(authority_end);
+        if let Some((_, host)) = authority.rsplit_once('@') {
+            return format!("{scheme_prefix}***@{host}{remainder}");
+        }
+        return raw.to_string();
+    }
+
+    // Handle schemeless SCP-like remotes such as `user:secret@host:org/repo.git`.
+    let head_end = raw
+        .find(|c: char| c.is_whitespace() || matches!(c, '/' | '?' | '#'))
+        .unwrap_or(raw.len());
+    let (head, remainder) = raw.split_at(head_end);
+    if let Some((_, host)) = head.rsplit_once('@') {
+        return format!("***@{host}{remainder}");
+    }
+
+    raw.to_string()
 }
 
 /// Asynchronous DNS resolution and validation for domains
@@ -1358,6 +1389,24 @@ mod tests {
         let username_only = redact_url_password("https://token@github.com/foo/bar.git");
         assert!(!username_only.contains("token"));
         assert!(username_only.contains("***"));
+
+        // Malformed URLs that fail `Url::parse` must still fail closed and
+        // never leak embedded credentials into logs or error details.
+        let bad_port = redact_url_password("https://token:secret@github.com:99999/foo/bar.git");
+        assert!(!bad_port.contains("token"), "{bad_port}");
+        assert!(!bad_port.contains("secret"), "{bad_port}");
+        assert_eq!(bad_port, "https://***@github.com:99999/foo/bar.git");
+
+        let bad_ipv6 = redact_url_password("postgres://admin:topsecret@[::1:5432/app");
+        assert!(!bad_ipv6.contains("admin"), "{bad_ipv6}");
+        assert!(!bad_ipv6.contains("topsecret"), "{bad_ipv6}");
+        assert_eq!(bad_ipv6, "postgres://***@[::1:5432/app");
+
+        let scp_style = redact_url_password("git:topsecret@github.com:org/repo.git");
+        assert!(!scp_style.contains("topsecret"), "{scp_style}");
+        assert_eq!(scp_style, "***@github.com:org/repo.git");
+
+        assert_eq!(redact_url_password("not a url"), "not a url");
     }
 
     #[test]

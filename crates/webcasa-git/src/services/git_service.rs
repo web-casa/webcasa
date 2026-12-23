@@ -500,28 +500,24 @@ impl GitService {
         let branch = branch.to_string();
 
         run_blocking("pull", repo_path, move |repo_path| {
+            validate_branch_name(&branch)?;
             let repo = Repository::open(&repo_path)?;
 
-            // Set up credentials
-            let mut cb = RemoteCallbacks::new();
-            cb.credentials(|_url, _username_from_url, allowed_types| {
-                if allowed_types.contains(CredentialType::USER_PASS_PLAINTEXT) {
-                    Cred::userpass_plaintext(
-                        &credentials.username,
-                        &credentials.personal_access_token,
-                    )
-                } else {
-                    Cred::default()
-                }
-            });
-
-            // Get remote
+            // Get remote first so the credential callback only releases
+            // credentials to the configured origin host.
             let mut remote = repo.find_remote("origin")?;
+            let origin_url = remote.url().ok().map(str::to_string);
 
-            // Fetch
+            // Set up credentials
+            let cb = build_origin_remote_callbacks(origin_url, credentials);
+
+            // Fetch without following cross-host redirects and using an
+            // explicit branch ref instead of raw refspec syntax.
             let mut fetch_options = git2::FetchOptions::new();
+            fetch_options.follow_redirects(git2::RemoteRedirect::None);
             fetch_options.remote_callbacks(cb);
-            remote.fetch(&[&branch], Some(&mut fetch_options), None)?;
+            let refspec = format!("refs/heads/{branch}");
+            remote.fetch(&[&refspec], Some(&mut fetch_options), None)?;
 
             // Get the fetch head and target commit
             repo.fetchhead_foreach(|ref_name, remote_url, oid, _is_merge| {
@@ -566,27 +562,21 @@ impl GitService {
         let branch = branch.to_string();
 
         run_blocking("push", repo_path, move |repo_path| {
+            validate_branch_name(&branch)?;
             let repo = Repository::open(&repo_path)?;
 
-            // Set up credentials
-            let mut cb = RemoteCallbacks::new();
-            cb.credentials(|_url, _username_from_url, allowed_types| {
-                if allowed_types.contains(CredentialType::USER_PASS_PLAINTEXT) {
-                    Cred::userpass_plaintext(
-                        &credentials.username,
-                        &credentials.personal_access_token,
-                    )
-                } else {
-                    Cred::default()
-                }
-            });
-
-            // Get remote
+            // Get remote first so the credential callback only releases
+            // credentials to the configured origin host.
             let mut remote = repo.find_remote("origin")?;
+            let origin_url = remote.url().ok().map(str::to_string);
 
-            // Push
+            // Set up credentials
+            let cb = build_origin_remote_callbacks(origin_url, credentials);
+
+            // Push without following redirects
             let refspec = format!("refs/heads/{}:refs/heads/{}", branch, branch);
             let mut push_options = PushOptions::new();
+            push_options.follow_redirects(git2::RemoteRedirect::None);
             push_options.remote_callbacks(cb);
             remote.push(&[&refspec], Some(&mut push_options))?;
 
@@ -772,6 +762,73 @@ impl GitService {
         let (ahead, behind) = repo.graph_ahead_behind(local_oid, remote_oid)?;
         Ok((ahead as u32, behind as u32))
     }
+}
+
+/// Reject branch names that could inject refspec syntax, control characters,
+/// or invalid Git reference components into `pull`/`push`.
+fn validate_branch_name(branch: &str) -> std::result::Result<(), GitTaskError> {
+    let invalid = |reason: &str| GitTaskError::InvalidBranchReference {
+        reason: reason.to_string(),
+    };
+    if branch.is_empty() {
+        return Err(invalid("branch name cannot be empty"));
+    }
+    if branch.starts_with('-') || branch.starts_with('/') {
+        return Err(invalid("branch name cannot start with '-' or '/'"));
+    }
+    if branch.chars().any(|c| {
+        c.is_control() || c.is_whitespace() || matches!(c, '~' | '^' | ':' | '?' | '*' | '[' | '\\')
+    }) {
+        return Err(invalid(
+            "branch name cannot contain whitespace, control characters or any of ~ ^ : ? * [ \\",
+        ));
+    }
+    if branch.contains("..")
+        || branch.contains("@{")
+        || branch.contains("//")
+        || branch.ends_with('/')
+        || branch.ends_with('.')
+        || branch.ends_with(".lock")
+    {
+        return Err(invalid("not a valid git branch name"));
+    }
+    Ok(())
+}
+
+/// Whether `requested_url` targets the exact same `(scheme, host, port)` origin
+/// as `configured_origin`. Prevents leaking credentials to another host if a
+/// remote ever redirects or rewrites the transport URL.
+fn matches_configured_origin(configured_origin: Option<&str>, requested_url: &str) -> bool {
+    let Some(origin) = configured_origin else {
+        return false;
+    };
+    match (url::Url::parse(origin), url::Url::parse(requested_url)) {
+        (Ok(expected), Ok(actual)) => {
+            expected.scheme() == actual.scheme()
+                && expected.host() == actual.host()
+                && expected.port_or_known_default() == actual.port_or_known_default()
+        }
+        _ => origin == requested_url,
+    }
+}
+
+fn build_origin_remote_callbacks<'a>(
+    origin_url: Option<String>,
+    credentials: GitCredentials,
+) -> RemoteCallbacks<'a> {
+    let mut cb = RemoteCallbacks::new();
+    cb.credentials(move |requested_url, _username_from_url, allowed_types| {
+        if !allowed_types.contains(CredentialType::USER_PASS_PLAINTEXT) {
+            return Cred::default();
+        }
+        if !matches_configured_origin(origin_url.as_deref(), requested_url) {
+            return Err(git2::Error::from_str(
+                "refusing to send credentials to a different host",
+            ));
+        }
+        Cred::userpass_plaintext(&credentials.username, &credentials.personal_access_token)
+    });
+    cb
 }
 
 #[cfg(test)]
@@ -1004,5 +1061,109 @@ mod tests {
             .to_string(),
             "Reference 'refs/heads/main' in repository '/repo' has no target"
         );
+    }
+
+    #[test]
+    fn credential_origin_check_allows_same_origin_and_refuses_foreign_host() {
+        assert!(matches_configured_origin(
+            Some("https://git.example.test/org/repo.git"),
+            "https://git.example.test/org/other.git"
+        ));
+        assert!(!matches_configured_origin(
+            Some("https://git.example.test/org/repo.git"),
+            "https://attacker.example.test/org/repo.git"
+        ));
+        assert!(!matches_configured_origin(
+            Some("https://git.example.test/org/repo.git"),
+            "http://git.example.test/org/repo.git"
+        ));
+        assert!(!matches_configured_origin(
+            Some("https://git.example.test:8443/org/repo.git"),
+            "https://git.example.test/org/repo.git"
+        ));
+        assert!(!matches_configured_origin(
+            None,
+            "https://git.example.test/org/repo.git"
+        ));
+    }
+
+    #[tokio::test]
+    async fn pull_and_push_reject_invalid_branch_refspecs() {
+        let (_dir, path) = repository();
+        let service = GitService::new();
+        let creds = GitCredentials {
+            username: "user".to_string(),
+            personal_access_token: "secret".to_string(),
+        };
+        for bad_branch in ["", "-main", "main:refs/heads/pwn", "main\0evil", "a..b"] {
+            assert!(
+                matches!(
+                    service.pull(&path, bad_branch, creds.clone()).await,
+                    Err(GitServiceError::InvalidBranchReference { .. })
+                ),
+                "pull must reject {bad_branch:?}"
+            );
+            assert!(
+                matches!(
+                    service.push(&path, bad_branch, creds.clone()).await,
+                    Err(GitServiceError::InvalidBranchReference { .. })
+                ),
+                "push must reject {bad_branch:?}"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn pull_and_push_refuse_cross_host_redirects_without_leaking_credentials() {
+        let mut origin = mockito::Server::new_async().await;
+        let mut internal = mockito::Server::new_async().await;
+        let forbidden = internal
+            .mock("GET", mockito::Matcher::Any)
+            .expect(0)
+            .with_status(403)
+            .create_async()
+            .await;
+        let redirect = origin
+            .mock("GET", mockito::Matcher::Any)
+            .with_status(302)
+            .with_header(
+                "location",
+                &format!(
+                    "{}/repo.git/info/refs",
+                    internal.url().replace("127.0.0.1", "localhost")
+                ),
+            )
+            .expect(2)
+            .create_async()
+            .await;
+
+        let (_dir, path) = repository();
+        let service = GitService::new();
+        commit_file(&service, &path, "a.txt").await;
+        let current_branch = service.get_status(&path).await.expect("status").branch;
+        Repository::open(&path)
+            .expect("open")
+            .remote("origin", &format!("{}/repo.git", origin.url()))
+            .expect("add origin");
+
+        let creds = GitCredentials {
+            username: "user".to_string(),
+            personal_access_token: "super-secret-pat".to_string(),
+        };
+
+        let pull_err = service
+            .pull(&path, &current_branch, creds.clone())
+            .await
+            .expect_err("pull redirect must fail");
+        assert!(!pull_err.to_string().contains("super-secret-pat"), "{pull_err}");
+
+        let push_err = service
+            .push(&path, &current_branch, creds)
+            .await
+            .expect_err("push redirect must fail");
+        assert!(!push_err.to_string().contains("super-secret-pat"), "{push_err}");
+
+        redirect.assert_async().await;
+        forbidden.assert_async().await;
     }
 }

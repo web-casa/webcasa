@@ -288,37 +288,37 @@ pub use types::UtcDateTime;
 pub mod archive_security;
 pub mod drop_entries;
 
-/// Lockfile guards for unmaintained crates ignored by `dependency-scan.yml`.
+/// Lockfile guards for unmaintained/vulnerable crates watched by `dependency-scan.yml`.
 ///
 /// `serde_yaml` and its `unsafe-libyaml` parser are unmaintained
 /// (RUSTSEC-2024-0449), so workspace crates use `yaml_serde` instead. The
 /// advisory stays in `dependency-scan.yml`'s ignore list only because
-/// pingora-core still depends on `serde_yaml` for a conf-file loader Temps
-/// never calls. Likewise `bincode` (RUSTSEC-2025-0141) is ignored only
-/// because the microsandbox SDK requires it. An ignore covers the whole
-/// advisory, so it would also hide anything else starting to depend on these
-/// crates; these tests fail on that instead. `ttf-parser` (RUSTSEC-2026-0192)
-/// is not ignored at all: it is kept out of the lockfile entirely. `Cargo.lock` is embedded at
-/// compile time, so they also run from prebuilt nextest archives.
+/// pingora-core still depends on `serde_yaml` for a conf-file loader Web.Casa
+/// never calls. `astral-tokio-tar` (RUSTSEC-2026-0440) is ignored only for
+/// dev-only `testcontainers` locked at `0.6.4+`. `libsqlite3-sys`
+/// (RUSTSEC-2026-0459) is ignored only because `sqlx` declares an unactivated
+/// optional `sqlx-sqlite` dependency in `Cargo.lock`.
+///
+/// `bincode` (RUSTSEC-2025-0141), `curve25519-dalek < 5.1.0`
+/// (RUSTSEC-2026-0620), `pin-utils` (RUSTSEC-2026-0441), and `ttf-parser`
+/// (RUSTSEC-2026-0192) are NOT ignored at all: they are kept out of the
+/// lockfile entirely. `Cargo.lock` and root `Cargo.toml` are embedded at
+/// compile time, so these guards also run from prebuilt nextest archives.
 #[cfg(test)]
 mod unmaintained_dependency_guard_tests {
     const CARGO_LOCK: &str = include_str!("../../../Cargo.lock");
+    const WORKSPACE_CARGO_TOML: &str = include_str!("../../../Cargo.toml");
 
-    /// The only packages allowed to depend on `bincode`; see the
-    /// RUSTSEC-2025-0141 note in `.github/workflows/dependency-scan.yml`.
-    const ALLOWED_BINCODE_DEPENDENTS: &[&str] = &[
-        "microsandbox-filesystem",
-        "msb_krun_devices",
-        "msb_krun_vmm",
-    ];
+    /// No crate in Web.Casa is allowed to depend on `bincode` (RUSTSEC-2025-0141
+    /// is not ignored in `deny.toml` / `dependency-scan.yml`).
+    const ALLOWED_BINCODE_DEPENDENTS: &[&str] = &[];
 
-    /// The only packages allowed to depend on `astral-tokio-tar`; see the
-    /// RUSTSEC-2026-0440 note in `.github/workflows/dependency-scan.yml`.
-    const ALLOWED_ASTRAL_TOKIO_TAR_DEPENDENTS: &[&str] =
-        &["microsandbox", "microsandbox-image", "testcontainers"];
+    /// The only package allowed to depend on `astral-tokio-tar`; see the
+    /// RUSTSEC-2026-0440 note in `deny.toml`.
+    const ALLOWED_ASTRAL_TOKIO_TAR_DEPENDENTS: &[&str] = &["testcontainers"];
 
     /// The only package allowed to depend on `serde_yaml`; see the
-    /// RUSTSEC-2024-0449 note in `.github/workflows/dependency-scan.yml`.
+    /// RUSTSEC-2024-0449 note in `deny.toml`.
     const ALLOWED_SERDE_YAML_DEPENDENTS: &[&str] = &["pingora-core"];
 
     /// Names of locked packages whose `dependencies` list includes `dependency`.
@@ -566,15 +566,10 @@ mod unmaintained_dependency_guard_tests {
     }
 
     /// RUSTSEC-2026-0620: `curve25519-dalek` up to 5.0.0 can compute wrong
-    /// scalar multiplications on its AVX-512 backend; 5.1.0 fixes it. Every
-    /// released `age` (0.11 and 0.12), which the microsandbox SDK's `local`
-    /// feature needs, still requires `x25519-dalek 2` and so
-    /// `curve25519-dalek 4`, which has no fixed release. On 4.x the AVX-512
-    /// backend is only compiled under a nightly rustc (its build script sets
-    /// `cfg(nightly)`), so the exception in `dependency-scan.yml` holds only
-    /// while (a) the toolchain is a stable release, (b) the 4.x copy is
-    /// reached through `x25519-dalek` alone and `x25519-dalek 2` through
-    /// `age` alone, and (c) every other copy is 5.1.0 or later.
+    /// scalar multiplications on its AVX-512 backend; 5.1.0 fixes it.
+    /// `RUSTSEC-2026-0620` is NOT ignored in `deny.toml` / `dependency-scan.yml`:
+    /// every locked `curve25519-dalek` must be 5.1.0 or later, and the toolchain
+    /// stays pinned to a stable release.
     #[test]
     fn curve25519_dalek_avx512_advisory_stays_unreachable() {
         let channel = RUST_TOOLCHAIN
@@ -585,36 +580,17 @@ mod unmaintained_dependency_guard_tests {
             .expect("rust-toolchain.toml names a channel");
         assert!(
             channel.split('.').all(|part| part.parse::<u64>().is_ok()),
-            "rust-toolchain.toml pins channel {channel:?}; the RUSTSEC-2026-0620 exception \
-             relies on a stable release (curve25519-dalek 4.x compiles its affected AVX-512 \
-             backend only under nightly). Pin a stable version, or drop the exception by \
-             moving every curve25519-dalek copy to 5.1.0 or later."
-        );
-
-        let unexpected: Vec<_> = dependents_of_major(CARGO_LOCK, "curve25519-dalek", 4)
-            .into_iter()
-            .filter(|name| *name != "x25519-dalek")
-            .chain(
-                dependents_of_major(CARGO_LOCK, "x25519-dalek", 2)
-                    .into_iter()
-                    .filter(|name| *name != "age"),
-            )
-            .collect();
-        assert!(
-            unexpected.is_empty(),
-            "{unexpected:?} depend on curve25519-dalek 4 or x25519-dalek 2, which carry \
-             RUSTSEC-2026-0620. The dependency-scan.yml exception only covers the copy the \
-             microsandbox SDK reaches through age; use curve25519-dalek 5.1+ / x25519-dalek 3."
+            "rust-toolchain.toml pins channel {channel:?}; pin a stable release channel."
         );
 
         let affected: Vec<_> = locked_versions(CARGO_LOCK, "curve25519-dalek")
             .into_iter()
-            .filter(|version| version.0 != 4 && *version < (5, 1, 0))
+            .filter(|version| *version < (5, 1, 0))
             .collect();
         assert!(
             affected.is_empty(),
-            "Cargo.lock pins curve25519-dalek {affected:?}, affected by RUSTSEC-2026-0620 \
-             outside the 4.x exception; update it to 5.1.0 or later."
+            "Cargo.lock pins curve25519-dalek {affected:?}, affected by RUSTSEC-2026-0620; \
+             update every copy to 5.1.0 or later."
         );
     }
 
@@ -751,31 +727,48 @@ dependencies = [
              libsqlite3-sys / RUSTSEC-2026-0459). Use pure-Rust `turso` instead."
         );
 
-        let workspace_root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../..")
-            .canonicalize()
-            .expect("workspace root");
-        let mut manifests = vec![workspace_root.join("Cargo.toml")];
-        for entry in std::fs::read_dir(workspace_root.join("crates")).expect("read crates/") {
-            let candidate = entry.expect("dir entry").path().join("Cargo.toml");
-            if candidate.is_file() {
-                manifests.push(candidate);
-            }
-        }
-        for manifest in manifests {
-            let content = std::fs::read_to_string(&manifest).expect("read Cargo.toml");
+        let assert_manifest_disallows_c_sqlite = |label: &str, content: &str| {
             for (lineno, raw_line) in content.lines().enumerate() {
                 let code = raw_line.split('#').next().unwrap_or("").trim();
+                let forbidden_feature = [
+                    "\"sqlx-sqlite\"",
+                    "'sqlx-sqlite'",
+                    "\"sqlite\"",
+                    "'sqlite'",
+                    "\"sqlite-unbundled\"",
+                    "'sqlite-unbundled'",
+                    "\"libsqlite3-sys\"",
+                    "'libsqlite3-sys'",
+                ]
+                .iter()
+                .any(|token| code.contains(token));
+                let forbidden_dep_key = code.starts_with("sqlx-sqlite")
+                    || code.starts_with("libsqlite3-sys")
+                    || code.contains(".sqlx-sqlite]")
+                    || code.contains(".libsqlite3-sys]");
                 assert!(
-                    !code.contains("\"sqlx-sqlite\"")
-                        && !code.contains("\"sqlite\"")
-                        && !code.starts_with("sqlx-sqlite")
-                        && !code.starts_with("libsqlite3-sys"),
-                    "{}:{} enables sqlx-sqlite or libsqlite3-sys ({code}), which would \
+                    !forbidden_feature && !forbidden_dep_key,
+                    "{label}:{} enables sqlx-sqlite or libsqlite3-sys ({code}), which would \
                      compile C SQLite affected by RUSTSEC-2026-0459",
-                    manifest.display(),
                     lineno + 1
                 );
+            }
+        };
+
+        // Always verify the compile-time embedded root manifest (works even in
+        // prebuilt nextest archives where source trees are absent on disk).
+        assert_manifest_disallows_c_sqlite("Cargo.toml", WORKSPACE_CARGO_TOML);
+
+        // When running inside a source checkout, also scan every workspace member
+        // manifest under `crates/*/Cargo.toml`.
+        let crates_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../crates");
+        if crates_dir.is_dir() {
+            for entry in std::fs::read_dir(&crates_dir).expect("read crates/") {
+                let candidate = entry.expect("dir entry").path().join("Cargo.toml");
+                if candidate.is_file() {
+                    let content = std::fs::read_to_string(&candidate).expect("read Cargo.toml");
+                    assert_manifest_disallows_c_sqlite(&candidate.display().to_string(), &content);
+                }
             }
         }
     }
