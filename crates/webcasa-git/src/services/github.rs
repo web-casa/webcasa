@@ -20,6 +20,17 @@ use url::Url;
 
 use crate::services::github_provider::github_webhook_signature_matches;
 
+/// Convert a nanosecond Unix timestamp (e.g. `jiff::Timestamp::as_nanosecond()`
+/// returned by `octocrab >= 0.55`) into a `UtcDateTime`.
+///
+/// Uses Euclidean division so pre-1970 negative timestamps still map into a
+/// non-negative `0..1_000_000_000` sub-second range without panicking.
+pub(super) fn unix_nanos_to_utc(nanos: i128) -> Option<UtcDateTime> {
+    let secs = i64::try_from(nanos.div_euclid(1_000_000_000)).ok()?;
+    let subsec_nanos = u32::try_from(nanos.rem_euclid(1_000_000_000)).ok()?;
+    chrono::DateTime::from_timestamp(secs, subsec_nanos)
+}
+
 /// Create a GitHub App JWT signed with RS256.
 ///
 /// Replicates the semantics of `octocrab::auth::create_jwt` without crossing
@@ -845,9 +856,18 @@ impl GithubAppService {
             description: Set(repo.description.clone()),
             private: Set(repo.private.unwrap_or(false)),
             fork: Set(repo.fork.unwrap_or(false)),
-            created_at: Set(repo.created_at.unwrap_or(Utc::now())),
-            updated_at: Set(repo.updated_at.unwrap_or(Utc::now())),
-            pushed_at: Set(repo.pushed_at.unwrap_or(Utc::now())),
+            created_at: Set(repo
+                .created_at
+                .and_then(|ts| unix_nanos_to_utc(ts.as_nanosecond()))
+                .unwrap_or_else(Utc::now)),
+            updated_at: Set(repo
+                .updated_at
+                .and_then(|ts| unix_nanos_to_utc(ts.as_nanosecond()))
+                .unwrap_or_else(Utc::now)),
+            pushed_at: Set(repo
+                .pushed_at
+                .and_then(|ts| unix_nanos_to_utc(ts.as_nanosecond()))
+                .unwrap_or_else(Utc::now)),
             size: Set(repo.size.unwrap_or(0) as i32),
             stargazers_count: Set(repo.stargazers_count.unwrap_or(0) as i32),
             watchers_count: Set(repo.watchers_count.unwrap_or(0) as i32),
@@ -1221,7 +1241,9 @@ impl GithubAppService {
                     description: repo.description,
                     framework: Some(Framework::Unknown.to_string()),
                     installation_id: installation_id_p,
-                    pushed_at: repo.pushed_at,
+                    pushed_at: repo
+                        .pushed_at
+                        .and_then(|ts| unix_nanos_to_utc(ts.as_nanosecond())),
                     stargazers_count: repo.stargazers_count.map_or(0, |count| count as i32),
                     watchers_count: repo.watchers_count.map_or(0, |count| count as i32),
                     language: repo

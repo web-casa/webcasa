@@ -485,7 +485,8 @@ impl DeploymentService {
             .map(|login| login.to_string());
         let commit_date = repo_commit
             .clone()
-            .and_then(|rc| rc.commit.committer.and_then(|c| c.date));
+            .and_then(|rc| rc.commit.committer.and_then(|c| c.date))
+            .and_then(|ts| unix_nanos_to_utc(ts.as_nanosecond()));
 
         // Compute the actual URL from the stored slug
         let deployment_url = self
@@ -741,5 +742,71 @@ impl DeploymentService {
             start_date: start_date.to_string(),
             end_date: end_date.to_string(),
         })
+    }
+}
+
+/// Convert a nanosecond Unix timestamp (e.g. `jiff::Timestamp::as_nanosecond()`
+/// returned by `octocrab >= 0.55`) into a `chrono::DateTime<chrono::Utc>`.
+fn unix_nanos_to_utc(nanos: i128) -> Option<chrono::DateTime<chrono::Utc>> {
+    let secs = i64::try_from(nanos.div_euclid(1_000_000_000)).ok()?;
+    let subsec_nanos = u32::try_from(nanos.rem_euclid(1_000_000_000)).ok()?;
+    chrono::DateTime::from_timestamp(secs, subsec_nanos)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::unix_nanos_to_utc;
+    use serde_json::json;
+
+    #[test]
+    fn repo_commit_committer_date_deserializes_and_converts_to_utc() {
+        let payload = json!({
+            "sha": "0123456789abcdef0123456789abcdef01234567",
+            "node_id": "C_example",
+            "url": "https://api.github.com/repos/example/app/commits/0123456",
+            "html_url": "https://github.com/example/app/commit/0123456",
+            "comments_url": "https://api.github.com/repos/example/app/commits/0123456/comments",
+            "author": null,
+            "committer": null,
+            "parents": [],
+            "commit": {
+                "url": "https://api.github.com/repos/example/app/git/commits/0123456",
+                "author": null,
+                "message": "Initial commit",
+                "comment_count": 0,
+                "tree": {
+                    "sha": "abcdef0123456789abcdef0123456789abcdef01",
+                    "url": "https://api.github.com/repos/example/app/git/trees/abcdef0"
+                },
+                "committer": {
+                    "name": "Example Author",
+                    "email": "author@example.com",
+                    "date": "2026-12-23T09:10:11Z"
+                }
+            }
+        });
+
+        let repo_commit: octocrab::models::repos::RepoCommit =
+            serde_json::from_value(payload).expect("RepoCommit JSON deserializes");
+        let commit_date = repo_commit
+            .commit
+            .committer
+            .and_then(|c| c.date)
+            .and_then(|ts| unix_nanos_to_utc(ts.as_nanosecond()));
+
+        assert_eq!(
+            commit_date.map(|dt| dt.to_rfc3339()),
+            Some("2026-12-23T09:10:11+00:00".to_string())
+        );
+    }
+
+    #[test]
+    fn unix_nanos_to_utc_handles_pre_epoch_and_bounds() {
+        assert_eq!(
+            unix_nanos_to_utc(-1_250_000_000),
+            chrono::DateTime::from_timestamp(-2, 750_000_000)
+        );
+        assert_eq!(unix_nanos_to_utc(i128::MAX), None);
+        assert_eq!(unix_nanos_to_utc(i128::MIN), None);
     }
 }

@@ -139,3 +139,64 @@ fn concurrent_shared_secret_deliveries_emit_only_one_warning() {
         .count();
     assert_eq!(warnings, 1);
 }
+
+#[test]
+fn unix_nanos_to_utc_handles_positive_epoch_negative_and_overflow() {
+    // 2026-12-23T08:15:30.123456789Z
+    let expected = chrono::DateTime::parse_from_rfc3339("2026-12-23T08:15:30.123456789Z")
+        .unwrap()
+        .with_timezone(&Utc);
+    let nanos = i128::from(expected.timestamp()) * 1_000_000_000
+        + i128::from(expected.timestamp_subsec_nanos());
+    assert_eq!(unix_nanos_to_utc(nanos), Some(expected));
+
+    // Unix epoch
+    assert_eq!(
+        unix_nanos_to_utc(0),
+        chrono::DateTime::from_timestamp(0, 0)
+    );
+
+    // Pre-1970 negative timestamp with non-zero fractional seconds:
+    // -1.25s == 1969-12-31T23:59:58.750000000Z
+    assert_eq!(
+        unix_nanos_to_utc(-1_250_000_000),
+        chrono::DateTime::from_timestamp(-2, 750_000_000)
+    );
+
+    // Out-of-range i128 returns None instead of panicking
+    assert_eq!(unix_nanos_to_utc(i128::MAX), None);
+    assert_eq!(unix_nanos_to_utc(i128::MIN), None);
+}
+
+#[test]
+fn octocrab_repository_timestamps_convert_losslessly_to_utc() {
+    let repo: octocrab::models::Repository = serde_json::from_value(json!({
+        "id": 42,
+        "name": "example-app",
+        "full_name": "example-org/example-app",
+        "url": "https://api.github.com/repos/example-org/example-app",
+        "created_at": "2026-01-15T10:20:30Z",
+        "updated_at": "2026-06-20T14:05:00Z",
+        "pushed_at": "2026-12-23T08:00:00Z"
+    }))
+    .expect("minimal repository JSON deserializes");
+
+    assert_eq!(
+        repo.created_at
+            .and_then(|ts| unix_nanos_to_utc(ts.as_nanosecond()))
+            .map(|dt| dt.to_rfc3339()),
+        Some("2026-01-15T10:20:30+00:00".to_string())
+    );
+    assert_eq!(
+        repo.updated_at
+            .and_then(|ts| unix_nanos_to_utc(ts.as_nanosecond()))
+            .map(|dt| dt.to_rfc3339()),
+        Some("2026-06-20T14:05:00+00:00".to_string())
+    );
+    assert_eq!(
+        repo.pushed_at
+            .and_then(|ts| unix_nanos_to_utc(ts.as_nanosecond()))
+            .map(|dt| dt.to_rfc3339()),
+        Some("2026-12-23T08:00:00+00:00".to_string())
+    );
+}

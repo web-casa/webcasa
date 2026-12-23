@@ -477,6 +477,14 @@ async fn github_webhook_events(
     let installation_id = match &webhook_event.installation {
         Some(EventInstallation::Full(installation)) => Some(installation.id.into_inner()),
         Some(EventInstallation::Minimal(installation)) => Some(installation.id.into_inner()),
+        Some(other) => {
+            warn!(
+                event_type,
+                installation = ?other,
+                "Ignoring unrecognized GitHub webhook installation variant"
+            );
+            None
+        }
         None => None,
     }
     .map(i32::try_from)
