@@ -151,7 +151,7 @@ export const DOC_MEGA_GROUPS: DocNavGroup[] = [
       },
       {
         title: { zh: '托管数据库、DBaaS 与分支', en: 'Managed Databases & Branching' },
-        desc: { zh: 'PostgreSQL / MariaDB / Redis 公网 TLS、PgDog 与 S3 备份', en: 'Public TLS, PgDog pooling, DB branching & S3 backups' },
+        desc: { zh: '7 引擎公网 TLS、PgDog、TTL 分支、PostgREST 与 S3 备份', en: '7-engine public TLS, PgDog, TTL branching, PostgREST & S3' },
         href: (l) => `/${l}/docs/databases/public-dbaas-and-branching/`,
         icon: 'database',
         accent: 'rose',

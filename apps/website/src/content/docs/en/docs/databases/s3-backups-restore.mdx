@@ -1,6 +1,6 @@
 ---
 title: S3-Compatible Backups, Retention & Guided Restore
-description: Protect managed databases with AES-256-GCM encrypted S3, Cloudflare R2, MinIO, or Backblaze B2 destinations, preflight verification, cron retention schedules, protected snapshots, and guided restore workflows.
+description: Protect managed databases with S3, Cloudflare R2, MinIO, or Backblaze B2 destinations (AES-256-GCM encrypted credentials), preflight verification, cron retention schedules, protected snapshots, and guided restore workflows.
 sidebar:
   order: 2
 ---
@@ -16,11 +16,16 @@ import {
   Tabs,
 } from '@astrojs/starlight/components';
 
-A self-hosted database without tested off-host backups is a single disk failure away from permanent data loss. Web.Casa 2.0 ships an end-to-end backup and recovery engine (`crates/temps-backup`) for [Managed Databases](/en/docs/databases/provisioning/) that streams compressed snapshots directly to any **S3-compatible object storage** without buffering multi-gigabyte dumps in RAM on a 2 GB VPS.
+A self-hosted database without tested off-host backups is a single disk failure away from permanent data loss. Web.Casa 2.0 ships an end-to-end backup and recovery engine (`crates/webcasa-backup`) across all 7 [Managed Database engines](/en/docs/databases/provisioning/) that streams compressed snapshots directly to any **S3-compatible object storage** without buffering multi-gigabyte dumps in RAM on a 2 GB VPS.
 
 ## Configuring S3-Compatible Backup Destinations
 
-Web.Casa works with any storage provider implementing AWS Signature Version 4 (SigV4). Access keys and secret keys are encrypted at rest with **AES-256-GCM** via `EncryptionService` and masked permanently in all subsequent read endpoints.
+Web.Casa works with any storage provider implementing AWS Signature Version 4 (SigV4). Stored S3 Access Keys and Secret Keys are encrypted at rest in Web.Casa with **AES-256-GCM** via `EncryptionService` and masked permanently in all subsequent read endpoints. Backup archives are transmitted over TLS and uploaded directly to your bucket — **enable server-side encryption (SSE-S3 / SSE-KMS / R2 default encryption)** on your S3-compatible bucket for at-rest archive encryption.
+
+<Aside type="note" title="Topology Scope & Local Staging Notes">
+  - **Worker Node Coverage**: PostgreSQL, MariaDB, Redis, and MongoDB support both control-plane local and remote worker-node backups. MySQL, Valkey, and WodenBase backups currently apply to **control-plane local standalone** instances.
+  - **Local Disk Headroom**: Managed WAL-G and streaming dump engines upload in bounded memory chunks without staging huge host dumps. **WodenBase** stages a native `wodenbase-backup` bundle on its dedicated backup volume (`/var/lib/wodenbase-backup`) before uploading multipart chunks to S3 (custom non-WAL-G MongoDB/Redis images also stage locally), so reserve matching volume disk headroom on small VPS hosts.
+</Aside>
 
 <Tabs>
   <TabItem label="Cloudflare R2">
@@ -79,7 +84,7 @@ curl -fsS -X POST http://127.0.0.1:3000/api/backups/s3-sources/test \
 
 ### 2. Per-Database Backup Preflight (`/api/backups/external-services/{id}/run-preflight`)
 
-Before launching an on-demand or scheduled backup for a specific database container, Web.Casa verifies that the target container is running, native dump tooling (`pg_dump` / WAL-G, `redis-cli --rdb`, `mongodump`, or `mariadb-dump`) responds inside the container, and local temporary staging space satisfies safety thresholds.
+Before launching an on-demand or scheduled backup for a specific database container, Web.Casa verifies that the target container is running, native dump tooling (`pg_dump` / WAL-G, `mysqldump`, `mariadb-dump`, `redis-cli` / `valkey-cli --rdb`, `mongodump`, or native `wodenbase-backup`) responds inside the container, and local temporary staging space satisfies safety thresholds.
 
 ---
 

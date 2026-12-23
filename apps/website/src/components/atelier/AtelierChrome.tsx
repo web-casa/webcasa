@@ -189,6 +189,11 @@ export function AtelierHeader({
       active: normalized.includes(`/${item.key}/`),
     })),
     {
+      href: `/${locale}/dbaas/`,
+      label: isZh ? '自托管 DBaaS' : 'Self-Hosted DBaaS',
+      active: normalized.includes('/dbaas/'),
+    },
+    {
       href: `/${locale}/install/`,
       label: isZh ? '安装指南' : 'Install',
       active: normalized.includes('/install/'),
@@ -519,33 +524,62 @@ export function AtelierHeader({
                 )}
 
                 {openMenu === 'solutions' && (
-                  <div className="grid grid-cols-2 gap-3">
-                    {SOLUTIONS_LIST.map((s) => {
-                      const tone = ACCENT_HEX[s.accent];
-                      return (
-                        <a
-                          key={s.slug}
-                          href={`/${locale}/solutions/${s.slug}/`}
-                          onClick={() => closeMenu(false)}
-                          className="group rounded-[14px] border border-[#15171C]/[0.07] p-4 transition-all hover:border-[#3B5BFD]/35 hover:bg-[#F7F8FA]/70"
-                        >
-                          <div className="flex items-center gap-2.5">
-                            <span
-                              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[9px]"
-                              style={{ backgroundColor: tone.soft, color: tone.main }}
-                            >
-                              <SolarIcon name={s.icon} size={17} />
+                  <div className="space-y-3">
+                    <a
+                      href={`/${locale}/dbaas/`}
+                      onClick={() => closeMenu(false)}
+                      className="group flex items-center justify-between gap-4 rounded-[14px] border border-[#0E8754]/25 bg-[#E0F4E9]/55 p-4 transition-all hover:border-[#0E8754]/45 hover:bg-[#E0F4E9]/85"
+                    >
+                      <div className="flex items-center gap-3">
+                        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] bg-white text-[#0B6E44] shadow-2xs">
+                          <SolarIcon name="database" size={18} />
+                        </span>
+                        <div>
+                          <div className="flex items-center gap-2">
+                            <span className="text-[14px] font-semibold text-[#15171C] group-hover:text-[#0B6E44]">
+                              {isZh ? '自托管 DBaaS（7 大数据库引擎）' : 'Self-Hosted DBaaS (7 Engines)'}
                             </span>
-                            <span className="text-[13.5px] font-semibold text-[#15171C] group-hover:text-[#3B5BFD]">
-                              {s.cardTitle[locale]}
+                            <span className="rounded-full bg-[#0E8754] px-2 py-0.5 font-mono text-[10px] font-semibold text-white">
+                              DBaaS
                             </span>
                           </div>
-                          <p className="mt-2 line-clamp-2 text-[12px] leading-[1.55] text-[#5C6373]">
-                            {s.cardSummary[locale]}
+                          <p className="mt-0.5 text-[12px] text-[#454B59]">
+                            {isZh
+                              ? '公网强制 TLS、PgDog 连接池、TTL 分支克隆、PostgREST/Edge HTTP SQL 与全引擎 S3 备份'
+                              : 'Mandatory public TLS, PgDog pooling, TTL branching, PostgREST & S3 backups across 7 engines'}
                           </p>
-                        </a>
-                      );
-                    })}
+                        </div>
+                      </div>
+                      <SolarIcon name="arrowRight" size={16} className="shrink-0 text-[#0B6E44]" />
+                    </a>
+                    <div className="grid grid-cols-2 gap-3">
+                      {SOLUTIONS_LIST.map((s) => {
+                        const tone = ACCENT_HEX[s.accent];
+                        return (
+                          <a
+                            key={s.slug}
+                            href={`/${locale}/solutions/${s.slug}/`}
+                            onClick={() => closeMenu(false)}
+                            className="group rounded-[14px] border border-[#15171C]/[0.07] p-4 transition-all hover:border-[#3B5BFD]/35 hover:bg-[#F7F8FA]/70"
+                          >
+                            <div className="flex items-center gap-2.5">
+                              <span
+                                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[9px]"
+                                style={{ backgroundColor: tone.soft, color: tone.main }}
+                              >
+                                <SolarIcon name={s.icon} size={17} />
+                              </span>
+                              <span className="text-[13.5px] font-semibold text-[#15171C] group-hover:text-[#3B5BFD]">
+                                {s.cardTitle[locale]}
+                              </span>
+                            </div>
+                            <p className="mt-2 line-clamp-2 text-[12px] leading-[1.55] text-[#5C6373]">
+                              {s.cardSummary[locale]}
+                            </p>
+                          </a>
+                        );
+                      })}
+                    </div>
                   </div>
                 )}
 
@@ -836,6 +870,14 @@ export function AtelierFooter({
                     </a>
                   </li>
                 ))}
+                <li>
+                  <a
+                    href={`/${locale}/dbaas/`}
+                    className="font-medium text-[#0B6E44] transition-colors hover:text-[#15171C]"
+                  >
+                    {isZh ? '自托管 DBaaS（7 引擎）' : 'Self-Hosted DBaaS (7 Engines)'}
+                  </a>
+                </li>
                 <li>
                   <a
                     href={`/${locale}/features/`}

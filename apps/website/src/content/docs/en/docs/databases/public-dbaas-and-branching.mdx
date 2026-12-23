@@ -20,7 +20,7 @@ When your frontend or serverless functions run on Vercel, Cloudflare Workers, or
 
 <CardGrid>
   <Card title="Mandatory Public TLS & Fail-Closed CIDR Allowlist" icon="approve-check-circle">
-    PostgreSQL (STARTTLS), MariaDB (native Server TLS + STARTTLS), and Redis (Implicit TLS) terminate through an embedded TLS gateway. An empty IPv4/IPv6 CIDR allowlist denies all public connections by default.
+    PostgreSQL, MySQL, MariaDB, WodenBase (STARTTLS), and Redis / Valkey (Implicit TLS) terminate through an embedded TLS gateway. An empty IPv4/IPv6 CIDR allowlist denies all public connections by default.
   </Card>
   <Card title="Isolated PgDog Pooler for Serverless" icon="rocket">
     One-click isolated PgDog sidecar (`128 MiB` memory limit, `cap_drop=ALL`) for PostgreSQL, providing both **Pooled** (transaction pooling) and **Direct** (migrations) connection strings for Vercel, Prisma, and Drizzle.
@@ -35,6 +35,28 @@ When your frontend or serverless functions run on Vercel, Cloudflare Workers, or
 
 ---
 
+## 7-Engine DBaaS Capability Matrix
+
+Web.Casa 2.0 maps DBaaS capabilities honestly to each database engine (see also the interactive [Self-Hosted DBaaS overview](/en/dbaas/)):
+
+| Engine | Public Mandatory TLS | S3 Backup / Restore | Data Explorer | AI Read-Only SQL | TTL Branching | Engine-Specific Highlights |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| **PostgreSQL** | ✓ STARTTLS + DNS-Only | ✓ WAL-G / `pg_dump` | ✓ | ✓ 4-layer guard | ✓ `full` / `schema_only` | PgDog pooler, PostgREST, Edge HTTP SQL, Performance Advisor, Studio Lite, `pgvector` |
+| **MySQL** | ✓ STARTTLS + DNS-Only | ✓ Streaming `mysqldump` (local) | ✓ | ✓ 3-layer guard | — | Native Server TLS + isolated MySQL metrics |
+| **MariaDB** | ✓ STARTTLS + DNS-Only | ✓ Physical / `mariadb-dump` | ✓ | ✓ 3-layer guard | ✓ `full` / `schema_only` | Read-only TLS cert volume + S3 restore branches |
+| **Redis** | ✓ Implicit TLS (`rediss://`) | ✓ RDB / WAL-G | ✓ | — | — | Password-strength gate, AOF persistence & container cgroup limits |
+| **Valkey** | ✓ Implicit TLS (`rediss://`) | ✓ Streaming RDB (local) | ✓ | — | — | Auto `prefer-forkless` persistence on Valkey `9.2+` |
+| **MongoDB** | — (Private / SSH tunnel) | ✓ WAL-G / `mongodump` | ✓ | — | — | Managed WAL-G 8.0 image, optional replica set & `MONGODB_URL` injection |
+| **WodenBase** | ✓ MySQL STARTTLS | ✓ Native `wodenbase-backup` (local) | ✓ | ✓ 3-layer + `KILL QUERY` | — | MySQL protocol (`8738`) + opt-in loopback `8739` HTTPS REST SQL / read-only MCP |
+
+<Aside type="note" title="Topology Scope & Release Availability">
+  - **Public TLS Gateway**: Limited to **control-plane local standalone** databases (`local_workloads_enabled = true`). Remote worker nodes, HA clusters, and externally imported containers are excluded.
+  - **S3 Backups**: PostgreSQL, MariaDB, Redis, and MongoDB support both local and remote worker-node backups. MySQL, Valkey, and WodenBase backups currently apply to **control-plane local standalone** instances.
+  - **Release Availability**: PostgreSQL, MariaDB, Redis, and MongoDB (with PG/MariaDB/Redis Public TLS, PgDog, branching, PostgREST, and Edge HTTP SQL) ship in `v2.0.0-rc.10`. Full MySQL/Valkey DBaaS parity and WodenBase 1.1.3 are on the `v2` branch for the next `v2.0.0-rc` release.
+</Aside>
+
+---
+
 ## 1. Mandatory Public TLS Gateway & PgDog Pooling
 
 ### Security-First Architecture
@@ -44,8 +66,8 @@ Web.Casa never exposes raw database container ports directly on `0.0.0.0`. Enabl
 1. **Unified Port Leases & Fail-Closed Allowlist**: Every public socket is matched against the service's IPv4/IPv6 CIDR allowlist before protocol negotiation. Leaving the allowlist empty fails closed.
 2. **Protocol-Aware Mandatory TLS**:
    - **PostgreSQL**: Enforces `SSLRequest` (STARTTLS) on the public port; cleartext handshakes are rejected. When PgDog pooling is enabled, Web.Casa provisions least-privilege public credentials and generates both `Pooled` and `Direct` URIs while blocking PgDog `admin`/`pgdog` control databases at the gateway.
-   - **MariaDB**: Mounts a read-only TLS certificate volume for native Server TLS and enforces STARTTLS end-to-end.
-   - **Redis**: Enforces Implicit TLS (`rediss://`) with strong password authentication.
+   - **MySQL / MariaDB / WodenBase**: Mounts a read-only TLS certificate volume for native Server TLS and enforces STARTTLS end-to-end. WodenBase additionally supports an opt-in loopback-bound (`127.0.0.1`) HTTPS listener on port `8739` for native REST SQL (`/api/v1/sql`) and read-only `wc_mcp` (`/mcp`).
+   - **Redis / Valkey**: Enforces byte-0 Implicit TLS (`rediss://`) with mandatory strong-password verification before public exposure.
 3. **One-Click `pgvector`**: Enable `CREATE EXTENSION IF NOT EXISTS vector` on compatible PostgreSQL images directly from the console or MCP.
 
 <Tabs>
@@ -123,7 +145,7 @@ Both the console sandbox and MCP agents can inspect database schemas and execute
 - **Schema Overview (`GET /api/external-services/{id}/schema-overview`)**: Returns tables, estimated row counts, columns, data types, nullability, and primary-key flags.
 - **Engine-Enforced Read-Only SQL (`POST /api/external-services/{id}/readonly-query`)**:
   - **PostgreSQL**: Provisions and connects as a dedicated `SELECT`-only role (`wc_ro_<id>`, `NOSUPERUSER NOCREATEDB NOCREATEROLE`), executes via **Extended Query Protocol (`prepare` + streaming `query_raw`)** to reject multi-statement and backslash-escape smuggling at the wire level, inside `BEGIN TRANSACTION READ ONLY` with `SET LOCAL statement_timeout = '5000ms'`.
-  - **MariaDB**: Provisions and connects as `'wc_ro'@'localhost'` (`GRANT SELECT`), enforces `START TRANSACTION READ ONLY` with `max_statement_time = 5`, and blocks multi-statement queries and executable `/*!` comments.
+  - **MySQL / MariaDB / WodenBase**: Provisions and connects as a dedicated `SELECT`-only account (`wc_ro`), enforces `START TRANSACTION READ ONLY` with a 5-second query timeout (plus active `KILL QUERY` cancellation on WodenBase), and blocks multi-statement queries and executable `/*!` comments.
   - **Bounded Streaming Output**: Hard-capped at **200 rows** and **64 KiB** per response, with every query audit-logged.
 
 <Aside type="caution" title="Defense in depth over regex filtering">
@@ -164,7 +186,7 @@ For frontends and serverless runtimes on Vercel or Cloudflare Workers, enable tw
   />
   <LinkCard
     title="S3 Scheduled Backups & Restore"
-    description="Configure encrypted S3/R2 backups and verifiable restore drills for your primary databases."
+    description="Configure S3/R2 backups (with AES-256-GCM encrypted credentials) and verifiable restore drills for your primary databases."
     href="/en/docs/databases/s3-backups-restore/"
   />
 </CardGrid>

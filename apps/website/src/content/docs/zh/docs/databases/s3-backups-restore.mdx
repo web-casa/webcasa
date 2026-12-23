@@ -1,6 +1,6 @@
 ---
 title: S3 兼容定时备份、保留策略与向导式恢复
-description: 为托管数据库配置 AES-256-GCM 静态加密的 AWS S3、Cloudflare R2、MinIO 或 Backblaze B2 备份源，涵盖读写连通性预检、Cron 保留清理、Protect 快照锁定与向导式安全恢复。
+description: 为托管数据库配置 AWS S3、Cloudflare R2、MinIO 或 Backblaze B2 备份源（凭据 AES-256-GCM 静态加密），涵盖读写连通性预检、Cron 保留清理、Protect 快照锁定与向导式安全恢复。
 sidebar:
   order: 2
 ---
@@ -16,11 +16,16 @@ import {
   Tabs,
 } from '@astrojs/starlight/components';
 
-在自托管生产环境中，没有经过异地备份与恢复演练的数据库随时面临单盘故障带来的数据归零风险。Web.Casa 2.0 为 [托管数据库](/zh/docs/databases/provisioning/) 内置了企业级备份与恢复引擎（`crates/temps-backup`），支持以有界内存流式压缩方式直接上传至任意 **S3 兼容对象存储**，即便在 2 GB 内存的轻量 VPS 上备份数十 GB 数据库也绝不会触发内存溢出。
+在自托管生产环境中，没有经过异地备份与恢复演练的数据库随时面临单盘故障带来的数据归零风险。Web.Casa 2.0 为全部 7 大 [托管数据库引擎](/zh/docs/databases/provisioning/) 内置了企业级备份与恢复引擎（`crates/webcasa-backup`），支持以有界内存流式压缩方式直接上传至任意 **S3 兼容对象存储**，即便在 2 GB 内存的轻量 VPS 上备份数十 GB 数据库也绝不会触发内存溢出。
 
 ## 配置 S3 兼容备份存储目的地
 
-Web.Casa 兼容所有遵循 AWS Signature Version 4（SigV4）协议的对象存储服务。填入的 Access Key 与 Secret Key 均通过 `EncryptionService` 执行 **AES-256-GCM 静态加密**落库，后续所有查询接口均永久隐藏明文密钥。
+Web.Casa 兼容所有遵循 AWS Signature Version 4（SigV4）协议的对象存储服务。填入的 Access Key 与 Secret Key 均通过 `EncryptionService` 执行 **AES-256-GCM 静态加密**落库，后续所有查询接口均永久隐藏明文密钥。备份归档经 TLS 传输上传至对象存储桶，**建议在存储桶侧开启服务端加密（SSE-S3 / SSE-KMS / R2 默认加密）** 以保障归档文件的静态加密。
+
+<Aside type="note" title="拓扑覆盖范围与本地暂存说明">
+  - **节点范围**：PostgreSQL、MariaDB、Redis 与 MongoDB 同时支持控制面本机与远端 Worker 节点备份；MySQL、Valkey 与 WodenBase 目前仅支持**控制面本机单实例**备份。
+  - **磁盘暂存提示**：托管 WAL-G 与流式导出引擎全程以有界内存分片直传 S3，不落盘巨型宿主机临时文件；但 **WodenBase** 会先在独立备份卷（`/var/lib/wodenbase-backup`）暂存原生 `wodenbase-backup` 备份包后再分片上传至 S3（自定义非 WAL-G MongoDB/Redis 镜像亦需本地暂存），小磁盘 VPS 需预留对应卷余量。
+</Aside>
 
 <Tabs>
   <TabItem label="Cloudflare R2">
@@ -79,7 +84,7 @@ curl -fsS -X POST http://127.0.0.1:3000/api/backups/s3-sources/test \
 
 ### 2. 数据库实例级运行前预检（`/api/backups/external-services/{id}/run-preflight`）
 
-针对具体数据库实例发起手动或定时备份前，系统会先行核查目标容器运行状态、容器内原生导出工具（`pg_dump` / WAL-G、`redis-cli --rdb`、`mongodump` 或 `mariadb-dump`）可用性及宿主机剩余缓冲空间，拒绝盲目拉起必败任务。
+针对具体数据库实例发起手动或定时备份前，系统会先行核查目标容器运行状态、容器内原生导出工具（`pg_dump` / WAL-G、`mysqldump`、`mariadb-dump`、`redis-cli` / `valkey-cli --rdb`、`mongodump` 或原生 `wodenbase-backup`）可用性及宿主机剩余缓冲空间，拒绝盲目拉起必败任务。
 
 ---
 

@@ -6,6 +6,7 @@ import { motion, AnimatePresence } from 'motion/react';
 import { SHARED_FAQ, SITE_META, TECH_LOGOS, type Locale } from '@/data/site-content';
 import { COMPARISONS_LIST, SOLUTIONS_LIST } from '@/data/seo-pages-data';
 import { ACCENT_HEX, AtelierShell } from '@/components/atelier/AtelierChrome';
+import { DbaasHomepageSection } from '@/components/atelier/DbaasHomepageSection';
 import { DebianBentoGrid } from '@/components/atelier/DebianBentoGrid';
 import { HighlightedCode } from '@/components/atelier/HighlightedCode';
 import {
@@ -603,6 +604,9 @@ export function AtelierEdition({ locale }: Props) {
           </div>
         </div>
       </section>
+
+      {/* SECTION 3B: Self-Hosted DBaaS 7-Engine Interactive Showcase */}
+      <DbaasHomepageSection locale={locale} />
 
       {/* SECTION 4: Architectural Seat Comparison (Legacy Stack vs Shared Web.Casa Control Plane) */}
       <section className="border-t border-[#15171C]/[0.07] bg-[#EEF1FF] py-20 md:py-28">
@@ -1215,27 +1219,37 @@ export function AtelierEdition({ locale }: Props) {
           <div className="mt-12 divide-y divide-[#15171C]/10 border-y border-[#15171C]/10">
             {SHARED_FAQ[locale].map((item, idx) => {
               const open = openFaq === idx;
+              const btnId = `home-faq-btn-${idx}`;
+              const panelId = `home-faq-panel-${idx}`;
               return (
                 <div key={item.q}>
-                  <button
-                    type="button"
-                    onClick={() => setOpenFaq(open ? null : idx)}
-                    className="flex w-full items-center justify-between gap-4 py-5 text-left"
-                  >
-                    <span className="font-editorial text-[20px] text-[#15171C] sm:text-[22px]">
-                      {item.q}
-                    </span>
-                    <SolarIcon
-                      name="chevronDown"
-                      size={20}
-                      className={`shrink-0 text-[#525866] transition-transform duration-300 ${
-                        open ? 'rotate-180' : ''
-                      }`}
-                    />
-                  </button>
+                  <h3 className="m-0">
+                    <button
+                      id={btnId}
+                      type="button"
+                      aria-expanded={open}
+                      aria-controls={open ? panelId : undefined}
+                      onClick={() => setOpenFaq(open ? null : idx)}
+                      className="flex w-full items-center justify-between gap-4 py-5 text-left"
+                    >
+                      <span className="font-editorial text-[20px] text-[#15171C] sm:text-[22px]">
+                        {item.q}
+                      </span>
+                      <SolarIcon
+                        name="chevronDown"
+                        size={20}
+                        className={`shrink-0 text-[#525866] transition-transform duration-300 ${
+                          open ? 'rotate-180' : ''
+                        }`}
+                      />
+                    </button>
+                  </h3>
                   <AnimatePresence initial={false}>
                     {open && (
                       <motion.div
+                        id={panelId}
+                        role="region"
+                        aria-labelledby={btnId}
                         initial={{ height: 0, opacity: 0 }}
                         animate={{ height: 'auto', opacity: 1 }}
                         exit={{ height: 0, opacity: 0 }}

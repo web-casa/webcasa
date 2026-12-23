@@ -20,7 +20,7 @@ import {
 
 <CardGrid>
   <Card title="强制 TLS 公网网关与 Fail-Closed 白名单" icon="approve-check-circle">
-    所有对外开放的 PostgreSQL（STARTTLS）、MariaDB（原生 Server TLS + STARTTLS）与 Redis（隐式 TLS）均由内嵌网关强制加密终止；未配置有效 CIDR 白名单时默认拒绝全部公网连接。
+    所有对外开放的 PostgreSQL、MySQL、MariaDB、WodenBase（STARTTLS）与 Redis、Valkey（隐式 TLS）均由内嵌网关强制加密终止；未配置有效 CIDR 白名单时默认拒绝全部公网连接。
   </Card>
   <Card title="PgDog 隔离连接池（Serverless 友好）" icon="rocket">
     针对 PostgreSQL 一键启用独立隔离的 PgDog Sidecar（`128 MiB` 内存硬上限、`cap_drop=ALL`），同时提供 **Pooled（交易级复用）** 与 **Direct（直连迁移）** 双连接串，完美适配 Vercel / Prisma / Drizzle。
@@ -35,6 +35,28 @@ import {
 
 ---
 
+## 7 大数据库引擎 DBaaS 能力差异矩阵
+
+Web.Casa 2.0 严格按各引擎协议与稳定性边界提供对应能力（亦可在 [自托管 DBaaS 专题页](/zh/dbaas/) 交互体验连接串示例）：
+
+| 引擎 | 公网强制 TLS 网关 | S3 备份 / 恢复 | 数据浏览器 | AI 引擎只读 SQL | TTL 分支克隆 | 专属进阶能力 |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| **PostgreSQL** | ✓ STARTTLS + 灰云域名 | ✓ WAL-G / `pg_dump` | ✓ | ✓ 4 重防线 | ✓ `full` / `schema_only` | PgDog 连接池、PostgREST、Edge HTTP SQL、性能顾问、Studio Lite、`pgvector` |
+| **MySQL** | ✓ STARTTLS + 灰云域名 | ✓ 流式 `mysqldump`（本机） | ✓ | ✓ 3 重防线 | — | 原生 Server TLS + 隔离指标监控 |
+| **MariaDB** | ✓ STARTTLS + 灰云域名 | ✓ 物理 / `mariadb-dump` | ✓ | ✓ 3 重防线 | ✓ `full` / `schema_only` | 只读证书卷原生 TLS + S3 恢复分支 |
+| **Redis** | ✓ 隐式 TLS (`rediss://`) | ✓ RDB / WAL-G | ✓ | — | — | 公网前置强密码校验、AOF 持久化与容器级资源配额 |
+| **Valkey** | ✓ 隐式 TLS (`rediss://`) | ✓ 流式 RDB（本机） | ✓ | — | — | Valkey `9.2+` 自动启用 `prefer-forkless` 无 fork 持久化 |
+| **MongoDB** | —（私网 / SSH 隧道） | ✓ WAL-G / `mongodump` | ✓ | — | — | 托管 WAL-G 8.0 镜像、可选副本集与 `MONGODB_URL` 自动注入 |
+| **WodenBase** | ✓ MySQL STARTTLS | ✓ 原生 `wodenbase-backup`（本机） | ✓ | ✓ 3 重防线 + `KILL QUERY` | — | MySQL 协议（8738）+ 可选回环 8739 HTTPS REST SQL / 只读 MCP |
+
+<Aside type="note" title="拓扑适用范围与版本发布说明">
+  - **公网强制 TLS 网关**：当前仅适用于**控制面本机单实例**数据库（需启用本地工作负载）；远端 Worker 节点、HA 集群及外部导入容器暂不支持。
+  - **S3 备份恢复**：PostgreSQL、MariaDB、Redis 与 MongoDB 同时支持本机与远端 Worker 节点备份；MySQL、Valkey 与 WodenBase 目前仅支持**控制面本机单实例**备份。
+  - **版本状态**：`v2.0.0-rc.10` 已包含 PostgreSQL / MariaDB / Redis / MongoDB 托管及 PG/MariaDB/Redis 公网 TLS、PgDog、分支克隆、PostgREST 与 Edge HTTP SQL；MySQL / Valkey 全栈对齐及 WodenBase 1.1.3 位于 `v2` 分支，将在下一版 `v2.0.0-rc` 中发布。
+</Aside>
+
+---
+
 ## 一、公网强制 TLS 网关与 PgDog 连接池
 
 ### 安全边界设计
@@ -44,8 +66,8 @@ Web.Casa 绝不直接把数据库容器端口裸露到 `0.0.0.0`。当你为某�
 1. **统一端口租约与 Fail-Closed CIDR 白名单**：所有公网入站连接先经过 IPv4 / IPv6 CIDR 精确匹配；如果白名单为空，网关直接拒连，避免误开公网。
 2. **协议感知强制 TLS**：
    - **PostgreSQL**：公网入口强制要求 `SSLRequest`（STARTTLS），明文握手直接拒绝；启用 PgDog 后，可同时为外部应用签发最小权限公网凭证并生成 `Pooled` 与 `Direct` 两套连接串。
-   - **MariaDB**：自动挂载只读证书卷启用原生 Server TLS，公网入口强制 STARTTLS 加密传输，且后端与 PgDog 管理库（`admin`/`pgdog`）在网关层被显式阻断。
-   - **Redis**：公网入口采用隐式 TLS（`rediss://`）直连终止，配合强密码认证。
+   - **MySQL / MariaDB / WodenBase**：挂载只读证书卷启用原生 Server TLS，公网入口强制 STARTTLS 加密传输，且后端与 PgDog 管理库（`admin`/`pgdog`）在网关层被显式阻断；WodenBase 另支持按需开启严格绑定 `127.0.0.1` 的 `8739` 端口提供原生 HTTPS REST SQL（`/api/v1/sql`）与只读 `wc_mcp`（`/mcp`）。
+   - **Redis / Valkey**：公网入口采用首字节隐式 TLS（`rediss://`）直连终止，并在开启公网前强制校验强密码。
 3. **支持一键开启 `pgvector`**：针对 PostgreSQL（如 `pgvector/pgvector:pg17` 等含扩展镜像），可在控制台或 MCP 中一键执行 `CREATE EXTENSION IF NOT EXISTS vector`。
 
 <Tabs>
@@ -123,7 +145,7 @@ Web.Casa 绝不直接把数据库容器端口裸露到 `0.0.0.0`。当你为某�
 - **Schema 概览（`GET /api/external-services/{id}/schema-overview`）**：返回数据库表名、估算行数、列名、数据类型、可空性与主键标识。
 - **引擎级强制只读 SQL（`POST /api/external-services/{id}/readonly-query`）**：
   - **PostgreSQL 四重防线**：自动创建并切换至最小权限 `SELECT`-only 角色（`wc_ro_<id>`，`NOSUPERUSER NOCREATEDB NOCREATEROLE`）+ **Extended Query Protocol（`prepare` + 流式 `query_raw`）在协议层彻底阻断多语句与反斜杠逃逸注入** + `BEGIN TRANSACTION READ ONLY` + `SET LOCAL statement_timeout = '5000ms'`。
-  - **MariaDB 三重防线**：自动创建并切换至 `'wc_ro'@'localhost'` 只读用户 + `START TRANSACTION READ ONLY` + `SET SESSION max_statement_time = 5` + 阻断多语句与 `/*!` 可执行注释。
+  - **MySQL / MariaDB / WodenBase 三重防线**：自动创建并切换至最小权限 `SELECT`-only 只读用户（`wc_ro`）+ `START TRANSACTION READ ONLY` + `5` 秒查询超时（WodenBase 额外触发 `KILL QUERY`），并阻断多语句与 `/*!` 可执行注释。
   - **流式体积熔断**：单次查询硬性限制最多返回 **200 行** 与 **64 KiB** 输出，并全量记录审计日志。
 
 <Aside type="caution" title="为什么绝不依赖前端或正则拦截写 SQL？">
@@ -164,7 +186,7 @@ Web.Casa 绝不直接把数据库容器端口裸露到 `0.0.0.0`。当你为某�
   />
   <LinkCard
     title="S3 定时备份与时间点恢复"
-    description="为生产主库配置自动化 S3/R2 加密备份与可验证的恢复演练。"
+    description="为生产主库配置自动化 S3/R2 定时备份（凭据 AES-256-GCM 静态加密）与可验证的恢复演练。"
     href="/zh/docs/databases/s3-backups-restore/"
   />
 </CardGrid>

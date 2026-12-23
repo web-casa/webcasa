@@ -704,68 +704,68 @@ docker compose -f /var/lib/webcasa-remote/inst_01/billing/docker-compose.yml ps`
     productScreen: 'databases',
     bentoSlot: 'grid',
     bentoTitle: {
-      en: '1-Click Managed Databases',
-      zh: '一键托管数据库与加密备份',
+      en: '7-Engine Self-Hosted DBaaS',
+      zh: '7 引擎自托管 DBaaS 与备份',
     },
     bentoSubtitle: {
-      en: 'PostgreSQL, Redis, MongoDB & MariaDB with S3 backup policies',
-      zh: '一键交付 PG / Redis / Mongo / MariaDB，自动注入宿主机网关与备份',
+      en: 'PostgreSQL, MySQL, MariaDB, Redis, Valkey, MongoDB & WodenBase with TLS, PgDog & S3',
+      zh: 'PG / MySQL / MariaDB / Redis / Valkey / Mongo / WodenBase，支持公网 TLS、分支与 S3 备份',
     },
     seoTitle: {
-      en: 'Self-Hosted Managed PostgreSQL, Redis, MongoDB & MariaDB | Web.Casa 2.0',
-      zh: '一键自托管 PostgreSQL、Redis、MongoDB 与 MariaDB 数据库 | Web.Casa 2.0',
+      en: '7-Engine Self-Hosted DBaaS: PostgreSQL, MySQL, MariaDB, Redis, Valkey, MongoDB & WodenBase | Web.Casa 2.0',
+      zh: '7 大引擎自托管 DBaaS：PostgreSQL、MySQL、MariaDB、Redis、Valkey、MongoDB 与 WodenBase | Web.Casa 2.0',
     },
     seoDesc: {
-      en: 'Provision isolated PostgreSQL, Redis, MongoDB, and MariaDB services with one click, automatic host-gateway container networking, in-console data browser, and S3 backups.',
-      zh: '在自有服务器上像云厂商一样一键拉起 PostgreSQL、Redis、MongoDB 与 MariaDB，支持宿主机网关直连、内置数据浏览器与加密 S3 定时备份恢复。',
+      en: 'Provision PostgreSQL, MySQL, MariaDB, Redis, Valkey, MongoDB, and WodenBase services with mandatory public TLS, PgDog pooling, TTL branching, engine-enforced read-only SQL, and S3 backups with AES-256-GCM encrypted credentials.',
+      zh: '在自有 Linux 服务器上一键供给 7 大托管数据库引擎，内置强制 TLS 公网网关、PgDog 连接池、流式 TTL 分支、AI 引擎级只读 SQL、数据浏览器与 S3 备份恢复（凭据 AES-256-GCM 静态加密）。',
     },
     h1: {
-      en: 'One-click managed databases with encrypted S3 backups',
-      zh: '自有服务器一键供给数据库与 S3 加密备份',
+      en: '7-engine managed databases & zero-trust self-hosted DBaaS',
+      zh: '自有服务器 7 引擎托管数据库与零信任 DBaaS',
     },
     lead: {
-      en: 'Spin up PostgreSQL 18, Redis, MongoDB, or MariaDB alongside your apps, link credentials into project environments automatically, browse tables safely in the console, and schedule encrypted S3 backups.',
-      zh: '无需手写繁琐的数据卷参数与备份定时脚本。一键启动 PostgreSQL、Redis、MongoDB 或 MariaDB，自动完成容器网络宿主机网关映射、环境变量关联与对象存储备份策略。',
+      en: 'Spin up PostgreSQL 18, MySQL 8.4, MariaDB 11.4, Redis 8.2, Valkey 8.1, MongoDB 8, or WodenBase 1.1.3 with private bridge/host-gateway networking, mandatory public TLS gateways, PgDog pooling, TTL branching, engine-enforced read-only SQL, and S3 backups. (MySQL/Valkey full DBaaS parity & WodenBase are on the v2 branch for the next rc release.)',
+      zh: '一键供给 PostgreSQL 18、MySQL 8.4、MariaDB 11.4、Redis 8.2、Valkey 8.1、MongoDB 8 与 WodenBase 1.1.3，内置私网直连、强制 TLS 公网网关、PgDog 连接池、TTL 分支克隆、AI 只读 SQL 与全引擎 S3 备份恢复（MySQL/Valkey 全栈对齐与 WodenBase 位于 v2 分支，随下个 rc 版本发布）。',
     },
     metrics: {
       en: [
-        { label: 'Supported Engines', value: '4 Engines', note: 'PostgreSQL, Redis, MongoDB & MariaDB' },
-        { label: 'Container Bridge', value: 'host-gateway', note: 'Automatic host.docker.internal mapping' },
-        { label: 'Backup Credentials', value: 'AES-256-GCM', note: 'Encrypted S3 destination preflight & runs' },
+        { label: 'Supported Engines', value: '7 Engines', note: 'PG, MySQL, MariaDB, Redis, Valkey, Mongo & WodenBase' },
+        { label: 'Public TLS Gateway', value: '6 Engines', note: 'Local standalone STARTTLS / Implicit TLS + fail-closed CIDR' },
+        { label: 'Backup Credentials', value: 'AES-256-GCM', note: 'S3/R2 credentials encrypted at rest; enable bucket SSE for archives' },
       ],
       zh: [
-        { label: '原生托管引擎', value: '4 大主流引擎', note: 'PostgreSQL / Redis / MongoDB / MariaDB' },
-        { label: '跨容器网络连通', value: 'host-gateway', note: '自动注入 host.docker.internal 宿主机映射' },
-        { label: '备份目标安全', value: 'AES-256-GCM', note: 'S3 凭据加密存储与连接预检校验' },
+        { label: '原生托管引擎', value: '7 大引擎', note: 'PG / MySQL / MariaDB / Redis / Valkey / Mongo / WodenBase' },
+        { label: '公网强制 TLS 网关', value: '6 引擎支持', note: '控制面本机单实例强制 TLS + 空 CIDR 拒连 + 灰云域名' },
+        { label: '备份凭据静态加密', value: 'AES-256-GCM', note: 'S3/R2 凭据静态加密落库；归档建议开启存储桶侧 SSE 加密' },
       ],
     },
     pillars: {
       en: [
         {
-          title: 'Automatic host.docker.internal Wiring',
-          body: 'App containers connect reliably to managed databases on the same Linux host without manual bridge IP lookups.',
+          title: 'Private host-gateway + Mandatory Public TLS & PgDog',
+          body: 'Keep containers private over host.docker.internal by default, or enable protocol-aware public TLS with fail-closed CIDR allowlists, DNS-Only SAN certificates, and PgDog Pooled/Direct URIs for PostgreSQL.',
         },
         {
-          title: 'Scheduled Encrypted Backups & Restore Workflows',
-          body: 'Configure S3-compatible backup destinations with preflight checks, retention policies, protected runs, and guided restore verification.',
+          title: 'TTL Branching, PostgREST, Edge HTTP SQL & S3 Backups',
+          body: 'Stream-clone PostgreSQL or MariaDB branches with 15m–30d auto-reaping TTLs, enable PostgREST or Edge HTTP SQL on port 443, and run preflighted S3/R2 backups across all 7 engines (including native wodenbase-backup).',
         },
         {
-          title: 'Built-in Console Data Explorer & Live Metrics',
-          body: 'Inspect schemas, run read queries, tail database logs, and watch resource utilization directly from the bilingual web console.',
+          title: 'Built-in Data Explorer & Engine-Enforced AI Read-Only SQL',
+          body: 'Browse tables, collections, and keys across all 7 engines in the offline console, and expose engine-enforced read-only SQL, Performance Advisor, or WodenBase loopback REST/MCP (8739) safely.',
         },
       ],
       zh: [
         {
-          title: '自动注入 host.docker.internal:host-gateway',
-          body: 'Linux 容器环境下自动打通应用容器与同机托管数据库之间的稳定寻址，彻底消除手动查网桥 IP 的困扰。',
+          title: '默认私网直连 + 可选强制 TLS 公网网关与 PgDog',
+          body: '同机容器默认通过 host.docker.internal 私网访问；对外开放时强制经过 CIDR 白名单、协议感知 TLS 网关与 Cloudflare 灰云域名，PostgreSQL 另提供 PgDog Pooled/Direct 双连接串。',
         },
         {
-          title: 'S3 兼容定时备份、连通预检与向导式恢复',
-          body: '支持接入任意 S3 / R2 / MinIO 备份目的地，提供写入预检、关键备份锁定保护（Protect）与可追溯的恢复流水线。',
+          title: '流式 TTL 分支、PostgREST/Edge HTTP SQL 与全引擎 S3 备份',
+          body: '支持 PostgreSQL / MariaDB 容器间流式克隆分支与 15 分钟至 30 天 TTL 自动回收，PG 支持 443 复用 PostgREST 与 Edge HTTP SQL，全 7 引擎均支持 S3/R2 四步预检备份与向导式恢复（WodenBase 走原生 wodenbase-backup）。',
         },
         {
-          title: '内置双语数据浏览器与实时监控面板',
-          body: '直接在控制台查看表结构、监控内存/磁盘水位与实时日志，日常巡检无需额外暴露公网数据库端口。',
+          title: '内置双语数据浏览器与引擎级强制只读 SQL',
+          body: '7 引擎统一内置控制台数据浏览器与实时指标监控；4 大 SQL 引擎在数据库角色与协议层硬锁只读边界，PG 提供性能体检顾问与 Studio Lite，WodenBase 支持可选回环 8739 REST/MCP。',
         },
       ],
     },

@@ -1,6 +1,6 @@
 ---
-title: Managed Databases (PostgreSQL, Redis, MongoDB, MariaDB)
-description: Provision tuned PostgreSQL 18, Redis 7, MongoDB 7, and MariaDB 11 instances in one click with private host.docker.internal networking, masked project linking, and an in-console Data Explorer.
+title: "Managed Databases (7 Engines: PG, MySQL, MariaDB, Redis, Valkey, MongoDB, WodenBase)"
+description: Provision PostgreSQL 18, MySQL 8.4, MariaDB 11.4, Redis 8.2, Valkey 8.1, MongoDB 8, and WodenBase 1.1.3 instances in one click with container resource limits, private bridge networking, masked project linking, and an in-console Data Explorer.
 sidebar:
   order: 1
 ---
@@ -16,20 +16,23 @@ import {
   Tabs,
 } from '@astrojs/starlight/components';
 
-While the Web.Casa 2.0 control plane itself requires zero external databases thanks to its [embedded Turso architecture](/en/docs/concepts/architecture/), your application workloads still need reliable relational stores, document databases, and caches. Web.Casa includes a first-class **Managed Databases** subsystem that provisions isolated **PostgreSQL 18**, **Redis 7**, **MongoDB 7**, and **MariaDB 11** containers with memory profiles tuned specifically for 2 GB to 8 GB Linux VPS hosts.
+While the Web.Casa 2.0 control plane itself requires zero external databases thanks to its [embedded Turso architecture](/en/docs/concepts/architecture/), your application workloads still need reliable relational stores, document databases, and caches. Web.Casa includes a first-class **Managed Databases & Self-Hosted DBaaS** subsystem that provisions isolated **PostgreSQL 18**, **MySQL 8.4**, **MariaDB 11.4**, **Redis 8.2**, **Valkey 8.1**, **MongoDB 8**, and **WodenBase 1.1.3** containers with container-level resource limits (`ServiceResourceLimits`), managed backup images, and private networking designed for 2 GB to 8 GB Linux VPS hosts.
 
 ![Web.Casa 2.0 Managed Databases & Data Explorer Console](/product/databases-en-light.webp)
 
-## Supported Database Engines & Tuned Memory Profiles
+## All 7 Supported Database Engines & Console Presets
 
-Default upstream Docker images for relational and document engines often size buffer pools assuming a dedicated 16 GB+ database server, causing unexpected Linux OOM-kills when co-located with web applications on a 2 GB or 4 GB VPS. Web.Casa generates right-sized runtime flags and persistent volume mounts automatically based on your selected memory tier.
+Web.Casa enforces Docker container CPU/memory limits (`ServiceResourceLimits`), automated persistent volume mounts, authenticated startup flags, and managed WAL-G / streaming backup defaults across all 7 database engines. *(Note: PostgreSQL, MariaDB, Redis, and MongoDB ship in `v2.0.0-rc.10`; full MySQL/Valkey DBaaS parity and WodenBase 1.1.3 are on the `v2` branch for the next `v2.0.0-rc` release.)*
 
-| Engine | Default Version | Default Internal Port | Low-Footprint Tuning Highlights (2 GB - 8 GB VPS) | Persistent Volume Path |
+| Engine | Default Console Preset | Default Internal Port | Container Defaults & Engine Highlights | Persistent Volume Path |
 | :--- | :--- | :--- | :--- | :--- |
-| **PostgreSQL** | `18` (supports `15` - `18`) | `5432` | Right-sized `shared_buffers`, `work_mem`, `effective_cache_size`, and WAL checkpoint pacing | `/var/lib/postgresql/data` |
-| **Redis** | `7` | `6379` | Enforced `maxmemory` ceiling, configurable `allkeys-lru` / `noeviction` policy, and AOF persistence (`appendonly yes`) | `/data` |
-| **MongoDB** | `7` | `27017` | Bounded `--wiredTigerCacheSizeGB` so WiredTiger never consumes unbounded host page cache | `/data/db` |
-| **MariaDB** | `11` | `3306` | Calibrated `innodb_buffer_pool_size`, `max_connections`, and UTF-8 (`utf8mb4_unicode_ci`) defaults | `/var/lib/mysql` |
+| **PostgreSQL** | `18` Managed WAL-G (presets `17`, `18`, `19` + custom) | `5432` | Managed WAL-G images (`17`/`18`) for PITR, container cgroup limits, PgDog, PostgREST, Edge HTTP SQL & `pgvector` | `/var/lib/postgresql/data` |
+| **MySQL** | `8.4` LTS (presets `9.7`, `26.10` + custom) | `3306` | Native Server TLS, isolated metrics & version-safe upgrade guardrails (blocks skipping `9.7` LTS directly to `26.x`) | `/var/lib/mysql` |
+| **MariaDB** | `11.4` Managed WAL-G (presets `11.8`, `12.3` + custom) | `3306` | Managed WAL-G image (`11.4`), container cgroup limits, read-only TLS cert volume & streaming TTL branching | `/var/lib/mysql` |
+| **Redis** | `8.2` (presets `7.4`, `8.12` + custom) | `6379` | Enforced `--requirepass` auth, AOF persistence (`--appendonly yes`), container cgroup limits & Implicit TLS gateway | `/data` |
+| **Valkey** | `8.1` (presets `7.2`, `9.2` + custom) | `6379` | BSD-licensed Redis-compatible engine with AOF + `--requirepass`; auto-enables `--forkless-infrastructure-enabled` (`prefer-forkless`) on `9.2+` | `/data` |
+| **MongoDB** | `8` Managed WAL-G (preset `9` + custom e.g. `mongo:7.0`) | `27017` | Managed `mongodb-walg:8.0` streaming backup image, container cgroup limits, SCRAM auth & optional single-node replica set | `/data/db` |
+| **WodenBase** | `1.1.3` (multi-arch GHCR) | `8738` (+ opt-in `8739`) | MySQL-compatible wire protocol (`8738`), dedicated native backup volume (`/var/lib/wodenbase-backup`), optional loopback HTTPS REST SQL / read-only MCP (`8739`) | `/var/lib/wodenbase` |
 
 <Aside type="tip" title="Sizing Guidelines for a 2 GB All-in-One VPS">
   Because the Web.Casa control plane and Pingora proxy idle at roughly `62 MB` RSS, a 1 vCPU / 2 GB VPS easily accommodates a tuned PostgreSQL 18 instance (`256 MB` memory profile), a Redis 7 cache (`64 MB` ceiling), and two or three backend/static workloads with comfortable OS page-cache headroom.
@@ -64,12 +67,12 @@ Exposing port `5432`, `6379`, or `27017` on `0.0.0.0` invites automated credenti
     redis-cli -u "$REDIS_URL" PING
     ```
   </TabItem>
-  <TabItem label="MongoDB 7 & MariaDB 11">
+  <TabItem label="MongoDB 8 & MariaDB 11.4">
     ```bash
-    # MongoDB 7 SCRAM-SHA-256 authenticated URI
-    MONGODB_URI="mongodb://app_events:***@host.docker.internal:27017/events_prod?authSource=admin"
+    # MongoDB 8 URL injected automatically as MONGODB_URL on the private bridge
+    MONGODB_URL="mongodb://root:***@mongodb-events:27017/events_prod?authSource=admin"
 
-    # MariaDB 11 DSN
+    # MariaDB 11.4 DSN
     MARIADB_URL="mysql://app_catalog:***@host.docker.internal:3306/catalog_prod?charset=utf8mb4"
     ```
   </TabItem>
@@ -84,7 +87,7 @@ Web.Casa mints high-entropy random credentials during creation, encrypts them at
 <Steps>
 1. **Create a managed database instance**
 
-   Navigate to **Databases -> Create Database** in the console. Choose the engine (**PostgreSQL 18**, **Redis 7**, **MongoDB 7**, or **MariaDB 11**), assign a service slug (such as `pg-billing-prod`), and select the memory profile matching your host capacity (`Small 256 MB`, `Balanced 512 MB`, or ` dedicated 1 GB+`).
+   Navigate to **Databases -> Create Database** in the console. Choose the engine (**PostgreSQL 18**, **MySQL 8.4**, **MariaDB 11.4**, **Redis 8.2**, **Valkey 8.1**, **MongoDB 8**, or **WodenBase 1.1.3**), assign a service slug (such as `pg-billing-prod`), and configure container memory/CPU limits matching your host capacity.
 
 2. **Verify private port posture**
 

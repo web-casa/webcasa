@@ -1,0 +1,37 @@
+---
+import BaseLayout from '@/layouts/BaseLayout.astro';
+import { DbaasLandingView } from '@/components/atelier/DbaasLandingView';
+import { DBAAS_FAQ } from '@/data/dbaas-data';
+import type { Locale } from '@/data/site-content';
+
+export function getStaticPaths() {
+  return [{ params: { locale: 'en' } }, { params: { locale: 'zh' } }];
+}
+
+const { locale } = Astro.params as { locale: Locale };
+const isZh = locale === 'zh';
+const currentPath = `/${locale}/dbaas/`;
+---
+
+<BaseLayout
+  locale={locale}
+  title={
+    isZh
+      ? '自托管 DBaaS：7 大数据库引擎、强制公网 TLS、PgDog 连接池与 TTL 分支 | Web.Casa 2.0'
+      : 'Self-Hosted DBaaS: 7 Engines, Mandatory Public TLS, PgDog Pooling & TTL Branches | Web.Casa 2.0'
+  }
+  description={
+    isZh
+      ? '在自有 Linux 服务器上运行自托管 DBaaS：PostgreSQL、MySQL、MariaDB、Redis、Valkey、MongoDB 与 WodenBase，内置强制 TLS 公网网关、PgDog 连接池、PostgREST/Edge HTTP SQL、流式 TTL 分支、AI 引擎级只读 SQL 与 S3 备份恢复（凭据 AES-256-GCM 静态加密）。'
+      : 'Turn any 2 GB+ Linux host into a zero-trust self-hosted DBaaS across PostgreSQL, MySQL, MariaDB, Redis, Valkey, MongoDB, and WodenBase with mandatory public TLS, PgDog pooling, PostgREST, Edge HTTP SQL, TTL branching, AI read-only SQL, and S3 backups.'
+  }
+  canonicalPath={currentPath}
+  breadcrumbs={[
+    { name: isZh ? '首页' : 'Home', path: `/${locale}/` },
+    { name: isZh ? '自托管 DBaaS' : 'Self-Hosted DBaaS', path: currentPath },
+  ]}
+  faqItems={DBAAS_FAQ[locale]}
+  includeSoftwareSchema={true}
+>
+  <DbaasLandingView client:load locale={locale} currentPath={currentPath} />
+</BaseLayout>

@@ -3,21 +3,30 @@
 
 import { SHIKI_DARK_MAP, SHIKI_LIGHT_MAP } from '@/data/shiki-cache';
 
+function lookupCachedHtml(map: Record<string, string>, code: string): string | undefined {
+  return Object.prototype.hasOwnProperty.call(map, code) ? map[code] : undefined;
+}
+
 export function HighlightedCode({
   code,
   variant = 'dark',
   className = '',
+  ariaLabel = 'Code example',
 }: {
   code: string;
   variant?: 'dark' | 'light';
   className?: string;
+  ariaLabel?: string;
 }) {
-  const html = variant === 'dark' ? SHIKI_DARK_MAP[code] : SHIKI_LIGHT_MAP[code];
+  const html = lookupCachedHtml(variant === 'dark' ? SHIKI_DARK_MAP : SHIKI_LIGHT_MAP, code);
 
   if (html) {
     return (
       <div
-        className={`wc-shiki overflow-x-auto font-mono text-[13px] leading-[1.72] ${className}`}
+        role="region"
+        aria-label={ariaLabel}
+        tabIndex={0}
+        className={`wc-shiki overflow-x-auto font-mono text-[13px] leading-[1.72] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#8EA2FF] ${className}`}
         dangerouslySetInnerHTML={{ __html: html }}
       />
     );
@@ -25,7 +34,10 @@ export function HighlightedCode({
 
   return (
     <pre
-      className={`overflow-x-auto font-mono text-[13px] leading-[1.72] ${
+      role="region"
+      aria-label={ariaLabel}
+      tabIndex={0}
+      className={`overflow-x-auto font-mono text-[13px] leading-[1.72] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#8EA2FF] ${
         variant === 'dark' ? 'text-zinc-100' : 'text-[#15171C]'
       } ${className}`}
     >

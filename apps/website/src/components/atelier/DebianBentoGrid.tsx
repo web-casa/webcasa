@@ -1,10 +1,18 @@
 // SPDX-FileCopyrightText: 2024-2026 Temps Contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-import { FEATURES_LIST, type FeatureEntry } from '@/data/features-data';
+import { getFeatureBySlug, type FeatureEntry } from '@/data/features-data';
 import type { Locale } from '@/data/site-content';
 import { ACCENT_HEX } from './AtelierChrome';
 import { SolarIcon } from './SolarIcons';
+
+function requireFeature(slug: string): FeatureEntry {
+  const entry = getFeatureBySlug(slug);
+  if (!entry) {
+    throw new Error(`DebianBentoGrid missing required feature slug: ${slug}`);
+  }
+  return entry;
+}
 
 function CardFooter({ feature, locale }: { feature: FeatureEntry; locale: Locale }) {
   const accent = ACCENT_HEX[feature.accent];
@@ -33,7 +41,15 @@ function CardFooter({ feature, locale }: { feature: FeatureEntry; locale: Locale
 
 export function DebianBentoGrid({ locale }: { locale: Locale }) {
   const isZh = locale === 'zh';
-  const [f0, f1, f2, f3, f4, f5, f6, f7, f8] = FEATURES_LIST;
+  const f0 = requireFeature('single-binary-turso');
+  const f1 = requireFeature('security-and-offline-console');
+  const f2 = requireFeature('pingora-reverse-proxy');
+  const f3 = requireFeature('agentless-ssh');
+  const f4 = requireFeature('mcp-ai-ops');
+  const f5 = requireFeature('compose-and-git');
+  const f6 = requireFeature('managed-databases');
+  const f7 = requireFeature('restore-plan-and-pinning');
+  const f8 = requireFeature('browser-pty-and-action-center');
 
   return (
     <div className="space-y-4">
@@ -168,21 +184,27 @@ export function DebianBentoGrid({ locale }: { locale: Locale }) {
           <CardFooter feature={f5} locale={locale} />
         </a>
 
-        {/* Module 7: 4-Engine Managed Database Matrix */}
+        {/* Module 7: 7-Engine Self-Hosted DBaaS Matrix */}
         <a
-          href={`/${locale}/features/${f6.slug}/`}
+          href={`/${locale}/dbaas/`}
           className="group relative flex min-h-[246px] flex-col justify-between overflow-hidden rounded-[24px] border border-transparent bg-[#E0F4E9] p-6 shadow-[inset_0_1px_0_rgba(255,255,255,0.9)] transition-all duration-500 ease-[cubic-bezier(0.32,0.72,0,1)] hover:-translate-y-0.5 hover:border-[#0E8754]/30 hover:shadow-[0_18px_40px_rgba(21,23,28,0.05)] sm:p-7"
         >
-          <div className="grid flex-1 grid-cols-2 content-center gap-2 py-2 text-[13px] font-medium text-[#15171C]">
+          <div className="flex flex-1 flex-wrap content-center gap-1.5 py-2 text-[12.5px] font-medium text-[#15171C]">
             {[
               ['postgresql', 'PostgreSQL'],
-              ['redis', 'Redis'],
-              ['mongodb', 'MongoDB'],
+              ['mysql', 'MySQL'],
               ['mariadb', 'MariaDB'],
+              ['redis', 'Redis'],
+              ['valkey', 'Valkey'],
+              ['mongodb', 'MongoDB'],
+              ['wodenbase', 'WodenBase'],
             ].map(([icon, label]) => (
-              <span key={label} className="flex min-w-0 items-center gap-1.5 rounded-[10px] bg-white px-2.5 py-2.5 shadow-[0_4px_14px_rgba(14,135,84,0.10)]">
-                <img src={`/icons/${icon}.svg`} alt="" width={18} height={18} className="h-[18px] w-[18px] shrink-0 object-contain" />
-                <span className="truncate">{label}</span>
+              <span
+                key={label}
+                className="inline-flex items-center gap-1.5 rounded-[9px] bg-white px-2.5 py-1.5 shadow-[0_4px_12px_rgba(14,135,84,0.10)]"
+              >
+                <img src={`/icons/${icon}.svg`} alt="" width={16} height={16} className="h-4 w-4 shrink-0 object-contain" />
+                <span>{label}</span>
               </span>
             ))}
           </div>
