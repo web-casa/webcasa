@@ -240,8 +240,12 @@ export function DomainDetail() {
     retry: false,
   })
 
+  const projectsInfiniteBase = getProjectsInfiniteOptions({
+    query: { per_page: 100 },
+  })
   const projectsQuery = useInfiniteQuery({
-    ...getProjectsInfiniteOptions({ query: { per_page: 100 } }),
+    queryKey: projectsInfiniteBase.queryKey,
+    queryFn: projectsInfiniteBase.queryFn,
     initialPageParam: 1,
     getNextPageParam: (lastPage) => {
       const loaded = lastPage.page * lastPage.per_page

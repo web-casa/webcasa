@@ -1127,6 +1127,7 @@ export function RedeploymentModal({
                         onBranchListingLoaded={({ truncated }) =>
                           setBranchListTruncated(truncated)
                         }
+                        verification={branchVerification}
                         disabled={isLoading}
                       />
                     )}

@@ -933,6 +933,9 @@ export function CommandPalette() {
     [resolvedTheme, setTheme, t]
   )
 
+  const projectsInfiniteBase = getProjectsInfiniteOptions({
+    query: { per_page: 100 },
+  })
   const {
     data: projectResponse,
     refetch: refetchProjects,
@@ -940,7 +943,8 @@ export function CommandPalette() {
     hasNextPage: hasNextProjectPage,
     isFetchingNextPage: isFetchingNextProjectPage,
   } = useInfiniteQuery({
-    ...getProjectsInfiniteOptions({ query: { per_page: 100 } }),
+    queryKey: projectsInfiniteBase.queryKey,
+    queryFn: projectsInfiniteBase.queryFn,
     initialPageParam: 1,
     getNextPageParam: (lastPage) => {
       const loaded = lastPage.page * lastPage.per_page
@@ -962,6 +966,9 @@ export function CommandPalette() {
   })
   const groups = useMemo(() => groupsData?.groups ?? [], [groupsData])
 
+  const servicesInfiniteBase = listServicesInfiniteOptions({
+    query: { page_size: 100 },
+  })
   const {
     data: serviceResponse,
     refetch: refetchServices,
@@ -969,7 +976,8 @@ export function CommandPalette() {
     hasNextPage: hasNextServicePage,
     isFetchingNextPage: isFetchingNextServicePage,
   } = useInfiniteQuery({
-    ...listServicesInfiniteOptions({ query: { page_size: 100 } }),
+    queryKey: servicesInfiniteBase.queryKey,
+    queryFn: servicesInfiniteBase.queryFn,
     initialPageParam: 1,
     getNextPageParam: (lastPage, pages) =>
       lastPage.length === 100 ? pages.length + 1 : undefined,

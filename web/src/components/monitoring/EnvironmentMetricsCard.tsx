@@ -176,11 +176,13 @@ export function EnvironmentMetricsCharts({
   // for long-lived environments with more deployments than that — paged
   // with useInfiniteQuery and an explicit "load more" control so every
   // deployment stays reachable in the filter, not just the newest 100.
+  const deploymentsInfiniteBase = getProjectDeploymentsInfiniteOptions({
+    path: { id: projectId },
+    query: { environment_id: environmentId, per_page: 100 },
+  })
   const deploymentsQuery = useInfiniteQuery({
-    ...getProjectDeploymentsInfiniteOptions({
-      path: { id: projectId },
-      query: { environment_id: environmentId, per_page: 100 },
-    }),
+    queryKey: deploymentsInfiniteBase.queryKey,
+    queryFn: deploymentsInfiniteBase.queryFn,
     initialPageParam: 1,
     getNextPageParam: (lastPage, pages) => {
       const loaded = pages.reduce((n, p) => n + p.deployments.length, 0)

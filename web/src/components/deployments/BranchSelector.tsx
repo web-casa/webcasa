@@ -37,7 +37,10 @@ import {
   RefreshCw,
 } from 'lucide-react'
 import { useMemo, useState, useEffect } from 'react'
-import { useBranchVerification } from '@/hooks/useBranchVerification'
+import {
+  useBranchVerification,
+  type BranchVerification,
+} from '@/hooks/useBranchVerification'
 import { isExpiredTokenError } from '@/utils/errorHandling'
 import { Link } from 'react-router'
 import { toast } from 'sonner'
@@ -91,6 +94,13 @@ interface BranchSelectorProps {
   }>
   /** Git URL for public repos without a provider connection */
   gitUrl?: string | null
+  /**
+   * Optional exact single-branch verification owned by a parent (such as
+   * RedeploymentModal). Passing it avoids mounting a second observer for the
+   * same branch query, which would otherwise trigger a duplicate provider
+   * lookup when an earlier 404 settles before the parent enables its own hook.
+   */
+  verification?: BranchVerification
 }
 
 export function BranchSelector({
@@ -107,6 +117,7 @@ export function BranchSelector({
   disabled = false,
   branches: providedBranches,
   gitUrl,
+  verification: providedVerification,
 }: BranchSelectorProps) {
   const { t } = useI18n()
   const queryClient = useQueryClient()
@@ -266,15 +277,16 @@ export function BranchSelector({
     !!effectiveBranch &&
     !!listedBranches &&
     !listedBranches.some((b) => b.name === effectiveBranch)
-  const verification = useBranchVerification({
+  const internalVerification = useBranchVerification({
     repoOwner,
     repoName,
     connectionId,
     publicProvider,
     publicInstanceUrl: publicRepository?.instanceUrl,
     branch: effectiveBranch,
-    enabled: missingFromListing,
+    enabled: !providedVerification && missingFromListing,
   })
+  const verification = providedVerification ?? internalVerification
   const verifiedBranch =
     verification.status === 'found' ? verification.branch : undefined
 
