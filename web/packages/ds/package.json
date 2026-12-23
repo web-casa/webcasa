@@ -30,7 +30,7 @@
     "@webcasa/ui": "workspace:*"
   },
   "devDependencies": {
-    "@types/react": "19.3.3",
+    "@types/react": "19.3.4",
     "@types/react-dom": "^19.3.0",
     "lucide-react": "^1.82.0",
     "react": "^19.3.1",
