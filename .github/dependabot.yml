@@ -72,9 +72,17 @@ updates:
           - "version-update:semver-minor"
           - "version-update:semver-major"
     groups:
+      # autopack-core, autopack-dockerfile, and autopack-providers live in the
+      # same git repo and must move to the same tag together, otherwise Cargo
+      # locks two versions of autopack-core simultaneously.
+      autopack:
+        patterns:
+          - "autopack-*"
       # Patch/minor bumps are low-risk and numerous across 51 crates; batching
       # them into one PR keeps the review queue sane.
       cargo-minor-patch:
+        exclude-patterns:
+          - "autopack-*"
         update-types:
           - "minor"
           - "patch"
@@ -83,6 +91,8 @@ updates:
       # eight full runs every Monday, plus a rebase and re-run of the rest
       # after each merge, since they all change Cargo.lock.
       cargo-major:
+        exclude-patterns:
+          - "autopack-*"
         update-types:
           - "major"
 
