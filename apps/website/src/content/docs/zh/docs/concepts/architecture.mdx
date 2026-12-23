@@ -83,7 +83,7 @@ Web.Casa 通过统一的工作负载目标抽象同时纳管本机与多台远�
 
 ## 架构横向对比：Web.Casa 2.0 vs v1 vs 传统多容器 PaaS
 
-| 架构维度 / 指标 | Web.Casa 2.0 (`v2.0.0`) | Web.Casa v1 (旧版面板) | 传统重型多容器 PaaS |
+| 架构维度 / 指标 | Web.Casa 2.0 (`v2.0.1`) | Web.Casa v1 (旧版面板) | 传统重型多容器 PaaS |
 | :--- | :--- | :--- | :--- |
 | **核心交付形态** | 单一裁剪 Rust 二进制（约 50-55 MB） | 外部 Caddy + 面板辅助进程 | 5 至 9 个后台容器协同（API/队列/前端等） |
 | **边缘网关与热重载** | 内嵌 **Cloudflare Pingora**（`ArcSwap` 约 4.2 ms） | 外部 Caddy 进程（`caddy reload`） | 外部 Traefik 或 Nginx 容器 |

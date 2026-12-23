@@ -6,20 +6,20 @@ export type EditionId = 'atelier' | 'canvas' | 'exchange';
 
 export const SITE_META = {
   url: 'https://v2.web.casa',
-  releaseTag: 'v2.0.0',
+  releaseTag: 'v2.0.1',
   repoUrl: 'https://github.com/web-casa/webcasa',
-  releaseUrl: 'https://github.com/web-casa/webcasa/releases/tag/v2.0.0',
+  releaseUrl: 'https://github.com/web-casa/webcasa/releases/tag/v2.0.1',
   issuesUrl: 'https://github.com/web-casa/webcasa/issues',
   v1Url: 'https://v1.web.casa',
   docsUrl: 'https://v2.web.casa/en/docs/',
   installFullCmd: `curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/main/scripts/install.sh \\
-  | sudo WEBCASA_VERSION=v2.0.0 bash`,
+  | sudo WEBCASA_VERSION=v2.0.1 bash`,
   installControlCmd: `curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/main/scripts/install.sh \\
-  | sudo WEBCASA_PROFILE=control-plane WEBCASA_VERSION=v2.0.0 bash`,
+  | sudo WEBCASA_PROFILE=control-plane WEBCASA_VERSION=v2.0.1 bash`,
   dockerControlCmd: `docker run -d --name webcasa --restart unless-stopped \\
   -p 127.0.0.1:3000:3000 -p 8080:8080 \\
   -v webcasa_data:/app/data \\
-  ghcr.io/web-casa/webcasa:v2.0.0`,
+  ghcr.io/web-casa/webcasa:v2.0.1`,
 } as const;
 
 export const TECH_LOGOS = [

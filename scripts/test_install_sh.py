@@ -163,7 +163,7 @@ class InstallScriptHelperTests(unittest.TestCase):
 
     def test_version_examples_reference_v200_ga_and_main_branch(self) -> None:
         text = INSTALL_SH.read_text(encoding="utf-8")
-        self.assertIn("WEBCASA_VERSION=v2.0.0", text)
+        self.assertIn("WEBCASA_VERSION=v2.0.1", text)
         self.assertIn("/web-casa/webcasa/main/scripts/install.sh", text)
         self.assertNotIn("v2.0.0-rc.10", text)
         self.assertNotIn("v2.0.0-beta.1", text)

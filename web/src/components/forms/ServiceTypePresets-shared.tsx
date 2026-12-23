@@ -668,48 +668,64 @@ export function useValkeyPreset(): PresetState {
 }
 
 // -----------------------------------------------------------------------------
-// WodenBase preset — managed v1.1.3 image only.
+// WodenBase preset — managed v1.1.4 default (with v1.1.3 storage-compatible option).
 // -----------------------------------------------------------------------------
 
-export const WODENBASE_MANAGED_IMAGE = 'ghcr.io/web-casa/wodenbase:1.1.3'
+export const WODENBASE_MANAGED_IMAGE = 'ghcr.io/web-casa/wodenbase:1.1.4'
+export const WODENBASE_PREVIOUS_IMAGE = 'ghcr.io/web-casa/wodenbase:1.1.3'
 
 export const WODENBASE_OPTIONS: PresetOption[] = [
   {
-    id: '1.1.3',
-    title: 'WodenBase 1.1.3',
+    id: '1.1.4',
+    title: 'WodenBase 1.1.4',
     subtitle: 'Recommended',
     value: WODENBASE_MANAGED_IMAGE,
+  },
+  {
+    id: '1.1.3',
+    title: 'WodenBase 1.1.3',
+    subtitle: 'Previous compatible',
+    value: WODENBASE_PREVIOUS_IMAGE,
   },
 ]
 
 export function useWodenbasePreset(): PresetState {
   const { locale } = useI18n()
   const isZh = locale === 'zh-CN'
+  const [selected, setSelected] = useState<string>('1.1.4')
   const options = useMemo<PresetOption[]>(
     () => [
       {
-        id: '1.1.3',
-        title: 'WodenBase 1.1.3',
+        id: '1.1.4',
+        title: 'WodenBase 1.1.4',
         subtitle: isZh ? '推荐版本' : 'Recommended',
         value: WODENBASE_MANAGED_IMAGE,
+      },
+      {
+        id: '1.1.3',
+        title: 'WodenBase 1.1.3',
+        subtitle: isZh ? '上一兼容版本' : 'Previous compatible',
+        value: WODENBASE_PREVIOUS_IMAGE,
       },
     ],
     [isZh]
   )
+  const chosenImage =
+    options.find((opt) => opt.id === selected)?.value ?? WODENBASE_MANAGED_IMAGE
   return {
-    overrides: { docker_image: WODENBASE_MANAGED_IMAGE },
+    overrides: { docker_image: chosenImage },
     ownedFields: ['docker_image'],
     ui: (
       <PresetGroup
         label={isZh ? 'WodenBase 版本' : 'WodenBase version'}
         description={
           isZh
-            ? 'MySQL 协议兼容的关系与向量数据库，可选开启绑定内网 8739 的 HTTPS REST SQL 与严格只读 MCP。'
-            : 'MySQL-compatible relational and vector database with optional loopback/internal 8739 HTTPS REST SQL and strictly read-only MCP.'
+            ? 'MySQL 8.0.46 协议兼容的关系与向量数据库，可选开启绑定内网 8739 的 HTTPS REST SQL 与严格只读 MCP。'
+            : 'MySQL 8.0.46-compatible relational and vector database with optional loopback/internal 8739 HTTPS REST SQL and strictly read-only MCP.'
         }
         options={options}
-        selected="1.1.3"
-        onSelect={() => {}}
+        selected={selected}
+        onSelect={setSelected}
         onCustomChange={() => {}}
       />
     ),

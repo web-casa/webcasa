@@ -396,7 +396,7 @@ fn classify_capability(
                     "wodenbase_native_bundle",
                     "WodenBase native backup bundles are exported to S3 without continuous PITR streaming.",
                     "Use in-place wodenbase_native restore for this standalone WodenBase service.",
-                    "ghcr.io/web-casa/wodenbase:1.1.3",
+                    "ghcr.io/web-casa/wodenbase:1.1.4",
                 )
             }
         }

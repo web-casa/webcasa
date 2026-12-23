@@ -69,6 +69,33 @@ function isVersionDowngrade(
   return to[0] < from[0] || (to[0] === from[0] && to[1] < from[1])
 }
 
+function parseSemverTuple(image?: string): [number, number, number] | null {
+  if (!image) return null
+  const withoutDigest = image.split('@')[0] ?? image
+  const colonIdx = withoutDigest.lastIndexOf(':')
+  if (colonIdx === -1) return null
+  const tag = withoutDigest.slice(colonIdx + 1)
+  if (!tag || tag.includes('/')) return null
+  const parts = tag.split(/[.\-_]/)
+  const majorRaw = parts[0]
+  if (!majorRaw || !/^\d+$/.test(majorRaw)) return null
+  const major = Number.parseInt(majorRaw, 10)
+  const minor =
+    parts[1] && /^\d+$/.test(parts[1]) ? Number.parseInt(parts[1], 10) : 0
+  const patch =
+    parts[2] && /^\d+$/.test(parts[2]) ? Number.parseInt(parts[2], 10) : 0
+  return [major, minor, patch]
+}
+
+function isSemverDowngrade(
+  from: [number, number, number],
+  to: [number, number, number]
+): boolean {
+  if (to[0] !== from[0]) return to[0] < from[0]
+  if (to[1] !== from[1]) return to[1] < from[1]
+  return to[2] < from[2]
+}
+
 export type MysqlUpgradeValidationResult =
   | { ok: true }
   | {
@@ -499,12 +526,27 @@ export function getSupportedImages(
     return allValkeyImages
   }
   if (serviceType === 'wodenbase') {
-    return [
+    const allWodenbaseImages: SupportedImage[] = [
+      {
+        image: 'ghcr.io/web-casa/wodenbase:1.1.4',
+        label: 'WodenBase 1.1.4',
+      },
       {
         image: 'ghcr.io/web-casa/wodenbase:1.1.3',
         label: 'WodenBase 1.1.3',
       },
     ]
+    const currentVersion = parseSemverTuple(currentImage)
+    if (currentVersion !== null) {
+      return allWodenbaseImages.filter((candidate) => {
+        const candidateVersion = parseSemverTuple(candidate.image)
+        return (
+          candidateVersion === null ||
+          !isSemverDowngrade(currentVersion, candidateVersion)
+        )
+      })
+    }
+    return allWodenbaseImages
   }
   if (serviceType === 'mysql') {
     const allMysqlImages = [

@@ -71,7 +71,7 @@ services:
 
   # Web.Casa Application
   # Pulls the pre-built release image instead of compiling the Rust workspace
-  # (see the file header). Pin TEMPS_VERSION to a released tag (e.g. v2.0.0)
+  # (see the file header). Pin TEMPS_VERSION to a released tag (e.g. v2.0.1)
   # for a reproducible, non-drifting deployment; it defaults to `latest`.
   temps:
     image: ghcr.io/web-casa/webcasa:${TEMPS_VERSION:-latest}

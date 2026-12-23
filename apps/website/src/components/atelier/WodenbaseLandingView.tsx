@@ -127,7 +127,7 @@ export function WodenbaseLandingView({
                   height={18}
                   className="h-[18px] w-[18px] object-contain"
                 />
-                <span>WodenBase 1.1.3</span>
+                <span>WodenBase 1.1.4</span>
               </div>
 
               <h1
@@ -511,7 +511,7 @@ export function WodenbaseLandingView({
                           scope="col"
                           className="whitespace-nowrap bg-[#FFEBDD]/70 px-6 py-4 text-[#A14006]"
                         >
-                          WodenBase 1.1.3
+                          WodenBase 1.1.4
                         </th>
                         <th scope="col" className="whitespace-nowrap px-6 py-4">
                           MySQL 8.4 LTS

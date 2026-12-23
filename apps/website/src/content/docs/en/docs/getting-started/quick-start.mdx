@@ -39,11 +39,11 @@ Web.Casa 2.0 supports `linux/amd64` (`x86_64`) and `linux/arm64` (`aarch64`). Mi
       | sudo bash
     ```
 
-    To pin a specific release tag (for example `v2.0.0`):
+    To pin a specific release tag (for example `v2.0.1`):
 
     ```bash
     curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/main/scripts/install.sh \
-      | sudo WEBCASA_VERSION=v2.0.0 bash
+      | sudo WEBCASA_VERSION=v2.0.1 bash
     ```
   </TabItem>
 
@@ -63,7 +63,7 @@ Web.Casa 2.0 supports `linux/amd64` (`x86_64`) and `linux/arm64` (`aarch64`). Mi
     # docker-compose.yml
     services:
       webcasa:
-        image: ghcr.io/web-casa/webcasa:v2.0.0
+        image: ghcr.io/web-casa/webcasa:v2.0.1
         container_name: webcasa
         restart: unless-stopped
         ports:

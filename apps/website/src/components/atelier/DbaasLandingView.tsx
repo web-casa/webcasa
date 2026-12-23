@@ -469,8 +469,8 @@ export function DbaasLandingView({
                   {isZh ? '版本发布状态：' : 'Release availability: '}
                 </strong>
                 {isZh
-                  ? `全部 7 大托管引擎（含 MySQL / Valkey 全栈对齐与 WodenBase 1.1.3 多架构镜像）均已随 ${SITE_META.releaseTag} 正式版发布。`
-                  : `All 7 managed engines — including full MySQL/Valkey parity and multi-arch WodenBase 1.1.3 — ship in Web.Casa ${SITE_META.releaseTag}.`}
+                  ? `全部 7 大托管引擎（含 MySQL / Valkey 全栈对齐与 WodenBase 1.1.4 多架构镜像）均已随 ${SITE_META.releaseTag} 正式版发布。`
+                  : `All 7 managed engines — including full MySQL/Valkey parity and multi-arch WodenBase 1.1.4 — ship in Web.Casa ${SITE_META.releaseTag}.`}
               </p>
             </div>
           </div>
@@ -572,8 +572,8 @@ export function DbaasLandingView({
                   {isZh ? '版本状态：' : 'Release: '}
                 </strong>
                 {isZh
-                  ? `全部 7 大引擎（含 MySQL / Valkey 全栈对齐与 WodenBase 1.1.3）均已随 ${SITE_META.releaseTag} 正式版发布。`
-                  : `All 7 engines — including MySQL/Valkey parity & WodenBase 1.1.3 — ship in ${SITE_META.releaseTag}.`}
+                  ? `全部 7 大引擎（含 MySQL / Valkey 全栈对齐与 WodenBase 1.1.4）均已随 ${SITE_META.releaseTag} 正式版发布。`
+                  : `All 7 engines — including MySQL/Valkey parity & WodenBase 1.1.4 — ship in ${SITE_META.releaseTag}.`}
               </p>
             </div>
           </div>

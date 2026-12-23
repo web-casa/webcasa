@@ -25,11 +25,11 @@
   - Node Lifecycle, Deletion Preview & Browser Container PTY: https://v2.web.casa/en/docs/ssh-fleet/lifecycle-and-pty/ | https://v2.web.casa/zh/docs/ssh-fleet/lifecycle-and-pty/
 - Managed Databases & Self-Hosted DBaaS (7 Engines):
   - Self-Hosted DBaaS Overview (PG, MySQL, MariaDB, Redis, Valkey, MongoDB, WodenBase): https://v2.web.casa/en/dbaas/ | https://v2.web.casa/zh/dbaas/
-  - Managed WodenBase 1.1.3 Landing Page (MySQL Wire Protocol + Native S3 + Opt-In REST/MCP): https://v2.web.casa/en/dbaas/wodenbase/ | https://v2.web.casa/zh/dbaas/wodenbase/
+  - Managed WodenBase 1.1.4 Landing Page (MySQL Wire Protocol + Native S3 + Opt-In REST/MCP): https://v2.web.casa/en/dbaas/wodenbase/ | https://v2.web.casa/zh/dbaas/wodenbase/
   - Provisioning 7 Managed Database Engines: https://v2.web.casa/en/docs/databases/provisioning/ | https://v2.web.casa/zh/docs/databases/provisioning/
   - Public TLS, PgDog Pooling, TTL Branching, PostgREST & Read-Only SQL: https://v2.web.casa/en/docs/databases/public-dbaas-and-branching/ | https://v2.web.casa/zh/docs/databases/public-dbaas-and-branching/
   - S3/R2/MinIO Backups (AES-256-GCM Encrypted Credentials) & Guided Restore: https://v2.web.casa/en/docs/databases/s3-backups-restore/ | https://v2.web.casa/zh/docs/databases/s3-backups-restore/
-  - Managed WodenBase 1.1.3 Operations Guide: https://v2.web.casa/en/docs/databases/wodenbase/ | https://v2.web.casa/zh/docs/databases/wodenbase/
+  - Managed WodenBase 1.1.4 Operations Guide: https://v2.web.casa/en/docs/databases/wodenbase/ | https://v2.web.casa/zh/docs/databases/wodenbase/
 - MCP AI Operations & Production Reference:
   - Connecting Claude Code, Codex & Cursor to `/mcp`: https://v2.web.casa/en/docs/ai-mcp/connecting-clients/ | https://v2.web.casa/zh/docs/ai-mcp/connecting-clients/
   - 8 Built-in MCP Tools, Secret Scrubbing & Human Approval Gate: https://v2.web.casa/en/docs/ai-mcp/tools-and-approvals/ | https://v2.web.casa/zh/docs/ai-mcp/tools-and-approvals/
@@ -40,7 +40,7 @@
 ## Canonical Marketing & Architecture Pages (English & Simplified Chinese)
 - Homepage: https://v2.web.casa/en/ | https://v2.web.casa/zh/
 - Self-Hosted DBaaS (7 Engines): https://v2.web.casa/en/dbaas/ | https://v2.web.casa/zh/dbaas/
-- Managed WodenBase 1.1.3: https://v2.web.casa/en/dbaas/wodenbase/ | https://v2.web.casa/zh/dbaas/wodenbase/
+- Managed WodenBase 1.1.4: https://v2.web.casa/en/dbaas/wodenbase/ | https://v2.web.casa/zh/dbaas/wodenbase/
 - Linux Install & Hardening Guide: https://v2.web.casa/en/install/ | https://v2.web.casa/zh/install/
 - Core Capabilities Hub: https://v2.web.casa/en/features/ | https://v2.web.casa/zh/features/
   - Single-Binary & Embedded Turso: https://v2.web.casa/en/features/single-binary-turso/
@@ -64,13 +64,13 @@
   - Web.Casa 2.0 vs Nginx Proxy Manager & Web.Casa v1: https://v2.web.casa/en/compare/nginx-proxy-manager-caddy-upgrade/
 
 ## Release & Source
-- Latest Release: `v2.0.0` (MIT OR Apache-2.0 dual-licensed; ships all 7 managed DBaaS engines including full MySQL/Valkey parity and multi-arch WodenBase 1.1.3)
+- Latest Release: `v2.0.1` (MIT OR Apache-2.0 dual-licensed; ships all 7 managed DBaaS engines including full MySQL/Valkey parity and multi-arch WodenBase 1.1.4)
 - Repository: https://github.com/web-casa/webcasa
-- Releases: https://github.com/web-casa/webcasa/releases/tag/v2.0.0
-- Container Image: `ghcr.io/web-casa/webcasa:v2.0.0` (`linux/amd64`, `linux/arm64`, plus `:v2` and `:latest`)
+- Releases: https://github.com/web-casa/webcasa/releases/tag/v2.0.1
+- Container Image: `ghcr.io/web-casa/webcasa:v2.0.1` (`linux/amd64`, `linux/arm64`, plus `:v2` and `:latest`)
 - Archived v1 (Caddy Panel & Legacy Docs): https://v1.web.casa | https://v1.web.casa/docs
 
 ## Quick Install (Ubuntu 24.04+ / Debian 13+)
 ```bash
-curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/main/scripts/install.sh | sudo WEBCASA_VERSION=v2.0.0 bash
+curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/main/scripts/install.sh | sudo WEBCASA_VERSION=v2.0.1 bash
 ```

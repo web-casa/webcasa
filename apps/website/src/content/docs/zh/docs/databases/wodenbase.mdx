@@ -1,6 +1,6 @@
 ---
-title: "托管 WodenBase 1.1.3（MySQL 协议、强制 TLS、原生 S3 备份与可选 REST/MCP）"
-description: 在 Web.Casa 2.0 中一键部署多架构 WodenBase 1.1.3：8738 端口兼容 MySQL 8.0 客户端与驱动，内置强制 STARTTLS 网关、四账号最小权限隔离、原生 wodenbase-backup S3 备份与可选回环 8739 HTTPS REST SQL / 只读 MCP。
+title: "托管 WodenBase 1.1.4（MySQL 协议、强制 TLS、原生 S3 备份与可选 REST/MCP）"
+description: 在 Web.Casa 2.0 中一键部署多架构 WodenBase 1.1.4：8738 端口兼容 MySQL 8.0 客户端与驱动，内置强制 STARTTLS 网关、四账号最小权限隔离、原生 wodenbase-backup S3 备份与可选回环 8739 HTTPS REST SQL / 只读 MCP。
 sidebar:
   order: 4
 ---
@@ -15,10 +15,11 @@ import {
   Tabs,
 } from '@astrojs/starlight/components';
 
-**WodenBase**（上游开源项目 [yzsind/wodenbase](https://github.com/yzsind/wodenbase)，Apache-2.0）是一款使用 Rust 编写的数据库引擎，在 `8738` 端口原生兼容 **MySQL 8.0 线协议**，并支持按需在 `8739` 端口开启 HTTPS **REST SQL / MCP** 服务。Web.Casa 2.0 提供一等托管支持（多架构镜像 `ghcr.io/web-casa/wodenbase:1.1.3`，支持 `linux/amd64` 与 `linux/arm64`），开箱集成自动内存水位限制、四账号最小权限隔离、公网强制 STARTTLS 与原生 `wodenbase-backup` S3 备份恢复。
+**WodenBase**（上游开源项目 [yzsind/wodenbase](https://github.com/yzsind/wodenbase)，Apache-2.0）是一款使用 Rust 编写的数据库引擎，在 `8738` 端口原生兼容 **MySQL 8.0 线协议**，并支持按需在 `8739` 端口开启 HTTPS **REST SQL / MCP** 服务。Web.Casa 2.0 提供一等托管支持（多架构镜像 `ghcr.io/web-casa/wodenbase:1.1.4`，支持 `linux/amd64` 与 `linux/arm64`），开箱集成自动内存水位限制、四账号最小权限隔离、公网强制 STARTTLS 与原生 `wodenbase-backup` S3 备份恢复。
 
-<Aside type="note" title="版本发布与拓扑适用范围">
-  - **版本状态**：WodenBase 1.1.3 多架构全栈托管能力已随 Web.Casa `v2.0.0` 正式版内置提供。
+<Aside type="note" title="版本发布、1.1.4 亮点与拓扑适用范围">
+  - **版本状态**：Web.Casa `v2.0.1` 默认托管多架构 WodenBase `1.1.4`（控制台保留 `1.1.3` 可选，且存储文件格式与 `1.1.3` 完全兼容，支持一键原地平滑升级至 `1.1.4`）。
+  - **1.1.4 核心增强**：支持 TopK 下推与延迟物化（多表关联分页性能大幅提升）、HNSW 向量索引并行构建与余弦相似度优化、SQL/REST/MCP 结构化错误诊断、MySQL 8.0.46 兼容修复、并发 `DELETE` 数据一致性修复与 WAL 恢复校验加固。
   - **拓扑范围**：公网强制 STARTTLS 网关与原生 `wodenbase-backup` S3 备份当前适用于**控制面本机单实例**（需开启本地工作负载）。
 </Aside>
 

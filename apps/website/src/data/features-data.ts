@@ -241,7 +241,7 @@ ssh -L 3000:127.0.0.1:3000 ubuntu@203.0.113.10
 
 # Optional: pin an explicit SHA-256 digest during installation
 curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/main/scripts/install.sh \\
-  | sudo WEBCASA_VERSION=v2.0.0 WEBCASA_SHA256=<64-hex-digest> bash`,
+  | sudo WEBCASA_VERSION=v2.0.1 WEBCASA_SHA256=<64-hex-digest> bash`,
     faqs: {
       en: [
         {
@@ -724,8 +724,8 @@ docker compose -f /var/lib/webcasa-remote/inst_01/billing/docker-compose.yml ps`
       zh: '自有服务器 7 引擎托管数据库与零信任 DBaaS',
     },
     lead: {
-      en: 'Spin up PostgreSQL 18, MySQL 8.4, MariaDB 11.4, Redis 8.2, Valkey 8.1, MongoDB 8, or WodenBase 1.1.3 with private bridge/host-gateway networking, mandatory public TLS gateways, PgDog pooling, TTL branching, engine-enforced read-only SQL, and S3 backups. (MySQL/Valkey full DBaaS parity & WodenBase are on the v2 branch for the next rc release.)',
-      zh: '一键供给 PostgreSQL 18、MySQL 8.4、MariaDB 11.4、Redis 8.2、Valkey 8.1、MongoDB 8 与 WodenBase 1.1.3，内置私网直连、强制 TLS 公网网关、PgDog 连接池、TTL 分支克隆、AI 只读 SQL 与全引擎 S3 备份恢复（MySQL/Valkey 全栈对齐与 WodenBase 位于 v2 分支，随下个 rc 版本发布）。',
+      en: 'Spin up PostgreSQL 18, MySQL 8.4, MariaDB 11.4, Redis 8.2, Valkey 8.1, MongoDB 8, or WodenBase 1.1.4 with private bridge/host-gateway networking, mandatory public TLS gateways, PgDog pooling, TTL branching, engine-enforced read-only SQL, and S3 backups.',
+      zh: '一键供给 PostgreSQL 18、MySQL 8.4、MariaDB 11.4、Redis 8.2、Valkey 8.1、MongoDB 8 与 WodenBase 1.1.4，内置私网直连、强制 TLS 公网网关、PgDog 连接池、TTL 分支克隆、AI 只读 SQL 与全引擎 S3 备份恢复。',
     },
     metrics: {
       en: [

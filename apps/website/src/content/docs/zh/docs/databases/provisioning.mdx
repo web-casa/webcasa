@@ -1,6 +1,6 @@
 ---
 title: 一键托管数据库供给（7 大引擎全栈支持）
-description: 一键拉起 PostgreSQL 18、MySQL 8.4、MariaDB 11.4、Redis 8.2、Valkey 8.1、MongoDB 8 与 WodenBase 1.1.3，内置容器级资源配额、私网隔离自动关联与双语数据浏览器。
+description: 一键拉起 PostgreSQL 18、MySQL 8.4、MariaDB 11.4、Redis 8.2、Valkey 8.1、MongoDB 8 与 WodenBase 1.1.4，内置容器级资源配额、私网隔离自动关联与双语数据浏览器。
 sidebar:
   order: 1
 ---
@@ -16,13 +16,13 @@ import {
   Tabs,
 } from '@astrojs/starlight/components';
 
-虽然 Web.Casa 2.0 控制面自身依托 [嵌入式 Turso 架构](/zh/docs/concepts/architecture/) 实现了“零外部控制数据库”开销，但你的业务应用依然需要稳定可靠的关系型数据库、文档存储与高速缓存。Web.Casa 内置了完整的**托管数据库与自托管 DBaaS（Managed Databases）**子系统，支持一键创建 **PostgreSQL 18**、**MySQL 8.4**、**MariaDB 11.4**、**Redis 8.2**、**Valkey 8.1**、**MongoDB 8** 与 **WodenBase 1.1.3** 共 7 大引擎实例，并提供容器级内存/CPU 配额（`ServiceResourceLimits`）、托管备份镜像与默认私网隔离。
+虽然 Web.Casa 2.0 控制面自身依托 [嵌入式 Turso 架构](/zh/docs/concepts/architecture/) 实现了“零外部控制数据库”开销，但你的业务应用依然需要稳定可靠的关系型数据库、文档存储与高速缓存。Web.Casa 内置了完整的**托管数据库与自托管 DBaaS（Managed Databases）**子系统，支持一键创建 **PostgreSQL 18**、**MySQL 8.4**、**MariaDB 11.4**、**Redis 8.2**、**Valkey 8.1**、**MongoDB 8** 与 **WodenBase 1.1.4** 共 7 大引擎实例，并提供容器级内存/CPU 配额（`ServiceResourceLimits`）、托管备份镜像与默认私网隔离。
 
 ![Web.Casa 2.0 一键托管数据库与内置数据浏览器](/product/databases-zh-light.webp)
 
 ## 七大原生托管引擎与控制台默认预设
 
-Web.Casa `v2.0.0` 为全部 7 大引擎（PostgreSQL、MySQL 8.4 LTS、MariaDB 11.4+、Redis、Valkey 7.2–9.2、MongoDB 8 与多架构 WodenBase 1.1.3）提供容器级资源上限（`ServiceResourceLimits`）、持久化数据卷自动挂载、默认密码鉴权与托管备份镜像。
+Web.Casa `v2.0.1` 为全部 7 大引擎（PostgreSQL、MySQL 8.4 LTS、MariaDB 11.4+、Redis、Valkey 7.2–9.2、MongoDB 8 与多架构 WodenBase 1.1.4）提供容器级资源上限（`ServiceResourceLimits`）、持久化数据卷自动挂载、默认密码鉴权与托管备份镜像。
 
 | 数据库引擎 | 控制台默认预设 | 容器内部端口 | 容器默认行为与引擎核心特性 | 持久化挂载路径 |
 | :--- | :--- | :--- | :--- | :--- |
@@ -32,7 +32,7 @@ Web.Casa `v2.0.0` 为全部 7 大引擎（PostgreSQL、MySQL 8.4 LTS、MariaDB 1
 | **Redis** | `8.2`（预设 `7.4`、`8.12` + 自定义） | `6379` | 强制 `--requirepass` 密码鉴权、AOF 持久化（`--appendonly yes`）、容器资源配额与隐式 TLS 网关 | `/data` |
 | **Valkey** | `8.1`（预设 `7.2`、`9.2` + 自定义） | `6379` | BSD 开源 Redis 协议兼容引擎，默认 AOF + `--requirepass`；`9.2+` 自动启用 `--forkless-infrastructure-enabled` 无 fork 持久化 | `/data` |
 | **MongoDB** | `8` 托管 WAL-G（预设 `9` + 自定义如 `mongo:7.0`） | `27017` | 托管 `mongodb-walg:8.0` 流式备份镜像、容器资源配额、SCRAM 鉴权与可选单节点副本集 | `/data/db` |
-| **WodenBase** | `1.1.3`（多架构 GHCR） | `8738`（+ 可选 `8739`） | 兼容 MySQL 协议（8738），独立原生备份卷（`/var/lib/wodenbase-backup`），可选回环隔离 HTTPS REST SQL / 只读 MCP（8739） | `/var/lib/wodenbase` |
+| **WodenBase** | `1.1.4`（多架构 GHCR） | `8738`（+ 可选 `8739`） | 兼容 MySQL 协议（8738），独立原生备份卷（`/var/lib/wodenbase-backup`），可选回环隔离 HTTPS REST SQL / 只读 MCP（8739） | `/var/lib/wodenbase` |
 
 <Aside type="tip" title="2 GB 单机全栈 VPS 容量规划建议">
   得益于 Web.Casa 控制面与 Pingora 边缘网关仅约 `62 MB` 的极低空载常驻内存，在一台 1 vCPU / 2 GB 的 Linux VPS 上，同时运行一套 `256 MB` 档位的 PostgreSQL 18、一套 `64 MB` 上限的 Redis 7 以及 2 至 3 个业务应用或零容器静态站点，依然能保留充裕的系统页缓存余量。
@@ -87,7 +87,7 @@ Web.Casa `v2.0.0` 为全部 7 大引擎（PostgreSQL、MySQL 8.4 LTS、MariaDB 1
 <Steps>
 1. **新建托管数据库实例**
 
-   在控制台左侧导航进入 **数据库（Databases） -> 新建数据库**。点选目标引擎（**PostgreSQL 18**、**MySQL 8.4**、**MariaDB 11.4**、**Redis 8.2**、**Valkey 8.1**、**MongoDB 8** 或 **WodenBase 1.1.3**），输入实例标识（如 `pg-billing-prod`），并按宿主机容量配置容器内存与 CPU 配额上限。
+   在控制台左侧导航进入 **数据库（Databases） -> 新建数据库**。点选目标引擎（**PostgreSQL 18**、**MySQL 8.4**、**MariaDB 11.4**、**Redis 8.2**、**Valkey 8.1**、**MongoDB 8** 或 **WodenBase 1.1.4**），输入实例标识（如 `pg-billing-prod`），并按宿主机容量配置容器内存与 CPU 配额上限。
 
 2. **确认回环私网安全策略**
 

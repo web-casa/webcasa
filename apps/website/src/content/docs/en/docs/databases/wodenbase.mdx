@@ -1,6 +1,6 @@
 ---
-title: "Managed WodenBase 1.1.3 (MySQL Protocol, STARTTLS, Native S3 Backups & Opt-In REST/MCP)"
-description: Deploy multi-arch WodenBase 1.1.3 in Web.Casa 2.0 with MySQL 8.0 wire compatibility on port 8738, mandatory STARTTLS public gateway, four scoped accounts, native wodenbase-backup S3 snapshots, and opt-in loopback HTTPS REST SQL / read-only MCP on port 8739.
+title: "Managed WodenBase 1.1.4 (MySQL Protocol, STARTTLS, Native S3 Backups & Opt-In REST/MCP)"
+description: Deploy multi-arch WodenBase 1.1.4 in Web.Casa 2.0 with MySQL 8.0 wire compatibility on port 8738, mandatory STARTTLS public gateway, four scoped accounts, native wodenbase-backup S3 snapshots, and opt-in loopback HTTPS REST SQL / read-only MCP on port 8739.
 sidebar:
   order: 4
 ---
@@ -15,10 +15,11 @@ import {
   Tabs,
 } from '@astrojs/starlight/components';
 
-**WodenBase** (upstream [yzsind/wodenbase](https://github.com/yzsind/wodenbase), Apache-2.0) is a Rust-based database that speaks the **MySQL 8.0 wire protocol** on port `8738` and optionally exposes an HTTPS **REST SQL / MCP** listener on port `8739`. Web.Casa 2.0 ships a first-class managed WodenBase provider (`ghcr.io/web-casa/wodenbase:1.1.3`, multi-arch `linux/amd64` + `linux/arm64`) with automatic memory guardrails, least-privilege role separation, mandatory public STARTTLS, and native `wodenbase-backup` S3 snapshots.
+**WodenBase** (upstream [yzsind/wodenbase](https://github.com/yzsind/wodenbase), Apache-2.0) is a Rust-based database that speaks the **MySQL 8.0 wire protocol** on port `8738` and optionally exposes an HTTPS **REST SQL / MCP** listener on port `8739`. Web.Casa 2.0 ships a first-class managed WodenBase provider (`ghcr.io/web-casa/wodenbase:1.1.4`, multi-arch `linux/amd64` + `linux/arm64`) with automatic memory guardrails, least-privilege role separation, mandatory public STARTTLS, and native `wodenbase-backup` S3 snapshots.
 
-<Aside type="note" title="Release Availability & Topology Scope">
-  - **Release**: Full multi-arch WodenBase 1.1.3 support ships in Web.Casa `v2.0.0`.
+<Aside type="note" title="Release Availability, 1.1.4 Highlights & Topology Scope">
+  - **Release**: Managed multi-arch WodenBase `1.1.4` ships as the default in Web.Casa `v2.0.1` (`1.1.3` remains selectable and supports storage-format-compatible in-place upgrades to `1.1.4`).
+  - **1.1.4 Highlights**: TopK pushdown & late materialization for multi-table pagination, parallel HNSW vector index & cosine similarity optimizations, structured error diagnostics for SQL / REST / MCP, MySQL 8.0.46 compatibility improvements, concurrent `DELETE` consistency fixes, and hardened WAL recovery.
   - **Topology Scope**: Public STARTTLS gateways and native `wodenbase-backup` S3 backups currently apply to **control-plane local standalone** WodenBase instances (`local_workloads_enabled = true`).
 </Aside>
 
