@@ -10,10 +10,10 @@
 ## Installation
 
 ```bash
-bunx @webcasa/cli@beta [command]
+bunx @webcasa/cli@latest [command]
 
 # Fallback when Bun is unavailable
-npx @webcasa/cli@beta [command]
+npx @webcasa/cli@latest [command]
 ```
 
 ## Authentication
@@ -22,10 +22,10 @@ Before using most commands, you need to authenticate:
 
 ```bash
 # Login interactively
-bunx @webcasa/cli@beta login
+bunx @webcasa/cli@latest login
 
 # Or configure with wizard
-bunx @webcasa/cli@beta configure
+bunx @webcasa/cli@latest configure
 ```
 
 ## Global Options
@@ -11778,55 +11778,55 @@ Reject a proposal
 
 ```bash
 # Login to Web.Casa
-bunx @webcasa/cli@beta login
+bunx @webcasa/cli@latest login
 
 # Create a new project on the intended server
-bunx @webcasa/cli@beta --target-context production projects create --name my-app
+bunx @webcasa/cli@latest --target-context production projects create --name my-app
 
 # Deploy to production
-bunx @webcasa/cli@beta --target-context production deploy --project my-app --environment production
+bunx @webcasa/cli@latest --target-context production deploy --project my-app --environment production
 
 # View deployment logs
-bunx @webcasa/cli@beta deployments logs --project my-app --follow
+bunx @webcasa/cli@latest deployments logs --project my-app --follow
 
 # Stream runtime container logs
-bunx @webcasa/cli@beta runtime-logs --project my-app
+bunx @webcasa/cli@latest runtime-logs --project my-app
 
 # List containers
-bunx @webcasa/cli@beta containers list --project-id 1 --environment-id 1
+bunx @webcasa/cli@latest containers list --project-id 1 --environment-id 1
 ```
 
 ### Managing Environments
 
 ```bash
 # List environments
-bunx @webcasa/cli@beta environments list --project my-app
+bunx @webcasa/cli@latest environments list --project my-app
 
 # Set an environment variable on the intended server (prompts for the value)
-bunx @webcasa/cli@beta --target-context production environments vars set --project my-app DATABASE_URL --environments production
+bunx @webcasa/cli@latest --target-context production environments vars set --project my-app DATABASE_URL --environments production
 
 # Store a secret from a file, or pipe it from a password manager (never type it on the command line)
-bunx @webcasa/cli@beta --target-context production environments vars set --project my-app DB_PASSWORD --secret --value-file ./db-password.txt --environments production
-op read --no-newline op://vault/db/password | bunx @webcasa/cli@beta --target-context production environments vars set --project my-app DB_PASSWORD --secret --value-stdin --environments production
+bunx @webcasa/cli@latest --target-context production environments vars set --project my-app DB_PASSWORD --secret --value-file ./db-password.txt --environments production
+op read --no-newline op://vault/db/password | bunx @webcasa/cli@latest --target-context production environments vars set --project my-app DB_PASSWORD --secret --value-stdin --environments production
 
 # View environment variables
-bunx @webcasa/cli@beta environments vars list --project my-app
+bunx @webcasa/cli@latest environments vars list --project my-app
 ```
 
 ### Managing Domains
 
 ```bash
 # Request a certificate for a domain on the intended server
-bunx @webcasa/cli@beta --target-context production domains add --domain app.example.com
+bunx @webcasa/cli@latest --target-context production domains add --domain app.example.com
 
 # Route the domain to a project environment
-bunx @webcasa/cli@beta --target-context production custom-domains create --project-id 1 --environment-id 1 --domain app.example.com
+bunx @webcasa/cli@latest --target-context production custom-domains create --project-id 1 --environment-id 1 --domain app.example.com
 
 # List domains
-bunx @webcasa/cli@beta domains list
+bunx @webcasa/cli@latest domains list
 
 # Remove a domain from the intended server
-bunx @webcasa/cli@beta --target-context production domains remove --domain app.example.com
+bunx @webcasa/cli@latest --target-context production domains remove --domain app.example.com
 ```
 
 ## Environment Variables
@@ -11847,7 +11847,7 @@ Configuration is stored in:
 - **Config file**: `~/.temps/config.json`
 - **Credentials**: Stored securely in `~/.temps/` with restricted file permissions
 
-Use `bunx @webcasa/cli@beta configure show` to view current configuration.
+Use `bunx @webcasa/cli@latest configure show` to view current configuration.
 
 ## Support
 

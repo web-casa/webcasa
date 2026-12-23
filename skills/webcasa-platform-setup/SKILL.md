@@ -299,11 +299,11 @@ a headless agent machine, suppress the best-effort local browser launch without
 disabling browser authorization:
 
 ```bash
-TEMPS_NO_BROWSER=1 bunx @webcasa/cli@beta \
+TEMPS_NO_BROWSER=1 bunx @webcasa/cli@latest \
   login "$console_url" --context "$context_name"
 ```
 
-Use the `npx @webcasa/cli@beta` equivalent when Bun is unavailable. The CLI prints a
+Use the `npx @webcasa/cli@latest` equivalent when Bun is unavailable. The CLI prints a
 `verification_uri_complete` URL, a user code, and continues polling.
 
 When those values appear:
@@ -320,7 +320,7 @@ When those values appear:
 5. On approval, verify the stored context read-only:
 
 ```bash
-bunx @webcasa/cli@beta --target-context "$context_name" whoami
+bunx @webcasa/cli@latest --target-context "$context_name" whoami
 ```
 
 Report the authenticated identity, server URL, and context name without
@@ -346,7 +346,7 @@ place them in command arguments or reproduce credential-reveal output.
 List users with an explicit context:
 
 ```bash
-bunx @webcasa/cli@beta --target-context <CONTEXT> users list
+bunx @webcasa/cli@latest --target-context <CONTEXT> users list
 ```
 
 Creating, disabling, deleting, or changing a role affects platform access.
@@ -360,8 +360,8 @@ and revocation state.
 Safe read-only checks include:
 
 ```bash
-bunx @webcasa/cli@beta --target-context <CONTEXT> dns list
-bunx @webcasa/cli@beta --target-context <CONTEXT> domains orders list
+bunx @webcasa/cli@latest --target-context <CONTEXT> dns list
+bunx @webcasa/cli@latest --target-context <CONTEXT> domains orders list
 ```
 
 For provider creation, identify the provider and zones, explain minimum
@@ -381,9 +381,9 @@ deleting, or changing storage.
 Read-only inventory examples:
 
 ```bash
-bunx @webcasa/cli@beta --target-context <CONTEXT> services list
-bunx @webcasa/cli@beta --target-context <CONTEXT> projects list
-bunx @webcasa/cli@beta --target-context <CONTEXT> domains list
+bunx @webcasa/cli@latest --target-context <CONTEXT> services list
+bunx @webcasa/cli@latest --target-context <CONTEXT> projects list
+bunx @webcasa/cli@latest --target-context <CONTEXT> domains list
 ```
 
 Connection strings and generated passwords belong in Web.Casa secrets or a secret

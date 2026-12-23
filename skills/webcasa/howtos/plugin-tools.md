@@ -13,12 +13,12 @@ agent**, **Copy prompt**, and paste it into the agent.
    access**, tick **Allow AI to use these tools** (**Allow AI chat to use these
    tools** on older versions), **Save**. An update to the plugin turns this off
    until it is allowed again.
-2. The MCP server is on: `bunx @webcasa/cli@beta mcp status --url <console-url>`.
+2. The MCP server is on: `bunx @webcasa/cli@latest mcp status --url <console-url>`.
    An administrator turns it on at `<console-url>/settings/mcp-server`.
 3. Connect the client, with `--write` when the agent should also change things:
 
    ```bash
-   bunx @webcasa/cli@beta mcp add claude-code --url <console-url> --write
+   bunx @webcasa/cli@latest mcp add claude-code --url <console-url> --write
    ```
 
    Other clients: `claude-desktop`, `codex`, `cursor`, `vscode`, `windsurf`,
@@ -56,7 +56,7 @@ MCP, creates a 90-day key limited to `projects:read` (and `projects:write` with
 `--write`), and deletes it again if the client cannot be configured:
 
 ```bash
-bunx @webcasa/cli@beta mcp add claude-code --plugin agent-board --url <console-url>
+bunx @webcasa/cli@latest mcp add claude-code --plugin agent-board --url <console-url>
 ```
 
 Every client above but `codex` has this; Codex connects through Web.Casa. Undo it

@@ -66,7 +66,7 @@ Bun or Node.js.
 
 ```bash
 docker info --format '{{.ServerVersion}}'
-bunx @webcasa/cli@beta start --email "$admin_email" --json
+bunx @webcasa/cli@latest start --email "$admin_email" --json
 ```
 
 `start` downloads the `webcasa` server binary, initializes its embedded Turso
@@ -319,7 +319,7 @@ continue with [an existing server](#3-an-existing-server).
 ## 5. Verify
 
 ```bash
-bunx @webcasa/cli@beta --target-context "$context" whoami
+bunx @webcasa/cli@latest --target-context "$context" whoami
 ```
 
 Use `local` for this computer and `production` for a server. Report
@@ -329,8 +329,8 @@ the identity and console URL. Then request the console URL over HTTPS (HTTP for
 On a server also check what Web.Casa will call apps:
 
 ```bash
-bunx @webcasa/cli@beta --target-context production settings fields preview_domain
-bunx @webcasa/cli@beta --target-context production settings fields external_url
+bunx @webcasa/cli@latest --target-context production settings fields preview_domain
+bunx @webcasa/cli@latest --target-context production settings fields external_url
 ```
 
 They must be `<domain>` and the console URL. If one differs, tell the user both
@@ -345,8 +345,8 @@ exits, so start the sign-in with `--no-wait`, give the user the approval link
 it prints, then wait for their approval with `--resume`:
 
 ```bash
-bunx @webcasa/cli@beta login "$console_url" --context "$context" --no-wait
-bunx @webcasa/cli@beta login --resume --context "$context"
+bunx @webcasa/cli@latest login "$console_url" --context "$context" --no-wait
+bunx @webcasa/cli@latest login --resume --context "$context"
 ```
 
 `--resume` exits with code 2 while the request is not approved yet; run it
@@ -362,8 +362,8 @@ client. Enable MCP once per instance (admin) and see which clients already have
 a `webcasa` connection:
 
 ```bash
-bunx @webcasa/cli@beta --target-context "$context" mcp enable
-bunx @webcasa/cli@beta --target-context "$context" mcp status
+bunx @webcasa/cli@latest --target-context "$context" mcp enable
+bunx @webcasa/cli@latest --target-context "$context" mcp status
 ```
 
 If the client in use is already configured, its connection may be to another
@@ -373,7 +373,7 @@ client's config file, which holds its key) and go on only if they agree to
 replace it. Then add it:
 
 ```bash
-bunx @webcasa/cli@beta --target-context "$context" mcp add claude-code -y
+bunx @webcasa/cli@latest --target-context "$context" mcp add claude-code -y
 ```
 
 Without `-y` it stops at a prompt your shell cannot answer. A zero exit code
@@ -422,7 +422,7 @@ machine and the address.
      the `zip` command.
 
      ```bash
-     bunx @webcasa/cli@beta --target-context "$context" drop "$project_dir" --name "$project_name"
+     bunx @webcasa/cli@latest --target-context "$context" drop "$project_dir" --name "$project_name"
      ```
 
      When it needs no variables, that one command is enough. Otherwise set
@@ -436,15 +436,15 @@ machine and the address.
      `--target-context "$context"` on each):
 
      ```bash
-     bunx @webcasa/cli@beta --target-context "$context" projects create --name "$project_name" --manual --port <port> -y
-     bunx @webcasa/cli@beta --target-context "$context" projects source --project "$project_name" --type uploaded_source
+     bunx @webcasa/cli@latest --target-context "$context" projects create --name "$project_name" --manual --port <port> -y
+     bunx @webcasa/cli@latest --target-context "$context" projects source --project "$project_name" --type uploaded_source
      # Repeat these three for each service the app uses, with its own <type>:
-     bunx @webcasa/cli@beta --target-context "$context" services create -t <type> -n "$project_name-<type>" -y
-     bunx @webcasa/cli@beta --target-context "$context" services list --json   # its id, and status "running"
-     bunx @webcasa/cli@beta --target-context "$context" services link --id <id> -p "$project_name" --env-alias <APP_NAME>=<INJECTED_NAME>
+     bunx @webcasa/cli@latest --target-context "$context" services create -t <type> -n "$project_name-<type>" -y
+     bunx @webcasa/cli@latest --target-context "$context" services list --json   # its id, and status "running"
+     bunx @webcasa/cli@latest --target-context "$context" services link --id <id> -p "$project_name" --env-alias <APP_NAME>=<INJECTED_NAME>
      # For each secret that can take a random value (stored, never shown):
-     bunx @webcasa/cli@beta --target-context "$context" environments vars -p "$project_name" set <KEY> -e production --generate-secret
-     bunx @webcasa/cli@beta --target-context "$context" drop "$project_dir" --project "$project_name"
+     bunx @webcasa/cli@latest --target-context "$context" environments vars -p "$project_name" set <KEY> -e production --generate-secret
+     bunx @webcasa/cli@latest --target-context "$context" drop "$project_dir" --project "$project_name"
      ```
 
      | `<type>` | Injects | Alias, for an app that reads another name |
@@ -489,7 +489,7 @@ machine and the address.
    one update with the new install's context:
 
    ```bash
-   bunx @webcasa/cli@beta --target-context "$context" settings onboarding update \
+   bunx @webcasa/cli@latest --target-context "$context" settings onboarding update \
      --done host --done reach --done app \
      --later '[{"step":"agents","reason":"Not connected yet"}]' --completed
    ```

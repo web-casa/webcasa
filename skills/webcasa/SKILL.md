@@ -109,10 +109,10 @@ Do not read a monolithic CLI manual. Open
 command-group file, and confirm uncertain syntax with runtime help:
 
 ```bash
-bunx @webcasa/cli@beta <group> <command> --help
+bunx @webcasa/cli@latest <group> <command> --help
 ```
 
-Use `npx @webcasa/cli@beta` only when Bun is unavailable. Keep the channel tag shown here and never assume a global `webcasa` binary exists.
+Use `npx @webcasa/cli@latest` only when Bun is unavailable. Keep the channel tag shown here and never assume a global `webcasa` binary exists.
 
 For Performance Insights, confirm `analytics performance --help` exists in the
 selected runtime before querying. If the current version predates that

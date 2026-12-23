@@ -15,21 +15,21 @@ values win.
 The prompt names one context for its instance. Check it before signing in:
 
 ```bash
-bunx @webcasa/cli@beta --target-context webcasa-example-com whoami --json
+bunx @webcasa/cli@latest --target-context webcasa-example-com whoami --json
 ```
 
 If that prints the person's account and a `url` on the prompt's instance, you
 are connected. Otherwise start a browser sign-in that does not wait:
 
 ```bash
-bunx @webcasa/cli@beta login https://webcasa.example.com --context webcasa-example-com --no-wait
+bunx @webcasa/cli@latest login https://webcasa.example.com --context webcasa-example-com --no-wait
 ```
 
 It prints an approval link and exits. Show the person that link as it is, on
 its own line, and wait for them. Then finish:
 
 ```bash
-bunx @webcasa/cli@beta login https://webcasa.example.com --context webcasa-example-com --resume
+bunx @webcasa/cli@latest login https://webcasa.example.com --context webcasa-example-com --resume
 ```
 
 - Exit code 2 means the link is not approved yet. Run `--resume` again; do not

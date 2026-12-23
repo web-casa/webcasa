@@ -1,6 +1,6 @@
 # CI automation
 
-Use `@webcasa/cli@beta` and the runtime preflight from [the CLI runtime](../references/cli-runtime.md).
+Use `@webcasa/cli@latest` and the runtime preflight from [the CLI runtime](../references/cli-runtime.md).
 
 - Store `TEMPS_TOKEN` and `WEBCASA_API_URL` (or `TEMPS_API_URL`) in the CI provider's secret store.
 - Use a dedicated least-privilege identity and named `ci` context; never copy a

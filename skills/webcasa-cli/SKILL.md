@@ -6,7 +6,7 @@ description: Operate Web.Casa through the published `@webcasa/cli` package with 
 # Web.Casa CLI
 
 Use the zero-install package invocation below to operate a Web.Casa server. Prefer
-`bunx @webcasa/cli@beta`; use `npx @webcasa/cli@beta` when Bun is not
+`bunx @webcasa/cli@latest`; use `npx @webcasa/cli@latest` when Bun is not
 available. Treat this skill as procedural guidance and command documentation,
 not as authorization to mutate a server.
 
@@ -15,12 +15,12 @@ not as authorization to mutate a server.
 1. Run `command -v bunx || command -v npx` to select an available package
    runner. Prefer `bunx` when both exist.
 2. Check the current stable runtime as shown below, then run
-   `bunx @webcasa/cli@beta --version` (or its `npx` equivalent).
+   `bunx @webcasa/cli@latest --version` (or its `npx` equivalent).
    Keep the explicit channel tag.
 3. Identify the requested operation and locate its command in
    [references/COMMANDS.md](references/COMMANDS.md). Search only the relevant
    command group instead of loading the entire reference.
-4. Run `bunx @webcasa/cli@beta <group> <command> --help` when flags or
+4. Run `bunx @webcasa/cli@latest <group> <command> --help` when flags or
    behavior may have changed. Runtime help is authoritative.
 5. Classify the operation as read-only, state-changing, destructive, or
    secret-bearing.
@@ -73,13 +73,13 @@ For common multi-command journeys, read
 Check the installed version and command help before operations:
 
 ```bash
-bunx @webcasa/cli@beta --version
+bunx @webcasa/cli@latest --version
 ```
 
 When Bun is unavailable, use npm:
 
 ```bash
-npx @webcasa/cli@beta --version
+npx @webcasa/cli@latest --version
 ```
 
 The channel tag in these commands is the npm dist-tag that publishes the CLI version
@@ -152,15 +152,15 @@ Use one named context per Web.Casa server. Inspect contexts read-only before a
 write:
 
 ```bash
-bunx @webcasa/cli@beta context list
-bunx @webcasa/cli@beta context show production
-bunx @webcasa/cli@beta --target-context production whoami
+bunx @webcasa/cli@latest context list
+bunx @webcasa/cli@latest context show production
+bunx @webcasa/cli@latest --target-context production whoami
 ```
 
 Place the global option immediately after the package specifier:
 
 ```bash
-bunx @webcasa/cli@beta --target-context production projects list
+bunx @webcasa/cli@latest --target-context production projects list
 ```
 
 Do not rely on `context use` for agentic writes because it mutates ambient
@@ -171,8 +171,8 @@ state for subsequent commands.
 Use interactive browser login for a person:
 
 ```bash
-bunx @webcasa/cli@beta login https://webcasa.example.com --context production
-bunx @webcasa/cli@beta --target-context production whoami
+bunx @webcasa/cli@latest login https://webcasa.example.com --context production
+bunx @webcasa/cli@latest --target-context production whoami
 ```
 
 For CI, inject `TEMPS_TOKEN` and `WEBCASA_API_URL` (or `TEMPS_API_URL`) from the
@@ -181,9 +181,9 @@ CI secret store. Do not print them or persist them in repository files.
 Configuration commands manage non-secret CLI preferences:
 
 ```bash
-bunx @webcasa/cli@beta configure show
-bunx @webcasa/cli@beta configure get output-format
-bunx @webcasa/cli@beta configure set output-format json
+bunx @webcasa/cli@latest configure show
+bunx @webcasa/cli@latest configure get output-format
+bunx @webcasa/cli@latest configure set output-format json
 ```
 
 Relevant environment variables:
@@ -204,10 +204,10 @@ Pair every mutation with a read-only check against the same explicit context:
 
 ```bash
 # Mutation shown only as a structural example; confirm before running it.
-bunx @webcasa/cli@beta --target-context staging projects create --name example
+bunx @webcasa/cli@latest --target-context staging projects create --name example
 
 # Read-only evidence.
-bunx @webcasa/cli@beta --target-context staging projects list --json
+bunx @webcasa/cli@latest --target-context staging projects list --json
 ```
 
 Prefer structured output when available. Parse only fields required for the
