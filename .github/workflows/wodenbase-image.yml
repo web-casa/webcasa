@@ -26,7 +26,7 @@ env:
   # On the canonical repository this resolves to ghcr.io/web-casa/wodenbase;
   # forks publish only to their own namespace.
   IMAGE_REPOSITORY: ghcr.io/${{ github.repository_owner }}/wodenbase
-  WODENBASE_VERSION: 1.1.3
+  WODENBASE_VERSION: 1.1.4
 
 jobs:
   verify:

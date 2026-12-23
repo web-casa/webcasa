@@ -9,16 +9,16 @@
 # verified against manually reviewed SHA-256 digests pinned below.
 #
 # Build (single arch):
-#   docker build -t ghcr.io/web-casa/wodenbase:1.1.3 images/wodenbase
+#   docker build -t ghcr.io/web-casa/wodenbase:1.1.4 images/wodenbase
 #
 # Build (multi-arch):
 #   docker buildx build --platform linux/amd64,linux/arm64 \
-#     -t ghcr.io/web-casa/wodenbase:1.1.3 --push images/wodenbase
+#     -t ghcr.io/web-casa/wodenbase:1.1.4 --push images/wodenbase
 
-ARG WODENBASE_VERSION=1.1.3
-# Manually reviewed SHA-256 digests for upstream v1.1.3 Linux release archives.
-ARG WODENBASE_SHA256_AMD64=f847a1ab0d4f6fdcc3ad7d2db9908fee0f7a405963546dad21a45f529a6e8662
-ARG WODENBASE_SHA256_ARM64=6c145c0c8ab9af7570402575f9134976f952b4475adc889e13928715051fa6ba
+ARG WODENBASE_VERSION=1.1.4
+# Manually reviewed SHA-256 digests for upstream v1.1.4 Linux release archives.
+ARG WODENBASE_SHA256_AMD64=26e956f946f7f1dcfcb84a3f21ac853ab1fb12083383a3ed0c21c4462af8dde7
+ARG WODENBASE_SHA256_ARM64=6c0a84252a671e05ab2e025861b696dd7e75d034db90bb1e831ac29051b90fd9
 
 FROM --platform=$BUILDPLATFORM debian:bookworm-slim AS downloader
 
