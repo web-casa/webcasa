@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2024-2026 Temps Contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-//! Agentless `russh 0.65` client for two-phase host-key probing, read-only host
+//! Agentless `russh 0.66` client for two-phase host-key probing, read-only host
 //! inspection, and administrator-approved remote Docker / Compose actions.
 
 use std::borrow::Cow;

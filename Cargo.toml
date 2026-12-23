@@ -565,10 +565,8 @@ debug = false
 #      >= 0.32.1). Remove the patch once relay's opentelemetry-proto pulls
 #      opentelemetry_sdk >= 0.32.1.
 #
-# 3. GHSA-xxx: libcrux-intrinsics 0.0.3 (HIGH severity, dev-dependency only)
-#    - Path: testcontainers → russh → libcrux-ml-kem → libcrux-intrinsics 0.0.3
-#    - Fix: Requires russh to upgrade libcrux dependencies
-#    - Status: Dev-dependency only, zero production impact
+# 3. libcrux-intrinsics 0.0.3: RESOLVED by upgrading russh to 0.66 (which uses
+#    RustCrypto ml-kem/module-lattice and no longer pulls libcrux-*).
 #
 # 4. astral-tokio-tar: RESOLVED by upgrading testcontainers 0.27.1 → 0.27.2
 #
@@ -629,18 +627,14 @@ debug = false
 #
 # 5. RUSTSEC-2023-0071: rsa 0.9.10 (MEDIUM severity)
 #    - Title: Marvin Attack: potential key recovery through timing sidechannels
-#    - Dependency paths (keep in sync with the ignore justification in
-#      .github/workflows/dependency-scan.yml):
-#        jsonwebtoken 10 <- octocrab, and jsonwebtoken 12 (rsa 0.10.0) direct in
-#          temps-git (GitHub App JWT RS256 signing), temps-core and
-#          temps-ci-tokens (RS256 JWT verification)
-#        jsonwebtoken <- openidconnect <- temps-auth (OIDC id_token verification)
-#        rsa direct usage in crates/temps-dns/src/providers/gcp.rs
-#          (GCP Cloud DNS service-account JWT signing, sign_rs256())
-#        sqlx-mysql (client-side RSA-OAEP *encryption* of the password)
-#        temps-email-tracking (SNS message signature verification only)
-#        dev-only key generation in temps-deployments tests and
-#          examples/google-indexing-plugin
+#    - Dependency paths (keep in sync with deny.toml):
+#        rsa 0.9.10: openidconnect (OIDC id_token verification), sqlx-mysql
+#          (client-side RSA-OAEP password encryption), direct rsa = "0.9"
+#          usage in webcasa-dns (GCP Cloud DNS JWT signing), webcasa-email-tracking,
+#          and test key generation
+#        rsa 0.10.0: jsonwebtoken 12 (webcasa-git, webcasa-core, webcasa-ci-tokens)
+#          and russh 0.66 (SSH host/user key operations); note jsonwebtoken 10
+#          pulled by octocrab uses aws-lc-rs rather than rsa
 #    - Status: no fixed version exists upstream (the rsa crate has no constant-time
 #      release yet). Tracked.
 #    - Assessment: the Marvin Attack is an adaptive chosen-ciphertext attack against

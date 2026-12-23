@@ -33,10 +33,9 @@ updates:
       - "dependencies"
       - "rust"
     ignore:
-      # Keep sqlx aligned with sea-orm 1.1 (which requires sqlx ^0.8). A minor
-      # bump to 0.9 splits the graph into two sqlx versions, and 0.9's
-      # SqlSafeStr guard breaks our dynamic queries. Patch bumps within 0.8 are
-      # still allowed. Revisit when we move to sea-orm 2.0 (stable).
+      # Keep direct sqlx on 0.8 (sea-orm 2.0.4 transitively pulls sqlx 0.9,
+      # but 0.9's SqlSafeStr guard breaks our dynamic queries in direct sqlx
+      # call sites). Patch bumps within 0.8 are still allowed.
       - dependency-name: "sqlx"
         update-types:
           - "version-update:semver-minor"
@@ -48,7 +47,8 @@ updates:
         update-types:
           - "version-update:semver-minor"
           - "version-update:semver-major"
-      # sea-orm 2.0 (major) is still pre-release and pulls sqlx 0.9; hold on 1.1.
+      # Hold sea-orm on the 2.x line (currently 2.0.4) so future 3.x majors
+      # do not land automatically in weekly updates.
       - dependency-name: "sea-orm"
         update-types:
           - "version-update:semver-major"
@@ -178,8 +178,7 @@ updates:
         update-types:
           - "major"
 
-  # GitHub Actions used across .github/workflows/*.yml (including this PR's
-  # new dependency-scan.yml).
+  # GitHub Actions used across .github/workflows/*.yml.
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:

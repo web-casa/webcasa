@@ -11809,7 +11809,6 @@ dependencies = [
  "http-body-util",
  "libc",
  "mockall",
- "octocrab",
  "rand 0.10.5",
  "regex",
  "reqwest 0.12.28",

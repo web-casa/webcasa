@@ -9,6 +9,32 @@ use super::*;
 /// Mirrors Cloudflare's "Markdown for Agents" 2 MB limit.
 const MAX_MARKDOWN_BODY_BYTES: usize = 2 * 1024 * 1024;
 
+/// Maximum DOM nesting depth allowed during HTML-to-Markdown conversion.
+/// Protects shared Pingora worker threads against stack overflow on
+/// pathologically nested upstream HTML.
+const MAX_MARKDOWN_NESTING_DEPTH: usize = 256;
+
+/// Shared `htmd` converter with bounded recursion depth and script/style
+/// skipping so every response avoids per-request builder allocation and stays
+/// immune to deeply nested HTML stack overflows.
+static MARKDOWN_CONVERTER: std::sync::LazyLock<htmd::HtmlToMarkdown> =
+    std::sync::LazyLock::new(|| {
+        htmd::HtmlToMarkdown::builder()
+            .skip_tags(vec!["script", "style", "noscript"])
+            .options(htmd::options::Options {
+                nesting_depth_limit: htmd::options::NestingDepthLimit::Omit(
+                    MAX_MARKDOWN_NESTING_DEPTH,
+                ),
+                ..Default::default()
+            })
+            .build()
+    });
+
+/// Convert an HTML fragment to Markdown using the hardened shared converter.
+fn convert_html_to_markdown(html: &str) -> std::io::Result<String> {
+    MARKDOWN_CONVERTER.convert(html)
+}
+
 /// Estimate the number of tokens in a Markdown document using a simple
 /// word-count heuristic (tokens ≈ words × 1.33, i.e. words / 0.75).
 /// This matches the rough estimate used by the Cloudflare `x-markdown-tokens` header.
@@ -130,53 +156,140 @@ fn extract_content_html(document: &scraper::Html) -> String {
     strip_script_and_style(&inner)
 }
 
-/// Remove all `<script>` and `<style>` tags (and their content) from an HTML
-/// fragment string.  We re-parse the fragment through scraper so that nested
-/// or malformed tags are handled correctly by the HTML5 parser.
+/// Remove all `<script>`, `<style>`, and `<noscript>` tags (and their content)
+/// from an HTML fragment string at any nesting depth.
+///
+/// Uses an explicit iterative stack with a depth bound so deeply nested
+/// upstream HTML cannot overflow the worker thread stack, while reusing
+/// `scraper::ElementRef::html()` verbatim for every clean subtree.
 fn strip_script_and_style(html: &str) -> String {
     use scraper::{Html, Selector};
+    use std::collections::HashSet;
+
+    const MAX_STRIP_DEPTH: usize = 512;
+
+    fn is_void_html_tag(tag: &str) -> bool {
+        matches!(
+            tag,
+            "area"
+                | "base"
+                | "br"
+                | "col"
+                | "embed"
+                | "hr"
+                | "img"
+                | "input"
+                | "link"
+                | "meta"
+                | "param"
+                | "source"
+                | "track"
+                | "wbr"
+        )
+    }
+
+    fn push_escaped_text(out: &mut String, text: &str) {
+        for ch in text.chars() {
+            match ch {
+                '&' => out.push_str("&amp;"),
+                '<' => out.push_str("&lt;"),
+                '>' => out.push_str("&gt;"),
+                other => out.push(other),
+            }
+        }
+    }
+
+    fn push_escaped_attr(out: &mut String, val: &str) {
+        for ch in val.chars() {
+            match ch {
+                '&' => out.push_str("&amp;"),
+                '"' => out.push_str("&quot;"),
+                '<' => out.push_str("&lt;"),
+                '>' => out.push_str("&gt;"),
+                other => out.push(other),
+            }
+        }
+    }
 
     // Parse as a fragment so we don't add an implicit <html>/<body> wrapper.
     let fragment = Html::parse_fragment(html);
-    // A literal selector; like `main`/`body` above, degrade rather than panic.
-    let Ok(script_sel) = Selector::parse("script, style") else {
+    let Ok(strip_sel) = Selector::parse("script, style, noscript") else {
         return html.to_owned();
     };
 
-    // Collect the IDs of nodes to remove.
-    let to_remove: Vec<_> = fragment.select(&script_sel).map(|el| el.id()).collect();
+    let root = fragment.root_element();
+    let root_id = root.id();
+    let mut skip_nodes = HashSet::new();
+    let mut dirty_ancestors = HashSet::new();
 
-    if to_remove.is_empty() {
-        // Nothing to strip — return cheaply.
+    for el in fragment.select(&strip_sel) {
+        skip_nodes.insert(el.id());
+        let mut cursor = el.parent();
+        while let Some(parent) = cursor {
+            if !dirty_ancestors.insert(parent.id()) || parent.id() == root_id {
+                break;
+            }
+            cursor = parent.parent();
+        }
+    }
+
+    if skip_nodes.is_empty() {
         return html.to_owned();
     }
 
-    // scraper's Dom is read-only, so we rebuild by serialising the fragment
-    // and doing a second parse with the offending nodes removed via a negative
-    // CSS selector approach: select everything that is NOT script/style and
-    // reconstruct the outer HTML.  The simplest correct approach is to use
-    // html5ever's serialiser directly on the fragment tree, skipping the
-    // unwanted nodes.
-    //
-    // Since scraper doesn't expose mutable tree editing, we use a regex-free
-    // string reconstruction: serialise each top-level child that is not a
-    // script/style element, recursively.  For deep trees we rely on the fact
-    // that inner_html() on a non-script/style element already omits its own
-    // tag — so we collect outer_html() of every child that survives the filter.
-    let root = fragment.root_element();
+    enum Frame<'a, N> {
+        Visit(N, usize),
+        Close(&'a str),
+    }
+
     let mut out = String::with_capacity(html.len());
-    for child in root.children() {
-        if let Some(el) = scraper::ElementRef::wrap(child) {
-            let tag = el.value().name();
-            if tag == "script" || tag == "style" {
-                continue;
+    let mut stack = Vec::new();
+    let root_children: Vec<_> = root.children().collect();
+    for child in root_children.into_iter().rev() {
+        stack.push(Frame::Visit(child, 0));
+    }
+
+    while let Some(frame) = stack.pop() {
+        match frame {
+            Frame::Close(tag) => {
+                out.push_str("</");
+                out.push_str(tag);
+                out.push('>');
             }
-            out.push_str(&el.html());
-        } else if let Some(text) = child.value().as_text() {
-            // Text node — include as-is.
-            out.push_str(text);
+            Frame::Visit(node, depth) => {
+                if skip_nodes.contains(&node.id()) || depth > MAX_STRIP_DEPTH {
+                    continue;
+                }
+                if let Some(el) = scraper::ElementRef::wrap(node) {
+                    if !dirty_ancestors.contains(&node.id()) {
+                        out.push_str(&el.html());
+                        continue;
+                    }
+                    let tag = el.value().name();
+                    out.push('<');
+                    out.push_str(tag);
+                    for (name, val) in el.value().attrs() {
+                        out.push(' ');
+                        out.push_str(name);
+                        out.push_str("=\"");
+                        push_escaped_attr(&mut out, val);
+                        out.push('"');
+                    }
+                    out.push('>');
+                    if !is_void_html_tag(tag) {
+                        stack.push(Frame::Close(tag));
+                        let children: Vec<_> = node.children().collect();
+                        for child in children.into_iter().rev() {
+                            stack.push(Frame::Visit(child, depth + 1));
+                        }
+                    }
+                } else if let Some(text) = node.value().as_text() {
+                    push_escaped_text(&mut out, text);
+                }
+            }
         }
     }
+
     out
 }
 
@@ -479,7 +592,7 @@ pub(super) fn response_body_filter_inner(
             let meta = extract_page_meta(&document);
             // Extract <main> (or <body> fallback), stripping script/style.
             let content = extract_content_html(&document);
-            let markdown = match htmd::convert(&content) {
+            let markdown = match convert_html_to_markdown(&content) {
                 Ok(md) => md,
                 Err(e) => {
                     // Cannot fall back to the original HTML bytes here: response_filter

@@ -1472,4 +1472,57 @@ mod markdown_pipeline_tests {
             "Vary must NOT be added when conversion is cancelled"
         );
     }
+
+    #[test]
+    fn nested_script_and_style_tags_are_stripped_from_extracted_and_converted_markdown() {
+        let html = r#"<html><body>
+            <main>
+                <div class="wrapper">
+                    <section>
+                        <script>window.__SECRET__ = "must-not-leak";</script>
+                        <script type="application/ld+json">{"secret":"json-ld"}</script>
+                        <style>.hidden { display: none; }</style>
+                        <noscript>Enable JS</noscript>
+                        <p>Visible nested content</p>
+                    </section>
+                </div>
+            </main>
+        </body></html>"#;
+
+        let extracted = extract_content_html(&scraper::Html::parse_document(html));
+        assert!(extracted.contains("Visible nested content"));
+        assert!(!extracted.contains("must-not-leak"));
+        assert!(!extracted.contains("json-ld"));
+        assert!(!extracted.contains("display: none"));
+        assert!(!extracted.contains("Enable JS"));
+
+        let converted = convert_html_to_markdown(&extracted).expect("markdown conversion succeeds");
+        assert!(converted.contains("Visible nested content"));
+        assert!(!converted.contains("must-not-leak"));
+        assert!(!converted.contains("json-ld"));
+    }
+
+    #[test]
+    fn deeply_nested_html_respects_nesting_depth_limit_without_overflow() {
+        let depth = 2_000;
+        let mut html = String::with_capacity(depth * 11 + 64);
+        html.push_str("<html><body><main><p>Top text</p>");
+        for _ in 0..depth {
+            html.push_str("<div>");
+        }
+        html.push_str("<p>Deep leaf</p>");
+        for _ in 0..depth {
+            html.push_str("</div>");
+        }
+        html.push_str("</main></body></html>");
+
+        let extracted = extract_content_html(&scraper::Html::parse_document(&html));
+        let converted =
+            convert_html_to_markdown(&extracted).expect("deeply nested html converts safely");
+        assert!(converted.contains("Top text"));
+        assert!(
+            !converted.contains("Deep leaf"),
+            "elements beyond MAX_MARKDOWN_NESTING_DEPTH should be omitted"
+        );
+    }
 }

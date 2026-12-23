@@ -474,19 +474,11 @@ impl DeploymentService {
         let branch_ref = db_deployment.branch_ref.clone();
         let tag_ref = db_deployment.tag_ref.clone();
 
-        let repo_commit: Option<octocrab::models::repos::RepoCommit> =
-            match &db_deployment.commit_json {
-                Some(commit) => serde_json::from_value(commit.clone()).ok(),
-                None => None,
-            };
-        let commit_author = repo_commit
-            .clone()
-            .and_then(|rc| rc.author.map(|a| a.login))
-            .map(|login| login.to_string());
-        let commit_date = repo_commit
-            .clone()
-            .and_then(|rc| rc.commit.committer.and_then(|c| c.date))
-            .and_then(|ts| unix_nanos_to_utc(ts.as_nanosecond()));
+        let (commit_author, commit_date) = extract_commit_metadata(
+            db_deployment.id,
+            db_deployment.commit_author.as_deref(),
+            db_deployment.commit_json.as_ref(),
+        );
 
         // Compute the actual URL from the stored slug
         let deployment_url = self
@@ -745,68 +737,155 @@ impl DeploymentService {
     }
 }
 
-/// Convert a nanosecond Unix timestamp (e.g. `jiff::Timestamp::as_nanosecond()`
-/// returned by `octocrab >= 0.55`) into a `chrono::DateTime<chrono::Utc>`.
-fn unix_nanos_to_utc(nanos: i128) -> Option<chrono::DateTime<chrono::Utc>> {
-    let secs = i64::try_from(nanos.div_euclid(1_000_000_000)).ok()?;
-    let subsec_nanos = u32::try_from(nanos.rem_euclid(1_000_000_000)).ok()?;
-    chrono::DateTime::from_timestamp(secs, subsec_nanos)
+/// Extract `commit_author` and `commit_date` from a deployment row and its
+/// stored `commit_json`.
+///
+/// Prefers the explicit `deployments.commit_author` column (populated by
+/// `job_processor` and `deployment_commit`), falling back to `commit_json`:
+/// - flat payload written by `job_processor`: `{ "author": "...", "date": "<rfc3339>" }`
+/// - legacy GitHub `RepoCommit` payload: `{ "author": { "login": "..." }, "commit": { "committer": { "date": "..." } } }`
+fn extract_commit_metadata(
+    deployment_id: i32,
+    db_commit_author: Option<&str>,
+    commit_json: Option<&serde_json::Value>,
+) -> (Option<String>, Option<chrono::DateTime<chrono::Utc>>) {
+    let column_author = db_commit_author
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(ToOwned::to_owned);
+
+    let json_author = commit_json.and_then(|json| {
+        json.get("author")
+            .and_then(|author| {
+                author
+                    .as_str()
+                    .or_else(|| author.get("login").and_then(|v| v.as_str()))
+            })
+            .or_else(|| {
+                json.get("commit")
+                    .and_then(|c| c.get("author"))
+                    .and_then(|a| a.get("name"))
+                    .and_then(|v| v.as_str())
+            })
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(ToOwned::to_owned)
+    });
+
+    let commit_author = column_author.or(json_author);
+
+    let raw_date = commit_json.and_then(|json| {
+        json.get("date")
+            .filter(|v| !v.is_null())
+            .or_else(|| {
+                json.get("commit")
+                    .and_then(|c| c.get("committer"))
+                    .and_then(|c| c.get("date"))
+                    .filter(|v| !v.is_null())
+            })
+            .or_else(|| {
+                json.get("commit")
+                    .and_then(|c| c.get("author"))
+                    .and_then(|a| a.get("date"))
+                    .filter(|v| !v.is_null())
+            })
+    });
+
+    let commit_date = raw_date.and_then(|value| {
+        let parsed = if let Some(s) = value.as_str() {
+            chrono::DateTime::parse_from_rfc3339(s)
+                .ok()
+                .map(|dt| dt.with_timezone(&chrono::Utc))
+        } else if let Some(secs) = value.as_i64() {
+            chrono::DateTime::from_timestamp(secs, 0)
+        } else {
+            None
+        };
+        if parsed.is_none() {
+            tracing::warn!(
+                deployment_id,
+                raw_date = %value,
+                "Failed to parse commit_date from deployment commit_json"
+            );
+        }
+        parsed
+    });
+
+    (commit_author, commit_date)
 }
 
 #[cfg(test)]
 mod tests {
-    use super::unix_nanos_to_utc;
+    use super::extract_commit_metadata;
     use serde_json::json;
 
     #[test]
-    fn repo_commit_committer_date_deserializes_and_converts_to_utc() {
+    fn extract_commit_metadata_reads_job_processor_flat_json() {
         let payload = json!({
             "sha": "0123456789abcdef0123456789abcdef01234567",
-            "node_id": "C_example",
-            "url": "https://api.github.com/repos/example/app/commits/0123456",
-            "html_url": "https://github.com/example/app/commit/0123456",
-            "comments_url": "https://api.github.com/repos/example/app/commits/0123456/comments",
-            "author": null,
-            "committer": null,
-            "parents": [],
-            "commit": {
-                "url": "https://api.github.com/repos/example/app/git/commits/0123456",
-                "author": null,
-                "message": "Initial commit",
-                "comment_count": 0,
-                "tree": {
-                    "sha": "abcdef0123456789abcdef0123456789abcdef01",
-                    "url": "https://api.github.com/repos/example/app/git/trees/abcdef0"
-                },
-                "committer": {
-                    "name": "Example Author",
-                    "email": "author@example.com",
-                    "date": "2026-12-23T09:10:11Z"
-                }
-            }
+            "message": "Deploy production",
+            "author": "Example Author",
+            "author_email": "author@example.com",
+            "date": "2026-12-23T09:10:11+00:00"
         });
 
-        let repo_commit: octocrab::models::repos::RepoCommit =
-            serde_json::from_value(payload).expect("RepoCommit JSON deserializes");
-        let commit_date = repo_commit
-            .commit
-            .committer
-            .and_then(|c| c.date)
-            .and_then(|ts| unix_nanos_to_utc(ts.as_nanosecond()));
-
+        let (author, date) = extract_commit_metadata(7, None, Some(&payload));
+        assert_eq!(author.as_deref(), Some("Example Author"));
         assert_eq!(
-            commit_date.map(|dt| dt.to_rfc3339()),
+            date.map(|dt| dt.to_rfc3339()),
             Some("2026-12-23T09:10:11+00:00".to_string())
         );
     }
 
     #[test]
-    fn unix_nanos_to_utc_handles_pre_epoch_and_bounds() {
+    fn extract_commit_metadata_prefers_db_commit_author_column() {
+        let payload = json!({
+            "sha": "0123456789abcdef0123456789abcdef01234567",
+            "author": "JSON Fallback Author",
+            "date": "2026-12-23T09:10:11Z"
+        });
+
+        let (author, date) = extract_commit_metadata(8, Some("Column Author"), Some(&payload));
+        assert_eq!(author.as_deref(), Some("Column Author"));
         assert_eq!(
-            unix_nanos_to_utc(-1_250_000_000),
-            chrono::DateTime::from_timestamp(-2, 750_000_000)
+            date.map(|dt| dt.to_rfc3339()),
+            Some("2026-12-23T09:10:11+00:00".to_string())
         );
-        assert_eq!(unix_nanos_to_utc(i128::MAX), None);
-        assert_eq!(unix_nanos_to_utc(i128::MIN), None);
+    }
+
+    #[test]
+    fn extract_commit_metadata_supports_legacy_github_repo_commit_json() {
+        let payload = json!({
+            "sha": "0123456789abcdef0123456789abcdef01234567",
+            "author": { "login": "octocat" },
+            "commit": {
+                "message": "Initial commit",
+                "committer": {
+                    "name": "Example Committer",
+                    "email": "committer@example.com",
+                    "date": "2026-12-23T09:10:11Z"
+                }
+            }
+        });
+
+        let (author, date) = extract_commit_metadata(9, None, Some(&payload));
+        assert_eq!(author.as_deref(), Some("octocat"));
+        assert_eq!(
+            date.map(|dt| dt.to_rfc3339()),
+            Some("2026-12-23T09:10:11+00:00".to_string())
+        );
+    }
+
+    #[test]
+    fn extract_commit_metadata_handles_unix_seconds_and_malformed_dates() {
+        let unix_payload = json!({ "author": "alice", "date": 1_700_000_000 });
+        let (author, date) = extract_commit_metadata(10, None, Some(&unix_payload));
+        assert_eq!(author.as_deref(), Some("alice"));
+        assert_eq!(date, chrono::DateTime::from_timestamp(1_700_000_000, 0));
+
+        let bad_payload = json!({ "author": "alice", "date": "not-a-timestamp" });
+        let (author, date) = extract_commit_metadata(11, None, Some(&bad_payload));
+        assert_eq!(author.as_deref(), Some("alice"));
+        assert_eq!(date, None);
     }
 }

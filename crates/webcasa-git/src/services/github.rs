@@ -1251,8 +1251,14 @@ impl GithubAppService {
                         .as_ref()
                         .map(|s| s.to_string())
                         .unwrap_or("".to_string()),
-                    created_at: chrono::Utc::now(),
-                    updated_at: chrono::Utc::now(),
+                    created_at: repo
+                        .created_at
+                        .and_then(|ts| unix_nanos_to_utc(ts.as_nanosecond()))
+                        .unwrap_or_else(chrono::Utc::now),
+                    updated_at: repo
+                        .updated_at
+                        .and_then(|ts| unix_nanos_to_utc(ts.as_nanosecond()))
+                        .unwrap_or_else(chrono::Utc::now),
                     git_provider_connection_id: None,
                 })
                 .collect();
