@@ -71,6 +71,21 @@ updates:
         update-types:
           - "version-update:semver-minor"
           - "version-update:semver-major"
+      # rtnetlink 0.24 / netlink-packet-route 0.34 / netlink-proto 0.14 (latest
+      # stable releases) still depend on netlink-packet-core 0.9; bumping
+      # netlink-packet-core to 1.0 alone splits Cargo.lock and breaks
+      # Parseable trait interop in webcasa-network tests. Revisit when
+      # rtnetlink 1.0 and netlink-packet-route 1.0 reach stable GA.
+      - dependency-name: "netlink-packet-core"
+        update-types:
+          - "version-update:semver-major"
+      # Only webcasa-authz dev-dependencies use walkdir directly, while jni
+      # 0.22 (via hickory-*/rustls-platform-verifier) still pins walkdir 2.x.
+      # Hold on 2.x until transitive consumers move to 3.x to avoid a lockfile
+      # duplicate with zero production benefit.
+      - dependency-name: "walkdir"
+        update-types:
+          - "version-update:semver-major"
     groups:
       # autopack-core, autopack-dockerfile, and autopack-providers live in the
       # same git repo and must move to the same tag together, otherwise Cargo
