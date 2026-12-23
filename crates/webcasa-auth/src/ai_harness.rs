@@ -276,6 +276,8 @@ mod tests {
             service_id: None,
             project_id: None,
             environment_id: None,
+            mcp_autonomy_mode: "guarded".to_string(),
+            mcp_autonomy_expires_at: None,
         }
     }
 

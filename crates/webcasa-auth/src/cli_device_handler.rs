@@ -1219,6 +1219,8 @@ mod tests {
             created_at: now,
             updated_at: now,
             service_id: None,
+            mcp_autonomy_mode: "guarded".to_string(),
+            mcp_autonomy_expires_at: None,
         };
         let mut consumed_session = session.clone();
         consumed_session.api_key_plaintext = None;
@@ -1409,6 +1411,8 @@ mod tests {
                 role_type: role.to_string(),
                 permissions: None,
                 expires_at: None,
+                mcp_autonomy_mode: None,
+                mcp_autonomy_expires_at: None,
             };
             let admin_key = format!(
                 "Bearer {}",

@@ -82,6 +82,8 @@ async fn api_key_scope_validation_precedes_database_and_retains_database_errors(
                     expires_at: None,
                     project_id,
                     environment_id,
+                    mcp_autonomy_mode: None,
+                    mcp_autonomy_expires_at: None,
                 },
             )
             .await
@@ -102,6 +104,8 @@ async fn api_key_scope_validation_precedes_database_and_retains_database_errors(
                 expires_at: None,
                 project_id: Some(7),
                 environment_id: None,
+                mcp_autonomy_mode: None,
+                mcp_autonomy_expires_at: None,
             },
         )
         .await
@@ -120,6 +124,8 @@ async fn scoped_api_key_lifecycle_preserves_scope_and_permissions() {
         expires_at: Some(Utc::now() + Duration::days(1)),
         project_id,
         environment_id,
+        mcp_autonomy_mode: None,
+        mcp_autonomy_expires_at: None,
     };
     let key = service
         .create_api_key(user.id, make_request("scoped", Some(7001), Some(9001)))
@@ -238,6 +244,8 @@ async fn test_create_api_key_with_admin_role() {
         role_type: "admin".to_string(),
         permissions: None,
         expires_at: Some(Utc::now() + Duration::days(30)),
+        mcp_autonomy_mode: None,
+        mcp_autonomy_expires_at: None,
     };
 
     let response = api_key_service
@@ -266,6 +274,8 @@ async fn test_create_api_key_with_custom_role() {
             "deployments:read".to_string(),
         ]),
         expires_at: None,
+        mcp_autonomy_mode: None,
+        mcp_autonomy_expires_at: None,
     };
 
     let response = api_key_service
@@ -292,6 +302,8 @@ async fn test_create_api_key_custom_without_permissions_fails() {
         role_type: "custom".to_string(),
         permissions: None,
         expires_at: None,
+        mcp_autonomy_mode: None,
+        mcp_autonomy_expires_at: None,
     };
 
     let result = api_key_service.create_api_key(user.id, request).await;
@@ -315,6 +327,8 @@ async fn test_create_api_key_with_invalid_role() {
         role_type: "invalid_role".to_string(),
         permissions: None,
         expires_at: None,
+        mcp_autonomy_mode: None,
+        mcp_autonomy_expires_at: None,
     };
 
     let result = api_key_service.create_api_key(user.id, request).await;
@@ -339,6 +353,8 @@ async fn test_create_api_key_duplicate_name_fails() {
         role_type: "reader".to_string(),
         permissions: None,
         expires_at: None,
+        mcp_autonomy_mode: None,
+        mcp_autonomy_expires_at: None,
     };
 
     api_key_service
@@ -354,6 +370,8 @@ async fn test_create_api_key_duplicate_name_fails() {
         role_type: "admin".to_string(),
         permissions: None,
         expires_at: None,
+        mcp_autonomy_mode: None,
+        mcp_autonomy_expires_at: None,
     };
 
     let result = api_key_service.create_api_key(user.id, request2).await;
@@ -377,6 +395,8 @@ async fn test_create_api_key_with_invalid_permission() {
         role_type: "custom".to_string(),
         permissions: Some(vec!["invalid:permission".to_string()]),
         expires_at: None,
+        mcp_autonomy_mode: None,
+        mcp_autonomy_expires_at: None,
     };
 
     let result = api_key_service.create_api_key(user.id, request).await;
@@ -507,6 +527,9 @@ async fn test_update_api_key_name() {
         is_active: None,
         permissions: None,
         expires_at: None,
+        mcp_autonomy_mode: None,
+        mcp_autonomy_expires_at: None,
+        downgrade_to_readonly: None,
     };
 
     let response = api_key_service
@@ -529,6 +552,9 @@ async fn test_update_api_key_deactivate() {
         is_active: Some(false),
         permissions: None,
         expires_at: None,
+        mcp_autonomy_mode: None,
+        mcp_autonomy_expires_at: None,
+        downgrade_to_readonly: None,
     };
 
     let response = api_key_service
@@ -551,6 +577,9 @@ async fn test_update_api_key_expiration() {
         is_active: None,
         permissions: None,
         expires_at: Some(Some(new_expiry)),
+        mcp_autonomy_mode: None,
+        mcp_autonomy_expires_at: None,
+        downgrade_to_readonly: None,
     };
 
     let response = api_key_service
@@ -575,6 +604,9 @@ async fn test_update_api_key_duplicate_name_fails() {
         is_active: None,
         permissions: None,
         expires_at: None,
+        mcp_autonomy_mode: None,
+        mcp_autonomy_expires_at: None,
+        downgrade_to_readonly: None,
     };
 
     let result = api_key_service
@@ -598,6 +630,9 @@ async fn test_update_api_key_not_found() {
         is_active: None,
         permissions: None,
         expires_at: None,
+        mcp_autonomy_mode: None,
+        mcp_autonomy_expires_at: None,
+        downgrade_to_readonly: None,
     };
 
     let result = api_key_service
@@ -678,6 +713,8 @@ async fn test_rotate_api_key_invalidates_old_secret_and_issues_new_one() {
                 role_type: "admin".to_string(),
                 permissions: None,
                 expires_at: Some(Utc::now() + Duration::days(30)),
+                mcp_autonomy_mode: None,
+                mcp_autonomy_expires_at: None,
             },
         )
         .await
@@ -767,6 +804,8 @@ async fn test_validate_api_key_success() {
         role_type: "admin".to_string(),
         permissions: None,
         expires_at: Some(Utc::now() + Duration::days(30)),
+        mcp_autonomy_mode: None,
+        mcp_autonomy_expires_at: None,
     };
 
     let create_response = api_key_service
@@ -798,6 +837,8 @@ async fn test_validate_api_key_custom_permissions() {
         role_type: "custom".to_string(),
         permissions: Some(vec!["projects:read".to_string()]),
         expires_at: None,
+        mcp_autonomy_mode: None,
+        mcp_autonomy_expires_at: None,
     };
 
     let create_response = api_key_service
@@ -845,6 +886,8 @@ async fn test_validate_api_key_expired() {
         role_type: "admin".to_string(),
         permissions: None,
         expires_at: Some(Utc::now() + Duration::hours(1)),
+        mcp_autonomy_mode: None,
+        mcp_autonomy_expires_at: None,
     };
 
     let create_response = api_key_service
@@ -885,6 +928,8 @@ async fn test_validate_api_key_inactive() {
         role_type: "admin".to_string(),
         permissions: None,
         expires_at: None,
+        mcp_autonomy_mode: None,
+        mcp_autonomy_expires_at: None,
     };
 
     let create_response = api_key_service
@@ -920,6 +965,8 @@ async fn test_validate_api_key_updates_last_used() {
         role_type: "admin".to_string(),
         permissions: None,
         expires_at: None,
+        mcp_autonomy_mode: None,
+        mcp_autonomy_expires_at: None,
     };
 
     let create_response = api_key_service
@@ -954,6 +1001,8 @@ async fn test_validate_api_key_repeat_call_skips_last_used_update() {
         role_type: "admin".to_string(),
         permissions: None,
         expires_at: None,
+        mcp_autonomy_mode: None,
+        mcp_autonomy_expires_at: None,
     };
 
     let create_response = api_key_service
@@ -1085,6 +1134,8 @@ async fn failed_last_used_write_is_retried_on_the_next_request() {
         service_id: None,
         project_id: None,
         environment_id: None,
+        mcp_autonomy_mode: "guarded".to_string(),
+        mcp_autonomy_expires_at: None,
     };
 
     service.record_last_used(&key).await;
@@ -1103,6 +1154,8 @@ fn admin_key_request(name: &str) -> CreateApiKeyRequest {
         role_type: "admin".to_string(),
         permissions: None,
         expires_at: None,
+        mcp_autonomy_mode: None,
+        mcp_autonomy_expires_at: None,
     }
 }
 
@@ -1608,6 +1661,8 @@ async fn mint_key(service: &ApiKeyService, user_id: i32, name: &str, role: &str)
                 role_type: role.to_string(),
                 permissions: None,
                 expires_at: Some(Utc::now() + Duration::days(30)),
+                mcp_autonomy_mode: None,
+                mcp_autonomy_expires_at: None,
             },
         )
         .await
@@ -1694,6 +1749,8 @@ fn key_request(name: &str, role_type: &str) -> CreateApiKeyRequest {
         role_type: role_type.to_string(),
         permissions: None,
         expires_at: None,
+        mcp_autonomy_mode: None,
+        mcp_autonomy_expires_at: None,
     }
 }
 
@@ -2132,6 +2189,8 @@ async fn resending_the_stored_expiry_does_not_write_it() {
         service_id: None,
         project_id: None,
         environment_id: None,
+        mcp_autonomy_mode: "guarded".to_string(),
+        mcp_autonomy_expires_at: None,
     };
     let db = Arc::new(
         MockDatabase::new(DatabaseBackend::Postgres)

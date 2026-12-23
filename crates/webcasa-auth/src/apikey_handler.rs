@@ -1054,6 +1054,8 @@ mod tests {
             role_type: "custom".to_string(),
             permissions: Some(permissions.into_iter().map(String::from).collect()),
             expires_at: None,
+            mcp_autonomy_mode: None,
+            mcp_autonomy_expires_at: None,
         }
     }
 
@@ -1094,6 +1096,8 @@ mod tests {
             role_type: role_type.to_string(),
             permissions: None,
             expires_at: None,
+            mcp_autonomy_mode: None,
+            mcp_autonomy_expires_at: None,
         }
     }
 
@@ -1238,6 +1242,9 @@ mod tests {
             is_active: None,
             permissions: permissions.map(|p| p.into_iter().map(String::from).collect()),
             expires_at: None,
+            mcp_autonomy_mode: None,
+            mcp_autonomy_expires_at: None,
+            downgrade_to_readonly: None,
         }
     }
 
@@ -1290,6 +1297,8 @@ mod tests {
             service_id: None,
             project_id: None,
             environment_id: None,
+            mcp_autonomy_mode: "guarded".to_string(),
+            mcp_autonomy_expires_at: None,
         }
     }
 
@@ -1690,6 +1699,8 @@ mod tests {
             project_id: None,
             environment_id: None,
             service_id: None,
+            mcp_autonomy_mode: "guarded".to_string(),
+            mcp_autonomy_expires_at: None,
         };
         let db = MockDatabase::new(DatabaseBackend::Postgres)
             .append_query_results([vec![ephemeral]])
@@ -1704,6 +1715,9 @@ mod tests {
                     is_active: None,
                     permissions: None,
                     expires_at: Some(Some(now + chrono::Duration::hours(48))),
+                    mcp_autonomy_mode: None,
+                    mcp_autonomy_expires_at: None,
+                    downgrade_to_readonly: None,
                 },
             )
             .await

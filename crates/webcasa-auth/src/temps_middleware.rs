@@ -1321,6 +1321,8 @@ mod tests {
                         role_type: "admin".to_string(),
                         permissions: None,
                         expires_at: None,
+                        mcp_autonomy_mode: None,
+                        mcp_autonomy_expires_at: None,
                     },
                 )
                 .await
