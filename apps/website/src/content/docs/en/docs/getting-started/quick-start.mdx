@@ -35,15 +35,15 @@ Web.Casa 2.0 supports `linux/amd64` (`x86_64`) and `linux/arm64` (`aarch64`). Mi
     Installs the stripped static binary to `/usr/local/bin/webcasa`, verifies the official `.sha256` manifest (fail-closed), registers `webcasa.service` in `systemd`, and connects to local Docker for apps and managed databases:
 
     ```bash
-    curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/v2/scripts/install.sh \
+    curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/main/scripts/install.sh \
       | sudo bash
     ```
 
-    To pin a specific release tag (for example `v2.0.0-rc.10`):
+    To pin a specific release tag (for example `v2.0.0`):
 
     ```bash
-    curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/v2/scripts/install.sh \
-      | sudo WEBCASA_VERSION=v2.0.0-rc.10 bash
+    curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/main/scripts/install.sh \
+      | sudo WEBCASA_VERSION=v2.0.0 bash
     ```
   </TabItem>
 
@@ -51,7 +51,7 @@ Web.Casa 2.0 supports `linux/amd64` (`x86_64`) and `linux/arm64` (`aarch64`). Mi
     Runs only the Web.Casa control plane and Pingora reverse proxy with no local Docker daemon, orchestrating remote servers over [Agentless SSH](/en/docs/ssh-fleet/onboarding-tofu/):
 
     ```bash
-    curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/v2/scripts/install.sh \
+    curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/main/scripts/install.sh \
       | sudo WEBCASA_PROFILE=control-plane bash
     ```
   </TabItem>
@@ -63,7 +63,7 @@ Web.Casa 2.0 supports `linux/amd64` (`x86_64`) and `linux/arm64` (`aarch64`). Mi
     # docker-compose.yml
     services:
       webcasa:
-        image: ghcr.io/web-casa/webcasa:v2.0.0-rc.10
+        image: ghcr.io/web-casa/webcasa:v2.0.0
         container_name: webcasa
         restart: unless-stopped
         ports:

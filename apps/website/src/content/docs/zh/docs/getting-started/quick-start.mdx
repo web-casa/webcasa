@@ -35,15 +35,15 @@ Web.Casa 2.0 支持 `linux/amd64`（`x86_64`）与 `linux/arm64`（`aarch64`）�
     在宿主机安装静态裁剪单二进制至 `/usr/local/bin/webcasa`，自动校验官方 `.sha256` 清单并注册 `systemd` 服务，关联本机 Docker 运行应用与数据库容器：
 
     ```bash
-    curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/v2/scripts/install.sh \
+    curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/main/scripts/install.sh \
       | sudo bash
     ```
 
-    如需锁定特定发行版本（例如 `v2.0.0-rc.10`）：
+    如需锁定特定发行版本（例如 `v2.0.0`）：
 
     ```bash
-    curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/v2/scripts/install.sh \
-      | sudo WEBCASA_VERSION=v2.0.0-rc.10 bash
+    curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/main/scripts/install.sh \
+      | sudo WEBCASA_VERSION=v2.0.0 bash
     ```
   </TabItem>
 
@@ -51,7 +51,7 @@ Web.Casa 2.0 支持 `linux/amd64`（`x86_64`）与 `linux/arm64`（`aarch64`）�
     控制节点无需安装 Docker，仅运行控制面与 Pingora 反向代理，再通过[无 Agent SSH](/zh/docs/ssh-fleet/onboarding-tofu/) 纳管远端业务服务器：
 
     ```bash
-    curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/v2/scripts/install.sh \
+    curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/main/scripts/install.sh \
       | sudo WEBCASA_PROFILE=control-plane bash
     ```
   </TabItem>
@@ -63,7 +63,7 @@ Web.Casa 2.0 支持 `linux/amd64`（`x86_64`）与 `linux/arm64`（`aarch64`）�
     # docker-compose.yml
     services:
       webcasa:
-        image: ghcr.io/web-casa/webcasa:v2.0.0-rc.10
+        image: ghcr.io/web-casa/webcasa:v2.0.0
         container_name: webcasa
         restart: unless-stopped
         ports:

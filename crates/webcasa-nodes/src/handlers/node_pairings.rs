@@ -775,7 +775,7 @@ mod tests {
         assert_eq!(lines.len(), 3, "{command}");
         assert_eq!(
             lines[0],
-            " (set -o pipefail; curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/v2/scripts/install.sh | sudo -H bash -s -- v0.1.0-beta.60) && \\"
+            " (set -o pipefail; curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/main/scripts/install.sh | sudo -H bash -s -- v0.1.0-beta.60) && \\"
         );
         assert!(
             lines[1].starts_with(r"printf '%s\n' 'tpair1.")
@@ -820,7 +820,7 @@ mod tests {
         let dev = PlaneBuild::new("dev");
         assert!(
             join_command("tpair1.abc", &dev).starts_with(
-                " (set -o pipefail; curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/v2/scripts/install.sh | sudo -H bash) && "
+                " (set -o pipefail; curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/main/scripts/install.sh | sudo -H bash) && "
             ),
             "{}",
             join_command("tpair1.abc", &dev)

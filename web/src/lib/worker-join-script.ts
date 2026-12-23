@@ -22,7 +22,7 @@ import type { WorkerInstall } from '@/api/client/types.gen'
 export type { WorkerInstall }
 
 export const INSTALLER_URL =
-  'https://raw.githubusercontent.com/web-casa/webcasa/v2/scripts/install.sh'
+  'https://raw.githubusercontent.com/web-casa/webcasa/main/scripts/install.sh'
 /** Where the installer puts Web.Casa when root runs it with `sudo -H`. */
 export const ROOT_TEMPS_BIN = '/usr/local/bin/webcasa'
 const AS_ROOT = 'sudo -H'

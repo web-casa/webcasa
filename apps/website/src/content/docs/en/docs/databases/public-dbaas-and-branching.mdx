@@ -52,7 +52,7 @@ Web.Casa 2.0 maps DBaaS capabilities honestly to each database engine (see also 
 <Aside type="note" title="Topology Scope & Release Availability">
   - **Public TLS Gateway**: Limited to **control-plane local standalone** databases (`local_workloads_enabled = true`). Remote worker nodes, HA clusters, and externally imported containers are excluded.
   - **S3 Backups**: PostgreSQL, MariaDB, Redis, and MongoDB support both local and remote worker-node backups. MySQL, Valkey, and WodenBase backups currently apply to **control-plane local standalone** instances.
-  - **Release Availability**: PostgreSQL, MariaDB, Redis, and MongoDB (with PG/MariaDB/Redis Public TLS, PgDog, branching, PostgREST, and Edge HTTP SQL) ship in `v2.0.0-rc.10`. Full MySQL/Valkey DBaaS parity and WodenBase 1.1.3 are on the `v2` branch for the next `v2.0.0-rc` release.
+  - **Release Availability**: All 7 managed engines — PostgreSQL, MySQL 8.4 LTS, MariaDB 11.4+, Redis, Valkey 7.2–9.2, MongoDB 8, and WodenBase 1.1.3 — ship in Web.Casa `v2.0.0`.
 </Aside>
 
 ---

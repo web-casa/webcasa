@@ -8,13 +8,13 @@ import sitemap from '@astrojs/sitemap';
 import tailwindcss from '@tailwindcss/vite';
 
 const EXCLUDED_SITEMAP_URLS = new Set([
-  'https://web.casa/',
-  'https://web.casa/docs/',
-  'https://web.casa/404/',
+  'https://v2.web.casa/',
+  'https://v2.web.casa/docs/',
+  'https://v2.web.casa/404/',
 ]);
 
 export default defineConfig({
-  site: 'https://web.casa',
+  site: 'https://v2.web.casa',
   output: 'static',
   trailingSlash: 'always',
   integrations: [
@@ -117,6 +117,7 @@ export default defineConfig({
             { slug: 'docs/databases/provisioning' },
             { slug: 'docs/databases/public-dbaas-and-branching' },
             { slug: 'docs/databases/s3-backups-restore' },
+            { slug: 'docs/databases/wodenbase' },
           ],
         },
         {
@@ -144,7 +145,7 @@ export default defineConfig({
       filter: (page) => !EXCLUDED_SITEMAP_URLS.has(page),
       serialize(item) {
         if (item.links) {
-          item.links = item.links.filter((link) => link.url !== 'https://web.casa/');
+          item.links = item.links.filter((link) => link.url !== 'https://v2.web.casa/');
         }
         return item;
       },

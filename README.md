@@ -4,7 +4,7 @@
 
 **Single-binary self-hosted PaaS with an embedded Turso control plane, Pingora reverse proxy, agentless SSH multi-host deployments, and a built-in MCP AI Ops server.**
 
-[简体中文](README.zh-CN.md) · [Releases](https://github.com/web-casa/webcasa/releases) · [Issues](https://github.com/web-casa/webcasa/issues)
+[简体中文](README.zh-CN.md) · [Website & Docs](https://v2.web.casa) · [Releases](https://github.com/web-casa/webcasa/releases) · [Issues](https://github.com/web-casa/webcasa/issues)
 
 </div>
 
@@ -40,13 +40,17 @@ The installer downloads the release tarball, enforces fail-closed **SHA-256 veri
 - **Docker-free `control-plane` profile** requires no local Docker (manages remote Docker hosts over agentless SSH).
 
 ```bash
-# Full profile (requires local Docker running)
-curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/v2/scripts/install.sh \
-  | sudo WEBCASA_VERSION=v2.0.0-rc.10 bash
+# Full profile (requires local Docker running; installs latest stable v2.0.0+)
+curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/main/scripts/install.sh \
+  | sudo bash
 
 # Or Docker-free control-plane profile (agentless SSH management only)
-curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/v2/scripts/install.sh \
-  | sudo WEBCASA_PROFILE=control-plane WEBCASA_VERSION=v2.0.0-rc.10 bash
+curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/main/scripts/install.sh \
+  | sudo WEBCASA_PROFILE=control-plane bash
+
+# Optional: pin an explicit release tag (e.g. v2.0.0)
+curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/main/scripts/install.sh \
+  | sudo WEBCASA_VERSION=v2.0.0 bash
 ```
 
 Optional environment variables:
@@ -81,7 +85,7 @@ docker run -d --name webcasa --restart unless-stopped \
   -v /tmp/webcasa-admin-password:/run/secrets/admin-password:ro \
   -e WEBCASA_ADMIN_EMAIL=admin@example.com \
   -e WEBCASA_ADMIN_PASSWORD_FILE=/run/secrets/admin-password \
-  ghcr.io/web-casa/webcasa:v2.0.0-rc.10
+  ghcr.io/web-casa/webcasa:v2.0.0
 ```
 
 **Full mode** (with local Docker socket for single-container local workloads; note that the slim release image does not bundle the `docker`/`docker compose` CLI, so use the Linux binary install for local host Compose or use agentless SSH Compose):
@@ -95,7 +99,7 @@ docker run -d --name webcasa --restart unless-stopped \
   -v /tmp/webcasa-admin-password:/run/secrets/admin-password:ro \
   -e WEBCASA_ADMIN_EMAIL=admin@example.com \
   -e WEBCASA_ADMIN_PASSWORD_FILE=/run/secrets/admin-password \
-  ghcr.io/web-casa/webcasa:v2.0.0-rc.10 \
+  ghcr.io/web-casa/webcasa:v2.0.0 \
   serve --profile full --console-address 0.0.0.0:3000 --address 0.0.0.0:8080 --data-dir /app/data
 ```
 

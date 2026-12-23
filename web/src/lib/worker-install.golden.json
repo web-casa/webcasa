@@ -1,6 +1,6 @@
 {
   "_comment": "The commands a new worker runs to install Temps. Both renderers are tested against this file: web/src/lib/worker-join-script.ts (the console's Add worker panel) and crates/temps-core/src/worker_install.rs (the server's pairing command). Change it together with both.",
-  "installer_url": "https://raw.githubusercontent.com/web-casa/webcasa/v2/scripts/install.sh",
+  "installer_url": "https://raw.githubusercontent.com/web-casa/webcasa/main/scripts/install.sh",
   "root_temps_bin": "/usr/local/bin/webcasa",
   "user_temps_bin": "~/.local/bin/webcasa",
   "installs": [
@@ -9,31 +9,31 @@
         "kind": "release",
         "tag": "v0.1.0-beta.60"
       },
-      "linux": "(set -o pipefail; curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/v2/scripts/install.sh | sudo -H bash -s -- v0.1.0-beta.60)",
-      "mac": "(set -o pipefail; curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/v2/scripts/install.sh | bash -s -- v0.1.0-beta.60)"
+      "linux": "(set -o pipefail; curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/main/scripts/install.sh | sudo -H bash -s -- v0.1.0-beta.60)",
+      "mac": "(set -o pipefail; curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/main/scripts/install.sh | bash -s -- v0.1.0-beta.60)"
     },
     {
       "install": {
         "kind": "release",
         "tag": "v0.1.0-nightly.20261104.0123abcde"
       },
-      "linux": "(set -o pipefail; curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/v2/scripts/install.sh | sudo -H bash -s -- v0.1.0-nightly.20261104.0123abcde)",
-      "mac": "(set -o pipefail; curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/v2/scripts/install.sh | bash -s -- v0.1.0-nightly.20261104.0123abcde)"
+      "linux": "(set -o pipefail; curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/main/scripts/install.sh | sudo -H bash -s -- v0.1.0-nightly.20261104.0123abcde)",
+      "mac": "(set -o pipefail; curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/main/scripts/install.sh | bash -s -- v0.1.0-nightly.20261104.0123abcde)"
     },
     {
       "install": {
         "kind": "nightly",
         "after": "v0.1.0-beta.60"
       },
-      "linux": "(set -o pipefail; curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/v2/scripts/install.sh | sudo -H bash -s -- --channel nightly)",
-      "mac": "(set -o pipefail; curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/v2/scripts/install.sh | bash -s -- --channel nightly)"
+      "linux": "(set -o pipefail; curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/main/scripts/install.sh | sudo -H bash -s -- --channel nightly)",
+      "mac": "(set -o pipefail; curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/main/scripts/install.sh | bash -s -- --channel nightly)"
     },
     {
       "install": {
         "kind": "latest"
       },
-      "linux": "(set -o pipefail; curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/v2/scripts/install.sh | sudo -H bash)",
-      "mac": "(set -o pipefail; curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/v2/scripts/install.sh | bash)"
+      "linux": "(set -o pipefail; curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/main/scripts/install.sh | sudo -H bash)",
+      "mac": "(set -o pipefail; curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/main/scripts/install.sh | bash)"
     }
   ],
   "as_root_temps": [

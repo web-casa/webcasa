@@ -469,8 +469,8 @@ export function DbaasLandingView({
                   {isZh ? '版本发布状态：' : 'Release availability: '}
                 </strong>
                 {isZh
-                  ? `${SITE_META.releaseTag} 已包含 PG / MariaDB / Redis / MongoDB；MySQL、Valkey 全栈对齐与 WodenBase 1.1.3 已合入 v2 分支，随下一版 v2.0.0-rc 发布。`
-                  : `${SITE_META.releaseTag} ships PG, MariaDB, Redis & MongoDB; full MySQL/Valkey parity and WodenBase 1.1.3 are on the v2 branch for the next v2.0.0-rc release.`}
+                  ? `全部 7 大托管引擎（含 MySQL / Valkey 全栈对齐与 WodenBase 1.1.3 多架构镜像）均已随 ${SITE_META.releaseTag} 正式版发布。`
+                  : `All 7 managed engines — including full MySQL/Valkey parity and multi-arch WodenBase 1.1.3 — ship in Web.Casa ${SITE_META.releaseTag}.`}
               </p>
             </div>
           </div>
@@ -572,8 +572,8 @@ export function DbaasLandingView({
                   {isZh ? '版本状态：' : 'Release: '}
                 </strong>
                 {isZh
-                  ? `${SITE_META.releaseTag} 含 PG / MariaDB / Redis / MongoDB；MySQL / Valkey 对齐与 WodenBase 位于 v2 分支待下个 rc 发布。`
-                  : `${SITE_META.releaseTag} ships PG/MariaDB/Redis/MongoDB; MySQL/Valkey parity & WodenBase are on v2 for the next rc.`}
+                  ? `全部 7 大引擎（含 MySQL / Valkey 全栈对齐与 WodenBase 1.1.3）均已随 ${SITE_META.releaseTag} 正式版发布。`
+                  : `All 7 engines — including MySQL/Valkey parity & WodenBase 1.1.3 — ship in ${SITE_META.releaseTag}.`}
               </p>
             </div>
           </div>

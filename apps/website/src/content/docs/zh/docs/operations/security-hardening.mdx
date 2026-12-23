@@ -170,8 +170,8 @@ curl -fsS http://127.0.0.1:3000/ | grep -Eo '(src|href)="https?://[^"]+"' || ech
    登录目标新服务器（`203.0.113.20`），使用相同的 `WEBCASA_VERSION` 与 `WEBCASA_PROFILE` 执行一键安装脚本创建 `systemd` 单元，随后先暂停刚初始化的空实例：
 
    ```bash
-   curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/v2/scripts/install.sh \
-     | sudo WEBCASA_VERSION=v2.0.0-rc.10 bash
+   curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/main/scripts/install.sh \
+     | sudo WEBCASA_VERSION=v2.0.0 bash
 
    sudo systemctl stop webcasa.service
    ```

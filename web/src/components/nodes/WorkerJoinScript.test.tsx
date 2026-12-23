@@ -90,7 +90,7 @@ describe('WorkerJoinScript', () => {
   test('shows the sudo commands and the pinned release', () => {
     const shown = text(render(<WorkerJoinScript {...script} />))
     expect(shown).toContain(
-      'curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/v2/scripts/install.sh | sudo -H bash -s -- v0.1.0-nightly.20261104.0123abcde) && \\'
+      'curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/main/scripts/install.sh | sudo -H bash -s -- v0.1.0-nightly.20261104.0123abcde) && \\'
     )
     expect(shown).toContain('Each step runs only if the one before it worked')
     expect(shown).toContain(
@@ -132,7 +132,7 @@ describe('WorkerJoinScript', () => {
     })
     const shown = text(render(<WorkerJoinScript {...between} />))
     expect(shown).toContain(
-      'curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/v2/scripts/install.sh | sudo -H bash -s -- --channel nightly) && \\'
+      'curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/main/scripts/install.sh | sudo -H bash -s -- --channel nightly) && \\'
     )
     expect(shown).not.toContain('bash -s -- v0.1.0-beta.61')
     expect(shown).toContain(

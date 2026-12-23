@@ -66,7 +66,7 @@ fn locate_binary_command(root_install_path: &str, legacy_root_install_path: &str
     )
 }
 pub const INSTALL_COMMAND: &str =
-    "curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/v2/scripts/install.sh | bash";
+    "curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/main/scripts/install.sh | bash";
 /// The longest a whole enrollment may run, every step included, before it is
 /// failed. Each step has its own bound, but a server can string many slow
 /// steps together; this caps how long one enrollment holds a running slot

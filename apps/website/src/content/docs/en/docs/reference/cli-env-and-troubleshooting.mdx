@@ -27,7 +27,7 @@ The table below lists every supported installer and bootstrap variable, which co
 | `WEBCASA_DATA_DIR` | Binary & Installer | `/var/lib/webcasa` | Bootstrap path holding `config/master.key`, `data/webcasa.db`, `tls/`, and static build artifacts. |
 | `WEBCASA_BIND_ADDR` | Binary (`webcasa`) | `127.0.0.1:3000` | Control-plane HTTP listener for the web console, REST API, WebSocket PTY, and `/mcp` (aliased as `WEBCASA_CONSOLE_ADDRESS` in `install.sh`). |
 | `WEBCASA_PROFILE` | Binary & Installer | `full` | `full` enables local Docker orchestration + remote SSH fleet; `control-plane` runs with zero local Docker daemon required. |
-| `WEBCASA_VERSION` | `install.sh` | Latest verified release | Pins the exact GitHub release tag to install or upgrade in place (for example, `v2.0.0-rc.10`). |
+| `WEBCASA_VERSION` | `install.sh` | Latest verified release | Pins the exact GitHub release tag to install or upgrade in place (for example, `v2.0.0`). |
 | `WEBCASA_SHA256` | `install.sh` | Fetched `.sha256` asset | Optional explicit 64-character hex SHA-256 checksum verified before archive extraction. |
 | `WEBCASA_ADMIN_EMAIL` | Binary (first boot) | Interactive setup | **One-shot first-boot input**: seeds the initial administrator account when `users` table is empty; ignored on all subsequent boots. |
 | `WEBCASA_ADMIN_PASSWORD_FILE` | Binary (first boot) | Interactive setup | **One-shot first-boot input**: path to a `0600` file containing the initial admin password (hashed with Argon2id once, never read at runtime, safe to shred immediately after first boot). |
@@ -74,8 +74,8 @@ sudo journalctl -u webcasa --since "30 minutes ago" -p warning
 curl -fsS http://127.0.0.1:3001/readyz
 
 # Upgrade in place to a newer release while preserving /var/lib/webcasa and profile settings
-curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/v2/scripts/install.sh \
-  | sudo WEBCASA_VERSION=v2.0.0-rc.10 bash
+curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/main/scripts/install.sh \
+  | sudo WEBCASA_VERSION=v2.0.0 bash
 ```
 
 ---
@@ -181,8 +181,8 @@ curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/v2/scripts/install
    If you installed Web.Casa on a lightweight bastion VPS solely to orchestrate remote SSH servers and deliberately skipped installing Docker locally, switch the instance to `control-plane` profile instead of `full`:
 
    ```bash
-   curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/v2/scripts/install.sh \
-     | sudo WEBCASA_PROFILE=control-plane WEBCASA_VERSION=v2.0.0-rc.10 bash
+   curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/main/scripts/install.sh \
+     | sudo WEBCASA_PROFILE=control-plane WEBCASA_VERSION=v2.0.0 bash
    ```
 
 2. **Verify `docker.service` is active when running `full` profile**

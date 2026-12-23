@@ -170,8 +170,8 @@ Follow this deterministic checklist to take a crash-consistent cold archive or m
    On the destination server (`203.0.113.20`), run the official installer with the same `WEBCASA_VERSION` and `WEBCASA_PROFILE`, then stop the freshly initialized service before replacing its data directory:
 
    ```bash
-   curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/v2/scripts/install.sh \
-     | sudo WEBCASA_VERSION=v2.0.0-rc.10 bash
+   curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/main/scripts/install.sh \
+     | sudo WEBCASA_VERSION=v2.0.0 bash
 
    sudo systemctl stop webcasa.service
    ```

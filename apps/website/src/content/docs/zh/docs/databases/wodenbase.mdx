@@ -18,7 +18,7 @@ import {
 **WodenBase**（上游开源项目 [yzsind/wodenbase](https://github.com/yzsind/wodenbase)，Apache-2.0）是一款使用 Rust 编写的数据库引擎，在 `8738` 端口原生兼容 **MySQL 8.0 线协议**，并支持按需在 `8739` 端口开启 HTTPS **REST SQL / MCP** 服务。Web.Casa 2.0 提供一等托管支持（多架构镜像 `ghcr.io/web-casa/wodenbase:1.1.3`，支持 `linux/amd64` 与 `linux/arm64`），开箱集成自动内存水位限制、四账号最小权限隔离、公网强制 STARTTLS 与原生 `wodenbase-backup` S3 备份恢复。
 
 <Aside type="note" title="版本发布与拓扑适用范围">
-  - **版本状态**：WodenBase 1.1.3 全栈能力已合入 `v2` 分支，将随 `v2.0.0-rc.10` 之后的下一版 `v2.0.0-rc` 正式发布。
+  - **版本状态**：WodenBase 1.1.3 多架构全栈托管能力已随 Web.Casa `v2.0.0` 正式版内置提供。
   - **拓扑范围**：公网强制 STARTTLS 网关与原生 `wodenbase-backup` S3 备份当前适用于**控制面本机单实例**（需开启本地工作负载）。
 </Aside>
 

@@ -5,7 +5,7 @@ description: Official operator documentation for Web.Casa 2.0, the single-binary
 
 import { Aside, Badge, Card, CardGrid, LinkCard } from '@astrojs/starlight/components';
 
-<Badge text="v2.0.0-rc.10" variant="success" /> <Badge text="MIT License" variant="note" /> <Badge text="Single Rust Binary (~50-55 MB)" variant="tip" />
+<Badge text="v2.0.0" variant="success" /> <Badge text="MIT License" variant="note" /> <Badge text="Single Rust Binary (~50-55 MB)" variant="tip" />
 
 Welcome to the official documentation for **Web.Casa 2.0**. Web.Casa 2.0 is a self-hosted Platform-as-a-Service compiled into a single stripped Rust executable (~50-55 MB) that runs comfortably on a **1 vCPU / 2 GB RAM** Linux VPS while scaling across multi-server fleets over standard SSH.
 
@@ -66,11 +66,11 @@ Unlike traditional self-hosted PaaS stacks that boot external PostgreSQL, Redis,
 Verify your Linux server meets the [System Requirements](/en/docs/getting-started/requirements/), then run the fail-closed SHA-256 verified installer on Ubuntu 24.04 LTS or Debian 13:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/v2/scripts/install.sh \
-  | sudo WEBCASA_VERSION=v2.0.0-rc.10 bash
+curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/main/scripts/install.sh \
+  | sudo WEBCASA_VERSION=v2.0.0 bash
 ```
 
-Prefer an interactive command builder for **Control-Plane Only** (`WEBCASA_PROFILE=control-plane`) or **GHCR Docker** (`ghcr.io/web-casa/webcasa:v2.0.0-rc.10`)? Check the [Installation Guide](/en/docs/getting-started/installation/) or the standalone [Interactive Installer Page](/en/install/).
+Prefer an interactive command builder for **Control-Plane Only** (`WEBCASA_PROFILE=control-plane`) or **GHCR Docker** (`ghcr.io/web-casa/webcasa:v2.0.0`)? Check the [Installation Guide](/en/docs/getting-started/installation/) or the standalone [Interactive Installer Page](/en/install/).
 
 ## Documentation Map
 

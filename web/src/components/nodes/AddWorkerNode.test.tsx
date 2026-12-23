@@ -115,7 +115,7 @@ test('the first command is pinned to the release this server runs and uses sudo'
   )
   const command = await shownCommand()
   expect(command).toContain(
-    `(set -o pipefail; curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/v2/scripts/install.sh | sudo -H bash -s -- ${RELEASE}) && \\`
+    `(set -o pipefail; curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/main/scripts/install.sh | sudo -H bash -s -- ${RELEASE}) && \\`
   )
   expect(command).toContain(
     'sudo -H /usr/local/bin/webcasa join https://cp.example.com tk_enroll_1 --ingress delegated && \\'
@@ -152,7 +152,7 @@ test('a version that is not a release tag is not pinned, and the panel says so',
   )
   const command = await shownCommand()
   expect(command).toContain(
-    '(set -o pipefail; curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/v2/scripts/install.sh | sudo -H bash) && \\'
+    '(set -o pipefail; curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/main/scripts/install.sh | sudo -H bash) && \\'
   )
   expect(
     screen.getByText(/newest stable release, which may not match it/)
@@ -170,7 +170,7 @@ test('a build between releases installs the newest nightly, never the older rele
   )
   const command = await shownCommand()
   expect(command).toContain(
-    '(set -o pipefail; curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/v2/scripts/install.sh | sudo -H bash -s -- --channel nightly) && \\'
+    '(set -o pipefail; curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/main/scripts/install.sh | sudo -H bash -s -- --channel nightly) && \\'
   )
   expect(command).not.toContain('bash -s -- v0.1.0-beta.61')
   expect(screen.getByText(/which no release contains/)).toBeTruthy()

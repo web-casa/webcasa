@@ -22,7 +22,7 @@ While the Web.Casa 2.0 control plane itself requires zero external databases tha
 
 ## All 7 Supported Database Engines & Console Presets
 
-Web.Casa enforces Docker container CPU/memory limits (`ServiceResourceLimits`), automated persistent volume mounts, authenticated startup flags, and managed WAL-G / streaming backup defaults across all 7 database engines. *(Note: PostgreSQL, MariaDB, Redis, and MongoDB ship in `v2.0.0-rc.10`; full MySQL/Valkey DBaaS parity and WodenBase 1.1.3 are on the `v2` branch for the next `v2.0.0-rc` release.)*
+Web.Casa `v2.0.0` enforces Docker container CPU/memory limits (`ServiceResourceLimits`), automated persistent volume mounts, authenticated startup flags, and managed WAL-G / streaming backup defaults across all 7 database engines (PostgreSQL, MySQL 8.4 LTS, MariaDB 11.4+, Redis, Valkey 7.2–9.2, MongoDB 8, and multi-arch WodenBase 1.1.3).
 
 | Engine | Default Console Preset | Default Internal Port | Container Defaults & Engine Highlights | Persistent Volume Path |
 | :--- | :--- | :--- | :--- | :--- |

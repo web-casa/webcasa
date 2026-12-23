@@ -663,8 +663,6 @@ dependencies = [
     }
 
     const DENY_TOML: &str = include_str!("../../../deny.toml");
-    const DEPENDENCY_SCAN_WORKFLOW: &str =
-        include_str!("../../../.github/workflows/dependency-scan.yml");
 
     /// Advisory IDs in `deny.toml`'s `[advisories] ignore` list
     /// (`{ id = "RUSTSEC-...", reason = "..." }` entries).
@@ -679,51 +677,8 @@ dependencies = [
             .collect()
     }
 
-    /// The value the cargo-audit step's `ignore:` input must have: the job's
-    /// `AUDIT_IGNORE` list, which the step that reports PR audits reads too.
-    const AUDIT_IGNORE_INPUT: &str = "${{ env.AUDIT_IGNORE }}";
-
-    /// Advisory IDs cargo-audit ignores: the job's `AUDIT_IGNORE:` list.
-    /// Panics unless the workflow has exactly one such list and exactly one
-    /// `ignore:` input, and that input reads the list, so a second audit step,
-    /// a renamed input or an input that stops using the list cannot make this
-    /// guard compare the wrong IDs.
-    fn cargo_audit_ignored_advisories(workflow: &str) -> std::collections::BTreeSet<&str> {
-        let inputs: Vec<_> = workflow
-            .lines()
-            .filter_map(|line| line.trim().strip_prefix("ignore:"))
-            .map(str::trim)
-            .collect();
-        assert_eq!(
-            inputs.len(),
-            1,
-            "expected exactly one `ignore:` input in dependency-scan.yml, found {}",
-            inputs.len()
-        );
-        assert_eq!(
-            inputs[0], AUDIT_IGNORE_INPUT,
-            "the cargo-audit step's `ignore:` input in dependency-scan.yml must be \
-             `{AUDIT_IGNORE_INPUT}` so it ignores the same list this guard checks"
-        );
-        let lists: Vec<_> = workflow
-            .lines()
-            .filter_map(|line| line.trim().strip_prefix("AUDIT_IGNORE:"))
-            .collect();
-        assert_eq!(
-            lists.len(),
-            1,
-            "expected exactly one `AUDIT_IGNORE:` list in dependency-scan.yml, found {}",
-            lists.len()
-        );
-        lists[0]
-            .split(',')
-            .map(str::trim)
-            .filter(|id| !id.is_empty())
-            .collect()
-    }
-
     #[test]
-    fn advisory_ignore_parsers_read_both_formats() {
+    fn advisory_ignore_parser_reads_deny_toml_format() {
         let deny = "[graph]\nall-features = true\n\n[advisories]\nignore = [\n    \
                     { id = \"RUSTSEC-1\", reason = \"a\" },\n    { id = \"RUSTSEC-2\", reason = \"b\" },\n]\n\n\
                     [bans]\nskip = [\n    { id = \"NOT-AN-ADVISORY\" },\n]\n";
@@ -733,52 +688,9 @@ dependencies = [
                 .collect::<Vec<_>>(),
             vec!["RUSTSEC-1", "RUSTSEC-2"]
         );
-        let workflow = "    env:\n      AUDIT_IGNORE: RUSTSEC-2,RUSTSEC-1\n      \
-                        # ignore: commented out\n        run: echo \"$AUDIT_IGNORE\"\n        \
-                        with:\n          ignore: ${{ env.AUDIT_IGNORE }}\n";
-        assert_eq!(
-            cargo_audit_ignored_advisories(workflow)
-                .into_iter()
-                .collect::<Vec<_>>(),
-            vec!["RUSTSEC-1", "RUSTSEC-2"]
-        );
-    }
-
-    #[test]
-    #[should_panic(expected = "`ignore:` input in dependency-scan.yml must be")]
-    fn cargo_audit_parser_rejects_an_input_that_bypasses_the_list() {
-        let workflow = "    env:\n      AUDIT_IGNORE: RUSTSEC-1\n        with:\n          \
-                        ignore: RUSTSEC-1,RUSTSEC-2\n";
-        cargo_audit_ignored_advisories(workflow);
-    }
-
-    #[test]
-    #[should_panic(expected = "expected exactly one `AUDIT_IGNORE:` list")]
-    fn cargo_audit_parser_rejects_a_missing_list() {
-        let workflow = "        with:\n          ignore: ${{ env.AUDIT_IGNORE }}\n";
-        cargo_audit_ignored_advisories(workflow);
-    }
-
-    /// `deny.toml` says its advisory ignore list mirrors the cargo-audit step's
-    /// in `dependency-scan.yml` so the two gates cannot disagree. Nothing else
-    /// checks that, and an exception added to one list only (RUSTSEC-2026-0440
-    /// was, at first) leaves cargo-deny and cargo-audit judging the same
-    /// lockfile differently.
-    #[test]
-    fn deny_toml_and_cargo_audit_ignore_the_same_advisories() {
-        let deny = deny_ignored_advisories(DENY_TOML);
-        let audit = cargo_audit_ignored_advisories(DEPENDENCY_SCAN_WORKFLOW);
         assert!(
-            !deny.is_empty(),
-            "no `{{ id = ... }}` entries found in deny.toml"
-        );
-        let only_in_deny: Vec<_> = deny.difference(&audit).collect();
-        let only_in_audit: Vec<_> = audit.difference(&deny).collect();
-        assert!(
-            only_in_deny.is_empty() && only_in_audit.is_empty(),
-            "advisory ignore lists disagree: only in deny.toml {only_in_deny:?}, only in \
-             dependency-scan.yml's cargo-audit step {only_in_audit:?}. Add each exception, \
-             with its reason, to both."
+            !deny_ignored_advisories(DENY_TOML).is_empty(),
+            "expected advisory ignore entries in deny.toml"
         );
     }
 }

@@ -6,6 +6,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { DBAAS_ENGINES } from '@/data/dbaas-data';
 import { SHIKI_DARK_MAP } from '@/data/shiki-cache';
+import { SITE_META } from '@/data/site-content';
 import { WODENBASE_SCENARIOS } from '@/data/wodenbase-data';
 import { DbaasHomepageSection } from './DbaasHomepageSection';
 import { DbaasLandingView } from './DbaasLandingView';
@@ -71,7 +72,11 @@ describe('DBaaS rendered ARIA semantics & backend accuracy', () => {
     );
 
     expect(html).toContain('WEB.CASA 2.0 · 7-ENGINE SELF-HOSTED DBAAS');
-    expect(html).not.toContain('WEB.CASA v2.0.0-rc.10 · 7-ENGINE');
+    expect(html).toContain('Web.Casa v2.0.0');
+    expect(html).not.toContain('v2.0.0-rc.10');
+    expect(SITE_META.releaseTag).toBe('v2.0.0');
+    expect(SITE_META.url).toBe('https://v2.web.casa');
+    expect(SITE_META.installFullCmd).toContain('/web-casa/webcasa/main/scripts/install.sh');
     expect(html).toContain('<caption class="sr-only">');
     expect(html).toContain('id="landing-dbaas-tab-postgres"');
     expect(html).toContain('aria-controls="landing-dbaas-tabpanel"');
@@ -136,7 +141,8 @@ describe('DBaaS rendered ARIA semantics & backend accuracy', () => {
       expect(html).toContain('wc_mcp');
       expect(html).toContain('wodenbase-backup');
       expect(html).toContain(':8738');
-      expect(html).not.toContain('WEB.CASA v2.0.0-rc.10 · WODENBASE');
+      expect(html).toContain('v2.0.0');
+      expect(html).not.toContain('v2.0.0-rc.10');
       expect(html).not.toContain('DUAL-PROTOCOL CONNECTIVITY');
       // Temporary multi-variant switcher dock must be cleanly removed
       expect(html).not.toContain('切换 WodenBase 页面设计版本');

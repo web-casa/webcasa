@@ -421,8 +421,8 @@ export function DbaasHomepageSection({ locale }: { locale: Locale }) {
 
         <p className="mt-4 text-[13.5px] leading-[1.6] text-[#525866]">
           {isZh
-            ? '注：公网强制 TLS 限控制面本机单实例；MySQL / Valkey 全栈对齐与 WodenBase 1.1.3 位于 v2 分支，随下一版 v2.0.0-rc 发布。'
-            : 'Note: Public TLS applies to control-plane local standalone instances; MySQL/Valkey parity & WodenBase 1.1.3 ship in the next v2.0.0-rc.'}
+            ? '注：公网强制 TLS 限控制面本机单实例；MySQL、Valkey 与 WodenBase 的 S3 备份限控制面本机单实例，其余 4 引擎同时支持远端 Worker 节点。'
+            : 'Note: Public TLS applies to control-plane local standalone instances; MySQL, Valkey & WodenBase S3 backups are local standalone while the other 4 engines also support worker nodes.'}
         </p>
       </div>
     </section>

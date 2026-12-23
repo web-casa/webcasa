@@ -27,7 +27,7 @@
 
 /// The installer every command downloads.
 pub const INSTALLER_URL: &str =
-    "https://raw.githubusercontent.com/web-casa/webcasa/v2/scripts/install.sh";
+    "https://raw.githubusercontent.com/web-casa/webcasa/main/scripts/install.sh";
 /// Where the installer puts Web.Casa when root runs it with `sudo -H`.
 pub const ROOT_TEMPS_BIN: &str = "/usr/local/bin/webcasa";
 /// Where the installer puts Web.Casa for the user running it (a Mac).
@@ -346,7 +346,7 @@ mod tests {
         );
         assert_eq!(
             linux_install_command(&build.worker_install()),
-            "(set -o pipefail; curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/v2/scripts/install.sh | sudo -H bash -s -- --channel nightly)"
+            "(set -o pipefail; curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/main/scripts/install.sh | sudo -H bash -s -- --channel nightly)"
         );
         // Between two nightly tags it is the same: a newer nightly exists.
         let after_nightly = PlaneBuild::new("v0.1.0-nightly.20261105.0123abcde-6af2f4949 built x");
@@ -402,14 +402,14 @@ mod tests {
     fn the_pairing_command_installs_pinned_joins_as_root_and_starts_the_agent() {
         assert_eq!(
             linux_pairing_command("tpair1.abc-_9", &release("v0.1.0-beta.60")),
-            " (set -o pipefail; curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/v2/scripts/install.sh | sudo -H bash -s -- v0.1.0-beta.60) && \\\n\
+            " (set -o pipefail; curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/main/scripts/install.sh | sudo -H bash -s -- v0.1.0-beta.60) && \\\n\
              printf '%s\\n' 'tpair1.abc-_9' | sudo -H /usr/local/bin/webcasa join --pair - && \\\n\
              sudo -H /usr/local/bin/webcasa agent service install"
         );
         let unpinned = linux_pairing_command("tpair1.abc", &WorkerInstall::Latest);
         assert!(
             unpinned.starts_with(
-                " (set -o pipefail; curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/v2/scripts/install.sh | sudo -H bash) && "
+                " (set -o pipefail; curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/main/scripts/install.sh | sudo -H bash) && "
             ),
             "{unpinned}"
         );

@@ -593,7 +593,7 @@ export const DBAAS_FAQ: Record<Locale, FaqItem[]> = {
     },
     {
       q: 'Which Web.Casa release includes all 7 DBaaS engines, including WodenBase and MySQL/Valkey Public TLS?',
-      a: 'PostgreSQL, MariaDB, Redis, and MongoDB (including PG/MariaDB/Redis Public TLS, PgDog, branching, PostgREST, and Edge HTTP SQL) ship in v2.0.0-rc.10. Full MySQL & Valkey DBaaS unification and the WodenBase 1.1.3 provider landed on the v2 branch right after v2.0.0-rc.10 and are scheduled for the next v2.0.0-rc release.',
+      a: 'Web.Casa v2.0.0 ships all 7 managed database engines out of the box: PostgreSQL, MySQL 8.4 LTS, MariaDB 11.4+, Redis, Valkey 7.2–9.2, MongoDB 8, and multi-arch WodenBase 1.1.3 — including mandatory public TLS gateways (all 6 TCP/STARTTLS/Implicit-TLS engines), PgDog, PostgREST, Edge HTTP SQL, TTL branching, engine-enforced read-only SQL, and S3 backups.',
     },
   ],
   zh: [
@@ -619,7 +619,7 @@ export const DBAAS_FAQ: Record<Locale, FaqItem[]> = {
     },
     {
       q: '哪个 Web.Casa 版本包含全部 7 大引擎（含 WodenBase 及 MySQL / Valkey 公网 TLS）？',
-      a: 'PostgreSQL、MariaDB、Redis 与 MongoDB（含 PG/MariaDB/Redis 公网 TLS、PgDog、TTL 分支、PostgREST 与 Edge HTTP SQL）已随 v2.0.0-rc.10 发布；MySQL 与 Valkey 的全栈 DBaaS 对齐及 WodenBase 1.1.3 引擎已合入 v2 主分支，将在下一版 v2.0.0-rc 发行版中正式提供。',
+      a: 'Web.Casa v2.0.0 正式版已完整内置全部 7 大托管数据库引擎（PostgreSQL、MySQL 8.4 LTS、MariaDB 11.4+、Redis、Valkey 7.2–9.2、MongoDB 8 与多架构 WodenBase 1.1.3），覆盖公网强制 TLS 网关、PgDog 连接池、PostgREST、Edge HTTP SQL、TTL 分支克隆、引擎级只读 SQL 与全引擎 S3 备份恢复。',
     },
   ],
 };

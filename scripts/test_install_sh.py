@@ -161,9 +161,11 @@ class InstallScriptHelperTests(unittest.TestCase):
             self.assertEqual(res_builtin.returncode, 0)
             self.assertNotIn("Reboot into the newer kernel", res_builtin.stderr)
 
-    def test_version_examples_reference_rc10_and_not_beta1(self) -> None:
+    def test_version_examples_reference_v200_ga_and_main_branch(self) -> None:
         text = INSTALL_SH.read_text(encoding="utf-8")
-        self.assertIn("v2.0.0-rc.10", text)
+        self.assertIn("WEBCASA_VERSION=v2.0.0", text)
+        self.assertIn("/web-casa/webcasa/main/scripts/install.sh", text)
+        self.assertNotIn("v2.0.0-rc.10", text)
         self.assertNotIn("v2.0.0-beta.1", text)
 
     def test_proc_net_tcp_port_in_use_matches_exact_listening_port(self) -> None:

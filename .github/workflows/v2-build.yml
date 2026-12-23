@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2024-2026 Temps Contributors
 # SPDX-License-Identifier: MIT OR Apache-2.0
 
-# Fast CI build for Web.Casa 2.0 (`v2` branch) on free GitHub-hosted runners.
+# Fast CI build for Web.Casa 2.0 (`main` & `v2` branches) on free GitHub-hosted runners.
 # Builds the embedded React console UI, compiles a stripped `--profile fast`
 # `webcasa` binary for linux-x86_64 with `mold` + `rust-cache`, and uploads
 # `webcasa-linux-x86_64.tar.gz` + `.sha256` as downloadable workflow artifacts.
@@ -10,6 +10,7 @@ name: Web.Casa 2.0 CI Build
 on:
   push:
     branches:
+      - main
       - v2
     paths-ignore:
       - "**/*.md"
@@ -17,6 +18,7 @@ on:
       - "apps/website/**"
   pull_request:
     branches:
+      - main
       - v2
     paths-ignore:
       - "**/*.md"
@@ -116,7 +118,7 @@ jobs:
           key: webcasa-v2-fast-x86_64
           cache-workspace-crates: true
           cache-on-failure: true
-          save-if: ${{ github.ref == 'refs/heads/v2' }}
+          save-if: ${{ github.ref == 'refs/heads/main' || github.ref == 'refs/heads/v2' }}
 
       - name: Cache OpenSSL 4.1.1 static library
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -200,7 +202,7 @@ jobs:
           key: webcasa-v2-test-x86_64
           cache-workspace-crates: true
           cache-on-failure: true
-          save-if: ${{ github.ref == 'refs/heads/v2' }}
+          save-if: ${{ github.ref == 'refs/heads/main' || github.ref == 'refs/heads/v2' }}
 
       - name: Verify workspace crate map
         run: python3 scripts/crate_map.py --check

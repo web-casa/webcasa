@@ -5,7 +5,7 @@ description: 使用完整单机模式、零 Docker 纯控制面模式或 GHCR �
 
 import { Aside, FileTree, Steps, TabItem, Tabs } from '@astrojs/starlight/components';
 
-Web.Casa 2.0 同时提供静态裁剪的单二进制发行包（`v2.0.0-rc.10`，约 50-55 MB）以及托管在 GitHub Container Registry 的多架构容器镜像（原生支持 `x86_64` 与 `aarch64`）。所有裸机安装流程均采用**失败即中止（Fail-Closed）的 SHA-256 哈希强校验**，在解压归档与启动 `systemd` 服务前严格核对二进制完整性。
+Web.Casa 2.0 同时提供静态裁剪的单二进制发行包（`v2.0.0`，约 50-55 MB）以及托管在 GitHub Container Registry 的多架构容器镜像（原生支持 `x86_64` 与 `aarch64`）。所有裸机安装流程均采用**失败即中止（Fail-Closed）的 SHA-256 哈希强校验**，在解压归档与启动 `systemd` 服务前严格核对二进制完整性。
 
 <Aside type="tip" title="可视化安装命令生成器">
   如果您希望在网页上交互式切换拓扑并一键复制命令，也可以配合本手册随时使用独立的[交互式安装指南页](/zh/install/)。
@@ -20,8 +20,8 @@ Web.Casa 2.0 同时提供静态裁剪的单二进制发行包（`v2.0.0-rc.10`�
     在宿主机配置 `systemd` 守护进程，自动关联本机 Docker Engine 套接字，由 Pingora 监听公网 `80/443` 端口，并将管理控制台安全锁定在 `127.0.0.1:3000`。适合在同一台云主机上同时运行 Web.Casa 与业务容器的典型场景。
 
     ```bash
-    curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/v2/scripts/install.sh \
-      | sudo WEBCASA_VERSION=v2.0.0-rc.10 bash
+    curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/main/scripts/install.sh \
+      | sudo WEBCASA_VERSION=v2.0.0 bash
     ```
   </TabItem>
 
@@ -29,19 +29,19 @@ Web.Casa 2.0 同时提供静态裁剪的单二进制发行包（`v2.0.0-rc.10`�
     **仅安装** Web.Casa 2.0 单二进制（常驻内存约 58 MB RSS），控制节点无需安装或运行任何本机 Docker 守护进程。非常适合在 **1 vCPU / 2 GB 内存**的轻量主控节点上运行控制面与边缘网关，再通过[无 Agent 多机 SSH](/zh/docs/ssh-fleet/onboarding-tofu/) 跨机调度远程服务器集群。
 
     ```bash
-    curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/v2/scripts/install.sh \
-      | sudo WEBCASA_PROFILE=control-plane WEBCASA_VERSION=v2.0.0-rc.10 bash
+    curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/main/scripts/install.sh \
+      | sudo WEBCASA_PROFILE=control-plane WEBCASA_VERSION=v2.0.0 bash
     ```
   </TabItem>
 
   <TabItem label="GHCR 官方容器镜像">
-    使用 GitHub Container Registry 官方镜像（`ghcr.io/web-casa/webcasa:v2.0.0-rc.10`）在隔离容器中运行 Web.Casa 2.0，并通过命名卷 `webcasa_data` 持久化嵌入式 Turso 数据库与加密凭据。容器模式下 Pingora 默认监听 `8080` 端口，管理控制台依然安全映射在宿主机回环 `127.0.0.1:3000`。
+    使用 GitHub Container Registry 官方镜像（`ghcr.io/web-casa/webcasa:v2.0.0`）在隔离容器中运行 Web.Casa 2.0，并通过命名卷 `webcasa_data` 持久化嵌入式 Turso 数据库与加密凭据。容器模式下 Pingora 默认监听 `8080` 端口，管理控制台依然安全映射在宿主机回环 `127.0.0.1:3000`。
 
     ```bash
     docker run -d --name webcasa --restart unless-stopped \
       -p 127.0.0.1:3000:3000 -p 8080:8080 \
       -v webcasa_data:/app/data \
-      ghcr.io/web-casa/webcasa:v2.0.0-rc.10
+      ghcr.io/web-casa/webcasa:v2.0.0
     ```
   </TabItem>
 </Tabs>
@@ -58,9 +58,9 @@ Web.Casa 2.0 同时提供静态裁剪的单二进制发行包（`v2.0.0-rc.10`�
    ```bash
    mkdir -p /tmp/webcasa-install && cd /tmp/webcasa-install
    ARCH="$(uname -m)"
-   VERSION="v2.0.0-rc.10"
+   VERSION="v2.0.0"
 
-   curl -fsSLO "https://raw.githubusercontent.com/web-casa/webcasa/v2/scripts/install.sh"
+   curl -fsSLO "https://raw.githubusercontent.com/web-casa/webcasa/main/scripts/install.sh"
    curl -fsSLO "https://github.com/web-casa/webcasa/releases/download/${VERSION}/webcasa-linux-${ARCH}.tar.gz"
    curl -fsSLO "https://github.com/web-casa/webcasa/releases/download/${VERSION}/webcasa-linux-${ARCH}.tar.gz.sha256"
    ```
@@ -90,7 +90,7 @@ Web.Casa 2.0 同时提供静态裁剪的单二进制发行包（`v2.0.0-rc.10`�
 
 | 环境变量 | 默认值 | 用途说明 |
 | :--- | :--- | :--- |
-| `WEBCASA_VERSION` | `v2.0.0-rc.10` | 指定安装或原地升级的目标 GitHub Release 版本标签。 |
+| `WEBCASA_VERSION` | `v2.0.0` | 指定安装或原地升级的目标 GitHub Release 版本标签。 |
 | `WEBCASA_PROFILE` | `full` | `full`（启用本机 Docker + 多机 SSH）或 `control-plane`（零本机 Docker 纯控制面）。 |
 | `WEBCASA_DATA_DIR` | `/var/lib/webcasa` | 持久化数据目录，存放 Turso WAL 数据库、主密钥与 ACME 证书。 |
 | `WEBCASA_CONSOLE_ADDRESS` | `127.0.0.1:3000` | Atelier 控制台、REST API 与 MCP 端点监听地址，默认锁定本地回环。 |
@@ -153,8 +153,8 @@ docker exec webcasa curl -fsS http://127.0.0.1:3001/readyz
 只需指定目标 `WEBCASA_VERSION` 重新运行同一条安装命令：
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/v2/scripts/install.sh \
-  | sudo WEBCASA_VERSION=v2.0.0-rc.10 bash
+curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/main/scripts/install.sh \
+  | sudo WEBCASA_VERSION=v2.0.0 bash
 ```
 
 安装脚本会自动完成以下闭环保护动作：

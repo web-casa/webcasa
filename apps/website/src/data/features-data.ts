@@ -240,8 +240,8 @@ curl -fsS http://127.0.0.1:3001/readyz`,
 ssh -L 3000:127.0.0.1:3000 ubuntu@203.0.113.10
 
 # Optional: pin an explicit SHA-256 digest during installation
-curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/v2/scripts/install.sh \\
-  | sudo WEBCASA_VERSION=v2.0.0-rc.10 WEBCASA_SHA256=<64-hex-digest> bash`,
+curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/main/scripts/install.sh \\
+  | sudo WEBCASA_VERSION=v2.0.0 WEBCASA_SHA256=<64-hex-digest> bash`,
     faqs: {
       en: [
         {

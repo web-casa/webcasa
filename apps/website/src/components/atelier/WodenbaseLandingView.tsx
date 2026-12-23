@@ -340,8 +340,8 @@ export function WodenbaseLandingView({
                     </h3>
                     <p className="mt-1 text-[14px] leading-[1.6] text-[#454B59]">
                       {isZh
-                        ? `位于 v2 分支（${SITE_META.releaseTag} 之后下个 rc 发布）；公网 TLS 与原生备份适用于控制面本机单实例。`
-                        : `On v2 for the next rc after ${SITE_META.releaseTag}. Public TLS & native S3 backups apply to standalone local instances.`}
+                        ? `已随 Web.Casa ${SITE_META.releaseTag} 正式版内置；公网 TLS 与原生备份适用于控制面本机单实例。`
+                        : `Ships in Web.Casa ${SITE_META.releaseTag}. Public TLS & native S3 backups apply to control-plane standalone instances.`}
                     </p>
                   </div>
                 </div>

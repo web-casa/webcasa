@@ -4,7 +4,7 @@
 
 **单二进制自托管 PaaS：内置嵌入式 Turso 控制面、Pingora 反向代理、无 Agent SSH 多机部署与原生 MCP AI 运维闭环。**
 
-[English](README.md) · [版本发布](https://github.com/web-casa/webcasa/releases) · [问题反馈](https://github.com/web-casa/webcasa/issues)
+[English](README.md) · [官网与文档](https://v2.web.casa/zh/) · [版本发布](https://github.com/web-casa/webcasa/releases) · [问题反馈](https://github.com/web-casa/webcasa/issues)
 
 </div>
 
@@ -17,7 +17,7 @@ Web.Casa 2.0 编译为**单个精简 Rust 二进制（`webcasa`）**，内嵌 We
 - **单二进制、零外部控制面数据库** — 控制面完全基于本地嵌入式 Turso（`<data_dir>/data/webcasa.db`）+ WAL 持久化，专为 1–2 vCPU / 2–4 GB 小内存 VPS 打造。
 - **Pingora 高性能反代与自动 HTTPS** — Rust 原生边缘代理，支持路由零停机热重载、自定义域名/泛域名与 Let's Encrypt 自动签发续期。
 - **全站中英双语控制台（`en` / `zh-CN`）与 Atelier Isometric 离线视觉体系** — 控制台采用与官网及帮助中心一脉相承的 `Edition 01: Atelier Isometric`（暖白绘图纸与钴墨工程制图美学），支持全量中英文无缝切换与 100% 本地离线字体，内置跨项目运维 **行动中心（Action Center）**、部署 **还原方案与版本固定（Restore Plan & Pinning）**、新建项目直选 SSH 部署目标与离线 `webcasa.json` 配置自动识别。
-- **Git / Dockerfile / Docker Compose 部署与托管数据库** — 支持本机或远端多环境发布、按服务隔离的 `/run/secrets`，以及一键拉起托管 PostgreSQL、Redis、MongoDB、MariaDB。
+- **Git / Dockerfile / Docker Compose 部署与 7 大托管数据库（自托管 DBaaS）** — 支持本机或远端多环境发布、按服务隔离的 `/run/secrets`，以及一键拉起托管 PostgreSQL、MySQL、MariaDB、Redis、Valkey、MongoDB 与 WodenBase。
 - **无 Agent SSH 多机部署** — 只要目标 Linux 主机装有 Docker 并开放 SSH，无需安装任何远端守护进程即可纳管：
   - 两阶段 TOFU 主机指纹锁定、SSRF 防护、凭据 AES-256-GCM 静态加密；
   - 原生支持单容器与纯 `image:` Docker Compose 栈部署、按服务隔离 `/run/secrets` 与控制面实例命名空间隔离；
@@ -40,13 +40,17 @@ Web.Casa 2.0 编译为**单个精简 Rust 二进制（`webcasa`）**，内嵌 We
 - **无 Docker `control-plane` 模式**：无需本机 Docker（纯控制面，通过无 Agent SSH 纳管远端 Docker 主机）。
 
 ```bash
-# 完整模式（需本机已运行 Docker）
-curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/v2/scripts/install.sh \
-  | sudo WEBCASA_VERSION=v2.0.0-rc.10 bash
+# 完整模式（需本机已运行 Docker，默认安装最新稳定版 v2.0.0+）
+curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/main/scripts/install.sh \
+  | sudo bash
 
 # 或纯控制面模式（无需本机 Docker，仅管理远端无 Agent SSH 主机）
-curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/v2/scripts/install.sh \
-  | sudo WEBCASA_PROFILE=control-plane WEBCASA_VERSION=v2.0.0-rc.10 bash
+curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/main/scripts/install.sh \
+  | sudo WEBCASA_PROFILE=control-plane bash
+
+# 如需锁定特定发行版本（例如 v2.0.0）
+curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/main/scripts/install.sh \
+  | sudo WEBCASA_VERSION=v2.0.0 bash
 ```
 
 常用可选环境变量：
@@ -81,7 +85,7 @@ docker run -d --name webcasa --restart unless-stopped \
   -v /tmp/webcasa-admin-password:/run/secrets/admin-password:ro \
   -e WEBCASA_ADMIN_EMAIL=admin@example.com \
   -e WEBCASA_ADMIN_PASSWORD_FILE=/run/secrets/admin-password \
-  ghcr.io/web-casa/webcasa:v2.0.0-rc.10
+  ghcr.io/web-casa/webcasa:v2.0.0
 ```
 
 **完整模式**（挂载本机 Docker Socket 运行本机单容器工作负载；注意精简发行镜像不含 `docker` / `docker compose` CLI，如需本机 Compose 部署请使用上方 Linux 二进制安装，或直接通过无 Agent SSH 部署远端 Compose）：
@@ -95,7 +99,7 @@ docker run -d --name webcasa --restart unless-stopped \
   -v /tmp/webcasa-admin-password:/run/secrets/admin-password:ro \
   -e WEBCASA_ADMIN_EMAIL=admin@example.com \
   -e WEBCASA_ADMIN_PASSWORD_FILE=/run/secrets/admin-password \
-  ghcr.io/web-casa/webcasa:v2.0.0-rc.10 \
+  ghcr.io/web-casa/webcasa:v2.0.0 \
   serve --profile full --console-address 0.0.0.0:3000 --address 0.0.0.0:8080 --data-dir /app/data
 ```
 

@@ -27,7 +27,7 @@ Web.Casa 2.0 以单个精简 Rust 二进制（`/usr/local/bin/webcasa`）交付�
 | `WEBCASA_DATA_DIR` | 二进制与安装脚本 | `/var/lib/webcasa` | 核心持久化根目录，统一存放 `config/master.key`、`data/webcasa.db`、`tls/` 证书及静态站点构建产物。 |
 | `WEBCASA_BIND_ADDR` | 主程序二进制 | `127.0.0.1:3000` | 管理控制台、REST API、WebSocket PTY 与 `/mcp` 的监听地址（在 `install.sh` 中亦兼容别名 `WEBCASA_CONSOLE_ADDRESS`）。 |
 | `WEBCASA_PROFILE` | 二进制与安装脚本 | `full` | 运行模式：`full` 同时支持本机 Docker 容器与远端 SSH 集群；`control-plane` 为纯控制面模式，宿主机无需安装本地 Docker。 |
-| `WEBCASA_VERSION` | `install.sh` | 最新稳定发行版 | 指定要安装或原地升级的精确 GitHub Release 标签（例如 `v2.0.0-rc.10`）。 |
+| `WEBCASA_VERSION` | `install.sh` | 最新稳定发行版 | 指定要安装或原地升级的精确 GitHub Release 标签（例如 `v2.0.0`）。 |
 | `WEBCASA_SHA256` | `install.sh` | 自动拉取 `.sha256` | 可选显式传入 64 位十六进制 SHA-256 摘要，解压及以 root 执行前强制闭环核验。 |
 | `WEBCASA_ADMIN_EMAIL` | 二进制（仅首次启动） | 控制台交互向导 | **一次性首启输入**：仅在 `users` 表为空时自动创建初始管理员邮箱并写入审计日志；后续启动不再读取。 |
 | `WEBCASA_ADMIN_PASSWORD_FILE` | 二进制（仅首次启动） | 控制台交互向导 | **一次性首启输入**：指向权限为 `0600` 的初始密码文件路径（首启经 Argon2id 哈希入库后永不再次读取，可在就绪后立即粉碎该文件）。 |
@@ -74,8 +74,8 @@ sudo journalctl -u webcasa --since "30 minutes ago" -p warning
 curl -fsS http://127.0.0.1:3001/readyz
 
 # 原地平滑升级至指定新版本（自动保留既有 /var/lib/webcasa 数据与运行 Profile）
-curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/v2/scripts/install.sh \
-  | sudo WEBCASA_VERSION=v2.0.0-rc.10 bash
+curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/main/scripts/install.sh \
+  | sudo WEBCASA_VERSION=v2.0.0 bash
 ```
 
 ---
@@ -181,8 +181,8 @@ curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/v2/scripts/install
    如果你在一台未安装 Docker 的超轻量跳板机上部署 Web.Casa，仅打算用它遥控其他远端 SSH 服务器，请使用 `control-plane` 模式切换运行档案，即可彻底关闭本机 Docker 依赖探测：
 
    ```bash
-   curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/v2/scripts/install.sh \
-     | sudo WEBCASA_PROFILE=control-plane WEBCASA_VERSION=v2.0.0-rc.10 bash
+   curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/main/scripts/install.sh \
+     | sudo WEBCASA_PROFILE=control-plane WEBCASA_VERSION=v2.0.0 bash
    ```
 
 2. **在 `full` 完整模式下确认本机 Docker 守护进程已正常启动**

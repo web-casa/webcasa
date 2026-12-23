@@ -9,14 +9,14 @@ Web.Casa 2.0 is engineered around a strict small-footprint guarantee: **a 1 vCPU
 
 ## Supported Operating Systems & Architectures
 
-Prebuilt release binaries (`v2.0.0-rc.10`) target modern systemd-based 64-bit Linux distributions on both `x86_64` (AMD64) and `aarch64` (ARM64) processors, linked against a conservative `GLIBC <= 2.39` baseline.
+Prebuilt release binaries (`v2.0.0`) target modern systemd-based 64-bit Linux distributions on both `x86_64` (AMD64) and `aarch64` (ARM64) processors, linked against a conservative `GLIBC <= 2.39` baseline.
 
 | Distribution | Minimum Version | Supported Architectures | Init & Runtime Notes |
 | :--- | :--- | :--- | :--- |
 | **Ubuntu LTS** | **24.04 LTS** (Noble) or newer | `x86_64`, `aarch64` | Primary Tier-1 target (`systemd` + `GLIBC 2.39`) |
 | **Debian** | **Debian 13** (Trixie) or newer | `x86_64`, `aarch64` | Tier-1 target (`systemd` + modern `GLIBC` baseline) |
 | **Rocky Linux / AlmaLinux** | **9.4+** (with compatible `GLIBC` or GHCR mode) | `x86_64`, `aarch64` | Use native binary when `GLIBC` matches baseline, or run the official GHCR container image on older userlands |
-| **Any Docker-capable Linux** | Kernel `>= 5.15` + Docker `24.0+` | `x86_64`, `aarch64` | Supported everywhere via `ghcr.io/web-casa/webcasa:v2.0.0-rc.10` |
+| **Any Docker-capable Linux** | Kernel `>= 5.15` + Docker `24.0+` | `x86_64`, `aarch64` | Supported everywhere via `ghcr.io/web-casa/webcasa:v2.0.0` |
 
 <Aside type="tip" title="Running an older GLIBC host?">
   Official bare-metal release tarballs are compiled against a `GLIBC <= 2.39` ceiling so Ubuntu 24.04 LTS and Debian 13 run natively with zero extra dependencies. If `ldd --version` on an older enterprise host reports an earlier `GLIBC` version, deploy the self-contained [GHCR Docker container](/en/docs/getting-started/installation/) instead.
