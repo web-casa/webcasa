@@ -230,7 +230,7 @@ hex = "0.4.3"
 # Sigstore project (sigstore/sigstore-rust), verification only: no signing,
 # OIDC or OCI client. `tuf` refreshes the trusted root from Sigstore's TUF
 # repository; the root embedded in the crate is the offline fallback.
-sigstore-verify = { version = "0.17.0", default-features = false, features = ["rustls", "aws-lc-rs", "tuf"] }
+sigstore-verify = { version = "0.18.0", default-features = false, features = ["rustls", "aws-lc-rs", "tuf"] }
 # openidconnect 4.x — bumped from 3.x to clear three transitive
 # rustls-webpki CVEs (RUSTSEC-2026-0098/0099/0104) that came in via
 # oauth2 4 → reqwest 0.11 → rustls 0.21 → rustls-webpki 0.101. 4.x
@@ -360,7 +360,7 @@ libc = "0.2"
 # jemalloc global allocator (temps-cli bin only): low fragmentation + time-based
 # decay returns freed pages to the OS. "profiling"/"stats" are inert unless
 # _RJEM_MALLOC_CONF is set at process start (see temps-cli/src/main.rs).
-tikv-jemallocator = { version = "0.7", features = ["profiling", "stats"] }
+tikv-jemallocator = { version = "0.8", features = ["profiling", "stats"] }
 tokio-tungstenite = { version = "0.30", default-features = false, features = ["connect", "rustls-tls-webpki-roots"] }
 rand = "0.10"
 sysinfo = "0.40.0"
@@ -415,11 +415,11 @@ hickory-proto = { version = "0.26", default-features = false }
 hickory-resolver = "0.26"
 hickory-server = { version = "0.26", default-features = false }
 hmac = "0.13"
-htmd = "0.6"
+htmd = "0.8"
 httparse = "1.10"
 hyper-rustls = { version = "0.27", default-features = false, features = ["http1", "http2", "tls12", "aws-lc-rs"] }
 hyper-util = { version = "0.1", default-features = false, features = ["tokio"] }
-if-addrs = "0.15"
+if-addrs = "0.16"
 image = { version = "0.25.6", default-features = false }
 indicatif = "0.18"
 ipnet = "2.10"
@@ -459,7 +459,7 @@ relay-protocol = { git = "https://github.com/getsentry/relay", rev = "ca7e20d" }
 reqwest-otlp = { package = "reqwest", version = "0.13", default-features = false, features = ["blocking", "rustls"] }
 rsa = "0.9"
 rtnetlink = "0.24"
-russh = "0.65"
+russh = "0.66"
 rustix = { version = "1.1.4", features = ["fs"] }
 rustls-native-certs = "0.8"
 rustls-pki-types = "1.12.0"
