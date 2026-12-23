@@ -690,13 +690,18 @@ pub fn validate_git_url(url: &str) -> Result<Url, UrlValidationError> {
 }
 
 /// Database connection schemes an importer may be pointed at.
+///
+/// `mongodb+srv` is deliberately excluded: it triggers `_mongodb._tcp.<host>`
+/// DNS SRV and TXT lookups inside `mongodump` that bypass host-level validation,
+/// and rewriting an SRV seed to literal IPs breaks TLS SNI / replica-set
+/// discovery on managed clusters. Untrusted imports with `mongodb+srv://` fall
+/// back to creating an empty managed service with manual dump instructions.
 const ALLOWED_DATABASE_SCHEMES: &[&str] = &[
     "postgres",
     "postgresql",
     "mysql",
     "mariadb",
     "mongodb",
-    "mongodb+srv",
     "redis",
     "rediss",
 ];
@@ -877,20 +882,30 @@ pub async fn validate_domain_async(domain: &str) -> Result<(), UrlValidationErro
     resolve_and_validate_domain(domain, 443).await.map(|_| ())
 }
 
-/// Async counterpart to [`validate_external_database_url`]: same checks, plus
-/// DNS resolution of a non-literal host.
+/// A validated external database URL together with the IP address(es) it
+/// resolved to at validation time.
 ///
-/// The sync version can only reject IP *literals* and `localhost`. That is not
-/// enough when the URL comes from a remote platform the attacker controls,
-/// because they also control their own DNS: one A record pointing
-/// `db.attacker.tld` at `127.0.0.1` or `169.254.169.254` walks straight past a
-/// literal-only check. Any caller that can afford a DNS lookup — i.e. anything
-/// not on a request hot path — should use this instead.
+/// Callers that hand a database URL to an external client process (such as
+/// `pg_dump`, `mariadb-dump`, or `mongodump`) MUST pin the connection to
+/// `pinned_ip` instead of passing an unpinned hostname for a second DNS lookup,
+/// closing the DNS-rebinding TOCTOU window.
+#[derive(Debug, Clone)]
+pub struct ResolvedDatabaseUrl {
+    pub url: Url,
+    pub pinned_ip: IpAddr,
+    pub pinned_addrs: Vec<std::net::SocketAddr>,
+}
+
+/// Async counterpart to [`validate_external_database_url`]: same checks, plus
+/// DNS resolution of a non-literal host, returning the validated URL together
+/// with its resolved IP address(es) so callers can pin outbound connections.
 ///
 /// A resolution failure is an error, not a pass: an unresolvable host cannot be
 /// dialled anyway, and treating "we could not check" as "it is fine" is how the
 /// literal-only gap got here.
-pub async fn validate_external_database_url_async(url: &str) -> Result<Url, UrlValidationError> {
+pub async fn resolve_and_validate_external_database_url(
+    url: &str,
+) -> Result<ResolvedDatabaseUrl, UrlValidationError> {
     let parsed = validate_external_database_url(url)?;
 
     let Some(raw_host) = parsed.host_str() else {
@@ -899,14 +914,43 @@ pub async fn validate_external_database_url_async(url: &str) -> Result<Url, UrlV
         ));
     };
 
-    // A literal was already fully validated above; only a name needs resolving.
-    if let url::Host::Domain(domain) = parse_database_host(raw_host)? {
-        // Port is irrelevant to the address check — `resolve_and_validate_domain`
-        // needs one only to form a socket address.
-        resolve_and_validate_domain(&domain, parsed.port().unwrap_or(443)).await?;
-    }
+    let default_port = match parsed.scheme() {
+        "postgres" | "postgresql" => 5432,
+        "mysql" | "mariadb" => 3306,
+        "mongodb" => 27017,
+        "redis" | "rediss" => 6379,
+        _ => 443,
+    };
+    let port = parsed.port().unwrap_or(default_port);
 
-    Ok(parsed)
+    let pinned_addrs = match parse_database_host(raw_host)? {
+        url::Host::Ipv4(ip) => vec![std::net::SocketAddr::new(IpAddr::V4(ip), port)],
+        url::Host::Ipv6(ip) => vec![std::net::SocketAddr::new(IpAddr::V6(ip), port)],
+        url::Host::Domain(domain) => resolve_and_validate_domain(&domain, port).await?,
+    };
+
+    let Some(first) = pinned_addrs.first() else {
+        return Err(UrlValidationError::DnsResolutionFailed(
+            "No valid IP addresses found for domain".to_string(),
+        ));
+    };
+
+    Ok(ResolvedDatabaseUrl {
+        url: parsed,
+        pinned_ip: first.ip(),
+        pinned_addrs,
+    })
+}
+
+/// Async counterpart to [`validate_external_database_url`]: same checks, plus
+/// DNS resolution of a non-literal host.
+///
+/// Prefer [`resolve_and_validate_external_database_url`] when the caller will
+/// actually connect to the URL so the validated IP can be pinned.
+pub async fn validate_external_database_url_async(url: &str) -> Result<Url, UrlValidationError> {
+    resolve_and_validate_external_database_url(url)
+        .await
+        .map(|resolved| resolved.url)
 }
 
 /// Resolve `domain:port` and return the socket addresses, **rejecting the whole
@@ -983,7 +1027,6 @@ mod database_url_tests {
             "mysql://u:p@db.example.com:3306/app",
             "mariadb://u:p@db.example.com:3306/app",
             "mongodb://u:p@db.example.com:27017/app",
-            "mongodb+srv://u:p@cluster.example.com/app",
             "redis://u:p@cache.example.com:6379",
             "postgres://u:p@93.184.216.34:5432/app",
             "postgres://u:p@db.example.com:5432/app?sslmode=require&connect_timeout=10",
@@ -993,6 +1036,25 @@ mod database_url_tests {
                 "{url} must be accepted"
             );
         }
+    }
+
+    #[test]
+    fn rejects_mongodb_srv_to_prevent_unvalidated_srv_lookups() {
+        assert!(matches!(
+            validate_external_database_url("mongodb+srv://u:p@cluster.example.com/app"),
+            Err(super::UrlValidationError::InvalidScheme)
+        ));
+    }
+
+    #[tokio::test]
+    async fn resolve_and_validate_external_database_url_returns_pinned_literal_ip() {
+        let resolved =
+            super::resolve_and_validate_external_database_url("postgres://u:p@93.184.216.34:5432/app")
+                .await
+                .expect("public literal IP must resolve and validate");
+        assert_eq!(resolved.pinned_ip, std::net::IpAddr::V4(std::net::Ipv4Addr::new(93, 184, 216, 34)));
+        assert_eq!(resolved.pinned_addrs.len(), 1);
+        assert_eq!(resolved.pinned_addrs[0].port(), 5432);
     }
 
     #[test]

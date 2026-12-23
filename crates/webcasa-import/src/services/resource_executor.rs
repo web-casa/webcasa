@@ -394,8 +394,57 @@ impl ResourceExecutor {
             };
         };
 
+        // Re-resolve and pin the source database IP right before launching the
+        // host-network transfer container so the dump client never performs a
+        // second DNS lookup (closing the DNS-rebinding TOCTOU window).
+        let pinned_source_url = match webcasa_core::url_validation::resolve_and_validate_external_database_url(source_url).await {
+            Ok(resolved) => match pin_source_database_url(&resolved) {
+                Ok(pinned) => pinned,
+                Err(e) => {
+                    warn!(
+                        service = %record.plan_name,
+                        error = %e,
+                        source_url = %webcasa_core::url_validation::redact_url_password(source_url),
+                        "Refusing to launch data transfer container because source URL could not be pinned"
+                    );
+                    return StepResult {
+                        step_id,
+                        step_title: format!("Copy data into '{}'", record.plan_name),
+                        success: true,
+                        skipped: true,
+                        message: format!(
+                            "Data for '{}' was not copied automatically — the source database address could not be safely pinned (copy the data manually)",
+                            record.plan_name
+                        ),
+                        created_resources: vec![],
+                        duration_seconds: started.elapsed().as_secs_f64(),
+                    };
+                }
+            },
+            Err(e) => {
+                warn!(
+                    service = %record.plan_name,
+                    error = %e,
+                    source_url = %webcasa_core::url_validation::redact_url_password(source_url),
+                    "Refusing to launch data transfer container: source database URL failed SSRF validation before transfer"
+                );
+                return StepResult {
+                    step_id,
+                    step_title: format!("Copy data into '{}'", record.plan_name),
+                    success: true,
+                    skipped: true,
+                    message: format!(
+                        "Data for '{}' was not copied automatically — the source database does not resolve to an allowed address (copy the data manually)",
+                        record.plan_name
+                    ),
+                    created_resources: vec![],
+                    duration_seconds: started.elapsed().as_secs_f64(),
+                };
+            }
+        };
+
         match self
-            .run_transfer_container(&image, &command, source_url, local_url)
+            .run_transfer_container(&image, &command, &pinned_source_url, local_url)
             .await
         {
             Ok(()) => {
@@ -768,6 +817,71 @@ fn percent_encode_userinfo(raw: &str) -> String {
         }
     }
     encoded
+}
+
+/// Rewrite a validated external database URL into a connection URI pinned to
+/// `resolved.pinned_ip`, so the one-off host-network transfer container never
+/// performs a second DNS lookup or follows untrusted cluster topology redirects.
+///
+/// - **PostgreSQL**: appends libpq's `hostaddr=<pinned_ip>` while preserving
+///   the original hostname in the authority for TLS SNI and certificate
+///   verification.
+/// - **MySQL / MariaDB**: replaces the URI host with the literal validated IP
+///   (the transfer container runs `mariadb-dump --skip-ssl`).
+/// - **MongoDB**: replaces the URI host with the literal validated IP and
+///   forces `directConnection=true` (stripping `replicaSet`/`loadBalanced`
+///   overrides) so a malicious server cannot redirect `mongodump` to a loopback
+///   or internal replica-set member via its `hello` response.
+fn pin_source_database_url(
+    resolved: &webcasa_core::url_validation::ResolvedDatabaseUrl,
+) -> Result<String, String> {
+    let mut pinned = resolved.url.clone();
+    let ip_str = resolved.pinned_ip.to_string();
+    let host_literal = match resolved.pinned_ip {
+        std::net::IpAddr::V4(_) => ip_str.clone(),
+        std::net::IpAddr::V6(_) => format!("[{ip_str}]"),
+    };
+
+    match pinned.scheme() {
+        "postgres" | "postgresql" => {
+            pinned
+                .query_pairs_mut()
+                .append_pair("hostaddr", &ip_str);
+            Ok(pinned.to_string())
+        }
+        "mysql" | "mariadb" => {
+            pinned
+                .set_host(Some(&host_literal))
+                .map_err(|e| format!("failed to pin MySQL/MariaDB host: {e}"))?;
+            Ok(pinned.to_string())
+        }
+        "mongodb" => {
+            pinned
+                .set_host(Some(&host_literal))
+                .map_err(|e| format!("failed to pin MongoDB host: {e}"))?;
+            let retained: Vec<(String, String)> = pinned
+                .query_pairs()
+                .filter(|(k, _)| {
+                    !k.eq_ignore_ascii_case("directConnection")
+                        && !k.eq_ignore_ascii_case("replicaSet")
+                        && !k.eq_ignore_ascii_case("loadBalanced")
+                })
+                .map(|(k, v)| (k.into_owned(), v.into_owned()))
+                .collect();
+            {
+                let mut pairs = pinned.query_pairs_mut();
+                pairs.clear();
+                for (k, v) in retained {
+                    pairs.append_pair(&k, &v);
+                }
+                pairs.append_pair("directConnection", "true");
+            }
+            Ok(pinned.to_string())
+        }
+        other => Err(format!(
+            "unsupported scheme '{other}' for pinned database transfer"
+        )),
+    }
 }
 
 /// Image + shell command per service type for the one-off data transfer.
@@ -1280,6 +1394,7 @@ mod tests {
                 continuous_archive_s3_source_id: None,
                 continuous_archive_pinned_at: None,
                 readiness: None,
+                capabilities: None,
             },
             local_url: Some(local.to_string()),
             source_url: Some(source.to_string()),
@@ -1309,6 +1424,91 @@ mod tests {
         assert!(dump_restore_command("mariadb").is_some());
         assert!(dump_restore_command("mongodb").is_some());
         assert!(dump_restore_command("redis").is_none());
+    }
+
+    #[test]
+    fn pin_source_database_url_pins_ips_for_postgres_mariadb_and_mongodb() {
+        use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
+        use webcasa_core::url_validation::ResolvedDatabaseUrl;
+
+        let v4 = IpAddr::V4(Ipv4Addr::new(93, 184, 216, 34));
+        let v6 = IpAddr::V6("2001:4860:4860::8888".parse::<Ipv6Addr>().unwrap());
+
+        // PostgreSQL keeps the original hostname for TLS SNI/cert verification
+        // and appends libpq `hostaddr=<ip>`.
+        let pg = ResolvedDatabaseUrl {
+            url: Url::parse("postgres://u:p@db.example.com:5432/app?sslmode=require").unwrap(),
+            pinned_ip: v4,
+            pinned_addrs: vec![SocketAddr::new(v4, 5432)],
+        };
+        let pg_pinned = pin_source_database_url(&pg).unwrap();
+        let pg_parsed = Url::parse(&pg_pinned).unwrap();
+        assert_eq!(pg_parsed.host_str(), Some("db.example.com"));
+        let pg_params: HashMap<_, _> = pg_parsed.query_pairs().into_owned().collect();
+        assert_eq!(pg_params.get("sslmode").map(String::as_str), Some("require"));
+        assert_eq!(
+            pg_params.get("hostaddr").map(String::as_str),
+            Some("93.184.216.34")
+        );
+
+        // PostgreSQL with IPv6 appends unbracketed hostaddr.
+        let pg_v6 = ResolvedDatabaseUrl {
+            url: Url::parse("postgresql://u:p@db.example.com:5432/app").unwrap(),
+            pinned_ip: v6,
+            pinned_addrs: vec![SocketAddr::new(v6, 5432)],
+        };
+        let pg_v6_parsed = Url::parse(&pin_source_database_url(&pg_v6).unwrap()).unwrap();
+        let pg_v6_params: HashMap<_, _> = pg_v6_parsed.query_pairs().into_owned().collect();
+        assert_eq!(
+            pg_v6_params.get("hostaddr").map(String::as_str),
+            Some("2001:4860:4860::8888")
+        );
+
+        // MySQL/MariaDB replaces the URI host with literal IPv4 / bracketed IPv6.
+        let maria = ResolvedDatabaseUrl {
+            url: Url::parse("mariadb://u:p@db.example.com:3306/app").unwrap(),
+            pinned_ip: v4,
+            pinned_addrs: vec![SocketAddr::new(v4, 3306)],
+        };
+        assert_eq!(
+            pin_source_database_url(&maria).unwrap(),
+            "mariadb://u:p@93.184.216.34:3306/app"
+        );
+
+        let mysql_v6 = ResolvedDatabaseUrl {
+            url: Url::parse("mysql://u:p@db.example.com:3306/app").unwrap(),
+            pinned_ip: v6,
+            pinned_addrs: vec![SocketAddr::new(v6, 3306)],
+        };
+        assert_eq!(
+            pin_source_database_url(&mysql_v6).unwrap(),
+            "mysql://u:p@[2001:4860:4860::8888]:3306/app"
+        );
+
+        // MongoDB replaces the URI host with literal IP, strips replicaSet /
+        // loadBalanced / directConnection overrides, and forces directConnection=true.
+        let mongo = ResolvedDatabaseUrl {
+            url: Url::parse(
+                "mongodb://u:p@db.example.com:27017/app?authSource=admin&replicaSet=rs0&directConnection=false&loadBalanced=true",
+            )
+            .unwrap(),
+            pinned_ip: v4,
+            pinned_addrs: vec![SocketAddr::new(v4, 27017)],
+        };
+        let mongo_pinned = pin_source_database_url(&mongo).unwrap();
+        let mongo_parsed = Url::parse(&mongo_pinned).unwrap();
+        assert_eq!(mongo_parsed.host_str(), Some("93.184.216.34"));
+        let mongo_params: HashMap<_, _> = mongo_parsed.query_pairs().into_owned().collect();
+        assert_eq!(
+            mongo_params.get("authSource").map(String::as_str),
+            Some("admin")
+        );
+        assert_eq!(
+            mongo_params.get("directConnection").map(String::as_str),
+            Some("true")
+        );
+        assert!(!mongo_params.contains_key("replicaSet"));
+        assert!(!mongo_params.contains_key("loadBalanced"));
     }
 
     #[test]
