@@ -82,6 +82,10 @@ impl From<IngressError> for Problem {
                     .detail(error.to_string())
                     .build()
             }
+            IngressError::SessionEnded { .. } => webcasa_core::error_builder::unauthorized()
+                .title("Session Ended")
+                .detail(error.to_string())
+                .build(),
         }
     }
 }
@@ -610,12 +614,19 @@ async fn issue_sandbox_login_grant(
     }
     may_open_sandbox(state, auth, target).await?;
     let user_id = auth.user_id();
+    let Some(session_id) = auth.session_id() else {
+        return Err(webcasa_core::error_builder::unauthorized()
+            .title("Session Ended")
+            .detail("Console session is no longer active; sign in again")
+            .build());
+    };
     let (_, expires_at) = session_expiry(now);
     let permission = SandboxPreviewAccess::LOGIN_PERMISSION;
     let issued = state
         .ingress_service
         .record_sandbox_login_grant(
             user_id,
+            session_id,
             target.sandbox_id,
             &request.host,
             permission,
@@ -836,10 +847,17 @@ pub async fn create_ingress_login_grant(
                 .clone()
                 .ok_or(IngressError::NotLoginProtected { environment_id })?;
             may_open(&state, &auth, &permission, settings.project_id).await?;
+            let Some(session_id) = auth.session_id() else {
+                return Err(webcasa_core::error_builder::unauthorized()
+                    .title("Session Ended")
+                    .detail("Console session is no longer active; sign in again")
+                    .build());
+            };
             let issued = state
                 .ingress_service
                 .record_login_grant(
                     user_id,
+                    session_id,
                     environment_id,
                     &verified.host,
                     &permission,
@@ -1473,7 +1491,43 @@ mod tests {
             created_at: Utc::now(),
             updated_at: Utc::now(),
         };
-        webcasa_auth::AuthContext::new_session(user, role)
+        webcasa_auth::AuthContext::new_persisted_session(user, role, 42)
+    }
+
+    fn user_row() -> webcasa_entities::users::Model {
+        webcasa_entities::users::Model {
+            id: 1,
+            name: "Operator".to_string(),
+            email: "operator@example.test".to_string(),
+            password_hash: None,
+            email_verified: true,
+            email_verification_token: None,
+            email_verification_expires: None,
+            password_reset_token: None,
+            password_reset_expires: None,
+            must_change_password: false,
+            deleted_at: None,
+            mfa_secret: None,
+            mfa_enabled: false,
+            mfa_recovery_codes: None,
+            oidc_subject: None,
+            oidc_provider_id: None,
+            created_at: Utc::now(),
+            updated_at: Utc::now(),
+        }
+    }
+
+    fn session_row() -> webcasa_entities::sessions::Model {
+        webcasa_entities::sessions::Model {
+            id: 42,
+            user_id: 1,
+            session_token: "live-session".to_string(),
+            expires_at: Utc::now() + chrono::Duration::hours(1),
+            mfa_pending: false,
+            step_up_expires_at: None,
+            mfa_pending_origin: None,
+            mfa_failed_attempts: 0,
+        }
     }
 
     struct NoProjects;
@@ -1669,6 +1723,8 @@ mod tests {
         let host = "ws-0123456789abcdef-3000.localho.st";
         let db = sea_orm::MockDatabase::new(sea_orm::DatabaseBackend::Postgres)
             .append_query_results([vec![sandbox_row(SandboxPreviewAccess::TempsLogin)]])
+            .append_query_results([vec![user_row()]])
+            .append_query_results([vec![session_row()]])
             .append_query_results([vec![grant_row(host)]])
             .into_connection();
         let audit = Arc::new(RecordingAudit::default());
@@ -1792,6 +1848,35 @@ mod tests {
         .await
         .unwrap_err();
         assert_eq!(status(problem), StatusCode::FORBIDDEN);
+
+        // An ended console session is refused with 401 before minting any grant.
+        let db = sea_orm::MockDatabase::new(sea_orm::DatabaseBackend::Postgres)
+            .append_query_results([vec![sandbox_row(SandboxPreviewAccess::TempsLogin)]])
+            .append_query_results([vec![user_row()]])
+            .append_query_results([Vec::<webcasa_entities::sessions::Model>::new()])
+            .into_connection();
+        let problem = preview_session(
+            state_on(db, None, Arc::new(NoAudit)),
+            user(webcasa_auth::Role::User),
+            "http://ws-0123456789abcdef-3000.localho.st:8055/",
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(status(problem), StatusCode::UNAUTHORIZED);
+
+        // A session context without a persisted session_id is refused with 401.
+        let db = sea_orm::MockDatabase::new(sea_orm::DatabaseBackend::Postgres)
+            .append_query_results([vec![sandbox_row(SandboxPreviewAccess::TempsLogin)]])
+            .into_connection();
+        let unpersisted = webcasa_auth::AuthContext::new_session(user_row(), webcasa_auth::Role::User);
+        let problem = preview_session(
+            state_on(db, None, Arc::new(NoAudit)),
+            unpersisted,
+            "http://ws-0123456789abcdef-3000.localho.st:8055/",
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(status(problem), StatusCode::UNAUTHORIZED);
     }
 
     #[tokio::test]

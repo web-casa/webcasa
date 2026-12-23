@@ -114,6 +114,10 @@ pub async fn clear_mfa_enrollment<C: sea_orm::ConnectionTrait>(
         .exec(conn)
         .await?;
 
+    // Any Temps-login ingress grants minted before MFA was cleared must end
+    // with the sessions that issued them.
+    crate::ingress_grants::revoke_for_user(conn, user_id).await?;
+
     Ok(ClearedMfaEnrollment {
         user,
         sessions_revoked: sessions.rows_affected,
@@ -1508,6 +1512,10 @@ impl UserService {
             .filter(webcasa_entities::sessions::Column::UserId.eq(user_id))
             .exec(&transaction)
             .await?;
+
+        // Removing the second factor lowers the account's authentication
+        // assurance, so revoke live ingress login grants in the same transaction.
+        crate::ingress_grants::revoke_for_user(&transaction, user_id).await?;
         transaction.commit().await?;
 
         Ok(())
@@ -2269,10 +2277,16 @@ mod tests {
         let db = Arc::new(
             MockDatabase::new(DatabaseBackend::Postgres)
                 .append_query_results([vec![enabled], vec![disabled]])
-                .append_exec_results([MockExecResult {
-                    last_insert_id: 0,
-                    rows_affected: 2,
-                }])
+                .append_exec_results([
+                    MockExecResult {
+                        last_insert_id: 0,
+                        rows_affected: 2,
+                    },
+                    MockExecResult {
+                        last_insert_id: 0,
+                        rows_affected: 1,
+                    },
+                ])
                 .into_connection(),
         );
         let service = UserService::new(db.clone(), crate::mfa_guard::test_support::encryption());
@@ -2294,6 +2308,76 @@ mod tests {
             statement.sql.starts_with("UPDATE \"sessions\"")
                 && statement.sql.contains("step_up_expires_at")
         }));
+        assert!(statements.iter().any(|statement| {
+            statement.sql.starts_with("UPDATE \"ingress_login_grants\"")
+                && statement.sql.contains("revoked_at")
+        }));
+    }
+
+    #[tokio::test]
+    async fn clearing_mfa_enrollment_revokes_ingress_grants_and_sessions() {
+        let db = match webcasa_test_utils::TestDatabase::with_migrations().await {
+            Ok(db) => db,
+            Err(error)
+                if webcasa_test_utils::is_container_runtime_unavailable(&error.to_string()) =>
+            {
+                println!("Docker not available, skipping test: {error}");
+                return;
+            }
+            Err(error) => panic!("test database setup failed: {error}"),
+        };
+        let target_user = webcasa_entities::users::ActiveModel {
+            email: Set("clear-mfa@example.test".to_string()),
+            name: Set("Clear MFA".to_string()),
+            email_verified: Set(true),
+            mfa_enabled: Set(true),
+            mfa_secret: Set(Some("encrypted-secret".to_string())),
+            ..Default::default()
+        }
+        .insert(db.db.as_ref())
+        .await
+        .expect("insert target user");
+        let bystander = webcasa_entities::users::ActiveModel {
+            email: Set("bystander-mfa@example.test".to_string()),
+            name: Set("Bystander".to_string()),
+            email_verified: Set(true),
+            ..Default::default()
+        }
+        .insert(db.db.as_ref())
+        .await
+        .expect("insert bystander");
+
+        webcasa_entities::sessions::ActiveModel {
+            user_id: Set(target_user.id),
+            session_token: Set("clear-mfa-session".to_string()),
+            expires_at: Set(Utc::now() + chrono::Duration::hours(1)),
+            mfa_pending: Set(false),
+            ..Default::default()
+        }
+        .insert(db.db.as_ref())
+        .await
+        .expect("insert target session");
+
+        let target_grant =
+            crate::ingress_grants::test_support::live_grant(&db.db, target_user.id).await;
+        let bystander_grant =
+            crate::ingress_grants::test_support::live_grant(&db.db, bystander.id).await;
+
+        let txn = db.db.begin().await.expect("begin");
+        let cleared = clear_mfa_enrollment(&txn, target_user.clone())
+            .await
+            .expect("clear MFA enrollment");
+        txn.commit().await.expect("commit");
+
+        assert_eq!(cleared.sessions_revoked, 1);
+        assert!(
+            crate::ingress_grants::test_support::is_revoked(&db.db, target_grant).await,
+            "clearing MFA enrollment must revoke the user's live ingress grants"
+        );
+        assert!(
+            !crate::ingress_grants::test_support::is_revoked(&db.db, bystander_grant).await,
+            "other users' ingress grants must remain untouched"
+        );
     }
 
     #[tokio::test]

@@ -17,12 +17,13 @@ use std::sync::Arc;
 use chrono::{DateTime, Utc};
 use sea_orm::{
     ActiveModelTrait, ColumnTrait, DatabaseConnection, DbErr, EntityTrait, QueryFilter, QueryOrder,
-    Set, TransactionTrait,
+    QuerySelect, Set, TransactionTrait,
 };
 use webcasa_entities::ingress_access_policies::StoredPolicy;
 use webcasa_entities::ingress_mode::{IngressMode, SandboxPreviewAccess};
 use webcasa_entities::{
     environments, ingress_access_policies, ingress_endpoints, ingress_login_grants, sandboxes,
+    sessions, users,
 };
 use webcasa_workload_ingress::{AccessPolicy, ProductKind};
 use thiserror::Error;
@@ -87,6 +88,20 @@ pub enum IngressError {
         #[source]
         source: DbErr,
     },
+
+    #[error("Console session {session_id} for user {user_id} has ended; sign in again")]
+    SessionEnded { user_id: i32, session_id: i32 },
+}
+
+enum InsertLoginGrantError {
+    SessionEnded,
+    Db(DbErr),
+}
+
+impl From<DbErr> for InsertLoginGrantError {
+    fn from(source: DbErr) -> Self {
+        Self::Db(source)
+    }
 }
 
 /// What a Temps-login grant for a sandbox preview is checked against.
@@ -337,11 +352,14 @@ impl IngressService {
         Ok(settings)
     }
 
-    /// Records a grant for `user_id` to open `host` of the environment.
-    /// `expires_at` is when the last session cookie it can buy expires.
+    /// Records a grant for `user_id` to open `host` of the environment,
+    /// verifying in the same transaction that `session_id` is still an active
+    /// console session for that user. `expires_at` is when the last session
+    /// cookie it can buy expires.
     pub async fn record_login_grant(
         &self,
         user_id: i32,
+        session_id: i32,
         environment_id: i32,
         host: &str,
         permission: &str,
@@ -349,6 +367,7 @@ impl IngressService {
     ) -> Result<IssuedLoginGrant, IngressError> {
         self.insert_login_grant(
             user_id,
+            session_id,
             ProductKind::Environment,
             i64::from(environment_id),
             host,
@@ -356,7 +375,15 @@ impl IngressService {
             expires_at,
         )
         .await
-        .map_err(Self::db_error(environment_id, "login grant insert"))
+        .map_err(|err| match err {
+            InsertLoginGrantError::SessionEnded => IngressError::SessionEnded {
+                user_id,
+                session_id,
+            },
+            InsertLoginGrantError::Db(source) => {
+                Self::db_error(environment_id, "login grant insert")(source)
+            }
+        })
     }
 
     /// A live sandbox whose preview asks for a Temps login, for a login
@@ -417,10 +444,12 @@ impl IngressService {
     }
 
     /// Records a grant for `user_id` to open `host`, a preview host of the
-    /// sandbox.
+    /// sandbox, verifying in the same transaction that `session_id` is still
+    /// an active console session for that user.
     pub async fn record_sandbox_login_grant(
         &self,
         user_id: i32,
+        session_id: i32,
         sandbox_id: i32,
         host: &str,
         permission: &str,
@@ -428,6 +457,7 @@ impl IngressService {
     ) -> Result<IssuedLoginGrant, IngressError> {
         self.insert_login_grant(
             user_id,
+            session_id,
             ProductKind::Sandbox,
             i64::from(sandbox_id),
             host,
@@ -435,22 +465,59 @@ impl IngressService {
             expires_at,
         )
         .await
-        .map_err(|source| IngressError::SandboxDatabase {
-            sandbox_id,
-            operation: "login grant insert",
-            source,
+        .map_err(|err| match err {
+            InsertLoginGrantError::SessionEnded => IngressError::SessionEnded {
+                user_id,
+                session_id,
+            },
+            InsertLoginGrantError::Db(source) => IngressError::SandboxDatabase {
+                sandbox_id,
+                operation: "login grant insert",
+                source,
+            },
         })
     }
 
     async fn insert_login_grant(
         &self,
         user_id: i32,
+        session_id: i32,
         owner_kind: ProductKind,
         owner_id: i64,
         host: &str,
         permission: &str,
         expires_at: DateTime<Utc>,
-    ) -> Result<IssuedLoginGrant, DbErr> {
+    ) -> Result<IssuedLoginGrant, InsertLoginGrantError> {
+        // Lock the user and console session inside the same transaction that
+        // records the grant. If the session ended first (logout, password
+        // reset, MFA change, OIDC provider teardown), the grant is refused
+        // with 401; if the grant commits first, session teardown waits on the
+        // transaction/lock and then revokes it.
+        let txn = self.db.begin().await?;
+        let now = Utc::now();
+
+        let Some(user) = users::Entity::find_by_id(user_id)
+            .lock_exclusive()
+            .one(&txn)
+            .await?
+        else {
+            return Err(InsertLoginGrantError::SessionEnded);
+        };
+        if user.deleted_at.is_some() {
+            return Err(InsertLoginGrantError::SessionEnded);
+        }
+
+        let Some(session) = sessions::Entity::find_by_id(session_id)
+            .lock_exclusive()
+            .one(&txn)
+            .await?
+        else {
+            return Err(InsertLoginGrantError::SessionEnded);
+        };
+        if session.user_id != user_id || session.mfa_pending || session.expires_at <= now {
+            return Err(InsertLoginGrantError::SessionEnded);
+        }
+
         let row = ingress_login_grants::ActiveModel {
             user_id: Set(user_id),
             owner_kind: Set(owner_kind.as_str().to_string()),
@@ -460,8 +527,10 @@ impl IngressService {
             expires_at: Set(expires_at),
             ..Default::default()
         }
-        .insert(self.db.as_ref())
+        .insert(&txn)
         .await?;
+
+        txn.commit().await?;
         Ok(IssuedLoginGrant {
             grant_id: row.id,
             expires_at: row.expires_at,
@@ -771,10 +840,22 @@ mod tests {
             .unwrap();
         assert_eq!(by_id, settings);
 
+        let session = sessions::ActiveModel {
+            user_id: Set(user.id),
+            session_token: Set("live-console-session".to_string()),
+            expires_at: Set(Utc::now() + chrono::Duration::hours(1)),
+            mfa_pending: Set(false),
+            ..Default::default()
+        }
+        .insert(db.as_ref())
+        .await
+        .unwrap();
+
         let expires_at = Utc::now() + chrono::Duration::hours(12);
         let grant = service
             .record_login_grant(
                 user.id,
+                session.id,
                 environment.id,
                 "Shop.Example.Test",
                 ENVIRONMENT_LOGIN_PERMISSION,
@@ -790,6 +871,80 @@ mod tests {
         assert_eq!(row.host, "shop.example.test");
         assert_eq!(row.owner_id, i64::from(environment.id));
         assert_eq!(row.revoked_at, None);
+
+        // Once the console session is gone, recording another grant fails with
+        // SessionEnded and leaves no new row behind.
+        sessions::Entity::delete_by_id(session.id)
+            .exec(db.as_ref())
+            .await
+            .unwrap();
+        let ended = service
+            .record_login_grant(
+                user.id,
+                session.id,
+                environment.id,
+                "Shop.Example.Test",
+                ENVIRONMENT_LOGIN_PERMISSION,
+                expires_at,
+            )
+            .await
+            .unwrap_err();
+        assert!(matches!(
+            ended,
+            IngressError::SessionEnded {
+                user_id,
+                session_id
+            } if user_id == user.id && session_id == session.id
+        ));
+
+        // An expired or mfa_pending session must also be refused.
+        let expired_session = sessions::ActiveModel {
+            user_id: Set(user.id),
+            session_token: Set("expired-console-session".to_string()),
+            expires_at: Set(Utc::now() - chrono::Duration::minutes(5)),
+            mfa_pending: Set(false),
+            ..Default::default()
+        }
+        .insert(db.as_ref())
+        .await
+        .unwrap();
+        assert!(matches!(
+            service
+                .record_login_grant(
+                    user.id,
+                    expired_session.id,
+                    environment.id,
+                    "Shop.Example.Test",
+                    ENVIRONMENT_LOGIN_PERMISSION,
+                    expires_at,
+                )
+                .await,
+            Err(IngressError::SessionEnded { .. })
+        ));
+
+        let mfa_pending_session = sessions::ActiveModel {
+            user_id: Set(user.id),
+            session_token: Set("mfa-pending-session".to_string()),
+            expires_at: Set(Utc::now() + chrono::Duration::minutes(5)),
+            mfa_pending: Set(true),
+            ..Default::default()
+        }
+        .insert(db.as_ref())
+        .await
+        .unwrap();
+        assert!(matches!(
+            service
+                .record_login_grant(
+                    user.id,
+                    mfa_pending_session.id,
+                    environment.id,
+                    "Shop.Example.Test",
+                    ENVIRONMENT_LOGIN_PERMISSION,
+                    expires_at,
+                )
+                .await,
+            Err(IngressError::SessionEnded { .. })
+        ));
 
         let settings = service
             .update_settings(

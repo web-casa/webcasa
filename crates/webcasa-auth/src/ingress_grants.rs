@@ -206,23 +206,37 @@ mod tests {
 
     /// A project with one environment; returns `(project_id, environment_id)`.
     async fn project_with_environment(test_db: &TestDatabase, slug: &str) -> (i32, i32) {
-        let rows = test_db
-            .query_sql(&format!(
-                "WITH p AS (INSERT INTO projects (name, repo_name, repo_owner, directory, \
-                 main_branch, preset, slug, created_at, updated_at) VALUES ('{slug}', '{slug}', \
-                 'owner', '.', 'main', 'dockerfile', '{slug}', NOW(), NOW()) RETURNING id) \
-                 INSERT INTO environments (name, slug, subdomain, host, upstreams, project_id, \
-                 created_at, updated_at) SELECT 'production', 'production', '{slug}', \
-                 '{slug}.example.test', '[]'::json, p.id, NOW(), NOW() FROM p \
-                 RETURNING project_id, id"
-            ))
-            .await
-            .expect("insert project and environment");
-        let row = rows.first().expect("one environment row");
-        (
-            row.try_get("", "project_id").expect("project_id"),
-            row.try_get("", "id").expect("environment id"),
-        )
+        let now = Utc::now();
+        let project = webcasa_entities::projects::ActiveModel {
+            name: Set(slug.to_string()),
+            repo_name: Set(slug.to_string()),
+            repo_owner: Set("owner".to_string()),
+            directory: Set(".".to_string()),
+            main_branch: Set("main".to_string()),
+            preset: Set(webcasa_entities::preset::Preset::Dockerfile),
+            slug: Set(slug.to_string()),
+            created_at: Set(now),
+            updated_at: Set(now),
+            ..Default::default()
+        }
+        .insert(test_db.db.as_ref())
+        .await
+        .expect("insert project");
+        let environment = webcasa_entities::environments::ActiveModel {
+            name: Set("production".to_string()),
+            slug: Set("production".to_string()),
+            subdomain: Set(slug.to_string()),
+            host: Set(format!("{slug}.example.test")),
+            upstreams: Set(webcasa_entities::upstream_config::UpstreamList::default()),
+            project_id: Set(project.id),
+            created_at: Set(now),
+            updated_at: Set(now),
+            ..Default::default()
+        }
+        .insert(test_db.db.as_ref())
+        .await
+        .expect("insert environment");
+        (project.id, environment.id)
     }
 
     async fn revoked(db: &sea_orm::DatabaseConnection, id: i64) -> bool {

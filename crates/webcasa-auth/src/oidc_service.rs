@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2024-2026 Temps Contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::future::Future;
 use std::net::IpAddr;
 use std::pin::Pin;
@@ -19,7 +19,7 @@ use openidconnect::{
     PkceCodeChallenge, PkceCodeVerifier, RedirectUrl, RequestTokenError, Scope, TokenResponse,
 };
 use sea_orm::{
-    ActiveModelTrait, ActiveValue::Set, ColumnTrait, ConnectionTrait, DatabaseBackend,
+    ActiveModelTrait, ActiveValue::Set, ColumnTrait, Condition, ConnectionTrait, DatabaseBackend,
     DatabaseConnection, EntityTrait, PaginatorTrait, QueryFilter, QueryOrder, QuerySelect,
     Statement, TransactionTrait,
 };
@@ -42,6 +42,7 @@ use webcasa_core::EncryptionService;
 use webcasa_entities::oidc_login_states;
 use webcasa_entities::oidc_providers;
 use webcasa_entities::oidc_role_mappings;
+use webcasa_entities::sessions;
 use webcasa_entities::types::RoleType;
 use webcasa_entities::users;
 
@@ -457,7 +458,13 @@ impl OidcService {
         provider_id: i32,
         request: UpdateOidcProviderRequest,
     ) -> Result<oidc_providers::Model, OidcError> {
-        let provider = self.get_provider(provider_id).await?;
+        let txn = self.db.begin().await?;
+        let provider = oidc_providers::Entity::find_by_id(provider_id)
+            .lock_exclusive()
+            .one(&txn)
+            .await?
+            .ok_or(OidcError::ProviderNotFound { provider_id })?;
+
         // ADR-045 §4: the Cloud-managed console-access provider's credentials
         // are rotated by Cloud's own provisioning path
         // (`ConsoleOidcConfig`/`upsert_managed_cloud_provider`), not by an
@@ -469,6 +476,12 @@ impl OidcService {
                 name: provider.name,
             });
         }
+
+        // Decide from the locked provider row whether this PATCH disables a
+        // previously-enabled provider, so a concurrent enable/disable cannot
+        // skip teardown and so the provider update, login-state purge, session
+        // deletion, and ingress-grant revocation commit in one transaction.
+        let disabling = matches!(request.enabled, Some(false)) && provider.enabled;
         let mut active: oidc_providers::ActiveModel = provider.into();
 
         if let Some(name) = request.name {
@@ -479,8 +492,7 @@ impl OidcService {
             // SECURITY: same guard as `create_provider` -- an ordinary
             // provider's issuer must never be edited to shadow the
             // Cloud-managed provider's issuer either.
-            self.assert_issuer_not_shadowing_managed_cloud_provider(&issuer_url)
-                .await?;
+            Self::assert_issuer_not_shadowing_managed_cloud_provider_on(&txn, &issuer_url).await?;
             active.issuer_url = Set(issuer_url);
         }
         if let Some(client_id) = request.client_id {
@@ -506,13 +518,6 @@ impl OidcService {
         if let Some(jit_provisioning) = request.jit_provisioning {
             active.jit_provisioning = Set(jit_provisioning);
         }
-        // Track whether this PATCH is *disabling* a previously-enabled
-        // provider so we can revoke active sessions after the update.
-        // Same reasoning as `delete_provider`: an admin disabling a
-        // provider in an incident expects the SSO-linked users to
-        // lose access right away, not at session-cookie expiry.
-        let was_enabled = matches!(active.enabled, sea_orm::ActiveValue::Unchanged(true));
-        let disabling = matches!(request.enabled, Some(false)) && was_enabled;
         if let Some(enabled) = request.enabled {
             active.enabled = Set(enabled);
         }
@@ -532,59 +537,102 @@ impl OidcService {
             active.trust_idp_email = Set(trust_idp_email);
         }
 
-        let updated = active.update(self.db.as_ref()).await?;
-        self.discovery_cache.lock().await.remove(&provider_id);
+        let updated = active.update(&txn).await?;
 
         if disabling {
-            Self::revoke_sessions_for_provider(self.db.as_ref(), provider_id).await?;
+            Self::purge_provider_login_states(&txn, provider_id).await?;
+            Self::revoke_sessions_for_provider(&txn, provider_id).await?;
         }
+
+        txn.commit().await?;
+        self.discovery_cache.lock().await.remove(&provider_id);
 
         Ok(updated)
     }
 
     /// Delete every active `sessions` row owned by a user linked to
-    /// `provider_id`. Used when a provider is deleted or disabled so
-    /// SSO-linked users lose access immediately rather than at
-    /// session-cookie expiry. Best-effort: a DB failure logs and
-    /// returns the error so the caller can decide whether to surface
-    /// it (we currently propagate it; the surrounding admin handler
-    /// already records the audit row regardless).
+    /// `provider_id` or issued by `provider_id` (`mfa_pending_origin =
+    /// "oidc:<id>"`), and revoke the ingress login grants of every affected
+    /// user in the same transaction.
     ///
-    /// Generic over the connection so provider deletion/revocation can run it
-    /// inside the same transaction that drops the provider row — see
-    /// [`Self::revoke_managed_cloud_provider`] for why the two must commit
-    /// together.
+    /// Uses Sea-ORM typed queries in bounded batches of 500 so memory and SQL
+    /// bind parameters stay bounded on both embedded Turso/SQLite and
+    /// PostgreSQL. Sessions are locked and deleted before grants are revoked
+    /// (matching MFA session sweeps to avoid deadlocks). Unfinished MFA
+    /// challenges (`mfa_pending = true`) never minted an ingress grant, so
+    /// deleting one does not revoke the grants of that user's other sessions.
     async fn revoke_sessions_for_provider<C: ConnectionTrait>(
         conn: &C,
         provider_id: i32,
     ) -> Result<(), OidcError> {
-        // Single-statement: DELETE … WHERE user_id IN (SELECT …).
-        // Sea-ORM has no first-class subquery DELETE; raw SQL is
-        // both safer (one round-trip, one lock) and clearer here.
-        // Parameterised via $1 — no injection surface even though
-        // the input is an i32.
-        let result = conn
-            .execute_raw(Statement::from_sql_and_values(
-                DatabaseBackend::Postgres,
-                "DELETE FROM sessions WHERE user_id IN \
-                 (SELECT id FROM users WHERE oidc_provider_id = $1 AND deleted_at IS NULL) \
-                 OR mfa_pending_origin = $2",
-                vec![provider_id.into(), format!("oidc:{provider_id}").into()],
-            ))
+        const BATCH_SIZE: u64 = 500;
+        let origin = format!("oidc:{provider_id}");
+
+        let linked_user_ids: Vec<i32> = users::Entity::find()
+            .select_only()
+            .column(users::Column::Id)
+            .filter(users::Column::OidcProviderId.eq(provider_id))
+            .filter(users::Column::DeletedAt.is_null())
+            .into_tuple()
+            .all(conn)
             .await?;
 
-        // The Temps-login ingress grants those sessions minted would keep
-        // opening protected environments for up to twelve hours otherwise.
-        // Same user set as the session delete above (pending MFA challenges
-        // never mint a grant, so the `mfa_pending_origin` arm has no
-        // counterpart here).
-        let grants_revoked =
-            crate::ingress_grants::revoke_for_oidc_provider(conn, provider_id).await?;
+        let mut revoked_user_ids: BTreeSet<i32> = linked_user_ids.iter().copied().collect();
+        let mut sessions_revoked: u64 = 0;
+
+        loop {
+            let mut session_filter =
+                Condition::any().add(sessions::Column::MfaPendingOrigin.eq(origin.clone()));
+            if !linked_user_ids.is_empty() {
+                session_filter = session_filter
+                    .add(sessions::Column::UserId.is_in(linked_user_ids.iter().copied()));
+            }
+
+            let batch: Vec<(i32, i32, bool)> = sessions::Entity::find()
+                .select_only()
+                .column(sessions::Column::Id)
+                .column(sessions::Column::UserId)
+                .column(sessions::Column::MfaPending)
+                .filter(session_filter)
+                .order_by_asc(sessions::Column::Id)
+                .limit(BATCH_SIZE)
+                .lock_exclusive()
+                .into_tuple()
+                .all(conn)
+                .await?;
+
+            if batch.is_empty() {
+                break;
+            }
+
+            let mut session_ids = Vec::with_capacity(batch.len());
+            for (session_id, user_id, mfa_pending) in batch {
+                session_ids.push(session_id);
+                // Full sessions retain their issuing provider in
+                // `mfa_pending_origin` even if the user later linked another
+                // provider; unfinished `mfa_pending` rows never minted grants.
+                if !mfa_pending {
+                    revoked_user_ids.insert(user_id);
+                }
+            }
+
+            let deleted = sessions::Entity::delete_many()
+                .filter(sessions::Column::Id.is_in(session_ids))
+                .exec(conn)
+                .await?;
+            sessions_revoked += deleted.rows_affected;
+        }
+
+        let user_ids: Vec<i32> = revoked_user_ids.into_iter().collect();
+        let mut grants_revoked: u64 = 0;
+        for chunk in user_ids.chunks(BATCH_SIZE as usize) {
+            grants_revoked += crate::ingress_grants::revoke_for_users(conn, chunk).await?;
+        }
 
         tracing::info!(
             target: "webcasa_auth::oidc",
             provider_id = provider_id,
-            sessions_revoked = result.rows_affected(),
+            sessions_revoked = sessions_revoked,
             ingress_grants_revoked = grants_revoked,
             "Revoked SSO sessions and ingress login grants for provider"
         );
@@ -785,7 +833,15 @@ impl OidcService {
         &self,
         issuer_url: &str,
     ) -> Result<(), OidcError> {
-        if let Some(managed) = self.managed_cloud_provider().await? {
+        Self::assert_issuer_not_shadowing_managed_cloud_provider_on(self.db.as_ref(), issuer_url)
+            .await
+    }
+
+    async fn assert_issuer_not_shadowing_managed_cloud_provider_on<C: ConnectionTrait>(
+        conn: &C,
+        issuer_url: &str,
+    ) -> Result<(), OidcError> {
+        if let Some(managed) = Self::managed_cloud_provider_on(conn).await? {
             if managed.issuer_url.trim_end_matches('/') == issuer_url.trim_end_matches('/') {
                 return Err(OidcError::IssuerMatchesManagedCloudProvider {
                     issuer_url: issuer_url.to_string(),
@@ -3053,6 +3109,140 @@ mod tests {
             "every session belonging to a user linked through the revoked managed provider \
              must be invalidated"
         );
+    }
+
+    #[tokio::test]
+    async fn disabling_a_provider_revokes_relinked_session_grants_without_revoking_unfinished_mfa() {
+        let Some((db, service)) = test_oidc_service().await else {
+            return;
+        };
+
+        let provider = oidc_providers::ActiveModel {
+            name: Set("Corp SSO".to_string()),
+            issuer_url: Set("https://idp.example.test".to_string()),
+            client_id: Set("client-1".to_string()),
+            client_secret_encrypted: Set("encrypted".to_string()),
+            scopes: Set("openid email profile".to_string()),
+            enabled: Set(true),
+            jit_provisioning: Set(true),
+            managed_by_cloud: Set(false),
+            template: Set("custom".to_string()),
+            group_claim: Set("groups".to_string()),
+            role_claim: Set("roles".to_string()),
+            default_role: Set("user".to_string()),
+            trust_idp_email: Set(false),
+            ..Default::default()
+        }
+        .insert(db.db.as_ref())
+        .await
+        .expect("insert provider");
+
+        // User 1: signed in via `provider`, later unlinked/relinked elsewhere,
+        // so `users.oidc_provider_id` is None, while their full session keeps
+        // `mfa_pending_origin = "oidc:<provider.id>"` and `mfa_pending = false`.
+        let relinked = users::ActiveModel {
+            name: Set("Relinked User".to_string()),
+            email: Set("relinked@example.test".to_string()),
+            email_verified: Set(true),
+            oidc_provider_id: Set(None),
+            ..Default::default()
+        }
+        .insert(db.db.as_ref())
+        .await
+        .expect("insert relinked user");
+
+        sessions::ActiveModel {
+            user_id: Set(relinked.id),
+            session_token: Set("session-of-relinked".to_string()),
+            expires_at: Set(Utc::now() + ChronoDuration::hours(1)),
+            mfa_pending: Set(false),
+            mfa_pending_origin: Set(Some(format!("oidc:{}", provider.id))),
+            ..Default::default()
+        }
+        .insert(db.db.as_ref())
+        .await
+        .expect("insert relinked full session");
+        let relinked_grant =
+            crate::ingress_grants::test_support::live_grant(&db.db, relinked.id).await;
+
+        // User 2: unrelated local user with a live session + grant, plus an
+        // unfinished `mfa_pending = true` login attempt via `provider`.
+        let unrelated = users::ActiveModel {
+            name: Set("Unrelated User".to_string()),
+            email: Set("unrelated@example.test".to_string()),
+            email_verified: Set(true),
+            oidc_provider_id: Set(None),
+            ..Default::default()
+        }
+        .insert(db.db.as_ref())
+        .await
+        .expect("insert unrelated user");
+
+        sessions::ActiveModel {
+            user_id: Set(unrelated.id),
+            session_token: Set("session-of-unrelated".to_string()),
+            expires_at: Set(Utc::now() + ChronoDuration::hours(1)),
+            mfa_pending: Set(false),
+            mfa_pending_origin: Set(None),
+            ..Default::default()
+        }
+        .insert(db.db.as_ref())
+        .await
+        .expect("insert unrelated full session");
+        sessions::ActiveModel {
+            user_id: Set(unrelated.id),
+            session_token: Set("unfinished-mfa".to_string()),
+            expires_at: Set(Utc::now() + ChronoDuration::minutes(5)),
+            mfa_pending: Set(true),
+            mfa_pending_origin: Set(Some(format!("oidc:{}", provider.id))),
+            ..Default::default()
+        }
+        .insert(db.db.as_ref())
+        .await
+        .expect("insert unfinished mfa session");
+        let unrelated_grant =
+            crate::ingress_grants::test_support::live_grant(&db.db, unrelated.id).await;
+
+        let updated = service
+            .update_provider(
+                provider.id,
+                UpdateOidcProviderRequest {
+                    name: None,
+                    issuer_url: None,
+                    client_id: None,
+                    client_secret: None,
+                    scopes: None,
+                    jit_provisioning: None,
+                    enabled: Some(false),
+                    template: None,
+                    group_claim: None,
+                    role_claim: None,
+                    default_role: None,
+                    trust_idp_email: None,
+                },
+            )
+            .await
+            .expect("disabling provider must succeed");
+        assert!(!updated.enabled);
+
+        assert!(
+            crate::ingress_grants::test_support::is_revoked(&db.db, relinked_grant).await,
+            "grant of a user with a full session issued by the disabled provider must be revoked"
+        );
+        assert!(
+            !crate::ingress_grants::test_support::is_revoked(&db.db, unrelated_grant).await,
+            "deleting an unfinished mfa_pending row must not revoke grants of unrelated sessions"
+        );
+
+        let left: Vec<String> = sessions::Entity::find()
+            .order_by_asc(sessions::Column::Id)
+            .all(db.db.as_ref())
+            .await
+            .expect("list remaining sessions")
+            .into_iter()
+            .map(|s| s.session_token)
+            .collect();
+        assert_eq!(left, vec!["session-of-unrelated".to_string()]);
     }
 
     #[tokio::test]
