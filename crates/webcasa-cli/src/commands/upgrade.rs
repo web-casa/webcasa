@@ -1213,7 +1213,7 @@ fn ensure_implicit_upgrade_is_not_downgrade(
 ) -> anyhow::Result<()> {
     if requested_version.is_none() && is_older_version(candidate, current) {
         anyhow::bail!(
-            "Refusing to downgrade temps from {} to {} selected by the '{}' channel. \
+            "Refusing to downgrade webcasa from {} to {} selected by the '{}' channel. \
              Choose a channel that contains a newer release (for example `--channel beta`) \
              or explicitly authorize the rollback with `--version {}`.",
             current,
@@ -5106,7 +5106,7 @@ mod tests {
             "v0.0.8",
         )
         .expect_err("implicit stable selection must not downgrade a beta host");
-        assert!(error.to_string().contains("Refusing to downgrade"));
+        assert!(error.to_string().contains("Refusing to downgrade webcasa"));
         assert!(error.to_string().contains("--channel beta"));
 
         assert!(ensure_implicit_upgrade_is_not_downgrade(
