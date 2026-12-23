@@ -136,12 +136,13 @@ impl GuardState {
 /// Build the verifier with the exact parameters used at enrolment
 /// (`generate_mfa_setup_candidate`): SHA1, 6 digits, skew 1, 30 s step.
 pub(crate) fn build_totp(user_id: i32, secret: &str) -> Result<Totp, MfaGuardError> {
-    let decoded = base32::decode(base32::Alphabet::Rfc4648 { padding: true }, secret).ok_or(
-        MfaGuardError::InvalidSecret {
+    let decoded = base32::RFC4648
+        .with_ignore_case()
+        .decode(secret)
+        .map_err(|err| MfaGuardError::InvalidSecret {
             user_id,
-            reason: "stored secret is not valid base32".to_string(),
-        },
-    )?;
+            reason: format!("stored secret is not valid base32: {err}"),
+        })?;
     Builder::new()
         .with_algorithm(Algorithm::SHA1)
         .with_digits(6)
@@ -610,7 +611,7 @@ pub(crate) mod test_support {
     pub(crate) fn new_secret() -> String {
         use rand::RngExt;
         let bytes: Vec<u8> = (0..20).map(|_| rand::rng().random::<u8>()).collect();
-        base32::encode(base32::Alphabet::Rfc4648 { padding: true }, &bytes)
+        base32::RFC4648.encode(&bytes)
     }
 }
 
