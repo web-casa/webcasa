@@ -1,0 +1,148 @@
+---
+title: "托管 WodenBase 1.1.3（MySQL 协议、强制 TLS、原生 S3 备份与可选 REST/MCP）"
+description: 在 Web.Casa 2.0 中一键部署多架构 WodenBase 1.1.3：8738 端口兼容 MySQL 8.0 客户端与驱动，内置强制 STARTTLS 网关、四账号最小权限隔离、原生 wodenbase-backup S3 备份与可选回环 8739 HTTPS REST SQL / 只读 MCP。
+sidebar:
+  order: 4
+---
+
+import {
+  Aside,
+  Card,
+  CardGrid,
+  LinkCard,
+  Steps,
+  TabItem,
+  Tabs,
+} from '@astrojs/starlight/components';
+
+**WodenBase**（上游开源项目 [yzsind/wodenbase](https://github.com/yzsind/wodenbase)，Apache-2.0）是一款使用 Rust 编写的数据库引擎，在 `8738` 端口原生兼容 **MySQL 8.0 线协议**，并支持按需在 `8739` 端口开启 HTTPS **REST SQL / MCP** 服务。Web.Casa 2.0 提供一等托管支持（多架构镜像 `ghcr.io/web-casa/wodenbase:1.1.3`，支持 `linux/amd64` 与 `linux/arm64`），开箱集成自动内存水位限制、四账号最小权限隔离、公网强制 STARTTLS 与原生 `wodenbase-backup` S3 备份恢复。
+
+<Aside type="note" title="版本发布与拓扑适用范围">
+  - **版本状态**：WodenBase 1.1.3 全栈能力已合入 `v2` 分支，将随 `v2.0.0-rc.10` 之后的下一版 `v2.0.0-rc` 正式发布。
+  - **拓扑范围**：公网强制 STARTTLS 网关与原生 `wodenbase-backup` S3 备份当前适用于**控制面本机单实例**（需开启本地工作负载）。
+</Aside>
+
+---
+
+## 一、运行时安全隔离：三独立非 root 卷与四隔离账号
+
+Web.Casa 以非 root `10001:10001` 运行 WodenBase，并通过三组独立命名卷与四个最小权限账号彻底隔离运行、只读查询、MCP 与监控边界：
+
+### 三个独立命名卷
+
+| 命名卷规则 | 容器内挂载路径 | 用途说明 |
+| :--- | :--- | :--- |
+| `wodenbase_data_<名称>` | `/var/lib/wodenbase` | 核心数据目录，容器重启与升级全程持久化保留 |
+| `wodenbase_backup_<名称>` | `/var/lib/wodenbase-backup` | 原生 `wodenbase-backup` 专用暂存卷（绝不写入宿主机 `/tmp`） |
+| `wodenbase_tls_<名称>` | `/etc/wodenbase/tls:ro` | 只读挂载托管 TLS 证书与私钥，同时服务 `8738` STARTTLS 与可选 `8739` HTTPS |
+
+### 四个独立最小权限账号
+
+| 账号 | 权限范围 | 用途说明 |
+| :--- | :--- | :--- |
+| `<username>@%`（默认 `app`） | 仅目标业务库读写 | 初始化时创建，用于关联应用直连、标准 `mysql` 客户端连接及可选 `webcasa-rest` API Key |
+| `wc_ro@%` | 仅目标库 `SELECT` | 首次只读查询时由 `ReadonlyQueryService` 按需创建（只读事务 + 5 秒 `KILL QUERY` + 200 行熔断） |
+| `wc_mcp@%` | 仅目标库 `SELECT` | 初始化时创建，独占可选 `8739` 端口 `webcasa-mcp` 密钥（绝不混入业务应用环境变量） |
+| `wc_metrics@%` | 仅状态采集 | 初始化时创建，负责隔离采集 MySQL 族连接与运行指标 |
+
+`root@localhost` 严格限制在容器内部回环使用，绝不向外部或业务应用暴露。
+
+### 自动内存水位与并发守卫
+
+Web.Casa 自动计算并校验 `0 < WB_MEMORY_TARGET <= WB_MEMORY_LIMIT <= 容器内存上限`：
+
+- **`WB_MEMORY_TARGET`**：默认 `256` MiB（受 `WB_MEMORY_LIMIT` 钳制）
+- **`WB_MEMORY_LIMIT`**：默认 `512` MiB（受容器 `resources.memory_mb` 钳制）
+- **`WB_TOKIO_WORKERS`**：未设 CPU 配额时默认 `2`，配置容器 CPU 配额后按 `ceil(nano_cpus / 1e9)` 钳制于 `1–8`
+- **`WB_DEFAULT_AUTH_PLUGIN`**：默认配置 `mysql_native_password`，兼容各类 MySQL/MariaDB 驱动与客户端
+
+保留内部环境变量（`WB_ROOT_PASSWORD`、`WB_REST_ENCRYPT_KEY`、`WB_DATA_DIR`、`WB_PORT`、`WB_HOST`、`WB_SSL_*`、`WB_REQUIRE_SECURE_TRANSPORT`、`WB_REST_*`、`WB_MCP_*`）禁止被用户自定义 `env` 覆盖。
+
+---
+
+## 二、使用标准 MySQL 客户端与关联项目接入
+
+8738 主端口完全兼容 MySQL 8.0 协议，可直接使用 `mysql` / `mariadb` CLI、DataGrip、DBeaver、TablePlus 及 Prisma / Drizzle / PyMySQL / Go MySQL 等主流驱动连接。
+
+<Tabs>
+  <TabItem label="公网强制 STARTTLS（mysql CLI）">
+    ```bash
+    # 连接域名须匹配网关 TLS 证书中的 SAN
+    mysql \
+      --host=wb-prod.example.com \
+      --port=28738 \
+      --user=app \
+      --password \
+      --ssl-mode=VERIFY_IDENTITY \
+      --ssl-ca=./webcasa-ca.pem \
+      app
+    ```
+  </TabItem>
+  <TabItem label="关联项目自动注入环境变量">
+    ```bash
+    # 在私有 Docker 网桥上自动注入给关联业务容器
+    DATABASE_URL="mysql://app:<PW>@wodenbase-main:8738/app"
+    WODENBASE_URL="mysql://app:<PW>@wodenbase-main:8738/app"
+    WODENBASE_HOST="wodenbase-main"
+    WODENBASE_PORT="8738"
+    MYSQL_HOST="wodenbase-main"
+    MYSQL_PORT="8738"
+    MYSQL_URL="mysql://app:<PW>@wodenbase-main:8738/app"
+    ```
+  </TabItem>
+</Tabs>
+
+---
+
+## 三、可选 HTTPS REST SQL 与只读 MCP（8739 端口）
+
+`enable_rest`（`POST /api/v1/sql`）与 `enable_mcp`（`POST /mcp`）默认均为**关闭状态**，且**前提是已启用托管 Server TLS（`WB_REST_TLS_MODE=required`）**——未配置托管 TLS 证书材料时，容器创建会明确拒绝启用。启用 Server TLS 后按需开启：
+
+1. 容器内 HTTPS 监听 `0.0.0.0:8739` 以便同网桥的私有业务容器直连并复用托管 TLS 证书；宿主机端口映射**严格绑定 `127.0.0.1:<rest_port>`**（优先分配 `8739`，若端口已占用会自动分配其他可用端口，可在控制台查看实际映射的 `rest_port`，绝不发布到公网 `0.0.0.0`）。
+2. 首次创建自动生成 32 字节 `WB_REST_ENCRYPT_KEY`（`hex:<64位十六进制>`）并加密持久落库，确保容器重建或升级后已签发的 API Key 不会失效。
+3. **严格的密钥边界**：
+   - 仅当 `enable_rest = true` 时，才向关联业务容器注入 `WODENBASE_REST_URL` 与 `WODENBASE_REST_API_KEY`（绑定应用读写账号）；
+   - `WODENBASE_MCP_API_KEY`（硬锁只读 `wc_mcp`）、`WB_ROOT_PASSWORD` 与 `WB_REST_ENCRYPT_KEY` **永远不会**注入到业务应用容器中。
+
+```bash
+# 通过宿主机回环映射端口调用 HTTPS REST SQL（端口以控制台分配的 rest_port 为准）
+REST_PORT="${WODENBASE_REST_PORT:-8739}"
+curl -fsS --cacert ./webcasa-ca.pem \
+  -H "Authorization: Bearer $WODENBASE_REST_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"sql":"SELECT 1 AS ok"}' \
+  "https://127.0.0.1:${REST_PORT}/api/v1/sql"
+```
+
+---
+
+## 四、原生 `wodenbase-backup` S3 备份与向导式恢复
+
+控制面本机单实例 WodenBase 通过专用 `wodenbase_native` 备份引擎（`crates/webcasa-backup/src/engines/wodenbase_native.rs`）完成定时备份与安全恢复：
+
+<Steps>
+1. **原生仓库与未压缩 bundle 暂存**：在容器内执行在线 `BACKUP DATABASE`，于独立命名卷 `/var/lib/wodenbase-backup` 创建原生备份仓库并导出**未压缩** bundle。
+2. **流式 gzip 分片直传 S3 / R2**：读取暂存 bundle 时边流式 gzip 压缩为 `*.wodenbase.bundle.gz` 边分片上传至四步预检验证的 AWS S3、Cloudflare R2、MinIO 或 B2；S3 凭据在 Web.Casa 中使用 AES-256-GCM 静态加密，归档文件建议在存储桶侧开启 SSE 加密。
+3. **恢复计划预览与执行期校验**：Restore Plan 先列出将执行的恢复步骤供管理员确认；进入正式恢复执行流程时，系统实时校验远端归档完整性、本地磁盘余量以及 `WB_REST_ENCRYPT_KEY` 的不可逆 SHA-256 指纹一致性（元数据永不留存明文密钥），并可搭配 `Protect` 快照锁定防误删。
+</Steps>
+
+<Aside type="caution" title="小磁盘主机备份卷请预留约 2 倍数据集余量">
+  原生备份仓库与导出的未压缩 bundle 会在流式上传和清理前同时暂存在 `/var/lib/wodenbase-backup`，请在轻量 VPS 上为该备份卷预留**约 2 倍 WodenBase 数据集规模**的可用磁盘空间。
+</Aside>
+
+---
+
+## 延伸阅读
+
+<CardGrid>
+  <LinkCard
+    title="WodenBase 专题介绍页"
+    description="交互式体验 4 种接入姿势、四账号三卷架构图解与 MySQL / PostgreSQL 选型对比。"
+    href="/zh/dbaas/wodenbase/"
+  />
+  <LinkCard
+    title="自托管 DBaaS（全 7 引擎配置指南）"
+    description="查看公网强制 TLS 网关、PgDog 连接池、灰云域名与 AI 只读 SQL 的完整手册。"
+    href="/zh/docs/databases/public-dbaas-and-branching/"
+  />
+</CardGrid>

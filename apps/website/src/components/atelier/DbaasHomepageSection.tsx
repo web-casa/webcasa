@@ -92,28 +92,28 @@ export function DbaasHomepageSection({ locale }: { locale: Locale }) {
           bg: '#E0F4E9',
           accent: '#0E8754',
           title: '强制 TLS + 灰云域名',
-          desc: '空 CIDR 白名单默认拒连，一键绑定 DNS-Only 并自动续签 SAN 证书',
+          desc: '空 CIDR 白名单默认拒连，一键绑定 DNS-Only 并续签 SAN 证书',
         },
         {
           icon: 'bolt',
           bg: '#E6EBFF',
           accent: '#2A43CF',
-          title: 'PgDog 连接池 + PostgREST',
-          desc: '128 MiB 隔离连接池签发 Pooled/Direct，443 复用 Edge HTTP SQL',
+          title: 'PgDog + PostgREST',
+          desc: '128 MiB 隔离连接池签发双连接串，443 复用 Edge HTTP SQL',
         },
         {
           icon: 'history',
           bg: '#FFEBDD',
           accent: '#C2500A',
-          title: '流式分支 + TTL 自动回收',
-          desc: 'PG / MariaDB 容器间流式克隆，15 分钟至 30 天到期自动清理',
+          title: '流式分支 + TTL 回收',
+          desc: 'PG / MariaDB 容器间流式克隆，15 分钟至 30 天自动清理',
         },
         {
           icon: 'mcp',
           bg: '#FFE9F0',
           accent: '#D6336C',
-          title: '引擎层只读 SQL + S3 备份',
-          desc: '最小权限只读角色 + 5s 超时，全 7 引擎覆盖四步预检 S3 备份',
+          title: '只读 SQL + S3 备份',
+          desc: '引擎级最小权限只读角色，全 7 引擎支持预检 S3/R2 备份',
         },
       ]
     : [
@@ -121,29 +121,29 @@ export function DbaasHomepageSection({ locale }: { locale: Locale }) {
           icon: 'shieldCheck',
           bg: '#E0F4E9',
           accent: '#0E8754',
-          title: 'Mandatory TLS + DNS-Only',
-          desc: 'Fail-closed CIDR allowlists with one-click grey-cloud SAN certificates',
+          title: 'Mandatory TLS + DNS',
+          desc: 'Fail-closed CIDR allowlists with grey-cloud SAN certificates',
         },
         {
           icon: 'bolt',
           bg: '#E6EBFF',
           accent: '#2A43CF',
-          title: 'PgDog Pooler + PostgREST',
-          desc: '128 MiB Pooled/Direct URIs plus Edge HTTP SQL over existing port 443',
+          title: 'PgDog + PostgREST',
+          desc: '128 MiB Pooled/Direct URIs plus Edge HTTP SQL over port 443',
         },
         {
           icon: 'history',
           bg: '#FFEBDD',
           accent: '#C2500A',
-          title: 'Streaming TTL Branches',
-          desc: 'Container-to-container PG & MariaDB clones auto-reaped after 15m–30d',
+          title: 'Streaming Branches',
+          desc: 'Container-to-container PG & MariaDB clones reaped in 15m–30d',
         },
         {
           icon: 'mcp',
           bg: '#FFE9F0',
           accent: '#D6336C',
-          title: 'Engine RO SQL + S3 Backups',
-          desc: 'Engine-enforced read-only roles plus preflighted S3/R2 backups on all 7',
+          title: 'RO SQL + S3 Backups',
+          desc: 'Engine-enforced read-only roles & preflighted S3 backups on all 7',
         },
       ];
 
@@ -192,7 +192,7 @@ export function DbaasHomepageSection({ locale }: { locale: Locale }) {
         {/* Section Header */}
         <div className="flex flex-col justify-between gap-6 lg:flex-row lg:items-end">
           <div className="max-w-[740px]">
-            <span className="inline-flex items-center gap-2 rounded-full border border-[#0E8754]/20 bg-[#E0F4E9] px-3 py-1 font-mono text-[12px] font-semibold text-[#0B6E44]">
+            <span className="inline-flex items-center gap-2 rounded-full border border-[#0E8754]/20 bg-[#E0F4E9] px-3.5 py-1 font-mono text-[13px] font-semibold text-[#0B6E44]">
               <SolarIcon name="database" size={14} />
               <span>{isZh ? '自托管 DBaaS · 7 大数据库引擎' : 'SELF-HOSTED DBAAS · 7 ENGINES'}</span>
             </span>
@@ -204,24 +204,24 @@ export function DbaasHomepageSection({ locale }: { locale: Locale }) {
                 ? '自有服务器上的零信任自托管 DBaaS'
                 : 'Zero-trust self-hosted DBaaS on your own server'}
             </h2>
-            <p className="mt-3.5 max-w-[60ch] text-[16px] leading-[1.68] text-[#454B59]">
+            <p className="mt-3.5 max-w-[58ch] text-[16.5px] leading-[1.68] text-[#454B59]">
               {isZh
-                ? '把前端部署在 Vercel、Cloudflare Workers 或多台 VPS，却不想为按量数据库买单？在 2 GB 主机上就能跑起强制 TLS、PgDog 连接池、TTL 分支克隆与全 7 引擎 S3 定时备份（凭据 AES-256-GCM 静态加密）。'
-                : 'Running apps on Vercel, Cloudflare Workers, or your own fleet without per-GB managed DB bills? Get mandatory public TLS, PgDog pooling, TTL branching, and S3 backups (with AES-256-GCM encrypted credentials) across 7 engines — even on a 2 GB VPS.'}
+                ? '前端跑在 Vercel、Cloudflare Workers 或多台 VPS，却不想为按量数据库买单？一台 2 GB+ 主机即可运行强制 TLS、PgDog 连接池、TTL 分支克隆与全 7 引擎 S3 备份。'
+                : 'Running apps on Vercel, Cloudflare Workers, or your own fleet? Get mandatory public TLS, PgDog pooling, TTL branching, and S3 backups across 7 engines — even on a 2 GB VPS.'}
             </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5">
             <a
               href={`/${locale}/dbaas/`}
-              className="inline-flex items-center gap-2 whitespace-nowrap rounded-[10px] bg-[#15171C] px-5 py-3 text-[14px] font-medium text-white shadow-[0_8px_20px_rgba(21,23,28,0.12)] transition-all hover:-translate-y-0.5 hover:bg-[#252932]"
+              className="inline-flex items-center gap-2 whitespace-nowrap rounded-[10px] bg-[#15171C] px-5 py-3 text-[14.5px] font-medium text-white shadow-[0_8px_20px_rgba(21,23,28,0.12)] transition-all hover:-translate-y-0.5 hover:bg-[#252932]"
             >
               <span>{isZh ? '探索 DBaaS 完整架构' : 'Explore Self-Hosted DBaaS'}</span>
               <SolarIcon name="arrowRight" size={16} className="text-[#8EA2FF]" />
             </a>
             <a
               href={`/${locale}/docs/databases/public-dbaas-and-branching/`}
-              className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-[10px] border border-[#15171C]/14 bg-white px-4 py-3 text-[14px] font-medium text-[#15171C] transition-colors hover:border-[#15171C]/30 hover:bg-[#FAFBFD]"
+              className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-[10px] border border-[#15171C]/14 bg-white px-4 py-3 text-[14.5px] font-medium text-[#15171C] transition-colors hover:border-[#15171C]/30 hover:bg-[#FAFBFD]"
             >
               <span>{isZh ? '阅读 DBaaS 文档' : 'DBaaS Docs'}</span>
               <SolarIcon name="arrowUpRight" size={14} className="text-[#525866]" />
@@ -232,7 +232,7 @@ export function DbaasHomepageSection({ locale }: { locale: Locale }) {
         {/* Interactive 7-Engine Explorer Card */}
         <div className="mt-10 overflow-hidden rounded-[24px] border border-[#15171C]/[0.08] bg-white shadow-[0_20px_54px_rgba(21,23,28,0.05)]">
           {/* 7-Engine Tab Bar */}
-          <div className="border-b border-[#15171C]/[0.07] bg-[#FAFBFD] px-4 py-3 sm:px-6">
+          <div className="border-b border-[#15171C]/[0.07] bg-[#FAFBFD] px-4 py-3.5 sm:px-6">
             <div
               role="tablist"
               aria-orientation="horizontal"
@@ -255,7 +255,7 @@ export function DbaasHomepageSection({ locale }: { locale: Locale }) {
                     aria-controls={selected ? HOME_TABPANEL_ID : undefined}
                     onClick={() => selectEngine(item.id)}
                     onKeyDown={(e) => handleTabKeyDown(e, idx)}
-                    className={`inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-[11px] border px-3.5 py-2 text-[13.5px] font-medium transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3B5BFD] ${
+                    className={`inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-[11px] border px-3.5 py-2 text-[14px] font-medium transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3B5BFD] ${
                       selected
                         ? 'border-[#15171C] bg-[#15171C] text-white shadow-[0_6px_16px_rgba(21,23,28,0.14)]'
                         : 'border-[#15171C]/10 bg-white text-[#454B59] hover:border-[#15171C]/25 hover:text-[#15171C]'
@@ -282,109 +282,108 @@ export function DbaasHomepageSection({ locale }: { locale: Locale }) {
             role="tabpanel"
             id={HOME_TABPANEL_ID}
             aria-labelledby={`home-dbaas-tab-${engine.id}`}
-            className="grid grid-cols-1 gap-8 p-6 sm:p-8 lg:grid-cols-12"
+            className="grid grid-cols-1 items-start gap-8 p-6 sm:p-8 lg:grid-cols-12"
           >
             {/* Left Info Column */}
-            <div className="flex flex-col justify-between lg:col-span-6">
-              <div>
-                <div className="flex flex-wrap items-center gap-2.5">
-                  <div className="flex h-10 w-10 items-center justify-center rounded-[12px] border border-[#15171C]/10 bg-[#F7F8FA] p-2">
-                    <img src={engine.iconSrc} alt={engine.name} width={24} height={24} className="h-6 w-6 object-contain" />
-                  </div>
-                  <div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <h3 className="text-[20px] font-semibold tracking-[-0.02em] text-[#15171C]">
-                        {engine.name}
-                      </h3>
-                      <span className="rounded-full bg-[#ECEEF4] px-2.5 py-0.5 font-mono text-[12px] font-medium text-[#3A3F4B]">
-                        {engine.defaultVersion[locale]}
-                      </span>
-                      <span className="rounded-full border border-[#15171C]/10 px-2.5 py-0.5 font-mono text-[12px] text-[#525866]">
-                        :{engine.ports}
-                      </span>
-                    </div>
-                    <p className="mt-0.5 text-[13px] text-[#525866]">{engine.category[locale]}</p>
-                  </div>
+            <div className="lg:col-span-6">
+              <div className="flex flex-wrap items-center gap-3">
+                <div className="flex h-11 w-11 items-center justify-center rounded-[12px] border border-[#15171C]/10 bg-[#F7F8FA] p-2">
+                  <img src={engine.iconSrc} alt={engine.name} width={26} height={26} className="h-[26px] w-[26px] object-contain" />
                 </div>
-
-                <p className="mt-4 text-[14.5px] leading-[1.68] text-[#454B59]">
-                  {engine.tagline[locale]}
-                </p>
-
-                {/* Honest Per-Engine Capability Chips (explicit text/icon badges, not color-only dots) */}
-                <div className="mt-5 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                  {capabilityStatusRows.map((row) => (
-                    <div
-                      key={row.label}
-                      className="rounded-[12px] border border-[#15171C]/[0.07] bg-[#F7F8FA] px-3.5 py-2.5"
-                    >
-                      <div className="flex items-center justify-between gap-2 text-[12px] text-[#454B59]">
-                        <span>{row.label}</span>
-                        {row.enabled ? (
-                          <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[#E0F4E9] px-2 py-0.5 text-[11px] font-semibold text-[#0B6E44]">
-                            <SolarIcon name="check" size={11} />
-                            <span>{isZh ? '支持' : 'Supported'}</span>
-                          </span>
-                        ) : (
-                          <span className="inline-flex shrink-0 items-center rounded-full bg-[#ECEEF4] px-2 py-0.5 text-[11px] font-medium text-[#3A3F4B]">
-                            {isZh ? '不适用' : 'N/A'}
-                          </span>
-                        )}
-                      </div>
-                      <div className="mt-1.5 text-[13px] font-semibold text-[#15171C]">
-                        {row.value}
-                      </div>
-                    </div>
-                  ))}
+                <div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h3 className="text-[21px] font-semibold tracking-[-0.02em] text-[#15171C]">
+                      {engine.name}
+                    </h3>
+                    <span className="rounded-full bg-[#ECEEF4] px-2.5 py-0.5 font-mono text-[12.5px] font-medium text-[#3A3F4B]">
+                      {engine.defaultVersion[locale]}
+                    </span>
+                    <span className="rounded-full border border-[#15171C]/10 px-2.5 py-0.5 font-mono text-[12.5px] text-[#525866]">
+                      :{engine.ports}
+                    </span>
+                  </div>
+                  <p className="mt-0.5 text-[13.5px] text-[#525866]">{engine.category[locale]}</p>
                 </div>
+              </div>
 
-                <ul className="mt-5 space-y-2 text-[13.5px] leading-[1.6] text-[#454B59]">
-                  {engine.highlights[locale].map((line) => (
-                    <li key={line} className="flex items-start gap-2">
-                      <SolarIcon name="check" size={16} className="mt-0.5 shrink-0 text-[#0E8754]" />
-                      <span>{line}</span>
-                    </li>
-                  ))}
-                </ul>
+              <p className="mt-4 text-[15px] leading-[1.68] text-[#454B59]">
+                {engine.tagline[locale]}
+              </p>
+
+              {/* Honest Per-Engine Capability Chips */}
+              <div className="mt-5 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                {capabilityStatusRows.map((row) => (
+                  <div
+                    key={row.label}
+                    className="rounded-[12px] border border-[#15171C]/[0.07] bg-[#F7F8FA] px-3.5 py-3"
+                  >
+                    <div className="flex items-center justify-between gap-2 text-[12.5px] text-[#454B59]">
+                      <span>{row.label}</span>
+                      {row.enabled ? (
+                        <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[#E0F4E9] px-2 py-0.5 text-[11.5px] font-semibold text-[#0B6E44]">
+                          <SolarIcon name="check" size={11} />
+                          <span>{isZh ? '支持' : 'Supported'}</span>
+                        </span>
+                      ) : (
+                        <span className="inline-flex shrink-0 items-center rounded-full bg-[#ECEEF4] px-2 py-0.5 text-[11.5px] font-medium text-[#3A3F4B]">
+                          {isZh ? '不适用' : 'N/A'}
+                        </span>
+                      )}
+                    </div>
+                    <div className="mt-1.5 text-[14px] font-semibold text-[#15171C]">
+                      {row.value}
+                    </div>
+                  </div>
+                ))}
               </div>
             </div>
 
             {/* Right Terminal Snippet Column */}
-            <div className="flex flex-col justify-between lg:col-span-6">
-              <div className="flex h-full flex-col overflow-hidden rounded-[18px] border border-[#15171C]/12 bg-[#15171C] text-white shadow-[0_18px_40px_rgba(21,23,28,0.16)]">
+            <div className="lg:col-span-6">
+              <div className="flex flex-col overflow-hidden rounded-[18px] border border-[#15171C]/12 bg-[#15171C] text-white shadow-[0_18px_40px_rgba(21,23,28,0.16)]">
                 <div className="flex items-center justify-between gap-3 border-b border-white/10 bg-white/[0.04] px-4 py-3">
                   <div className="flex min-w-0 items-center gap-2">
                     <SolarIcon name="terminal" size={15} className="shrink-0 text-[#8EA2FF]" />
-                    <span className="truncate font-mono text-[12px] text-zinc-200">
+                    <span className="truncate font-mono text-[12.5px] text-zinc-200">
                       {engine.codeTitle[locale]}
                     </span>
                   </div>
                   <button
                     type="button"
                     onClick={handleCopy}
-                    className="inline-flex shrink-0 items-center gap-1.5 rounded-[8px] border border-white/15 bg-white/10 px-2.5 py-1 text-[12px] font-medium text-white transition-colors hover:bg-white/20"
+                    className="inline-flex shrink-0 items-center gap-1.5 rounded-[8px] border border-white/15 bg-white/10 px-2.5 py-1 text-[12.5px] font-medium text-white transition-colors hover:bg-white/20"
                   >
                     <SolarIcon name={isCopied ? 'check' : 'copy'} size={13} />
-                    <span>{isCopied ? (isZh ? '已复制' : 'Copied') : isZh ? '复制' : 'Copy'}</span>
+                    <span aria-live="polite">
+                      {isCopied ? (isZh ? '已复制' : 'Copied') : isZh ? '复制' : 'Copy'}
+                    </span>
                   </button>
                 </div>
 
-                <div className="flex-1 p-5">
+                <div className="p-5">
                   <HighlightedCode
                     code={engine.codeSnippet}
                     variant="dark"
                     ariaLabel={engine.codeTitle[locale]}
-                    className="text-[12.5px]"
+                    className="text-[13px]"
                   />
                 </div>
 
-                <div className="flex flex-wrap items-center justify-between gap-3 border-t border-white/10 bg-white/[0.03] px-5 py-3 text-[12.5px] text-zinc-300">
-                  <span>{engine.capabilities.special[locale]}</span>
+                <div className="flex flex-wrap items-center justify-between gap-3 border-t border-white/10 bg-white/[0.03] px-5 py-3.5 text-[13px] text-zinc-300">
+                  <span className="min-w-0 flex-1">{engine.capabilities.special[locale]}</span>
                   <a
-                    href={`/${locale}/dbaas/#matrix`}
+                    href={engine.id === 'wodenbase' ? `/${locale}/dbaas/wodenbase/` : `/${locale}/dbaas/#matrix`}
                     className="inline-flex shrink-0 items-center gap-1 font-medium text-[#9AB0FF] hover:underline"
                   >
-                    <span>{isZh ? '对比 7 引擎完整矩阵' : 'Compare all 7 engines'}</span>
+                    <span>
+                      {engine.id === 'wodenbase'
+                        ? isZh
+                          ? 'WodenBase 专题页'
+                          : 'WodenBase guide'
+                        : isZh
+                          ? '对比 7 引擎矩阵'
+                          : 'Compare 7 engines'}
+                    </span>
                     <span aria-hidden="true">→</span>
                   </a>
                 </div>
@@ -393,7 +392,7 @@ export function DbaasHomepageSection({ locale }: { locale: Locale }) {
           </div>
         </div>
 
-        {/* Bottom 4 Pastel DBaaS Capability Cards */}
+        {/* Bottom 4 Pastel DBaaS Capability Cards — uniform single-line titles */}
         <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {quickHighlights.map((item) => (
             <a
@@ -403,9 +402,9 @@ export function DbaasHomepageSection({ locale }: { locale: Locale }) {
               style={{ backgroundColor: item.bg }}
             >
               <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <SolarIcon name={item.icon} size={19} style={{ color: item.accent }} />
-                  <h3 className="text-[15px] font-semibold tracking-[-0.015em] text-[#15171C]">
+                <div className="flex min-w-0 items-center gap-2">
+                  <SolarIcon name={item.icon} size={19} style={{ color: item.accent }} className="shrink-0" />
+                  <h3 className="truncate text-[15.5px] font-semibold tracking-[-0.015em] text-[#15171C]">
                     {item.title}
                   </h3>
                 </div>
@@ -415,15 +414,15 @@ export function DbaasHomepageSection({ locale }: { locale: Locale }) {
                   className="shrink-0 text-[#454B59] transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-[#15171C]"
                 />
               </div>
-              <p className="mt-2.5 text-[13px] leading-[1.58] text-[#454B59]">{item.desc}</p>
+              <p className="mt-2.5 text-[14px] leading-[1.6] text-[#454B59]">{item.desc}</p>
             </a>
           ))}
         </div>
 
-        <p className="mt-4 text-[12.5px] leading-[1.6] text-[#525866]">
+        <p className="mt-4 text-[13.5px] leading-[1.6] text-[#525866]">
           {isZh
-            ? '注：公网强制 TLS 网关适用于控制面本机单实例数据库。MySQL / Valkey 全栈 DBaaS 对齐与 WodenBase 1.1.3 已合入 v2 分支，随下一版 v2.0.0-rc 发布。'
-            : 'Note: Public TLS gateways apply to control-plane local standalone databases. Full MySQL/Valkey DBaaS parity and WodenBase 1.1.3 are on the v2 branch for the next v2.0.0-rc release.'}
+            ? '注：公网强制 TLS 限控制面本机单实例；MySQL / Valkey 全栈对齐与 WodenBase 1.1.3 位于 v2 分支，随下一版 v2.0.0-rc 发布。'
+            : 'Note: Public TLS applies to control-plane local standalone instances; MySQL/Valkey parity & WodenBase 1.1.3 ship in the next v2.0.0-rc.'}
         </p>
       </div>
     </section>

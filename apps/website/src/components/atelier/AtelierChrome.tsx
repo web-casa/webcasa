@@ -525,33 +525,51 @@ export function AtelierHeader({
 
                 {openMenu === 'solutions' && (
                   <div className="space-y-3">
-                    <a
-                      href={`/${locale}/dbaas/`}
-                      onClick={() => closeMenu(false)}
-                      className="group flex items-center justify-between gap-4 rounded-[14px] border border-[#0E8754]/25 bg-[#E0F4E9]/55 p-4 transition-all hover:border-[#0E8754]/45 hover:bg-[#E0F4E9]/85"
-                    >
-                      <div className="flex items-center gap-3">
-                        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] bg-white text-[#0B6E44] shadow-2xs">
-                          <SolarIcon name="database" size={18} />
-                        </span>
-                        <div>
-                          <div className="flex items-center gap-2">
-                            <span className="text-[14px] font-semibold text-[#15171C] group-hover:text-[#0B6E44]">
-                              {isZh ? '自托管 DBaaS（7 大数据库引擎）' : 'Self-Hosted DBaaS (7 Engines)'}
-                            </span>
-                            <span className="rounded-full bg-[#0E8754] px-2 py-0.5 font-mono text-[10px] font-semibold text-white">
-                              DBaaS
-                            </span>
+                    <div className="grid grid-cols-12 gap-3">
+                      <a
+                        href={`/${locale}/dbaas/`}
+                        onClick={() => closeMenu(false)}
+                        className="group col-span-8 flex items-center justify-between gap-3 rounded-[14px] border border-[#0E8754]/25 bg-[#E0F4E9]/55 p-4 transition-all hover:border-[#0E8754]/45 hover:bg-[#E0F4E9]/85"
+                      >
+                        <div className="flex items-center gap-3">
+                          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] bg-white text-[#0B6E44] shadow-2xs">
+                            <SolarIcon name="database" size={18} />
+                          </span>
+                          <div>
+                            <div className="flex items-center gap-2">
+                              <span className="text-[14px] font-semibold text-[#15171C] group-hover:text-[#0B6E44]">
+                                {isZh ? '自托管 DBaaS（7 大引擎）' : 'Self-Hosted DBaaS (7 Engines)'}
+                              </span>
+                              <span className="rounded-full bg-[#0E8754] px-2 py-0.5 font-mono text-[10px] font-semibold text-white">
+                                DBaaS
+                              </span>
+                            </div>
+                            <p className="mt-0.5 text-[12px] text-[#454B59]">
+                              {isZh
+                                ? '强制 TLS、PgDog、TTL 分支、AI 只读 SQL 与全引擎 S3 备份'
+                                : 'Mandatory TLS, PgDog, TTL branching, RO SQL & S3 backups'}
+                            </p>
                           </div>
-                          <p className="mt-0.5 text-[12px] text-[#454B59]">
-                            {isZh
-                              ? '公网强制 TLS、PgDog 连接池、TTL 分支克隆、PostgREST/Edge HTTP SQL 与全引擎 S3 备份'
-                              : 'Mandatory public TLS, PgDog pooling, TTL branching, PostgREST & S3 backups across 7 engines'}
-                          </p>
                         </div>
-                      </div>
-                      <SolarIcon name="arrowRight" size={16} className="shrink-0 text-[#0B6E44]" />
-                    </a>
+                        <SolarIcon name="arrowRight" size={16} className="shrink-0 text-[#0B6E44]" />
+                      </a>
+                      <a
+                        href={`/${locale}/dbaas/wodenbase/`}
+                        onClick={() => closeMenu(false)}
+                        className="group col-span-4 flex flex-col justify-between rounded-[14px] border border-[#C2500A]/25 bg-[#FFEBDD]/55 p-4 transition-all hover:border-[#C2500A]/45 hover:bg-[#FFEBDD]/85"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="inline-flex items-center gap-2 text-[13.5px] font-semibold text-[#15171C] group-hover:text-[#A14006]">
+                            <img src="/icons/wodenbase.svg" alt="" width={18} height={18} className="h-[18px] w-[18px] shrink-0 object-contain" />
+                            <span>WodenBase</span>
+                          </span>
+                          <SolarIcon name="arrowUpRight" size={14} className="shrink-0 text-[#A14006]" />
+                        </div>
+                        <p className="mt-1.5 text-[12px] leading-[1.45] text-[#454B59]">
+                          {isZh ? 'MySQL 协议 + 原生 S3 备份与可选 REST/MCP' : 'MySQL protocol + native S3 & opt-in REST/MCP'}
+                        </p>
+                      </a>
+                    </div>
                     <div className="grid grid-cols-2 gap-3">
                       {SOLUTIONS_LIST.map((s) => {
                         const tone = ACCENT_HEX[s.accent];
@@ -876,6 +894,14 @@ export function AtelierFooter({
                     className="font-medium text-[#0B6E44] transition-colors hover:text-[#15171C]"
                   >
                     {isZh ? '自托管 DBaaS（7 引擎）' : 'Self-Hosted DBaaS (7 Engines)'}
+                  </a>
+                </li>
+                <li>
+                  <a
+                    href={`/${locale}/dbaas/wodenbase/`}
+                    className="transition-colors hover:text-[#15171C]"
+                  >
+                    {isZh ? 'WodenBase 托管专题' : 'Managed WodenBase'}
                   </a>
                 </li>
                 <li>

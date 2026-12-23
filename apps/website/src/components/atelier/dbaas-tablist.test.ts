@@ -5,9 +5,12 @@ import { describe, expect, test } from 'bun:test';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { DBAAS_ENGINES } from '@/data/dbaas-data';
+import { SHIKI_DARK_MAP } from '@/data/shiki-cache';
+import { WODENBASE_SCENARIOS } from '@/data/wodenbase-data';
 import { DbaasHomepageSection } from './DbaasHomepageSection';
 import { DbaasLandingView } from './DbaasLandingView';
 import { HighlightedCode } from './HighlightedCode';
+import { WodenbaseLandingView } from './WodenbaseLandingView';
 import {
   resolveTablistKeyNextIndex,
   shouldApplyCopyConfirmation,
@@ -80,6 +83,12 @@ describe('DBaaS rendered ARIA semantics & backend accuracy', () => {
     expect(html).toContain('role="region"');
     expect(html).toContain('Topology scope:');
     expect(html).toContain('Release availability:');
+    expect(html).toContain('aria-live="polite"');
+    // Mobile cards must not nest <dl> inside <button> (invalid interactive HTML)
+    expect(html).not.toMatch(/<button\b[^>]*>(?:(?!<\/button>)[\s\S])*<dl\b/);
+    // Zero uppercase English section eyebrow micro-labels
+    expect(html).not.toContain('ZERO-TRUST NETWORKING');
+    expect(html).not.toContain('7 ENGINES · HONEST CAPABILITY MATRIX');
   });
 
   test('DBAAS_ENGINES stays aligned with verified backend capabilities', () => {
@@ -97,6 +106,66 @@ describe('DBaaS rendered ARIA semantics & backend accuracy', () => {
     expect(valkey?.tagline.en).not.toContain('9.0+');
 
     expect(redis?.tagline.en).not.toContain('maxmemory');
+
+    // Guard against overlong single-line code snippets that truncate on desktop
+    for (const engine of DBAAS_ENGINES) {
+      for (const line of engine.codeSnippet.split('\n')) {
+        expect(line.length).toBeLessThanOrEqual(62);
+      }
+    }
+  });
+
+  test('WodenbaseLandingView renders finalized Bento page in zh & en with valid ARIA, zero uppercase eyebrows & accurate snippets', () => {
+    for (const locale of ['zh', 'en'] as const) {
+      const html = renderToStaticMarkup(
+        createElement(WodenbaseLandingView, {
+          locale,
+          currentPath: `/${locale}/dbaas/wodenbase/`,
+        })
+      );
+
+      expect(html).toContain('role="tablist"');
+      expect(html).toContain('aria-orientation="horizontal"');
+      expect(html).toContain('id="wodenbase-tab-mysql-tls"');
+      expect(html).toContain('aria-controls="wodenbase-scenario-tabpanel"');
+      expect(html).toContain('id="wodenbase-scenario-tabpanel"');
+      expect(html).toContain('aria-labelledby="wodenbase-tab-mysql-tls"');
+      expect(html).toContain('id="wodenbase-faq-btn-0"');
+      expect(html).toContain('id="wodenbase-faq-panel-0"');
+      expect(html).toContain('aria-live="polite"');
+      expect(html).toContain('wc_mcp');
+      expect(html).toContain('wodenbase-backup');
+      expect(html).toContain(':8738');
+      expect(html).not.toContain('WEB.CASA v2.0.0-rc.10 · WODENBASE');
+      expect(html).not.toContain('DUAL-PROTOCOL CONNECTIVITY');
+      // Temporary multi-variant switcher dock must be cleanly removed
+      expect(html).not.toContain('切换 WodenBase 页面设计版本');
+      expect(html).not.toContain('Switch WodenBase page design variant');
+    }
+
+    expect(WODENBASE_SCENARIOS).toHaveLength(4);
+    for (const sc of WODENBASE_SCENARIOS) {
+      for (const line of sc.codeSnippet.split('\n')) {
+        expect(line.length).toBeLessThanOrEqual(62);
+      }
+      expect(sc.codeSnippet).not.toContain('WB_REST_TOKEN');
+      expect(sc.codeSnippet).not.toContain('app_user');
+    }
+
+    const wodenEngine = DBAAS_ENGINES.find((e) => e.id === 'wodenbase');
+    expect(wodenEngine?.codeSnippet).toContain('WODENBASE_REST_API_KEY');
+    expect(wodenEngine?.codeSnippet).toContain('--user=app');
+    expect(wodenEngine?.codeSnippet).not.toContain('WB_REST_TOKEN');
+    expect(wodenEngine?.codeSnippet).not.toContain('app_user');
+  });
+
+  test('SHIKI_DARK_MAP covers every DBaaS engine and WodenBase scenario snippet without drift', () => {
+    for (const engine of DBAAS_ENGINES) {
+      expect(Object.prototype.hasOwnProperty.call(SHIKI_DARK_MAP, engine.codeSnippet)).toBe(true);
+    }
+    for (const sc of WODENBASE_SCENARIOS) {
+      expect(Object.prototype.hasOwnProperty.call(SHIKI_DARK_MAP, sc.codeSnippet)).toBe(true);
+    }
   });
 });
 

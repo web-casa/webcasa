@@ -59,10 +59,12 @@ async function main() {
   const featuresSrc = await fs.readFile(path.join(ROOT, 'src/data/features-data.ts'), 'utf8');
   const seoSrc = await fs.readFile(path.join(ROOT, 'src/data/seo-pages-data.ts'), 'utf8');
   const dbaasSrc = await fs.readFile(path.join(ROOT, 'src/data/dbaas-data.ts'), 'utf8');
+  const wodenbaseSrc = await fs.readFile(path.join(ROOT, 'src/data/wodenbase-data.ts'), 'utf8');
 
   const featureEntries = extractSnippetsFromSource(featuresSrc);
   const seoEntries = extractSnippetsFromSource(seoSrc);
   const dbaasEntries = extractSnippetsFromSource(dbaasSrc);
+  const wodenbaseEntries = extractSnippetsFromSource(wodenbaseSrc);
 
   if (featureEntries.length < 9) {
     throw new Error(`Expected >= 9 snippets from features-data.ts, got ${featureEntries.length}.`);
@@ -73,9 +75,12 @@ async function main() {
   if (dbaasEntries.length < 7) {
     throw new Error(`Expected >= 7 snippets from dbaas-data.ts, got ${dbaasEntries.length}.`);
   }
+  if (wodenbaseEntries.length < 4) {
+    throw new Error(`Expected >= 4 snippets from wodenbase-data.ts, got ${wodenbaseEntries.length}.`);
+  }
 
   /** @type {Array<{ code: string; lang: 'shellscript' | 'json'; themes: Array<'dark' | 'light'> }>} */
-  const entries = [...featureEntries, ...seoEntries, ...dbaasEntries];
+  const entries = [...featureEntries, ...seoEntries, ...dbaasEntries, ...wodenbaseEntries];
 
   // Extract SITE_META install commands
   let installCount = 0;
@@ -138,9 +143,9 @@ async function main() {
 
   const darkKeys = Object.keys(darkMap);
   const lightKeys = Object.keys(lightMap);
-  if (darkKeys.length < 23 || lightKeys.length < 2) {
+  if (darkKeys.length < 27 || lightKeys.length < 2) {
     throw new Error(
-      `Shiki cache assertion failed: expected >= 23 dark and >= 2 light snippets, got ${darkKeys.length} dark / ${lightKeys.length} light.`
+      `Shiki cache assertion failed: expected >= 27 dark and >= 2 light snippets, got ${darkKeys.length} dark / ${lightKeys.length} light.`
     );
   }
   for (const [snippet, html] of [...Object.entries(darkMap), ...Object.entries(lightMap)]) {
@@ -162,7 +167,7 @@ export const SHIKI_LIGHT_MAP: Record<string, string> = ${JSON.stringify(lightMap
 
   await fs.writeFile(path.join(ROOT, 'src/data/shiki-cache.ts'), out, 'utf8');
   console.log(
-    `Generated Shiki syntax cache: ${darkKeys.length} dark snippets (features=${featureEntries.length}, seo=${seoEntries.length}, dbaas=${dbaasEntries.length}, install=${installCount}), ${lightKeys.length} light snippets.`
+    `Generated Shiki syntax cache: ${darkKeys.length} dark snippets (features=${featureEntries.length}, seo=${seoEntries.length}, dbaas=${dbaasEntries.length}, wodenbase=${wodenbaseEntries.length}, install=${installCount}), ${lightKeys.length} light snippets.`
   );
 }
 
