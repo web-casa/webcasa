@@ -1,6 +1,6 @@
 {
   "name": "@webcasa/cli",
-  "version": "2.0.1",
+  "version": "2.0.2",
   "description": "CLI and MCP client installer for the Web.Casa 2.0 self-hosted deployment platform.",
   "license": "MIT OR Apache-2.0",
   "homepage": "https://web.casa",

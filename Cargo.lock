@@ -11295,7 +11295,7 @@ dependencies = [
 
 [[package]]
 name = "webcasa-ai-api-tools"
-version = "2.0.1"
+version = "2.0.2"
 dependencies = [
  "arc-swap",
  "async-trait",
@@ -11321,7 +11321,7 @@ dependencies = [
 
 [[package]]
 name = "webcasa-alarms"
-version = "2.0.1"
+version = "2.0.2"
 dependencies = [
  "async-trait",
  "axum",
@@ -11342,7 +11342,7 @@ dependencies = [
 
 [[package]]
 name = "webcasa-audit"
-version = "2.0.1"
+version = "2.0.2"
 dependencies = [
  "anyhow",
  "axum",
@@ -11364,7 +11364,7 @@ dependencies = [
 
 [[package]]
 name = "webcasa-auth"
-version = "2.0.1"
+version = "2.0.2"
 dependencies = [
  "argon2",
  "async-trait",
@@ -11405,7 +11405,7 @@ dependencies = [
 
 [[package]]
 name = "webcasa-authz"
-version = "2.0.1"
+version = "2.0.2"
 dependencies = [
  "async-trait",
  "axum",
@@ -11421,7 +11421,7 @@ dependencies = [
 
 [[package]]
 name = "webcasa-backup"
-version = "2.0.1"
+version = "2.0.2"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -11480,7 +11480,7 @@ dependencies = [
 
 [[package]]
 name = "webcasa-cli"
-version = "2.0.1"
+version = "2.0.2"
 dependencies = [
  "anyhow",
  "argon2",
@@ -11586,7 +11586,7 @@ dependencies = [
 
 [[package]]
 name = "webcasa-config"
-version = "2.0.1"
+version = "2.0.2"
 dependencies = [
  "anyhow",
  "chrono",
@@ -11619,7 +11619,7 @@ dependencies = [
 
 [[package]]
 name = "webcasa-config-handlers"
-version = "2.0.1"
+version = "2.0.2"
 dependencies = [
  "async-trait",
  "axum",
@@ -11644,7 +11644,7 @@ dependencies = [
 
 [[package]]
 name = "webcasa-core"
-version = "2.0.1"
+version = "2.0.2"
 dependencies = [
  "aes-gcm 0.11.1",
  "anyhow",
@@ -11692,7 +11692,7 @@ dependencies = [
 
 [[package]]
 name = "webcasa-credential-checks"
-version = "2.0.1"
+version = "2.0.2"
 dependencies = [
  "async-trait",
  "base64 0.23.1",
@@ -11713,7 +11713,7 @@ dependencies = [
 
 [[package]]
 name = "webcasa-database"
-version = "2.0.1"
+version = "2.0.2"
 dependencies = [
  "anyhow",
  "chrono",
@@ -11733,7 +11733,7 @@ dependencies = [
 
 [[package]]
 name = "webcasa-deployer"
-version = "2.0.1"
+version = "2.0.2"
 dependencies = [
  "arc-swap",
  "async-trait",
@@ -11790,7 +11790,7 @@ dependencies = [
 
 [[package]]
 name = "webcasa-deployment-logs"
-version = "2.0.1"
+version = "2.0.2"
 dependencies = [
  "async-stream",
  "async-trait",
@@ -11813,7 +11813,7 @@ dependencies = [
 
 [[package]]
 name = "webcasa-deployments"
-version = "2.0.1"
+version = "2.0.2"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -11888,7 +11888,7 @@ dependencies = [
 
 [[package]]
 name = "webcasa-dns"
-version = "2.0.1"
+version = "2.0.2"
 dependencies = [
  "async-trait",
  "axum",
@@ -11934,7 +11934,7 @@ dependencies = [
 
 [[package]]
 name = "webcasa-docker-housekeeping"
-version = "2.0.1"
+version = "2.0.2"
 dependencies = [
  "async-trait",
  "axum",
@@ -11969,7 +11969,7 @@ dependencies = [
 
 [[package]]
 name = "webcasa-docker-util"
-version = "2.0.1"
+version = "2.0.2"
 dependencies = [
  "bollard",
  "bytes",
@@ -11990,7 +11990,7 @@ dependencies = [
 
 [[package]]
 name = "webcasa-domains"
-version = "2.0.1"
+version = "2.0.2"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -12042,7 +12042,7 @@ dependencies = [
 
 [[package]]
 name = "webcasa-entities"
-version = "2.0.1"
+version = "2.0.2"
 dependencies = [
  "chrono",
  "sea-orm",
@@ -12059,7 +12059,7 @@ dependencies = [
 
 [[package]]
 name = "webcasa-environments"
-version = "2.0.1"
+version = "2.0.2"
 dependencies = [
  "argon2",
  "axum",
@@ -12089,7 +12089,7 @@ dependencies = [
 
 [[package]]
 name = "webcasa-file-store"
-version = "2.0.1"
+version = "2.0.2"
 dependencies = [
  "async-trait",
  "aws-sdk-s3",
@@ -12107,7 +12107,7 @@ dependencies = [
 
 [[package]]
 name = "webcasa-git"
-version = "2.0.1"
+version = "2.0.2"
 dependencies = [
  "async-trait",
  "axum",
@@ -12158,7 +12158,7 @@ dependencies = [
 
 [[package]]
 name = "webcasa-import"
-version = "2.0.1"
+version = "2.0.2"
 dependencies = [
  "axum",
  "bollard",
@@ -12202,7 +12202,7 @@ dependencies = [
 
 [[package]]
 name = "webcasa-import-caprover"
-version = "2.0.1"
+version = "2.0.2"
 dependencies = [
  "async-trait",
  "chrono",
@@ -12223,7 +12223,7 @@ dependencies = [
 
 [[package]]
 name = "webcasa-import-coolify"
-version = "2.0.1"
+version = "2.0.2"
 dependencies = [
  "async-trait",
  "chrono",
@@ -12244,7 +12244,7 @@ dependencies = [
 
 [[package]]
 name = "webcasa-import-docker"
-version = "2.0.1"
+version = "2.0.2"
 dependencies = [
  "async-trait",
  "bollard",
@@ -12264,7 +12264,7 @@ dependencies = [
 
 [[package]]
 name = "webcasa-import-dokploy"
-version = "2.0.1"
+version = "2.0.2"
 dependencies = [
  "async-trait",
  "chrono",
@@ -12286,7 +12286,7 @@ dependencies = [
 
 [[package]]
 name = "webcasa-import-kamal"
-version = "2.0.1"
+version = "2.0.2"
 dependencies = [
  "async-trait",
  "chrono",
@@ -12305,7 +12305,7 @@ dependencies = [
 
 [[package]]
 name = "webcasa-import-kubernetes"
-version = "2.0.1"
+version = "2.0.2"
 dependencies = [
  "async-trait",
  "base64 0.23.1",
@@ -12328,7 +12328,7 @@ dependencies = [
 
 [[package]]
 name = "webcasa-import-portainer"
-version = "2.0.1"
+version = "2.0.2"
 dependencies = [
  "async-trait",
  "chrono",
@@ -12349,7 +12349,7 @@ dependencies = [
 
 [[package]]
 name = "webcasa-import-types"
-version = "2.0.1"
+version = "2.0.2"
 dependencies = [
  "async-trait",
  "chrono",
@@ -12362,7 +12362,7 @@ dependencies = [
 
 [[package]]
 name = "webcasa-infra"
-version = "2.0.1"
+version = "2.0.2"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -12390,7 +12390,7 @@ dependencies = [
 
 [[package]]
 name = "webcasa-mcp"
-version = "2.0.1"
+version = "2.0.2"
 dependencies = [
  "async-trait",
  "axum",
@@ -12426,7 +12426,7 @@ dependencies = [
 
 [[package]]
 name = "webcasa-mcp-server"
-version = "2.0.1"
+version = "2.0.2"
 dependencies = [
  "arc-swap",
  "async-trait",
@@ -12455,7 +12455,7 @@ dependencies = [
 
 [[package]]
 name = "webcasa-metrics"
-version = "2.0.1"
+version = "2.0.2"
 dependencies = [
  "async-trait",
  "aws-config",
@@ -12490,7 +12490,7 @@ dependencies = [
 
 [[package]]
 name = "webcasa-migrations"
-version = "2.0.1"
+version = "2.0.2"
 dependencies = [
  "anyhow",
  "sea-orm",
@@ -12504,7 +12504,7 @@ dependencies = [
 
 [[package]]
 name = "webcasa-monitoring"
-version = "2.0.1"
+version = "2.0.2"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -12543,7 +12543,7 @@ dependencies = [
 
 [[package]]
 name = "webcasa-network"
-version = "2.0.1"
+version = "2.0.2"
 dependencies = [
  "async-trait",
  "base64 0.23.1",
@@ -12574,7 +12574,7 @@ dependencies = [
 
 [[package]]
 name = "webcasa-node-dns"
-version = "2.0.1"
+version = "2.0.2"
 dependencies = [
  "arc-swap",
  "async-trait",
@@ -12596,7 +12596,7 @@ dependencies = [
 
 [[package]]
 name = "webcasa-nodes"
-version = "2.0.1"
+version = "2.0.2"
 dependencies = [
  "async-trait",
  "axum",
@@ -12649,7 +12649,7 @@ dependencies = [
 
 [[package]]
 name = "webcasa-notifications"
-version = "2.0.1"
+version = "2.0.2"
 dependencies = [
  "async-trait",
  "axum",
@@ -12677,7 +12677,7 @@ dependencies = [
 
 [[package]]
 name = "webcasa-presets"
-version = "2.0.1"
+version = "2.0.2"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -12706,7 +12706,7 @@ dependencies = [
 
 [[package]]
 name = "webcasa-project-groups"
-version = "2.0.1"
+version = "2.0.2"
 dependencies = [
  "async-trait",
  "axum",
@@ -12737,7 +12737,7 @@ dependencies = [
 
 [[package]]
 name = "webcasa-projects"
-version = "2.0.1"
+version = "2.0.2"
 dependencies = [
  "axum",
  "base64 0.23.1",
@@ -12775,7 +12775,7 @@ dependencies = [
 
 [[package]]
 name = "webcasa-providers"
-version = "2.0.1"
+version = "2.0.2"
 dependencies = [
  "anyhow",
  "arc-swap",
@@ -12846,7 +12846,7 @@ dependencies = [
 
 [[package]]
 name = "webcasa-providers-core"
-version = "2.0.1"
+version = "2.0.2"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -12892,7 +12892,7 @@ dependencies = [
 
 [[package]]
 name = "webcasa-providers-mariadb"
-version = "2.0.1"
+version = "2.0.2"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -12926,7 +12926,7 @@ dependencies = [
 
 [[package]]
 name = "webcasa-providers-mongodb"
-version = "2.0.1"
+version = "2.0.2"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -12957,7 +12957,7 @@ dependencies = [
 
 [[package]]
 name = "webcasa-providers-postgres"
-version = "2.0.1"
+version = "2.0.2"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -13002,7 +13002,7 @@ dependencies = [
 
 [[package]]
 name = "webcasa-providers-redis"
-version = "2.0.1"
+version = "2.0.2"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -13034,7 +13034,7 @@ dependencies = [
 
 [[package]]
 name = "webcasa-proxy"
-version = "2.0.1"
+version = "2.0.2"
 dependencies = [
  "anyhow",
  "arc-swap",
@@ -13099,7 +13099,7 @@ dependencies = [
 
 [[package]]
 name = "webcasa-queue"
-version = "2.0.1"
+version = "2.0.2"
 dependencies = [
  "sea-orm",
  "serde_json",
@@ -13114,7 +13114,7 @@ dependencies = [
 
 [[package]]
 name = "webcasa-routes"
-version = "2.0.1"
+version = "2.0.2"
 dependencies = [
  "anyhow",
  "arc-swap",
@@ -13147,7 +13147,7 @@ dependencies = [
 
 [[package]]
 name = "webcasa-runtime-health"
-version = "2.0.1"
+version = "2.0.2"
 dependencies = [
  "async-trait",
  "bollard",
@@ -13166,7 +13166,7 @@ dependencies = [
 
 [[package]]
 name = "webcasa-schema"
-version = "2.0.1"
+version = "2.0.2"
 dependencies = [
  "anyhow",
  "sea-orm",
@@ -13182,7 +13182,7 @@ dependencies = [
 
 [[package]]
 name = "webcasa-service-protocol"
-version = "2.0.1"
+version = "2.0.2"
 dependencies = [
  "async-trait",
  "bollard",
@@ -13197,7 +13197,7 @@ dependencies = [
 
 [[package]]
 name = "webcasa-shield"
-version = "2.0.1"
+version = "2.0.2"
 dependencies = [
  "arc-swap",
  "async-trait",
@@ -13223,11 +13223,11 @@ dependencies = [
 
 [[package]]
 name = "webcasa-signatures"
-version = "2.0.1"
+version = "2.0.2"
 
 [[package]]
 name = "webcasa-ssh"
-version = "2.0.1"
+version = "2.0.2"
 dependencies = [
  "async-trait",
  "axum",
@@ -13265,7 +13265,7 @@ dependencies = [
 
 [[package]]
 name = "webcasa-teams"
-version = "2.0.1"
+version = "2.0.2"
 dependencies = [
  "async-trait",
  "axum",
@@ -13286,7 +13286,7 @@ dependencies = [
 
 [[package]]
 name = "webcasa-test-utils"
-version = "2.0.1"
+version = "2.0.2"
 dependencies = [
  "anyhow",
  "bollard",
@@ -13303,7 +13303,7 @@ dependencies = [
 
 [[package]]
 name = "webcasa-traefik-discovery"
-version = "2.0.1"
+version = "2.0.2"
 dependencies = [
  "async-trait",
  "axum",
@@ -13333,7 +13333,7 @@ dependencies = [
 
 [[package]]
 name = "webcasa-webhooks"
-version = "2.0.1"
+version = "2.0.2"
 dependencies = [
  "axum",
  "chrono",
@@ -13358,7 +13358,7 @@ dependencies = [
 
 [[package]]
 name = "webcasa-workload"
-version = "2.0.1"
+version = "2.0.2"
 dependencies = [
  "async-trait",
  "bytes",
@@ -13373,7 +13373,7 @@ dependencies = [
 
 [[package]]
 name = "webcasa-workload-activator"
-version = "2.0.1"
+version = "2.0.2"
 dependencies = [
  "arc-swap",
  "async-trait",
@@ -13384,7 +13384,7 @@ dependencies = [
 
 [[package]]
 name = "webcasa-workload-docker"
-version = "2.0.1"
+version = "2.0.2"
 dependencies = [
  "async-trait",
  "bollard",
@@ -13402,7 +13402,7 @@ dependencies = [
 
 [[package]]
 name = "webcasa-workload-env"
-version = "2.0.1"
+version = "2.0.2"
 dependencies = [
  "async-trait",
  "thiserror 2.0.21",
@@ -13412,7 +13412,7 @@ dependencies = [
 
 [[package]]
 name = "webcasa-workload-ingress"
-version = "2.0.1"
+version = "2.0.2"
 dependencies = [
  "base64 0.23.1",
  "hmac 0.13.0",
@@ -13424,7 +13424,7 @@ dependencies = [
 
 [[package]]
 name = "webcasa-workload-plane"
-version = "2.0.1"
+version = "2.0.2"
 dependencies = [
  "async-trait",
  "bollard",
@@ -13450,7 +13450,7 @@ dependencies = [
 
 [[package]]
 name = "webcasa-workload-volumes"
-version = "2.0.1"
+version = "2.0.2"
 dependencies = [
  "async-trait",
  "serde",

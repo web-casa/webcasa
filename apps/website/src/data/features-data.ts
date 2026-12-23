@@ -241,7 +241,7 @@ ssh -L 3000:127.0.0.1:3000 ubuntu@203.0.113.10
 
 # Optional: pin an explicit SHA-256 digest during installation
 curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/main/scripts/install.sh \\
-  | sudo WEBCASA_VERSION=v2.0.1 WEBCASA_SHA256=<64-hex-digest> bash`,
+  | sudo WEBCASA_VERSION=v2.0.2 WEBCASA_SHA256=<64-hex-digest> bash`,
     faqs: {
       en: [
         {

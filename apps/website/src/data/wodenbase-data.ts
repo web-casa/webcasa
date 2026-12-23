@@ -351,7 +351,7 @@ export const WODENBASE_FAQ: Record<Locale, FaqItem[]> = {
     },
     {
       q: 'Does Web.Casa ship ARM64 images for WodenBase, and which release includes it?',
-      a: 'Yes. Web.Casa builds and publishes a multi-arch linux/amd64 + linux/arm64 image (ghcr.io/web-casa/wodenbase:1.1.4) directly from verified upstream Apache-2.0 release binaries with SHA-256 checksum verification. Full WodenBase support ships in Web.Casa v2.0.1.',
+      a: 'Yes. Web.Casa builds and publishes a multi-arch linux/amd64 + linux/arm64 image (ghcr.io/web-casa/wodenbase:1.1.4) directly from verified upstream Apache-2.0 release binaries with SHA-256 checksum verification. Full WodenBase support ships in Web.Casa v2.0.2.',
     },
   ],
   zh: [
@@ -373,7 +373,7 @@ export const WODENBASE_FAQ: Record<Locale, FaqItem[]> = {
     },
     {
       q: '是否支持 ARM64 服务器？哪个版本包含 WodenBase？',
-      a: '支持。Web.Casa 基于上游 Apache-2.0 官方二进制（构建期强校验 SHA-256）发布多架构镜像 ghcr.io/web-casa/wodenbase:1.1.4，原生支持 linux/amd64 与 linux/arm64。WodenBase 全栈托管能力已随 Web.Casa v2.0.1 正式版发布。',
+      a: '支持。Web.Casa 基于上游 Apache-2.0 官方二进制（构建期强校验 SHA-256）发布多架构镜像 ghcr.io/web-casa/wodenbase:1.1.4，原生支持 linux/amd64 与 linux/arm64。WodenBase 全栈托管能力已随 Web.Casa v2.0.2 正式版发布。',
     },
   ],
 };

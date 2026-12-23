@@ -83,7 +83,7 @@ Web.Casa treats local and remote compute targets uniformly while keeping remote 
 
 ## Architectural Comparison
 
-| Capability / Metric | Web.Casa 2.0 (`v2.0.1`) | Web.Casa v1 (Legacy) | Heavy Multi-Container PaaS |
+| Capability / Metric | Web.Casa 2.0 (`v2.0.2`) | Web.Casa v1 (Legacy) | Heavy Multi-Container PaaS |
 | :--- | :--- | :--- | :--- |
 | **Core Runtime** | Single stripped Rust binary (~50-55 MB) | Go / Node wrapper around external Caddy | 5 to 9 containers (Node/PHP/Go + workers) |
 | **Edge Proxy & Hot Reload** | Embedded **Cloudflare Pingora** (`ArcSwap` ~4.2 ms) | External Caddy process (`caddy reload`) | External Traefik or Nginx container |

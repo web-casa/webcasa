@@ -72,9 +72,9 @@ describe('DBaaS rendered ARIA semantics & backend accuracy', () => {
     );
 
     expect(html).toContain('WEB.CASA 2.0 · 7-ENGINE SELF-HOSTED DBAAS');
-    expect(html).toContain('Web.Casa v2.0.1');
+    expect(html).toContain('Web.Casa v2.0.2');
     expect(html).not.toContain('v2.0.0-rc.10');
-    expect(SITE_META.releaseTag).toBe('v2.0.1');
+    expect(SITE_META.releaseTag).toBe('v2.0.2');
     expect(SITE_META.url).toBe('https://v2.web.casa');
     expect(SITE_META.installFullCmd).toContain('/web-casa/webcasa/main/scripts/install.sh');
     expect(html).toContain('<caption class="sr-only">');
@@ -142,7 +142,7 @@ describe('DBaaS rendered ARIA semantics & backend accuracy', () => {
       expect(html).toContain('wodenbase-backup');
       expect(html).toContain(':8738');
       expect(html).toContain('WodenBase 1.1.4');
-      expect(html).toContain('v2.0.1');
+      expect(html).toContain('v2.0.2');
       expect(html).not.toContain('v2.0.0-rc.10');
       expect(html).not.toContain('DUAL-PROTOCOL CONNECTIVITY');
       // Temporary multi-variant switcher dock must be cleanly removed

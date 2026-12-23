@@ -64,13 +64,13 @@
   - Web.Casa 2.0 vs Nginx Proxy Manager & Web.Casa v1: https://v2.web.casa/en/compare/nginx-proxy-manager-caddy-upgrade/
 
 ## Release & Source
-- Latest Release: `v2.0.1` (MIT OR Apache-2.0 dual-licensed; ships all 7 managed DBaaS engines including full MySQL/Valkey parity and multi-arch WodenBase 1.1.4)
+- Latest Release: `v2.0.2` (MIT OR Apache-2.0 dual-licensed; ships all 7 managed DBaaS engines including full MySQL/Valkey parity and multi-arch WodenBase 1.1.4)
 - Repository: https://github.com/web-casa/webcasa
-- Releases: https://github.com/web-casa/webcasa/releases/tag/v2.0.1
-- Container Image: `ghcr.io/web-casa/webcasa:v2.0.1` (`linux/amd64`, `linux/arm64`, plus `:v2` and `:latest`)
+- Releases: https://github.com/web-casa/webcasa/releases/tag/v2.0.2
+- Container Image: `ghcr.io/web-casa/webcasa:v2.0.2` (`linux/amd64`, `linux/arm64`, plus `:v2` and `:latest`)
 - Archived v1 (Caddy Panel & Legacy Docs): https://v1.web.casa | https://v1.web.casa/docs
 
 ## Quick Install (Ubuntu 24.04+ / Debian 13+)
 ```bash
-curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/main/scripts/install.sh | sudo WEBCASA_VERSION=v2.0.1 bash
+curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/main/scripts/install.sh | sudo WEBCASA_VERSION=v2.0.2 bash
 ```

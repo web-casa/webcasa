@@ -715,7 +715,7 @@ export const SOLUTIONS_LIST: SolutionEntry[] = [
     },
     codeLang: 'shellscript',
     codeSnippet: `curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/main/scripts/install.sh \\
-  | sudo WEBCASA_VERSION=v2.0.1 bash`,
+  | sudo WEBCASA_VERSION=v2.0.2 bash`,
     faqs: {
       en: [
         {
@@ -811,7 +811,7 @@ export const SOLUTIONS_LIST: SolutionEntry[] = [
     },
     codeLang: 'shellscript',
     codeSnippet: `curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/main/scripts/install.sh \\
-  | sudo WEBCASA_PROFILE=control-plane WEBCASA_VERSION=v2.0.1 bash`,
+  | sudo WEBCASA_PROFILE=control-plane WEBCASA_VERSION=v2.0.2 bash`,
     faqs: {
       en: [
         {
@@ -1005,7 +1005,7 @@ claude mcp add --transport http webcasa http://127.0.0.1:3000/mcp \\
     codeLang: 'shellscript',
     codeSnippet: `# Install full self-hosted PaaS on Ubuntu 24.04+ or Debian 13+
 curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/main/scripts/install.sh \\
-  | sudo WEBCASA_VERSION=v2.0.1 bash`,
+  | sudo WEBCASA_VERSION=v2.0.2 bash`,
     faqs: {
       en: [
         {

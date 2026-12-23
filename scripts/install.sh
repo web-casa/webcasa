@@ -14,8 +14,8 @@
 #
 # Usage:
 #   curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/main/scripts/install.sh | sudo bash
-#   WEBCASA_VERSION=v2.0.1 sudo ./scripts/install.sh
-#   WEBCASA_PROFILE=control-plane WEBCASA_VERSION=v2.0.1 sudo ./scripts/install.sh
+#   WEBCASA_VERSION=v2.0.2 sudo ./scripts/install.sh
+#   WEBCASA_PROFILE=control-plane WEBCASA_VERSION=v2.0.2 sudo ./scripts/install.sh
 #   WEBCASA_BINARY=/path/to/webcasa sudo ./scripts/install.sh
 
 set -euo pipefail

@@ -39,11 +39,11 @@ Web.Casa 2.0 支持 `linux/amd64`（`x86_64`）与 `linux/arm64`（`aarch64`）�
       | sudo bash
     ```
 
-    如需锁定特定发行版本（例如 `v2.0.1`）：
+    如需锁定特定发行版本（例如 `v2.0.2`）：
 
     ```bash
     curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/main/scripts/install.sh \
-      | sudo WEBCASA_VERSION=v2.0.1 bash
+      | sudo WEBCASA_VERSION=v2.0.2 bash
     ```
   </TabItem>
 
@@ -63,7 +63,7 @@ Web.Casa 2.0 支持 `linux/amd64`（`x86_64`）与 `linux/arm64`（`aarch64`）�
     # docker-compose.yml
     services:
       webcasa:
-        image: ghcr.io/web-casa/webcasa:v2.0.1
+        image: ghcr.io/web-casa/webcasa:v2.0.2
         container_name: webcasa
         restart: unless-stopped
         ports:

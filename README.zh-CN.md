@@ -48,9 +48,9 @@ curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/main/scripts/insta
 curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/main/scripts/install.sh \
   | sudo WEBCASA_PROFILE=control-plane bash
 
-# 如需锁定特定发行版本（例如 v2.0.1）
+# 如需锁定特定发行版本（例如 v2.0.2）
 curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/main/scripts/install.sh \
-  | sudo WEBCASA_VERSION=v2.0.1 bash
+  | sudo WEBCASA_VERSION=v2.0.2 bash
 ```
 
 常用可选环境变量：
@@ -85,7 +85,7 @@ docker run -d --name webcasa --restart unless-stopped \
   -v /tmp/webcasa-admin-password:/run/secrets/admin-password:ro \
   -e WEBCASA_ADMIN_EMAIL=admin@example.com \
   -e WEBCASA_ADMIN_PASSWORD_FILE=/run/secrets/admin-password \
-  ghcr.io/web-casa/webcasa:v2.0.1
+  ghcr.io/web-casa/webcasa:v2.0.2
 ```
 
 **完整模式**（挂载本机 Docker Socket 运行本机单容器工作负载；注意精简发行镜像不含 `docker` / `docker compose` CLI，如需本机 Compose 部署请使用上方 Linux 二进制安装，或直接通过无 Agent SSH 部署远端 Compose）：
@@ -99,7 +99,7 @@ docker run -d --name webcasa --restart unless-stopped \
   -v /tmp/webcasa-admin-password:/run/secrets/admin-password:ro \
   -e WEBCASA_ADMIN_EMAIL=admin@example.com \
   -e WEBCASA_ADMIN_PASSWORD_FILE=/run/secrets/admin-password \
-  ghcr.io/web-casa/webcasa:v2.0.1 \
+  ghcr.io/web-casa/webcasa:v2.0.2 \
   serve --profile full --console-address 0.0.0.0:3000 --address 0.0.0.0:8080 --data-dir /app/data
 ```
 
