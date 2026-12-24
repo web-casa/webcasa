@@ -189,6 +189,11 @@ export function AtelierHeader({
       active: normalized.includes(`/${item.key}/`),
     })),
     {
+      href: `/${locale}/ship-ai-apps/`,
+      label: isZh ? 'localhost:3000 上线变现' : 'Ship AI Apps to Revenue',
+      active: normalized.includes('/ship-ai-apps/'),
+    },
+    {
       href: `/${locale}/dbaas/`,
       label: isZh ? '自托管 DBaaS' : 'Self-Hosted DBaaS',
       active: normalized.includes('/dbaas/'),
@@ -525,6 +530,35 @@ export function AtelierHeader({
 
                 {openMenu === 'solutions' && (
                   <div className="space-y-3">
+                    <a
+                      href={`/${locale}/ship-ai-apps/`}
+                      onClick={() => closeMenu(false)}
+                      className="group flex items-center justify-between gap-3 rounded-[14px] border border-[#3B5BFD]/25 bg-[#E6EBFF]/60 p-4 transition-all hover:border-[#3B5BFD]/45 hover:bg-[#E6EBFF]/90"
+                    >
+                      <div className="flex items-center gap-3">
+                        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] bg-white text-[#2A43CF] shadow-2xs">
+                          <SolarIcon name="stars" size={18} />
+                        </span>
+                        <div>
+                          <div className="flex items-center gap-2">
+                            <span className="text-[14px] font-semibold text-[#15171C] group-hover:text-[#2A43CF]">
+                              {isZh
+                                ? '从 localhost:3000 上线公网并盈利变现'
+                                : 'Ship AI-Built localhost:3000 to Revenue'}
+                            </span>
+                            <span className="rounded-full bg-[#3B5BFD] px-2 py-0.5 font-mono text-[10px] font-semibold text-white">
+                              New
+                            </span>
+                          </div>
+                          <p className="mt-0.5 text-[12px] text-[#454B59]">
+                            {isZh
+                              ? 'AI 写完的应用 5 分钟配齐自有域名 HTTPS、数据库与支付 Webhook 闭环'
+                              : 'Turn Cursor & Claude Code apps into public HTTPS products with billing webhooks'}
+                          </p>
+                        </div>
+                      </div>
+                      <SolarIcon name="arrowRight" size={16} className="shrink-0 text-[#2A43CF]" />
+                    </a>
                     <div className="grid grid-cols-12 gap-3">
                       <a
                         href={`/${locale}/dbaas/`}
@@ -921,6 +955,14 @@ export function AtelierFooter({
                 {isZh ? '方案与文档' : 'Solutions & Docs'}
               </h3>
               <ul className="mt-4 space-y-2.5 text-[13px] text-[#525866]">
+                <li>
+                  <a
+                    href={`/${locale}/ship-ai-apps/`}
+                    className="font-medium text-[#2A43CF] transition-colors hover:text-[#15171C]"
+                  >
+                    {isZh ? '从 localhost:3000 上线变现' : 'Ship AI Apps to Revenue'}
+                  </a>
+                </li>
                 {SOLUTIONS_LIST.map((s) => (
                   <li key={s.slug}>
                     <a

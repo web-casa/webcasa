@@ -39,6 +39,7 @@
 
 ## Canonical Marketing & Architecture Pages (English & Simplified Chinese)
 - Homepage: https://v2.web.casa/en/ | https://v2.web.casa/zh/
+- Ship AI Apps (`localhost:3000` to Public HTTPS & Revenue): https://v2.web.casa/en/ship-ai-apps/ | https://v2.web.casa/zh/ship-ai-apps/
 - Self-Hosted DBaaS (7 Engines): https://v2.web.casa/en/dbaas/ | https://v2.web.casa/zh/dbaas/
 - Managed WodenBase 1.1.4: https://v2.web.casa/en/dbaas/wodenbase/ | https://v2.web.casa/zh/dbaas/wodenbase/
 - Linux Install & Hardening Guide: https://v2.web.casa/en/install/ | https://v2.web.casa/zh/install/

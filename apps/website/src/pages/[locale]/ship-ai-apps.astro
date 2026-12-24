@@ -1,0 +1,41 @@
+---
+import BaseLayout from '@/layouts/BaseLayout.astro';
+import { ShipAiAppsLandingView } from '@/components/atelier/ShipAiAppsLandingView';
+import { SHIP_AI_FAQ } from '@/data/ship-ai-apps-data';
+import type { Locale } from '@/data/site-content';
+
+export function getStaticPaths() {
+  return [{ params: { locale: 'en' } }, { params: { locale: 'zh' } }];
+}
+
+const { locale } = Astro.params as { locale: Locale };
+const isZh = locale === 'zh';
+const currentPath = `/${locale}/ship-ai-apps/`;
+---
+
+<BaseLayout
+  locale={locale}
+  title={
+    isZh
+      ? '把 AI 开发的 localhost:3000 部署到公网并盈利变现 | Web.Casa 2.0'
+      : 'Deploy Your AI-Built localhost:3000 to Production & Monetize | Web.Casa 2.0'
+  }
+  description={
+    isZh
+      ? '用 Cursor、Claude Code 或 Lovable 写好产品后，通过 Web.Casa 2.0 在 5 分钟内把 localhost:3000 部署到自有域名公网 HTTPS：Pingora 自动签发证书、一键拉起托管数据库、接通支付 Webhook，把 95% 以上营收留在自己口袋。'
+      : 'Take your Cursor, Claude Code, or Lovable app off localhost:3000 in 5 minutes with Web.Casa 2.0: automatic Pingora HTTPS, managed databases, encrypted payment webhooks, and zero-downtime deploys on a $6 VPS.'
+  }
+  canonicalPath={currentPath}
+  breadcrumbs={[
+    { name: isZh ? '首页' : 'Home', path: `/${locale}/` },
+    { name: isZh ? '场景方案' : 'Solutions', path: `/${locale}/solutions/` },
+    {
+      name: isZh ? '从 localhost:3000 上线变现' : 'Ship AI Apps to Revenue',
+      path: currentPath,
+    },
+  ]}
+  faqItems={SHIP_AI_FAQ[locale]}
+  includeSoftwareSchema={true}
+>
+  <ShipAiAppsLandingView client:load locale={locale} currentPath={currentPath} />
+</BaseLayout>

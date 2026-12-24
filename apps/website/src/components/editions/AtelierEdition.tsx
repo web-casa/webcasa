@@ -1049,6 +1049,38 @@ export function AtelierEdition({ locale }: Props) {
                 </a>
               </div>
               <div className="mt-6 space-y-3.5">
+                <a
+                  href={`/${locale}/ship-ai-apps/`}
+                  className="group flex items-start justify-between gap-4 rounded-[18px] border border-[#3B5BFD]/25 bg-[#E6EBFF]/55 p-5 transition-all duration-300 hover:border-[#3B5BFD]/45 hover:bg-[#E6EBFF]/80 hover:shadow-[0_10px_28px_rgba(42,67,207,0.08)]"
+                >
+                  <div className="flex items-start gap-3.5">
+                    <div className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-[11px] bg-white text-[#2A43CF] ring-1 ring-[#3B5BFD]/15">
+                      <SolarIcon name="stars" size={21} />
+                    </div>
+                    <div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h3 className="text-[16px] font-semibold text-[#15171C]">
+                          {isZh
+                            ? '把 AI 开发的 localhost:3000 部署到公网并变现'
+                            : 'Deploy AI-built localhost:3000 to public HTTPS & revenue'}
+                        </h3>
+                        <span className="rounded-full bg-[#3B5BFD] px-2 py-0.5 font-mono text-[10.5px] font-semibold text-white">
+                          New
+                        </span>
+                      </div>
+                      <p className="mt-1 text-[13.5px] leading-[1.55] text-[#454B59]">
+                        {isZh
+                          ? '4 步上线演示 + 独立开发者利润计算器 + 3 套真实收款剧本，让世界看到你的作品。'
+                          : 'Interactive localhost-to-live demo, indie profit calculator, and 3 monetization playbooks.'}
+                      </p>
+                    </div>
+                  </div>
+                  <SolarIcon
+                    name="arrowUpRight"
+                    size={16}
+                    className="mt-1 text-[#2A43CF] transition-transform duration-300 group-hover:translate-x-0.5 group-hover:-translate-y-0.5"
+                  />
+                </a>
                 {SOLUTIONS_LIST.map((sol) => {
                   const accent = ACCENT_HEX[sol.accent];
                   return (
