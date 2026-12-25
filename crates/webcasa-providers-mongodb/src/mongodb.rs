@@ -69,7 +69,7 @@ pub struct MongodbInputConfig {
     #[schemars(with = "Option<String>", example = example_password())]
     pub password: Option<String>,
 
-    /// Docker image to use for MongoDB (e.g., gotempsh/mongodb-walg:8.0, gotempsh/mongodb-walg:7.0)
+    /// Docker image to use for MongoDB (e.g., ghcr.io/web-casa/mongodb-walg:8.0, ghcr.io/web-casa/mongodb-walg:7.0)
     #[serde(default = "default_docker_image")]
     #[schemars(example = example_docker_image(), default = "default_docker_image")]
     pub docker_image: String,

@@ -7,7 +7,7 @@
 //! - Persistent per-service API gateway configuration in
 //!   `external_service_api_gateways` (all secrets encrypted at rest via
 //!   `EncryptionService`; HTTP SQL bearer tokens stored only as SHA-256 hashes).
-//! - Isolated PostgREST sidecar containers (`postgrest/postgrest:v12.2.8`) with
+//! - Isolated PostgREST sidecar containers (`postgrest/postgrest:v16.8`) with
 //!   zero secrets in Docker env/cmd/labels (`0400` config uploaded via POSIX tar).
 //! - Gateway-enforced fixed-`HS256` JWT validation (`iss`, `aud`, `exp`, role
 //!   allowlist) and gateway-owned CORS preflight & header stripping.
@@ -20,9 +20,9 @@ pub mod http_sql;
 pub mod jwt;
 pub mod postgrest;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::net::IpAddr;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex as StdMutex};
 use std::time::Duration;
 
 use chrono::{DateTime, Utc};
@@ -208,6 +208,39 @@ pub struct DbaasApiGatewayService {
     rest_semaphores: RwLock<HashMap<i32, Arc<Semaphore>>>,
     sql_semaphores: RwLock<HashMap<i32, Arc<Semaphore>>>,
     running_sidecars: RwLock<HashMap<i32, RunningPostgrestSidecar>>,
+    /// Services whose PostgREST sidecar is currently being torn down / recreated.
+    /// Prevents concurrent `get_status` / `resolve_verified_postgrest_port` calls
+    /// from re-populating `running_sidecars` with an about-to-be-removed port.
+    recreating_sidecars: Arc<StdMutex<HashSet<i32>>>,
+}
+
+/// RAII guard that marks a service's sidecar as recreating and removes the mark
+/// on every exit path (success, error, or panic).
+struct SidecarRecreateGuard {
+    recreating: Arc<StdMutex<HashSet<i32>>>,
+    service_id: i32,
+}
+
+impl SidecarRecreateGuard {
+    fn enter(recreating: &Arc<StdMutex<HashSet<i32>>>, service_id: i32) -> Self {
+        recreating
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(service_id);
+        Self {
+            recreating: Arc::clone(recreating),
+            service_id,
+        }
+    }
+}
+
+impl Drop for SidecarRecreateGuard {
+    fn drop(&mut self) {
+        self.recreating
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .remove(&self.service_id);
+    }
 }
 
 impl DbaasApiGatewayService {
@@ -237,7 +270,19 @@ impl DbaasApiGatewayService {
             rest_semaphores: RwLock::new(HashMap::new()),
             sql_semaphores: RwLock::new(HashMap::new()),
             running_sidecars: RwLock::new(HashMap::new()),
+            recreating_sidecars: Arc::new(StdMutex::new(HashSet::new())),
         }
+    }
+
+    fn is_recreating_sidecar(&self, service_id: i32) -> bool {
+        self.recreating_sidecars
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .contains(&service_id)
+    }
+
+    fn begin_sidecar_recreate(&self, service_id: i32) -> SidecarRecreateGuard {
+        SidecarRecreateGuard::enter(&self.recreating_sidecars, service_id)
     }
 
     async fn service_lock(&self, service_id: i32) -> Arc<Mutex<()>> {
@@ -287,11 +332,15 @@ impl DbaasApiGatewayService {
             .map_err(|source| ApiGatewayError::Database { service_id, source })?;
 
         let sidecar_running = if row.as_ref().is_some_and(|r| r.postgrest_enabled) {
-            if self.running_sidecars.read().await.contains_key(&service_id) {
+            if self.is_recreating_sidecar(service_id) {
+                false
+            } else if self.running_sidecars.read().await.contains_key(&service_id) {
                 true
             } else if let Some(docker) = self.docker_handle.get() {
                 if let Some(live) = inspect_owned_running_port(docker, service_id).await {
-                    self.running_sidecars.write().await.insert(service_id, live);
+                    if !self.is_recreating_sidecar(service_id) {
+                        self.running_sidecars.write().await.insert(service_id, live);
+                    }
                     true
                 } else {
                     false
@@ -455,8 +504,10 @@ impl DbaasApiGatewayService {
                 }
             };
 
-            // Provision least-privilege PostgREST roles inside PostgreSQL.
-            provision_postgrest_roles(&pg, &postgrest_schemas, &auth_pw).await?;
+            // Provision least-privilege PostgREST roles inside PostgreSQL and
+            // verify PostgreSQL >= 14 + schema existence before recreating the sidecar.
+            let extra_search_path =
+                provision_postgrest_roles(&pg, &postgrest_schemas, &auth_pw).await?;
 
             // Start or recreate the isolated PostgREST sidecar.
             let spec = PostgrestSidecarSpec {
@@ -466,13 +517,16 @@ impl DbaasApiGatewayService {
                 authenticator_role: "wc_authenticator".to_string(),
                 authenticator_password: auth_pw,
                 schemas: postgrest_schemas.clone(),
+                extra_search_path,
                 anon_role: ROLE_ANON.to_string(),
                 jwt_secret,
                 jwt_aud: service_audience(service_id),
                 max_rows: postgrest_max_rows,
             };
-            // Invalidate cached loopback port BEFORE tearing down/recreating the
-            // sidecar so a failed rebuild can never route traffic to a released port.
+            // Mark recreating and invalidate cached loopback port BEFORE tearing
+            // down/recreating the sidecar so concurrent requests can never
+            // re-populate or route traffic to a released port.
+            let _recreate_guard = self.begin_sidecar_recreate(service_id);
             self.running_sidecars.write().await.remove(&service_id);
             let running = start_or_recreate_postgrest(docker, &spec).await?;
             let cid = Some(running.container_id.clone());
@@ -481,6 +535,7 @@ impl DbaasApiGatewayService {
                 .write()
                 .await
                 .insert(service_id, running);
+            drop(_recreate_guard);
             (cid, port)
         } else {
             self.running_sidecars.write().await.remove(&service_id);
@@ -658,6 +713,11 @@ impl DbaasApiGatewayService {
                     reason: "Docker is unavailable".to_string(),
                 })?;
 
+            // Verify PostgreSQL >= 14 and configured schemas exist BEFORE
+            // tearing down the running sidecar so a broken database config
+            // fails closed without deleting the active container.
+            let pg_compat = verify_postgrest_pg_compatibility(&pg, &row.postgrest_schemas).await?;
+
             // Recreate sidecar with the new secret BEFORE persisting so old
             // and new state stay consistent.
             let spec = PostgrestSidecarSpec {
@@ -667,25 +727,43 @@ impl DbaasApiGatewayService {
                 authenticator_role: row.postgrest_authenticator_role.clone(),
                 authenticator_password: auth_pw,
                 schemas: row.postgrest_schemas.clone(),
+                extra_search_path: pg_compat.extra_search_path,
                 anon_role: row.postgrest_anon_role.clone(),
                 jwt_secret: fresh.clone(),
                 jwt_aud: service_audience(service_id),
                 max_rows: row.postgrest_max_rows,
             };
+            // Mark recreating and invalidate cached loopback port BEFORE tearing
+            // down/recreating the sidecar so concurrent requests can never
+            // re-populate or route traffic to a released port.
+            let _recreate_guard = self.begin_sidecar_recreate(service_id);
+            self.running_sidecars.write().await.remove(&service_id);
             let running = start_or_recreate_postgrest(&docker, &spec).await?;
             let mut active: external_service_api_gateways::ActiveModel = row.into();
             active.postgrest_jwt_secret_encrypted = Set(Some(fresh_enc));
             active.postgrest_container_id = Set(Some(running.container_id.clone()));
             active.postgrest_listen_port = Set(Some(i32::from(running.loopback_port)));
             active.updated_at = Set(Utc::now());
-            active
-                .update(self.db.as_ref())
-                .await
-                .map_err(|source| ApiGatewayError::Database { service_id, source })?;
+            if let Err(source) = active.update(self.db.as_ref()).await {
+                // Persistence failed after recreating the sidecar with the new
+                // JWT secret: tear down the mismatched container so inspect
+                // cannot rediscover a sidecar whose secret disagrees with DB.
+                if let Err(cleanup_err) =
+                    postgrest::remove_owned_postgrest_container(&docker, service_id).await
+                {
+                    warn!(
+                        service_id,
+                        error = %cleanup_err,
+                        "Failed removing PostgREST sidecar after JWT rotation DB update error"
+                    );
+                }
+                return Err(ApiGatewayError::Database { service_id, source });
+            }
             self.running_sidecars
                 .write()
                 .await
                 .insert(service_id, running);
+            drop(_recreate_guard);
             fresh
         } else {
             let enc = row
@@ -1108,10 +1186,20 @@ impl DbaasApiGatewayService {
         if !enabled {
             return;
         }
+        let mut drifted_live: Option<RunningPostgrestSidecar> = None;
         if let Some(docker) = self.docker_handle.get() {
             if let Some(live) = inspect_owned_running_port(docker, service_id).await {
-                self.running_sidecars.write().await.insert(service_id, live);
-                return;
+                if live.matches_expected_image() {
+                    self.running_sidecars.write().await.insert(service_id, live);
+                    return;
+                }
+                info!(
+                    service_id,
+                    current_image = ?live.image,
+                    target_image = postgrest::POSTGREST_IMAGE,
+                    "PostgREST sidecar image differs from target; upgrading via reconcile"
+                );
+                drifted_live = Some(live);
             }
         }
         if let Err(e) = self
@@ -1135,6 +1223,21 @@ impl DbaasApiGatewayService {
             )
             .await
         {
+            // If upgrade failed before tearing down the previous sidecar (e.g.,
+            // preflight rejected PG 13 or a missing schema), keep routing to
+            // the still-running container if it is alive.
+            if let Some(previous) = drifted_live {
+                if let Some(docker) = self.docker_handle.get() {
+                    if let Some(still_alive) = inspect_owned_running_port(docker, service_id).await {
+                        self.running_sidecars
+                            .write()
+                            .await
+                            .insert(service_id, still_alive);
+                    } else {
+                        let _ = previous;
+                    }
+                }
+            }
             warn!(service_id, error = %e, "Failed reconciling PostgREST sidecar after service start");
         } else {
             info!(service_id, "Reconciled PostgREST sidecar");
@@ -1168,6 +1271,12 @@ impl DbaasApiGatewayService {
     /// via Docker inspect with a bounded 3s timeout and update the cache only
     /// when changed.
     async fn resolve_verified_postgrest_port(&self, service_id: i32) -> Result<u16, ApiGatewayError> {
+        if self.is_recreating_sidecar(service_id) {
+            return Err(ApiGatewayError::Upstream {
+                service_id,
+                reason: "PostgREST sidecar is restarting; retry shortly".to_string(),
+            });
+        }
         if let Some(cached) = self.running_sidecars.read().await.get(&service_id) {
             return Ok(cached.loopback_port);
         }
@@ -1189,6 +1298,12 @@ impl DbaasApiGatewayService {
         })?;
         match live {
             Some(live) => {
+                if self.is_recreating_sidecar(service_id) {
+                    return Err(ApiGatewayError::Upstream {
+                        service_id,
+                        reason: "PostgREST sidecar is restarting; retry shortly".to_string(),
+                    });
+                }
                 let port = live.loopback_port;
                 self.running_sidecars.write().await.insert(service_id, live);
                 Ok(port)
@@ -1358,6 +1473,23 @@ async fn connect_admin_pg(pg: &LocalPgDetails) -> Result<tokio_postgres::Client,
     Ok(client)
 }
 
+/// Minimum PostgreSQL `server_version_num` supported by PostgREST v16 (PG 14.0).
+const MIN_POSTGREST_V16_PG_VERSION_NUM: i32 = 140_000;
+
+struct PostgrestPgCompat {
+    extra_search_path: String,
+}
+
+fn validate_pg_version_for_postgrest(server_version_num: i32) -> Result<(), ApiGatewayError> {
+    if server_version_num < MIN_POSTGREST_V16_PG_VERSION_NUM {
+        let major = server_version_num / 10_000;
+        return Err(ApiGatewayError::Validation(format!(
+            "PostgREST v16 requires PostgreSQL 14 or newer (detected PostgreSQL {major}, server_version_num={server_version_num}). Upgrade PostgreSQL before enabling or updating PostgREST."
+        )));
+    }
+    Ok(())
+}
+
 /// Return configured schema names that do not currently exist in PostgreSQL.
 /// PostgREST v13+ fails at startup if any schema in `db-schemas` is absent, so
 /// we surface a clear 400 validation error before starting the sidecar.
@@ -1371,26 +1503,44 @@ fn find_missing_pg_schemas(schemas_csv: &str, existing_schemas: &[String]) -> Ve
         .collect()
 }
 
-/// Idempotently provision least-privilege PostgREST roles inside PostgreSQL.
-/// `wc_anon` receives ONLY `USAGE` on configured schemas — no default table
-/// grants, so operators control anonymous exposure via explicit GRANT / RLS.
-async fn provision_postgrest_roles(
+/// Verify PostgreSQL version (>= 14) and schema existence using an existing
+/// admin client, returning the effective `db-extra-search-path` (`"public"`
+/// when `public` exists, empty string otherwise).
+async fn verify_postgrest_pg_compat_with_client(
+    client: &tokio_postgres::Client,
     pg: &LocalPgDetails,
     schemas_csv: &str,
-    authenticator_password: &str,
-) -> Result<(), ApiGatewayError> {
-    let client = connect_admin_pg(pg).await?;
-    let requested_schemas: Vec<String> = schemas_csv
+) -> Result<PostgrestPgCompat, ApiGatewayError> {
+    let ver_row = tokio::time::timeout(
+        Duration::from_secs(5),
+        client.query_one("SELECT current_setting('server_version_num')::int", &[]),
+    )
+    .await
+    .map_err(|_| ApiGatewayError::Timeout {
+        service_id: pg.service_id,
+        reason: "Timed out verifying PostgreSQL version for PostgREST".to_string(),
+    })?
+    .map_err(|e| ApiGatewayError::Upstream {
+        service_id: pg.service_id,
+        reason: format!("Failed checking PostgreSQL version for PostgREST: {e}"),
+    })?;
+    let server_version_num: i32 = ver_row.get(0);
+    validate_pg_version_for_postgrest(server_version_num)?;
+
+    let mut query_schemas: Vec<String> = schemas_csv
         .split(',')
         .map(str::trim)
         .filter(|s| !s.is_empty())
         .map(str::to_string)
         .collect();
+    if !query_schemas.iter().any(|s| s == "public") {
+        query_schemas.push("public".to_string());
+    }
     let existing_rows = tokio::time::timeout(
         Duration::from_secs(5),
         client.query(
             "SELECT nspname FROM pg_catalog.pg_namespace WHERE nspname = ANY($1)",
-            &[&requested_schemas],
+            &[&query_schemas],
         ),
     )
     .await
@@ -1414,6 +1564,33 @@ async fn provision_postgrest_roles(
             pg.database
         )));
     }
+    let extra_search_path = if existing_schemas.iter().any(|s| s == "public") {
+        "public".to_string()
+    } else {
+        String::new()
+    };
+    Ok(PostgrestPgCompat { extra_search_path })
+}
+
+async fn verify_postgrest_pg_compatibility(
+    pg: &LocalPgDetails,
+    schemas_csv: &str,
+) -> Result<PostgrestPgCompat, ApiGatewayError> {
+    let client = connect_admin_pg(pg).await?;
+    verify_postgrest_pg_compat_with_client(&client, pg, schemas_csv).await
+}
+
+/// Idempotently provision least-privilege PostgREST roles inside PostgreSQL.
+/// `wc_anon` receives ONLY `USAGE` on configured schemas — no default table
+/// grants, so operators control anonymous exposure via explicit GRANT / RLS.
+/// Returns the verified `db-extra-search-path` value for `postgrest.conf`.
+async fn provision_postgrest_roles(
+    pg: &LocalPgDetails,
+    schemas_csv: &str,
+    authenticator_password: &str,
+) -> Result<String, ApiGatewayError> {
+    let client = connect_admin_pg(pg).await?;
+    let compat = verify_postgrest_pg_compat_with_client(&client, pg, schemas_csv).await?;
     let esc_pw = authenticator_password.replace('\'', "''");
     let quoted_db = format!("\"{}\"", pg.database.replace('"', "\"\""));
 
@@ -1436,7 +1613,11 @@ async fn provision_postgrest_roles(
          END $$; \
          GRANT CONNECT ON DATABASE {quoted_db} TO wc_authenticator; \
          GRANT {ROLE_ANON}, {ROLE_AUTHENTICATED}, {ROLE_SERVICE} TO wc_authenticator; \
-         REVOKE CREATE ON SCHEMA public FROM {ROLE_ANON}, {ROLE_AUTHENTICATED}, wc_authenticator;"
+         DO $$ BEGIN \
+           IF EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = 'public') THEN \
+             REVOKE CREATE ON SCHEMA public FROM {ROLE_ANON}, {ROLE_AUTHENTICATED}, wc_authenticator; \
+           END IF; \
+         END $$;"
     );
 
     for schema in schemas_csv.split(',').map(str::trim).filter(|s| !s.is_empty()) {
@@ -1463,7 +1644,7 @@ async fn provision_postgrest_roles(
             service_id: pg.service_id,
             reason: format!("Failed provisioning PostgREST roles: {e}"),
         })?;
-    Ok(())
+    Ok(compat.extra_search_path)
 }
 
 /// Idempotently provision the dedicated Edge HTTP SQL role (`wc_sql_<id>`)
@@ -1722,6 +1903,25 @@ mod tests {
             find_missing_pg_schemas("public,api,analytics", &existing),
             vec!["api".to_string(), "analytics".to_string()]
         );
+    }
+
+    #[test]
+    fn enforces_postgresql_14_minimum_for_postgrest_v16() {
+        assert!(validate_pg_version_for_postgrest(130_016).is_err());
+        assert!(validate_pg_version_for_postgrest(139_999).is_err());
+        assert!(validate_pg_version_for_postgrest(140_000).is_ok());
+        assert!(validate_pg_version_for_postgrest(180_006).is_ok());
+    }
+
+    #[test]
+    fn sidecar_recreate_guard_marks_and_clears_on_drop() {
+        let recreating = Arc::new(StdMutex::new(HashSet::new()));
+        {
+            let _guard = SidecarRecreateGuard::enter(&recreating, 42);
+            assert!(recreating.lock().unwrap().contains(&42));
+            assert!(!recreating.lock().unwrap().contains(&7));
+        }
+        assert!(!recreating.lock().unwrap().contains(&42));
     }
 
     #[test]

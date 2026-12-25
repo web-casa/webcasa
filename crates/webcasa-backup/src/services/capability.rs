@@ -265,7 +265,7 @@ fn classify_capability(
                     "logical_pg_dump",
                     "PostgreSQL WAL-G is not installed; pg_dump backups remain local-only and cannot be mirrored for managed PITR.",
                     "Upgrade to a WAL-G-enabled PostgreSQL image, restart the service, and run a new backup.",
-                    "gotempsh/postgres-walg:18-bookworm",
+                    RECOMMENDED_POSTGRES_WALG_IMAGE,
                 )
             }
         }
@@ -284,7 +284,7 @@ fn classify_capability(
                 "logical_mariadb_dump",
                 "MariaDB physical WAL-G PITR tools are not installed; logical mariadb-dump backups remain local-only.",
                 "Upgrade to the MariaDB WAL-G image, restart the service, and run a new physical backup.",
-                "ghcr.io/gotempsh/mariadb-walg:11.4",
+                RECOMMENDED_MARIADB_WALG_IMAGE,
             ),
         },
         "mysql" => {
@@ -396,7 +396,7 @@ fn classify_capability(
                     "wodenbase_native_bundle",
                     "WodenBase native backup bundles are exported to S3 without continuous PITR streaming.",
                     "Use in-place wodenbase_native restore for this standalone WodenBase service.",
-                    "ghcr.io/web-casa/wodenbase:1.1.4",
+                    RECOMMENDED_WODENBASE_IMAGE,
                 )
             }
         }
@@ -411,7 +411,7 @@ fn classify_capability(
                 "mongodump_archive",
                 "MongoDB WAL-G streaming is not installed; mongodump archives remain local-only.",
                 "Upgrade to the MongoDB WAL-G image, restart the service, and run a new backup.",
-                "gotempsh/mongodb-walg:8.0",
+                RECOMMENDED_MONGODB_WALG_IMAGE,
             ),
         },
         "redis" => match probe {
@@ -423,7 +423,7 @@ fn classify_capability(
                 "redis_rdb",
                 "Redis WAL-G streaming is not installed; standalone RDB backups remain local-only.",
                 "Upgrade to the Redis WAL-G image, restart the service, and run a new backup.",
-                "ghcr.io/gotempsh/redis-walg:8-trixie",
+                RECOMMENDED_REDIS_WALG_IMAGE,
             ),
         },
         "valkey" => {
@@ -640,20 +640,50 @@ fn unverified(
     }
 }
 
+const RECOMMENDED_POSTGRES_WALG_IMAGE: &str = "ghcr.io/web-casa/postgres-walg:18-bookworm";
+/// Must match `MARIADB_DEFAULT_IMAGE` in `webcasa-providers-mariadb` so the
+/// recommended image passes MariaDB's immutable-digest validation.
+const RECOMMENDED_MARIADB_WALG_IMAGE: &str =
+    "ghcr.io/web-casa/mariadb-walg@sha256:ba06aa8a5e46345fd796863fe28a93212e0906e658a84956ebea3d00ae6086b2";
+const RECOMMENDED_MONGODB_WALG_IMAGE: &str = "ghcr.io/web-casa/mongodb-walg:8.0";
+const RECOMMENDED_REDIS_WALG_IMAGE: &str = "ghcr.io/web-casa/redis-walg:8-trixie";
+const RECOMMENDED_WODENBASE_IMAGE: &str = "ghcr.io/web-casa/wodenbase:1.1.5";
+
 fn recommended_image(service_type: &str) -> Option<&'static str> {
     match service_type.to_ascii_lowercase().as_str() {
         "postgres" | "postgresql" | "timescale" | "timescaledb" => {
-            Some("ghcr.io/web-casa/postgres-walg:18-bookworm")
+            Some(RECOMMENDED_POSTGRES_WALG_IMAGE)
         }
-        "mariadb" => Some("ghcr.io/web-casa/mariadb-walg:11.4"),
-        "mongodb" | "mongo" => Some("ghcr.io/web-casa/mongodb-walg:8.0"),
-        "redis" => Some("ghcr.io/web-casa/redis-walg:8-trixie"),
+        "mariadb" => Some(RECOMMENDED_MARIADB_WALG_IMAGE),
+        "mongodb" | "mongo" => Some(RECOMMENDED_MONGODB_WALG_IMAGE),
+        "redis" => Some(RECOMMENDED_REDIS_WALG_IMAGE),
+        "wodenbase" => Some(RECOMMENDED_WODENBASE_IMAGE),
         _ => None,
     }
 }
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn missing_walg_recommendations_use_unified_web_casa_images() {
+        for (service_type, expected) in [
+            ("postgres", RECOMMENDED_POSTGRES_WALG_IMAGE),
+            ("mariadb", RECOMMENDED_MARIADB_WALG_IMAGE),
+            ("mongodb", RECOMMENDED_MONGODB_WALG_IMAGE),
+            ("redis", RECOMMENDED_REDIS_WALG_IMAGE),
+            ("wodenbase", RECOMMENDED_WODENBASE_IMAGE),
+        ] {
+            let cap = classify_capability(&service(service_type, "standalone"), ToolProbe::Missing);
+            assert_eq!(
+                cap.recommended_image.as_deref(),
+                Some(expected),
+                "unexpected recommended_image for {service_type}"
+            );
+            assert_eq!(recommended_image(service_type), Some(expected));
+        }
+        assert!(RECOMMENDED_MARIADB_WALG_IMAGE.contains("@sha256:"));
+    }
+
     /// Only a worker's storage service is described without a probe, its
     /// mirror an object set. Every database on a worker takes the control
     /// plane's engines (ADR-099) and is probed through its agent like a

@@ -56,7 +56,8 @@ use webcasa_providers::externalsvc::{
 };
 use tokio_util::sync::CancellationToken;
 
-const DEFAULT_MARIADB_WALG_IMAGE: &str = "ghcr.io/gotempsh/mariadb-walg:11.4";
+const DEFAULT_MARIADB_WALG_IMAGE: &str =
+    "ghcr.io/web-casa/mariadb-walg@sha256:ba06aa8a5e46345fd796863fe28a93212e0906e658a84956ebea3d00ae6086b2";
 // A fixed 64-hex-char master key (== 32 bytes) shared by the test and every
 // EncryptionService instance, so encrypt-here / decrypt-in-engine round-trips.
 const MASTER_KEY_HEX: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";

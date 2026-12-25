@@ -468,14 +468,39 @@ impl ExternalServiceManager {
 
         // Validate required parameters
         Self::reject_internal_non_revealable_parameters(0, &request.parameters)?;
+        let mut parameters = request.parameters.clone();
+        if strategy_key == "postgres" && request.topology == "cluster" {
+            // PostgreSQL HA clusters always run DEFAULT_CLUSTER_IMAGE; accept
+            // an explicit cluster default image from API callers and normalize
+            // it away before standalone PostgresParameterStrategy validation.
+            if let Some(raw_img) = parameters
+                .get("docker_image")
+                .and_then(serde_json::Value::as_str)
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+            {
+                let cluster_default =
+                    crate::externalsvc::postgres_cluster::DEFAULT_CLUSTER_IMAGE;
+                if raw_img != cluster_default
+                    && raw_img != "gotempsh/postgres-ha:18-bookworm-walg"
+                {
+                    return Err(ExternalServiceError::ParameterValidationFailed {
+                        service_id: 0,
+                        reason: format!(
+                            "PostgreSQL HA clusters run the managed cluster image ('{cluster_default}'); custom docker_image '{raw_img}' is not supported for cluster creation"
+                        ),
+                    });
+                }
+                parameters.remove("docker_image");
+            }
+        }
         strategy
-            .validate_for_creation(&request.parameters)
+            .validate_for_creation(&parameters)
             .map_err(|reason| ExternalServiceError::ParameterValidationFailed {
                 service_id: 0,
                 reason,
             })?;
 
-        let mut parameters = request.parameters.clone();
         Self::normalize_env_overrides_for_creation(
             &strategy_key,
             &request.topology,
@@ -2086,6 +2111,10 @@ pub(crate) fn validate_service_image_change(
                 .and_then(serde_json::Value::as_str)
                 .unwrap_or(crate::externalsvc::mariadb::MARIADB_DEFAULT_IMAGE);
             parameter_strategies::validate_mariadb_upgrade_image(old_image, new_image)
+        }
+        ServiceType::Postgres => {
+            crate::externalsvc::postgres::validate_postgres_docker_image(new_image)
+                .map_err(|e| e.to_string())
         }
         _ => Ok(()),
     }

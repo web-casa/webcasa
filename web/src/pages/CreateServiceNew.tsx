@@ -1405,10 +1405,10 @@ function ServicePreviewCard({
   let dockerImage: string | null
   if (topology === 'cluster' && serviceType === 'postgres') {
     // Must match DEFAULT_CLUSTER_IMAGE in
-    // crates/temps-providers/src/externalsvc/postgres_cluster.rs.
+    // crates/webcasa-providers-postgres/src/postgres_cluster.rs.
     // Backend ignores this string — it's preview-only — but keep it
     // in sync so operators see what'll actually run.
-    dockerImage = 'gotempsh/postgres-ha:18-bookworm-walg'
+    dockerImage = 'ghcr.io/web-casa/postgres-ha:18-bookworm-walg'
   } else if (presetOwnsImage) {
     // Preset owns the field — show what it resolved to, or a placeholder.
     dockerImage = dockerImageOverride || t('serviceCreate.preview.customNotSet')

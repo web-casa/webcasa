@@ -70,7 +70,7 @@
           "no-new-privileges:true"
         ]
       },
-      "Image": "ghcr.io/gotempsh/mariadb-walg@sha256:fa4c9247f82c47ace7c1aa9b77010870f4905bbae57c4f0aa24ae6ba3b6cdbf3",
+      "Image": "ghcr.io/web-casa/mariadb-walg@sha256:ba06aa8a5e46345fd796863fe28a93212e0906e658a84956ebea3d00ae6086b2",
       "Labels": {
         "temps.env_overrides": "",
         "temps.service_name": "golden",

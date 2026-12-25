@@ -242,8 +242,10 @@ describe('validateValkeyUpgradeImage', () => {
 })
 
 describe('validateMariadbUpgradeImage', () => {
-  const validWalgDigest =
+  const legacyWalgDigest =
     'ghcr.io/gotempsh/mariadb-walg@sha256:fa4c9247f82c47ace7c1aa9b77010870f4905bbae57c4f0aa24ae6ba3b6cdbf3'
+  const currentWalgDigest =
+    'ghcr.io/web-casa/mariadb-walg@sha256:ba06aa8a5e46345fd796863fe28a93212e0906e658a84956ebea3d00ae6086b2'
 
   test('allows identical allowed images, empty target, immutable digests, and forward upgrades', () => {
     expect(validateMariadbUpgradeImage('mariadb:11.8', 'mariadb:11.8')).toEqual(
@@ -265,7 +267,16 @@ describe('validateMariadbUpgradeImage', () => {
       ok: true,
     })
     expect(
-      validateMariadbUpgradeImage('mariadb:12.3', validWalgDigest)
+      validateMariadbUpgradeImage('mariadb:11.4', currentWalgDigest)
+    ).toEqual({ ok: true })
+    expect(
+      validateMariadbUpgradeImage(legacyWalgDigest, currentWalgDigest)
+    ).toEqual({ ok: true })
+    expect(
+      validateMariadbUpgradeImage(legacyWalgDigest, 'mariadb:11.8')
+    ).toEqual({ ok: true })
+    expect(
+      validateMariadbUpgradeImage(legacyWalgDigest, 'mariadb:12.3')
     ).toEqual({ ok: true })
   })
 
@@ -306,11 +317,10 @@ describe('validateMariadbUpgradeImage', () => {
     for (const [from, to] of [
       ['mariadb:12.3', 'mariadb:11.8'],
       ['mariadb:12.3', 'mariadb:11.4'],
+      ['mariadb:12.3', currentWalgDigest],
+      ['mariadb:12.3', legacyWalgDigest],
+      ['mariadb:11.8', currentWalgDigest],
       ['mariadb:11.8', 'mariadb:11.4'],
-      [
-        'mariadb:12.3',
-        'mariadb:11.4@sha256:fa4c9247f82c47ace7c1aa9b77010870f4905bbae57c4f0aa24ae6ba3b6cdbf3',
-      ],
     ]) {
       const result = validateMariadbUpgradeImage(from, to)
       expect(result.ok).toBe(false)
@@ -318,6 +328,35 @@ describe('validateMariadbUpgradeImage', () => {
         expect(result.code).toBe('downgrade')
         expect(formatMariadbUpgradeError(result, 'en')).toContain('downgrade')
         expect(formatMariadbUpgradeError(result, 'zh-CN')).toContain('降级')
+      }
+    }
+  })
+
+  test('rejects unverified digest or mixed tag@sha256 switches while allowing identical no-ops', () => {
+    const unknownDigest =
+      'ghcr.io/gotempsh/mariadb-walg@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef'
+    const mixedDigest =
+      'mariadb:12.3@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef'
+
+    expect(
+      validateMariadbUpgradeImage(unknownDigest, unknownDigest)
+    ).toEqual({ ok: true })
+    expect(validateMariadbUpgradeImage(mixedDigest, mixedDigest)).toEqual({
+      ok: true,
+    })
+
+    for (const [from, to] of [
+      [unknownDigest, 'mariadb:11.4'],
+      ['mariadb:11.4', unknownDigest],
+      ['mariadb:11.4', mixedDigest],
+      ['mariadb:lts', unknownDigest],
+    ]) {
+      const result = validateMariadbUpgradeImage(from, to)
+      expect(result.ok).toBe(false)
+      if (!result.ok) {
+        expect(result.code).toBe('unverifiable_digest')
+        expect(formatMariadbUpgradeError(result, 'en')).toContain('verif')
+        expect(formatMariadbUpgradeError(result, 'zh-CN')).toContain('校验')
       }
     }
   })

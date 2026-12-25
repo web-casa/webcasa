@@ -28,7 +28,7 @@ weekly run fails visibly instead of nobody noticing. Add the major to
 `majors`, or record it in `deferred_majors` to acknowledge it for now.
 
 Usage (from the workflow):
-    database_image_matrix.py --owner gotempsh [--force postgres-walg,...] [--force-all]
+    database_image_matrix.py --owner web-casa [--force postgres-walg,...] [--force-all]
                              [--only redis-walg,...] [--missing-only | --check | --new-majors]
 
 Releases run it with --missing-only (publish what is absent, move nothing
@@ -144,10 +144,12 @@ CATALOG = [
         "major_tag": r"^(\d+\.\d+)\.\d+$",
     },
     {
+        # Trixie, not bookworm: upstream Valkey 9.2 dropped bookworm tags
+        # while 7.2, 8.1, and 9.2 all publish `-trixie`.
         "image": "valkey-walg",
         "build_arg": "VALKEY_VERSION",
         "majors": ["7.2", "8.1", "9.2"],
-        "floating_tag": "{major}-bookworm",
+        "floating_tag": "{major}-trixie",
         "majors_upstream": "valkey/valkey",
         "major_tag": r"^(\d+\.\d+)\.\d+$",
     },

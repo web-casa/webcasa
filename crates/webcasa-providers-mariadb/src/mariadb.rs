@@ -37,6 +37,17 @@ const MARIADB_IMAGE_REFERENCE_EXAMPLE: &str =
 pub const MARIADB_WALG_IMAGE: &str =
     "ghcr.io/web-casa/mariadb-walg@sha256:ba06aa8a5e46345fd796863fe28a93212e0906e658a84956ebea3d00ae6086b2";
 
+/// Previously-published managed MariaDB 11.4 WAL-G digests retained so existing
+/// instances created before a default digest rotation or namespace migration
+/// remain recognized as MariaDB 11.4 during upgrades.
+pub const LEGACY_MARIADB_WALG_IMAGES: &[&str] = &[
+    "ghcr.io/gotempsh/mariadb-walg@sha256:fa4c9247f82c47ace7c1aa9b77010870f4905bbae57c4f0aa24ae6ba3b6cdbf3",
+];
+
+fn is_known_managed_mariadb_11_4_digest(image: &str) -> bool {
+    image == MARIADB_DEFAULT_IMAGE || LEGACY_MARIADB_WALG_IMAGES.contains(&image)
+}
+
 /// Default image for a MariaDB service that doesn't request a specific one:
 /// the managed WAL-G image, so a service created without naming one passes
 /// the immutable-digest rule (`validate_immutable_mariadb_image`) and can use
@@ -763,13 +774,13 @@ pub fn validate_mariadb_image(image: &str) -> std::result::Result<(), String> {
 }
 
 /// Parse the `(major, minor)` numeric pair from a MariaDB Docker image tag.
-/// Returns `None` for non-numeric tags such as `lts` or digest-only refs.
+/// Returns `None` for non-numeric tags such as `lts`, digest-only refs, or
+/// mixed `tag@sha256:...` refs (since Docker pulls by digest and ignores the tag).
 fn parse_mariadb_image_version(image: &str) -> Option<(u32, u32)> {
-    let without_digest = image
-        .split_once('@')
-        .map(|(before, _)| before)
-        .unwrap_or(image);
-    let (_, tag) = without_digest.rsplit_once(':')?;
+    if image.contains('@') {
+        return None;
+    }
+    let (_, tag) = image.rsplit_once(':')?;
     if tag.contains('/') {
         return None;
     }
@@ -805,7 +816,7 @@ pub fn validate_mariadb_upgrade_image(
     }
     if old_trimmed == LEGACY_MARIADB_DEFAULT_IMAGE {
         if CURATED_MARIADB_OFFICIAL_IMAGES.contains(&new_trimmed)
-            || new_trimmed == MARIADB_DEFAULT_IMAGE
+            || is_known_managed_mariadb_11_4_digest(new_trimmed)
         {
             return Ok(());
         }
@@ -813,7 +824,7 @@ pub fn validate_mariadb_upgrade_image(
             "Cannot verify safe MariaDB migration from '{old_trimmed}' to '{new_trimmed}'."
         ));
     }
-    let old_version = if old_trimmed == MARIADB_DEFAULT_IMAGE {
+    let old_version = if is_known_managed_mariadb_11_4_digest(old_trimmed) {
         Some((11, 4))
     } else {
         parse_mariadb_image_version(old_trimmed)
@@ -823,7 +834,7 @@ pub fn validate_mariadb_upgrade_image(
             "Current MariaDB image '{old_trimmed}' does not specify a verifiable version; refusing automatic switch to '{new_trimmed}'."
         ));
     };
-    let new_version = if new_trimmed == MARIADB_DEFAULT_IMAGE {
+    let new_version = if is_known_managed_mariadb_11_4_digest(new_trimmed) {
         Some((11, 4))
     } else {
         parse_mariadb_image_version(new_trimmed)
@@ -7068,12 +7079,22 @@ mod tests {
         assert!(validate_mariadb_image("mariadb:10.6").is_err());
 
         // Upgrade guard assertions: no-op allowed, mutable lts target and downgrades rejected.
+        let legacy_walg = LEGACY_MARIADB_WALG_IMAGES[0];
         assert!(validate_mariadb_upgrade_image("mariadb:12.3", "mariadb:12.3").is_ok());
         assert!(validate_mariadb_upgrade_image("mariadb:lts", "mariadb:lts").is_ok());
         assert!(validate_mariadb_upgrade_image("mariadb:lts", "mariadb:11.8").is_ok());
         assert!(validate_mariadb_upgrade_image("mariadb:lts", MARIADB_DEFAULT_IMAGE).is_ok());
+        assert!(validate_mariadb_upgrade_image("mariadb:lts", legacy_walg).is_ok());
         assert!(validate_mariadb_upgrade_image(MARIADB_DEFAULT_IMAGE, "mariadb:11.8").is_ok());
         assert!(validate_mariadb_upgrade_image("mariadb:11.4", MARIADB_DEFAULT_IMAGE).is_ok());
+        // Existing instances running the previous pinned gotempsh digest must be able
+        // to migrate to the unified ghcr.io/web-casa digest or upgrade to 11.4/11.8/12.3.
+        assert!(validate_mariadb_upgrade_image(legacy_walg, MARIADB_DEFAULT_IMAGE).is_ok());
+        assert!(validate_mariadb_upgrade_image(legacy_walg, "mariadb:11.4").is_ok());
+        assert!(validate_mariadb_upgrade_image(legacy_walg, "mariadb:11.8").is_ok());
+        assert!(validate_mariadb_upgrade_image(legacy_walg, "mariadb:12.3").is_ok());
+        assert!(validate_mariadb_upgrade_image("mariadb:11.8", legacy_walg).is_err());
+        assert!(validate_mariadb_upgrade_image("mariadb:11.8", MARIADB_DEFAULT_IMAGE).is_err());
         assert!(validate_mariadb_upgrade_image("mariadb:12.3", "mariadb:lts").is_err());
         assert!(validate_mariadb_upgrade_image("mariadb:12.3", "mariadb:11.8").is_err());
         assert!(validate_mariadb_upgrade_image("mariadb:12.3", MARIADB_DEFAULT_IMAGE).is_err());
@@ -7082,6 +7103,13 @@ mod tests {
             "mariadb:11.4"
         )
         .is_err());
+        // Mixed tag@sha256 refs cannot spoof a newer version via their tag prefix,
+        // while an identical no-op reference remains allowed.
+        let mixed_digest =
+            "registry.example/mariadb:12.3@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+        assert!(validate_mariadb_upgrade_image(mixed_digest, mixed_digest).is_ok());
+        assert!(validate_mariadb_upgrade_image("mariadb:11.4", mixed_digest).is_err());
+        assert!(validate_mariadb_upgrade_image(legacy_walg, mixed_digest).is_err());
     }
 
     /// Regression guard: `docker_image` was schema-required with no default,

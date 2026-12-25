@@ -1298,6 +1298,7 @@ fn only_the_bundled_database_image_is_recognised() {
     for image in [
         "ghcr.io/web-casa/timescaledb-walg:pg18",
         "web-casa/timescaledb-walg:pg18",
+        "registry.local:5000/web-casa/timescaledb-walg:pg18",
         "gotempsh/timescaledb-walg",
         "gotempsh/timescaledb-walg:pg18",
         "docker.io/gotempsh/timescaledb-walg:pg18",

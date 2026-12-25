@@ -121,7 +121,7 @@ docker run -d --name webcasa --restart unless-stopped \
 
 ## 从源码构建
 
-需要 Rust `1.100.1`（见 `rust-toolchain.toml`）、Bun `1.4.5` 及基础编译依赖（`clang`、`cmake`、`libclang-dev`、`libssl-dev`、`protobuf-compiler`、`zlib1g-dev`）：
+需要 Rust `1.101.0`（见 `rust-toolchain.toml`）、Bun `1.5.0` 及基础编译依赖（`clang`、`cmake`、`libclang-dev`、`libssl-dev`、`protobuf-compiler`、`zlib1g-dev`）：
 
 ```bash
 # 1. 构建内嵌前端资源

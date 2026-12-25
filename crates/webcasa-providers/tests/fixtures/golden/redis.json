@@ -57,7 +57,7 @@
           "no-new-privileges:true"
         ]
       },
-      "Image": "ghcr.io/gotempsh/redis-walg:8-trixie",
+      "Image": "ghcr.io/web-casa/redis-walg:8-trixie",
       "Labels": {
         "temps.env_overrides": "",
         "temps.service_name": "golden",

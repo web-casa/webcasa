@@ -68,14 +68,18 @@ def dockerfile_problems(path: Path, channel: str) -> list[str]:
         return []
     text = path.read_text(encoding="utf-8")
     problems = []
+    rustup_installs_channel = bool(
+        re.search(rf"rustup\s+toolchain\s+install\s+{re.escape(channel)}\b", text)
+        and re.search(rf"rustup\s+default\s+{re.escape(channel)}\b", text)
+    )
     for match in re.finditer(r"^FROM\s+rust:(\d+\.\d+(?:\.\d+)?)", text, re.M):
         version = match.group(1)
-        if version == channel:
+        if version == channel or rustup_installs_channel:
             continue
         if not re.search(rf"^ENV\s+RUSTUP_TOOLCHAIN={re.escape(version)}\s*$", text, re.M):
             problems.append(
                 f"{path.name}: base image rust:{version} differs from rust-toolchain.toml ({channel}) "
-                f"and does not set ENV RUSTUP_TOOLCHAIN={version}"
+                f"and does not install/default {channel} or set ENV RUSTUP_TOOLCHAIN={version}"
             )
     return problems
 

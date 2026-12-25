@@ -10,7 +10,7 @@
           }
         ]
       },
-      "Image": "gotempsh/postgres-walg:18-bookworm"
+      "Image": "ghcr.io/web-casa/postgres-walg:18-bookworm"
     },
     "name": "postgres-golden_data-walg-probe",
     "platform": null
@@ -83,7 +83,7 @@
           "no-new-privileges:true"
         ]
       },
-      "Image": "gotempsh/postgres-walg:18-bookworm",
+      "Image": "ghcr.io/web-casa/postgres-walg:18-bookworm",
       "Labels": {
         "temps.env_overrides": "",
         "temps.service_name": "golden",

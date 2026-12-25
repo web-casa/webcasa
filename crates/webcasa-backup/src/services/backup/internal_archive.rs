@@ -374,9 +374,12 @@ const BUNDLED_DATABASE_IMAGE: &str = "web-casa/timescaledb-walg";
 /// Legacy upstream namespace retained for pre-migration installations.
 const LEGACY_BUNDLED_DATABASE_IMAGE: &str = "gotempsh/timescaledb-walg";
 
-/// Whether `image` (a container's configured image, with any registry, tag
-/// or digest) is [`BUNDLED_DATABASE_IMAGE`] (or its legacy `gotempsh` alias):
-/// evidence the database is the one Temps' own deployment runs, not an operator's.
+/// Whether `image` (a container's configured image, with any registry mirror,
+/// tag or digest) is [`BUNDLED_DATABASE_IMAGE`] (or its legacy `gotempsh`
+/// alias): evidence the control-plane database is the bundled image rather
+/// than an external operator-managed instance. Mirror prefixes (e.g.
+/// `registry.local:5000/web-casa/timescaledb-walg:pg18`) are intentionally
+/// accepted for air-gapped self-hosted installations.
 fn is_bundled_database_image(image: &str) -> bool {
     let name = image.split('@').next().unwrap_or("");
     // A tag follows the last ':' after the last '/'; an earlier ':' is a

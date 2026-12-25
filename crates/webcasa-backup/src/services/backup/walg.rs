@@ -525,7 +525,7 @@ async fn ensure_walg_installed(
                         return Err(BackupError::Internal {
                             message: format!(
                                 "WAL-G is not installed in container {}. \
-                                 Use the gotempsh/timescaledb-walg image.",
+                                 Use the ghcr.io/web-casa/timescaledb-walg image.",
                                 container_id
                             ),
                         });

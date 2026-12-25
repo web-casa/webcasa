@@ -82,7 +82,7 @@ pub struct RedisInputConfig {
     )]
     pub password: Option<String>,
 
-    /// Full Docker image reference (e.g., "ghcr.io/gotempsh/redis-walg:8-trixie")
+    /// Full Docker image reference (e.g., "ghcr.io/web-casa/redis-walg:8-trixie")
     #[serde(default = "default_docker_image")]
     #[schemars(example = example_docker_image(), default = "default_docker_image")]
     pub docker_image: String,

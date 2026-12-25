@@ -74,6 +74,10 @@ pub struct PostgrestSidecarSpec {
     pub authenticator_role: String,
     pub authenticator_password: String,
     pub schemas: String,
+    /// Explicit `db-extra-search-path` value (`"public"` when `public` exists,
+    /// empty string when `public` has been dropped so PostgREST v13+ does not
+    /// fail schema-cache startup on a missing default search path).
+    pub extra_search_path: String,
     pub anon_role: String,
     pub jwt_secret: String,
     pub jwt_aud: String,
@@ -89,6 +93,7 @@ impl std::fmt::Debug for PostgrestSidecarSpec {
             .field("authenticator_role", &self.authenticator_role)
             .field("authenticator_password", &"***")
             .field("schemas", &self.schemas)
+            .field("extra_search_path", &self.extra_search_path)
             .field("anon_role", &self.anon_role)
             .field("jwt_secret", &"***")
             .field("jwt_aud", &self.jwt_aud)
@@ -102,6 +107,15 @@ impl std::fmt::Debug for PostgrestSidecarSpec {
 pub struct RunningPostgrestSidecar {
     pub container_id: String,
     pub loopback_port: u16,
+    /// Docker image reported by container inspect (or `POSTGREST_IMAGE` when freshly started).
+    pub image: Option<String>,
+}
+
+impl RunningPostgrestSidecar {
+    /// Whether this running container is already on the current [`POSTGREST_IMAGE`].
+    pub fn matches_expected_image(&self) -> bool {
+        self.image.as_deref() == Some(POSTGREST_IMAGE)
+    }
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -130,6 +144,7 @@ pub fn render_postgrest_conf(spec: &PostgrestSidecarSpec) -> String {
     format!(
         "db-uri = \"{}\"\n\
          db-schemas = \"{}\"\n\
+         db-extra-search-path = \"{}\"\n\
          db-anon-role = \"{}\"\n\
          db-max-rows = {}\n\
          jwt-secret = \"{}\"\n\
@@ -139,6 +154,7 @@ pub fn render_postgrest_conf(spec: &PostgrestSidecarSpec) -> String {
          openapi-mode = \"disabled\"\n",
         esc(&db_uri),
         esc(&spec.schemas),
+        esc(&spec.extra_search_path),
         esc(&spec.anon_role),
         spec.max_rows.clamp(1, 5000),
         esc(&spec.jwt_secret),
@@ -370,6 +386,7 @@ pub async fn start_or_recreate_postgrest(
 
     let body = ContainerCreateBody {
         image: Some(POSTGREST_IMAGE.to_string()),
+        user: Some(format!("{POSTGREST_RUNTIME_UID}:{POSTGREST_RUNTIME_UID}")),
         exposed_ports: Some(vec![port_key]),
         cmd: Some(vec![
             "/bin/postgrest".to_string(),
@@ -472,6 +489,7 @@ pub async fn start_or_recreate_postgrest(
     Ok(RunningPostgrestSidecar {
         container_id: created.id,
         loopback_port: port,
+        image: Some(POSTGREST_IMAGE.to_string()),
     })
 }
 
@@ -499,9 +517,11 @@ pub async fn inspect_owned_running_port(
     }
     let port = extract_loopback_port(&info)?;
     let id = info.id?;
+    let image = info.config.as_ref().and_then(|c| c.image.clone());
     Some(RunningPostgrestSidecar {
         container_id: id,
         loopback_port: port,
+        image,
     })
 }
 
@@ -851,6 +871,7 @@ mod tests {
             authenticator_role: "wc_authenticator".to_string(),
             authenticator_password: "p@ss/word".to_string(),
             schemas: "public".to_string(),
+            extra_search_path: "public".to_string(),
             anon_role: "wc_anon".to_string(),
             jwt_secret: "secret123".to_string(),
             jwt_aud: "service:7".to_string(),
@@ -859,6 +880,7 @@ mod tests {
         let conf = render_postgrest_conf(&spec);
         assert_eq!(POSTGREST_IMAGE, "postgrest/postgrest:v16.8");
         assert!(conf.contains("db-schemas = \"public\""));
+        assert!(conf.contains("db-extra-search-path = \"public\""));
         assert!(conf.contains("openapi-mode = \"disabled\""));
         assert!(conf.contains("jwt-aud = \"service:7\""));
         assert!(conf.contains("p%40ss%2Fword"));
@@ -866,6 +888,39 @@ mod tests {
         assert!(!conf.contains("db-schema ="));
         assert!(!conf.contains("jwt-cache-max-lifetime"));
         assert!(!conf.contains("jwt-role-claim-key"));
+
+        // When `public` has been dropped, empty `db-extra-search-path` prevents
+        // PostgREST v13+ startup rejection on the missing default search path.
+        let no_public_spec = PostgrestSidecarSpec {
+            schemas: "api".to_string(),
+            extra_search_path: String::new(),
+            ..spec
+        };
+        assert!(render_postgrest_conf(&no_public_spec).contains("db-extra-search-path = \"\""));
+    }
+
+    #[test]
+    fn running_sidecar_detects_postgrest_image_drift() {
+        let current = RunningPostgrestSidecar {
+            container_id: "c1".to_string(),
+            loopback_port: 30001,
+            image: Some(POSTGREST_IMAGE.to_string()),
+        };
+        assert!(current.matches_expected_image());
+
+        let legacy = RunningPostgrestSidecar {
+            container_id: "c2".to_string(),
+            loopback_port: 30002,
+            image: Some("postgrest/postgrest:v12.2.8".to_string()),
+        };
+        assert!(!legacy.matches_expected_image());
+
+        let unknown = RunningPostgrestSidecar {
+            container_id: "c3".to_string(),
+            loopback_port: 30003,
+            image: None,
+        };
+        assert!(!unknown.matches_expected_image());
     }
 
     #[test]

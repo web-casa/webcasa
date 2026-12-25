@@ -464,8 +464,8 @@ impl ParameterStrategy for PostgresParameterStrategy {
                 },
                 "docker_image": {
                     "type": "string",
-                    "description": "Docker image (updateable, e.g., gotempsh/postgres-walg:18-bookworm)",
-                    "default": "gotempsh/postgres-walg:18-bookworm"
+                    "description": "Docker image (updateable, e.g., ghcr.io/web-casa/postgres-walg:18-bookworm)",
+                    "default": "ghcr.io/web-casa/postgres-walg:18-bookworm"
                 }
             },
             "readonly": ["database", "username", "password", "host"]
@@ -1461,25 +1461,12 @@ pub(crate) fn validate_managed_service_image(engine: &str, raw_image: &str) -> R
 
     let allowed_repos: &[&str] = match engine {
         "mariadb" => return validate_mariadb_image(image),
-        "postgres" => &[
-            "postgres",
-            "docker.io/library/postgres",
-            "ghcr.io/web-casa/postgres-walg",
-            "ghcr.io/web-casa/pgvector-walg",
-            "ghcr.io/web-casa/timescaledb-walg",
-            "ghcr.io/web-casa/postgres-ha",
-            "gotempsh/postgres-walg",
-            "docker.io/gotempsh/postgres-walg",
-            "ghcr.io/gotempsh/postgres-walg",
-            "gotempsh/pgvector-walg",
-            "gotempsh/timescaledb-walg",
-            "timescale/timescaledb-ha",
-            "docker.io/timescale/timescaledb-ha",
-            "timescale/timescaledb",
-            "docker.io/timescale/timescaledb",
-            "pgvector/pgvector",
-            "docker.io/pgvector/pgvector",
-        ],
+        // Reuse the engine's exact allowlist (+ operator-configured overrides)
+        // so creation/update never accepts an image that PostgresService later rejects.
+        "postgres" => {
+            return crate::externalsvc::postgres::validate_postgres_docker_image(image)
+                .map_err(|e| e.to_string())
+        }
         "mysql" => &[
             "mysql",
             "docker.io/library/mysql",
@@ -1679,8 +1666,8 @@ mod tests {
             ("valkey", "valkey/valkey:9.2", "evil/valkey:latest"),
             (
                 "valkey",
-                "ghcr.io/web-casa/valkey-walg:8.1-bookworm",
-                "evil/valkey-walg:8.1-bookworm",
+                "ghcr.io/web-casa/valkey-walg:8.1-trixie",
+                "evil/valkey-walg:8.1-trixie",
             ),
             ("redis", "redis:8.12", "attacker/redis:latest"),
             (
@@ -1706,13 +1693,35 @@ mod tests {
         }
 
         // Verify PostgresParameterStrategy::validate_for_update blocks unallowlisted images
-        let bad_pg_update = HashMap::from([(
-            "docker_image".to_string(),
-            JsonValue::String("attacker/pg-evil:18".to_string()),
-        )]);
+        // including repo-matching tags not present in ALLOWED_POSTGRES_DOCKER_IMAGES.
+        for rejected in [
+            "attacker/pg-evil:18",
+            "postgres:16",
+            "ghcr.io/web-casa/postgres-ha:18-bookworm-walg",
+            "ghcr.io/gotempsh/postgres-walg:18-bookworm",
+        ] {
+            let bad_pg_update = HashMap::from([(
+                "docker_image".to_string(),
+                JsonValue::String(rejected.to_string()),
+            )]);
+            assert!(
+                PostgresParameterStrategy
+                    .validate_for_update(&bad_pg_update)
+                    .is_err(),
+                "PostgresParameterStrategy must reject {rejected} before DB persistence"
+            );
+        }
+        let pg_schema = PostgresParameterStrategy.get_schema().unwrap();
+        let advertised = pg_schema["properties"]["docker_image"]["default"]
+            .as_str()
+            .unwrap();
+        assert_eq!(advertised, "ghcr.io/web-casa/postgres-walg:18-bookworm");
         assert!(PostgresParameterStrategy
-            .validate_for_update(&bad_pg_update)
-            .is_err());
+            .validate_for_creation(&HashMap::from([(
+                "docker_image".to_string(),
+                JsonValue::String(advertised.to_string()),
+            )]))
+            .is_ok());
         let good_pg_update = HashMap::from([(
             "docker_image".to_string(),
             JsonValue::String("postgres:19".to_string()),

@@ -1,16 +1,17 @@
 # SPDX-FileCopyrightText: 2024-2026 Temps Contributors
 # SPDX-License-Identifier: MIT OR Apache-2.0
 
-# Valkey + WAL-G image for Temps Valkey backup/restore
-# Based on valkey/valkey:X-bookworm (Debian), adds WAL-G binary (Redis-protocol compatible)
-# for S3-native backups.
+# Valkey + WAL-G image for Web.Casa Valkey backup/restore
+# Based on valkey/valkey:X-trixie (Debian), adds WAL-G binary (Redis-protocol compatible)
+# for S3-native backups. Trixie is used across 7.2, 8.1, and 9.2 because Valkey 9.2+
+# dropped Debian bookworm tags upstream.
 #
 # Build (single arch):
-#   docker build --build-arg VALKEY_VERSION=8.1 -t ghcr.io/gotempsh/valkey-walg:8.1-bookworm .
+#   docker build --build-arg VALKEY_VERSION=8.1 -t ghcr.io/web-casa/valkey-walg:8.1-trixie .
 #
 # Build (multi-arch):
 #   docker buildx build --platform linux/amd64,linux/arm64 \
-#     --build-arg VALKEY_VERSION=8.1 -t ghcr.io/gotempsh/valkey-walg:8.1-bookworm --push .
+#     --build-arg VALKEY_VERSION=8.1 -t ghcr.io/web-casa/valkey-walg:8.1-trixie --push .
 #
 # WAL-G Valkey backup works via the Redis-compatible protocol:
 #   1. Running WALG_STREAM_CREATE_COMMAND (valkey-cli --rdb /dev/stdout) to create RDB snapshot
@@ -18,7 +19,7 @@
 
 ARG VALKEY_VERSION=8.1
 
-FROM valkey/valkey:${VALKEY_VERSION}-bookworm
+FROM valkey/valkey:${VALKEY_VERSION}-trixie
 
 ARG WALG_VERSION=v3.0.8
 ARG TARGETARCH

@@ -121,7 +121,7 @@ docker run -d --name webcasa --restart unless-stopped \
 
 ## Building from Source
 
-Requires Rust `1.100.1` (see `rust-toolchain.toml`), Bun `1.4.5`, and native build tools (`clang`, `cmake`, `libclang-dev`, `libssl-dev`, `protobuf-compiler`, `zlib1g-dev`):
+Requires Rust `1.101.0` (see `rust-toolchain.toml`), Bun `1.5.0`, and native build tools (`clang`, `cmake`, `libclang-dev`, `libssl-dev`, `protobuf-compiler`, `zlib1g-dev`):
 
 ```bash
 # 1. Build embedded React console

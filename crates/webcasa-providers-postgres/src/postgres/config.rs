@@ -486,7 +486,9 @@ pub(super) fn is_allowed_postgres_docker_image(docker_image: &str, extra: &[Stri
         || extra.iter().any(|allowed| allowed == docker_image)
 }
 
-pub(crate) fn validate_postgres_docker_image(docker_image: &str) -> Result<()> {
+/// Validate a PostgreSQL Docker image against the built-in allowlist plus
+/// any operator-configured `TEMPS_ALLOWED_POSTGRES_DOCKER_IMAGES` entries.
+pub fn validate_postgres_docker_image(docker_image: &str) -> Result<()> {
     if is_allowed_postgres_docker_image(docker_image, extra_allowed_postgres_docker_images()) {
         Ok(())
     } else {
@@ -643,6 +645,12 @@ mod tests {
     #[test]
     fn console_upgrade_target_images_are_allowlisted() {
         for image in [
+            "ghcr.io/web-casa/postgres-walg:18-bookworm",
+            "ghcr.io/web-casa/postgres-walg:17-bookworm",
+            "ghcr.io/web-casa/pgvector-walg:pg18",
+            "ghcr.io/web-casa/pgvector-walg:pg17",
+            "ghcr.io/web-casa/timescaledb-walg:pg18",
+            // Legacy gotempsh/* targets remain allowlisted for existing services.
             "gotempsh/postgres-walg:18-bookworm",
             "gotempsh/postgres-walg:17-bookworm",
             "gotempsh/pgvector-walg:pg18",

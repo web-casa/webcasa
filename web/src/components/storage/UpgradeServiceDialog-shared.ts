@@ -189,6 +189,7 @@ export function isSkippedMysqlMajorUpgrade(
 const ALLOWED_VALKEY_REPOS = new Set([
   'valkey/valkey',
   'docker.io/valkey/valkey',
+  'ghcr.io/web-casa/valkey-walg',
 ])
 
 const CURATED_MARIADB_OFFICIAL_IMAGES = new Set([
@@ -196,6 +197,23 @@ const CURATED_MARIADB_OFFICIAL_IMAGES = new Set([
   'mariadb:11.8',
   'mariadb:12.3',
 ])
+
+const KNOWN_MARIADB_11_4_DIGEST_IMAGES = new Set([
+  'ghcr.io/web-casa/mariadb-walg@sha256:ba06aa8a5e46345fd796863fe28a93212e0906e658a84956ebea3d00ae6086b2',
+  'ghcr.io/gotempsh/mariadb-walg@sha256:fa4c9247f82c47ace7c1aa9b77010870f4905bbae57c4f0aa24ae6ba3b6cdbf3',
+])
+
+function resolveMariadbImageVersion(image: string): [number, number] | null {
+  if (KNOWN_MARIADB_11_4_DIGEST_IMAGES.has(image)) {
+    return [11, 4]
+  }
+  // Mixed `tag@sha256:...` or unknown digest-only refs cannot prove a version
+  // because Docker pulls by digest and ignores any tag prefix.
+  if (image.includes('@')) {
+    return null
+  }
+  return parseMysqlImageVersion(image)
+}
 
 const LEGACY_MARIADB_DEFAULT_IMAGE = 'mariadb:lts'
 
@@ -286,7 +304,7 @@ export function validateValkeyUpgradeImage(
     return {
       ok: false,
       code: 'disallowed_repo',
-      reason: `Valkey image repository '${repo || target}' is not in the managed allowlist (allowed: valkey/valkey, docker.io/valkey/valkey).`,
+      reason: `Valkey image repository '${repo || target}' is not in the managed allowlist (allowed: valkey/valkey, docker.io/valkey/valkey, ghcr.io/web-casa/valkey-walg).`,
     }
   }
 
@@ -336,7 +354,7 @@ export function formatValkeyUpgradeError(
   }
   switch (result.code) {
     case 'disallowed_repo':
-      return 'Valkey 镜像仓库不在受管白名单内（仅允许 valkey/valkey 或 docker.io/valkey/valkey）。'
+      return 'Valkey 镜像仓库不在受管白名单内（仅允许 valkey/valkey、docker.io/valkey/valkey 或 ghcr.io/web-casa/valkey-walg）。'
     case 'unversioned':
       return 'Valkey 升级必须指定明确的数字版本标签（例如 valkey/valkey:9.2、valkey/valkey:8.1 或 valkey/valkey:7.2），不允许使用 latest、alpine 或仅 digest 的镜像。'
     case 'unknown_current_version':
@@ -353,7 +371,11 @@ export type MariadbUpgradeValidationResult =
   | { ok: true }
   | {
       ok: false
-      code: 'invalid_image' | 'mutable_target' | 'downgrade'
+      code:
+        | 'invalid_image'
+        | 'mutable_target'
+        | 'unverifiable_digest'
+        | 'downgrade'
       from?: [number, number]
       to?: [number, number]
       reason: string
@@ -391,19 +413,48 @@ export function validateMariadbUpgradeImage(
   }
 
   if (current !== target && current !== '') {
-    const from = parseMysqlImageVersion(current)
-    const to = parseMysqlImageVersion(target)
-    const hasDigest =
-      target.includes('@sha256:') || SHA256_DIGEST_PATTERN.test(target)
-    if (from !== null && to === null && !hasDigest) {
+    if (target === LEGACY_MARIADB_DEFAULT_IMAGE) {
+      const from = resolveMariadbImageVersion(current) ?? undefined
       return {
         ok: false,
         code: 'mutable_target',
         from,
-        reason: `Cannot switch MariaDB from ${from[0]}.${from[1]} to mutable tag '${target}' because downgrades cannot be ruled out. Choose an explicit version tag (mariadb:11.4, mariadb:11.8, mariadb:12.3) or an immutable @sha256 digest.`,
+        reason: from
+          ? `Cannot switch MariaDB from ${from[0]}.${from[1]} to mutable tag '${target}' because downgrades cannot be ruled out. Choose an explicit version tag (mariadb:11.4, mariadb:11.8, mariadb:12.3) or the managed MariaDB WAL-G digest.`
+          : `Cannot switch MariaDB to mutable tag '${target}' because downgrades cannot be ruled out.`,
       }
     }
-    if (from !== null && to !== null && isVersionDowngrade(from, to)) {
+    if (current === LEGACY_MARIADB_DEFAULT_IMAGE) {
+      if (
+        CURATED_MARIADB_OFFICIAL_IMAGES.has(target) ||
+        KNOWN_MARIADB_11_4_DIGEST_IMAGES.has(target)
+      ) {
+        return { ok: true }
+      }
+      return {
+        ok: false,
+        code: 'unverifiable_digest',
+        reason: `Cannot verify safe MariaDB migration from '${current}' to '${target}'. Choose a curated version tag (mariadb:11.4, mariadb:11.8, mariadb:12.3) or the managed MariaDB WAL-G digest.`,
+      }
+    }
+    const from = resolveMariadbImageVersion(current)
+    if (from === null) {
+      return {
+        ok: false,
+        code: 'unverifiable_digest',
+        reason: `Current MariaDB image '${current}' does not specify a verifiable version; refusing automatic switch to '${target}'.`,
+      }
+    }
+    const to = resolveMariadbImageVersion(target)
+    if (to === null) {
+      return {
+        ok: false,
+        code: 'unverifiable_digest',
+        from,
+        reason: `MariaDB upgrade target '${target}' does not specify a verifiable version; choose a curated version tag (mariadb:11.4, mariadb:11.8, mariadb:12.3) or the managed MariaDB WAL-G digest.`,
+      }
+    }
+    if (isVersionDowngrade(from, to)) {
       return {
         ok: false,
         code: 'downgrade',
@@ -432,9 +483,11 @@ export function formatMariadbUpgradeError(
       return 'MariaDB 镜像必须为受管白名单标签（mariadb:11.4、mariadb:11.8、mariadb:12.3）或不可变的 @sha256:<64位十六进制摘要> 引用。'
     case 'mutable_target':
       if (result.from) {
-        return `不能将 MariaDB 从 ${result.from[0]}.${result.from[1]} 切换到可变标签（如 mariadb:lts），因为无法排除降级风险。请选择明确的版本标签或不可变 @sha256 摘要。`
+        return `不能将 MariaDB 从 ${result.from[0]}.${result.from[1]} 切换到可变标签（如 mariadb:lts），因为无法排除降级风险。请选择明确的版本标签或受管 MariaDB WAL-G 摘要。`
       }
       return '不能切换到可变非数字标签（如 mariadb:lts），因为无法排除降级风险。'
+    case 'unverifiable_digest':
+      return '当前或目标 MariaDB 摘要镜像无法校验确切版本，无法排除降级风险，已拒绝自动切换。请选择受管版本标签（mariadb:11.4、mariadb:11.8、mariadb:12.3）或受管 MariaDB WAL-G 摘要。'
     case 'downgrade':
       if (result.from && result.to) {
         return `不支持 MariaDB 版本降级（${result.from[0]}.${result.from[1]} → ${result.to[0]}.${result.to[1]}）。`

@@ -253,7 +253,7 @@ class PlanTests(unittest.TestCase):
         self.assertNotIn("18.1-bookworm", walg)  # beyond PINNED_MINORS_PER_MAJOR
         self.assertEqual(tags(include, "mongodb-walg"), ["7.0", "8.0"])
         self.assertEqual(tags(include, "mysql-walg"), ["8.4", "9.7", "26.10"])
-        self.assertEqual(tags(include, "valkey-walg"), ["7.2-bookworm", "8.1-bookworm", "9.2-bookworm"])
+        self.assertEqual(tags(include, "valkey-walg"), ["7.2-trixie", "8.1-trixie", "9.2-trixie"])
         self.assertEqual(tags(include, "mariadb-walg"), ["11.4", "11.8", "12.3"])
         self.assertEqual(tags(include, "pgvector-walg"), ["pg17", "pg18"])
 
@@ -330,7 +330,7 @@ class PlanTests(unittest.TestCase):
             "postgres-ha:18-bookworm-walg",
             "redis-walg:8-trixie", "mongodb-walg:7.0", "mongodb-walg:8.0",
             "mysql-walg:8.4", "mysql-walg:9.7", "mysql-walg:26.10",
-            "valkey-walg:7.2-bookworm", "valkey-walg:8.1-bookworm", "valkey-walg:9.2-bookworm",
+            "valkey-walg:7.2-trixie", "valkey-walg:8.1-trixie", "valkey-walg:9.2-trixie",
             "mariadb-walg:11.4", "mariadb-walg:11.8", "mariadb-walg:12.3",
         ]:
             self.assertIn(reference, published)
@@ -360,7 +360,7 @@ class PlanTests(unittest.TestCase):
 
         with open(os.path.join(root, "images", "valkey-walg", "Dockerfile"), encoding="utf-8") as handle:
             valkey_df = handle.read()
-        self.assertIn("FROM valkey/valkey:${VALKEY_VERSION}-bookworm", valkey_df)
+        self.assertIn("FROM valkey/valkey:${VALKEY_VERSION}-trixie", valkey_df)
         self.assertIn("valkey-cli --version", valkey_df)
         self.assertIn("ARG VALKEY_VERSION=8.1", valkey_df)
 

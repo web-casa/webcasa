@@ -71,7 +71,8 @@ and to the runtime defaults, allowlists and console upgrade options. To
 acknowledge it without supporting it yet, add it to that image's
 `deferred_majors`. MongoDB 9.0 is deferred this way.
 
-The MariaDB image is published by `.github/workflows/mariadb-walg-image.yml`.
+The MariaDB WAL-G images (`11.4`, `11.8`, `12.3`) are also published by
+`.github/workflows/database-images.yml`.
 
 After the first publication of a new package, an organization owner must set
 its visibility to **Public** under GitHub organization package settings.

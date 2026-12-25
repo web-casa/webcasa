@@ -52,7 +52,7 @@
           "no-new-privileges:true"
         ]
       },
-      "Image": "gotempsh/mongodb-walg:8.0",
+      "Image": "ghcr.io/web-casa/mongodb-walg:8.0",
       "Labels": {
         "temps.env_overrides": "",
         "temps.name": "golden",

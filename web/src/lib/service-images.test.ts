@@ -21,7 +21,7 @@ describe('managed service image defaults', () => {
   })
 
   test('creates and upgrades Redis to the weekly rebuilt trixie image', () => {
-    expect(DEFAULT_REDIS_IMAGE).toBe('ghcr.io/gotempsh/redis-walg:8-trixie')
+    expect(DEFAULT_REDIS_IMAGE).toBe('ghcr.io/web-casa/redis-walg:8-trixie')
     expect(REDIS_MANAGED_IMAGE).toBe(DEFAULT_REDIS_IMAGE)
     expect(getSupportedImages('redis').map((option) => option.image)).toEqual([
       DEFAULT_REDIS_IMAGE,
