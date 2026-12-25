@@ -369,6 +369,11 @@ class PlanTests(unittest.TestCase):
         self.assertIn("ARG MARIADB_VERSION=11.4", mariadb_df)
         self.assertIn("ARG MARIADB_IMAGE=mariadb:${MARIADB_VERSION}", mariadb_df)
 
+        with open(os.path.join(root, "images", "postgres-ha", "Dockerfile"), encoding="utf-8") as handle:
+            pg_ha_df = handle.read()
+        self.assertIn("apt-mark hold", pg_ha_df)
+        self.assertIn("apt-cache madison", pg_ha_df)
+
     def test_pinned_minor_count_matches_constant(self):
         include = run(FakeRegistry())
         pinned = [t for t in tags(include, "postgres-walg") if t.startswith("18.")]

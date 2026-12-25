@@ -9,11 +9,11 @@
 #   * WAL-G (S3-native physical backups + PITR)
 #
 # Build (single arch):
-#   docker build --build-arg PG_VERSION=18 -t gotempsh/postgres-ha:18-bookworm .
+#   docker build --build-arg PG_VERSION=18 -t ghcr.io/web-casa/postgres-ha:18-bookworm .
 #
-# Build (multi-arch, push to Docker Hub):
+# Build (multi-arch, push to GHCR):
 #   docker buildx build --platform linux/amd64,linux/arm64 \
-#     --build-arg PG_VERSION=18 -t gotempsh/postgres-ha:18-bookworm --push .
+#     --build-arg PG_VERSION=18 -t ghcr.io/web-casa/postgres-ha:18-bookworm --push .
 #
 # ## Why pg_auto_failover + WAL-G in the same image
 #
@@ -42,12 +42,14 @@ ARG TARGETARCH
 
 # 1. pg_auto_failover (cluster orchestration).
 #
-# Citus's apt repo ships postgresql-${PG_MAJOR}-auto-failover and
-# pg-auto-failover-cli. PG_MAJOR comes from the upstream postgres image's
-# ENV, not the build arg: PG_VERSION may be a pinned minor (`18.3`), which
-# is not a valid package name component. The package depends on the matching postgres
-# server package which the upstream postgres image already provides,
-# so we only pull the failover bits.
+# PGDG ships postgresql-${PG_MAJOR}-auto-failover and pg-auto-failover-cli.
+# PG_MAJOR comes from the upstream postgres image's ENV, not the build arg:
+# PG_VERSION may be a pinned minor (`18.6`), which is not a valid package
+# name component. Hold all installed PostgreSQL packages before installing so
+# a newer PGDG `postgresql-${PG_MAJOR}-auto-failover` build that requires a
+# newer minor (e.g. `postgresql-18 (>> 18.7)`) can never silently upgrade the
+# pinned PostgreSQL server inside the image; fall back to the newest package
+# revision in PGDG that satisfies the held server version.
 RUN set -eux; \
     apt-get update; \
     apt-get install -y --no-install-recommends \
@@ -61,9 +63,19 @@ RUN set -eux; \
     echo "deb [signed-by=/etc/apt/keyrings/pgdg.gpg] http://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" \
         > /etc/apt/sources.list.d/pgdg.list; \
     apt-get update; \
-    apt-get install -y --no-install-recommends \
-        postgresql-${PG_MAJOR}-auto-failover \
-        pg-auto-failover-cli; \
+    held_pg_pkgs="$(dpkg-query -W -f='${Package}\n' "postgresql-${PG_MAJOR}" "postgresql-client-${PG_MAJOR}" 2>/dev/null || true)"; \
+    if [ -n "$held_pg_pkgs" ]; then apt-mark hold $held_pg_pkgs; fi; \
+    installed=0; \
+    for ver in $(apt-cache madison "postgresql-${PG_MAJOR}-auto-failover" | awk '{print $3}'); do \
+        if apt-get install -y --no-install-recommends \
+            "postgresql-${PG_MAJOR}-auto-failover=${ver}" \
+            "pg-auto-failover-cli=${ver}"; then \
+            installed=1; \
+            break; \
+        fi; \
+    done; \
+    test "$installed" -eq 1; \
+    if [ -n "$held_pg_pkgs" ]; then apt-mark unhold $held_pg_pkgs; fi; \
     apt-get purge -y wget gnupg lsb-release; \
     apt-get autoremove -y; \
     rm -rf /var/lib/apt/lists/*
