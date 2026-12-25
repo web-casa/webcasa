@@ -60,7 +60,7 @@ use webcasa_providers_core::externalsvc::{
     ServiceResourceLimits, ServiceType,
 };
 
-pub const DEFAULT_WODENBASE_IMAGE: &str = "ghcr.io/web-casa/wodenbase:1.1.4";
+pub const DEFAULT_WODENBASE_IMAGE: &str = "ghcr.io/web-casa/wodenbase:1.1.5";
 pub const WODENBASE_MYSQL_INTERNAL_PORT: &str = "8738";
 pub const WODENBASE_REST_INTERNAL_PORT: &str = "8739";
 pub const WODENBASE_MYSQL_DEFAULT_PORT: u16 = 8738;
@@ -313,7 +313,7 @@ pub struct WodenbaseInputConfig {
     #[serde(default = "default_false")]
     pub enable_mcp: bool,
 
-    /// Full Docker image reference (default: `ghcr.io/web-casa/wodenbase:1.1.4`)
+    /// Full Docker image reference (default: `ghcr.io/web-casa/wodenbase:1.1.5`)
     #[serde(default = "default_docker_image")]
     pub docker_image: String,
 

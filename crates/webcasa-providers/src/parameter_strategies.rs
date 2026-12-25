@@ -1630,6 +1630,7 @@ mod tests {
             ("postgres", "gotempsh/postgres-walg:18-bookworm", "attacker/pg-evil:18"),
             ("postgres", "postgres:19", "evil/postgres:latest"),
             ("mysql", "mysql:9.7", "attacker/mysql-evil:latest"),
+            ("wodenbase", "ghcr.io/web-casa/wodenbase:1.1.5", "evil/wodenbase:1.1.5"),
             ("wodenbase", "ghcr.io/web-casa/wodenbase:1.1.4", "evil/wodenbase:1.1.4"),
             ("wodenbase", "ghcr.io/web-casa/wodenbase:1.1.3", "evil/wodenbase:1.1.3"),
             ("valkey", "valkey/valkey:9.2", "evil/valkey:latest"),

@@ -724,8 +724,8 @@ docker compose -f /var/lib/webcasa-remote/inst_01/billing/docker-compose.yml ps`
       zh: '自有服务器 7 引擎托管数据库与零信任 DBaaS',
     },
     lead: {
-      en: 'Spin up PostgreSQL 18, MySQL 8.4, MariaDB 11.4, Redis 8.2, Valkey 8.1, MongoDB 8, or WodenBase 1.1.4 with private bridge/host-gateway networking, mandatory public TLS gateways, PgDog pooling, TTL branching, engine-enforced read-only SQL, and S3 backups.',
-      zh: '一键供给 PostgreSQL 18、MySQL 8.4、MariaDB 11.4、Redis 8.2、Valkey 8.1、MongoDB 8 与 WodenBase 1.1.4，内置私网直连、强制 TLS 公网网关、PgDog 连接池、TTL 分支克隆、AI 只读 SQL 与全引擎 S3 备份恢复。',
+      en: 'Spin up PostgreSQL 18, MySQL 8.4, MariaDB 11.4, Redis 8.2, Valkey 8.1, MongoDB 8, or WodenBase 1.1.5 with private bridge/host-gateway networking, mandatory public TLS gateways, PgDog pooling, TTL branching, engine-enforced read-only SQL, and S3 backups.',
+      zh: '一键供给 PostgreSQL 18、MySQL 8.4、MariaDB 11.4、Redis 8.2、Valkey 8.1、MongoDB 8 与 WodenBase 1.1.5，内置私网直连、强制 TLS 公网网关、PgDog 连接池、TTL 分支克隆、AI 只读 SQL 与全引擎 S3 备份恢复。',
     },
     metrics: {
       en: [

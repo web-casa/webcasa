@@ -141,7 +141,7 @@ describe('DBaaS rendered ARIA semantics & backend accuracy', () => {
       expect(html).toContain('wc_mcp');
       expect(html).toContain('wodenbase-backup');
       expect(html).toContain(':8738');
-      expect(html).toContain('WodenBase 1.1.4');
+      expect(html).toContain('WodenBase 1.1.5');
       expect(html).toContain('v2.0.2');
       expect(html).not.toContain('v2.0.0-rc.10');
       expect(html).not.toContain('DUAL-PROTOCOL CONNECTIVITY');

@@ -528,6 +528,10 @@ export function getSupportedImages(
   if (serviceType === 'wodenbase') {
     const allWodenbaseImages: SupportedImage[] = [
       {
+        image: 'ghcr.io/web-casa/wodenbase:1.1.5',
+        label: 'WodenBase 1.1.5',
+      },
+      {
         image: 'ghcr.io/web-casa/wodenbase:1.1.4',
         label: 'WodenBase 1.1.4',
       },

@@ -576,7 +576,7 @@ export const enServicesCreate = {
   'serviceSchema.desc.wodenbase.enable_mcp':
     'Disabled by default. Enable on demand to expose HTTPS MCP (/mcp) bound only to loopback/internal port 8739 (requires managed Server TLS). Strictly isolated to the SELECT-only wc_ro account and never injected into linked app environments.',
   'serviceSchema.desc.wodenbase.docker_image':
-    'Full Docker image reference (default: ghcr.io/web-casa/wodenbase:1.1.4)',
+    'Full Docker image reference (default: ghcr.io/web-casa/wodenbase:1.1.5)',
   'serviceSchema.desc.wodenbase.env':
     'Extra environment variables passed to the server container. Platform-managed variables (WB_ROOT_PASSWORD, WB_REST_ENCRYPT_KEY, WB_DATA_DIR, WB_PORT, WB_HOST, WB_SSL_*, WB_REQUIRE_SECURE_TRANSPORT, WB_REST_*, WB_MCP_*) are refused.',
 

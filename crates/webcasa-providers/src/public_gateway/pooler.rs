@@ -53,7 +53,7 @@ use tokio::time::{sleep, timeout, Instant};
 use tracing::{debug, info, warn};
 
 /// Pinned official PgDog release image (unmodified upstream container).
-pub const PGDOG_DEFAULT_IMAGE: &str = "ghcr.io/pgdogdev/pgdog:v0.1.68";
+pub const PGDOG_DEFAULT_IMAGE: &str = "ghcr.io/pgdogdev/pgdog:v0.1.69";
 /// Engine identifier stored in `external_service_public_endpoints.pooler_engine`.
 pub const POOLER_ENGINE_PGDOG: &str = "pgdog";
 /// Internal container port PgDog listens on.

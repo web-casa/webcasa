@@ -668,44 +668,57 @@ export function useValkeyPreset(): PresetState {
 }
 
 // -----------------------------------------------------------------------------
-// WodenBase preset — managed v1.1.4 default (with v1.1.3 storage-compatible option).
+// WodenBase preset — managed v1.1.5 default (with v1.1.4 & v1.1.3 compatible options).
 // -----------------------------------------------------------------------------
 
-export const WODENBASE_MANAGED_IMAGE = 'ghcr.io/web-casa/wodenbase:1.1.4'
-export const WODENBASE_PREVIOUS_IMAGE = 'ghcr.io/web-casa/wodenbase:1.1.3'
+export const WODENBASE_MANAGED_IMAGE = 'ghcr.io/web-casa/wodenbase:1.1.5'
+export const WODENBASE_PREVIOUS_IMAGE = 'ghcr.io/web-casa/wodenbase:1.1.4'
+export const WODENBASE_LEGACY_IMAGE = 'ghcr.io/web-casa/wodenbase:1.1.3'
 
 export const WODENBASE_OPTIONS: PresetOption[] = [
   {
-    id: '1.1.4',
-    title: 'WodenBase 1.1.4',
+    id: '1.1.5',
+    title: 'WodenBase 1.1.5',
     subtitle: 'Recommended',
     value: WODENBASE_MANAGED_IMAGE,
   },
   {
-    id: '1.1.3',
-    title: 'WodenBase 1.1.3',
+    id: '1.1.4',
+    title: 'WodenBase 1.1.4',
     subtitle: 'Previous compatible',
     value: WODENBASE_PREVIOUS_IMAGE,
+  },
+  {
+    id: '1.1.3',
+    title: 'WodenBase 1.1.3',
+    subtitle: 'Legacy compatible',
+    value: WODENBASE_LEGACY_IMAGE,
   },
 ]
 
 export function useWodenbasePreset(): PresetState {
   const { locale } = useI18n()
   const isZh = locale === 'zh-CN'
-  const [selected, setSelected] = useState<string>('1.1.4')
+  const [selected, setSelected] = useState<string>('1.1.5')
   const options = useMemo<PresetOption[]>(
     () => [
       {
-        id: '1.1.4',
-        title: 'WodenBase 1.1.4',
+        id: '1.1.5',
+        title: 'WodenBase 1.1.5',
         subtitle: isZh ? '推荐版本' : 'Recommended',
         value: WODENBASE_MANAGED_IMAGE,
       },
       {
-        id: '1.1.3',
-        title: 'WodenBase 1.1.3',
+        id: '1.1.4',
+        title: 'WodenBase 1.1.4',
         subtitle: isZh ? '上一兼容版本' : 'Previous compatible',
         value: WODENBASE_PREVIOUS_IMAGE,
+      },
+      {
+        id: '1.1.3',
+        title: 'WodenBase 1.1.3',
+        subtitle: isZh ? '历史兼容版本' : 'Legacy compatible',
+        value: WODENBASE_LEGACY_IMAGE,
       },
     ],
     [isZh]

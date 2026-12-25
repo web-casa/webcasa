@@ -51,6 +51,7 @@ describe('getSupportedImages', () => {
       'valkey/valkey:7.2',
     ])
     expect(getSupportedImages('wodenbase').map((i) => i.image)).toEqual([
+      'ghcr.io/web-casa/wodenbase:1.1.5',
       'ghcr.io/web-casa/wodenbase:1.1.4',
       'ghcr.io/web-casa/wodenbase:1.1.3',
     ])
@@ -59,6 +60,7 @@ describe('getSupportedImages', () => {
         (i) => i.image
       )
     ).toEqual([
+      'ghcr.io/web-casa/wodenbase:1.1.5',
       'ghcr.io/web-casa/wodenbase:1.1.4',
       'ghcr.io/web-casa/wodenbase:1.1.3',
     ])
@@ -66,7 +68,15 @@ describe('getSupportedImages', () => {
       getSupportedImages('wodenbase', 'ghcr.io/web-casa/wodenbase:1.1.4').map(
         (i) => i.image
       )
-    ).toEqual(['ghcr.io/web-casa/wodenbase:1.1.4'])
+    ).toEqual([
+      'ghcr.io/web-casa/wodenbase:1.1.5',
+      'ghcr.io/web-casa/wodenbase:1.1.4',
+    ])
+    expect(
+      getSupportedImages('wodenbase', 'ghcr.io/web-casa/wodenbase:1.1.5').map(
+        (i) => i.image
+      )
+    ).toEqual(['ghcr.io/web-casa/wodenbase:1.1.5'])
     expect(getSupportedImages('mysql').map((i) => i.image)).toEqual([
       'mysql:26.10',
       'mysql:9.7',
@@ -412,7 +422,7 @@ describe('createUpgradeFormSchema', () => {
       schema.safeParse({ docker_image: 'valkey/valkey:9.2' }).success
     ).toBe(true)
     expect(
-      schema.safeParse({ docker_image: 'ghcr.io/web-casa/wodenbase:1.1.4' })
+      schema.safeParse({ docker_image: 'ghcr.io/web-casa/wodenbase:1.1.5' })
         .success
     ).toBe(true)
     expect(

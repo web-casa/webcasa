@@ -20,7 +20,14 @@
 ARG WEBCASA_ARTIFACTS=artifacts-source
 
 # Stage 1: Toolchain — cached separately from source changes.
+# Docker Hub has not published `rust:1.101.0-bookworm` yet, so start from the
+# latest bookworm base image and install the pinned 1.101.0 compiler via rustup
+# to stay aligned with rust-toolchain.toml and CI.
 FROM rust:1.100.1-bookworm AS toolchain
+
+RUN rustup toolchain install 1.101.0 --profile minimal && \
+    rustup default 1.101.0 && \
+    rustc --version && cargo --version
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
     bash \
@@ -40,9 +47,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     rm -rf /var/lib/apt/lists/*
 
 # Install a pinned Bun archive and verify its official SHA-256 checksum before extraction.
-ARG BUN_VERSION=1.3.14
-ARG BUN_LINUX_X64_SHA256=951ee2aee855f08595aeec6225226a298d3fea83a3dcd6465c09cbccdf7e848f
-ARG BUN_LINUX_AARCH64_SHA256=a27ffb63a8310375836e0d6f668ae17fa8d8d18b88c37c821c65331973a19a3b
+ARG BUN_VERSION=1.5.0
+ARG BUN_LINUX_X64_SHA256=a88270d43012c3dd0bf41f1977af753851c383b179c889ae1dba822c43533b8e
+ARG BUN_LINUX_AARCH64_SHA256=24f0230bcb70747cf48920197a22ba4e057d67636381a3a764b6a77f7062f159
 ARG TARGETARCH
 RUN set -eux; \
     case "${TARGETARCH:-amd64}" in \

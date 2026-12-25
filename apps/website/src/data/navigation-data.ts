@@ -158,7 +158,7 @@ export const DOC_MEGA_GROUPS: DocNavGroup[] = [
         badge: 'DBaaS',
       },
       {
-        title: { zh: '托管 WodenBase 1.1.4', en: 'Managed WodenBase 1.1.4' },
+        title: { zh: '托管 WodenBase 1.1.5', en: 'Managed WodenBase 1.1.5' },
         desc: { zh: 'MySQL 8.0 协议、强制 STARTTLS、原生 S3 备份与可选 REST/MCP', en: 'MySQL 8.0 wire, STARTTLS, native S3 backups & opt-in REST/MCP' },
         href: (l) => `/${l}/docs/databases/wodenbase/`,
         icon: 'bolt',
