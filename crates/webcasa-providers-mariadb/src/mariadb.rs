@@ -29,13 +29,13 @@ use tracing::{debug, error, info, warn};
 
 const MARIADB_INTERNAL_PORT: &str = "3306";
 const MARIADB_IMAGE_REFERENCE_EXAMPLE: &str =
-    "ghcr.io/gotempsh/mariadb-walg@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+    "ghcr.io/web-casa/mariadb-walg@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
 
 /// The managed MariaDB image: MariaDB 11.4 with WAL-G, pinned by digest to
-/// the image `.github/workflows/mariadb-walg-image.yml` published, the same
-/// one the console's "Managed + WAL-G" preset names.
+/// the image `.github/workflows/database-images.yml` published to
+/// `ghcr.io/web-casa/mariadb-walg:11.4`, matching the console's "Managed + WAL-G" preset.
 pub const MARIADB_WALG_IMAGE: &str =
-    "ghcr.io/gotempsh/mariadb-walg@sha256:fa4c9247f82c47ace7c1aa9b77010870f4905bbae57c4f0aa24ae6ba3b6cdbf3";
+    "ghcr.io/web-casa/mariadb-walg@sha256:ba06aa8a5e46345fd796863fe28a93212e0906e658a84956ebea3d00ae6086b2";
 
 /// Default image for a MariaDB service that doesn't request a specific one:
 /// the managed WAL-G image, so a service created without naming one passes
@@ -7052,7 +7052,12 @@ mod tests {
     #[test]
     fn the_default_image_is_the_pinned_walg_image() {
         assert_eq!(MARIADB_DEFAULT_IMAGE, MARIADB_WALG_IMAGE);
-        assert!(MARIADB_DEFAULT_IMAGE.starts_with("ghcr.io/gotempsh/mariadb-walg@sha256:"));
+        assert!(MARIADB_DEFAULT_IMAGE.starts_with("ghcr.io/web-casa/mariadb-walg@sha256:"));
+        // Legacy gotempsh digest references remain accepted for existing instances.
+        assert!(validate_mariadb_image(
+            "ghcr.io/gotempsh/mariadb-walg@sha256:fa4c9247f82c47ace7c1aa9b77010870f4905bbae57c4f0aa24ae6ba3b6cdbf3"
+        )
+        .is_ok());
         assert!(validate_immutable_mariadb_image(MARIADB_DEFAULT_IMAGE).is_ok());
         assert!(validate_mariadb_image(MARIADB_DEFAULT_IMAGE).is_ok());
         assert!(validate_mariadb_image(LEGACY_MARIADB_DEFAULT_IMAGE).is_ok());

@@ -20,11 +20,11 @@ describe('getSupportedImages', () => {
   test('keeps PostgreSQL constrained to managed WAL-G images', () => {
     const images = getSupportedImages('postgres').map((i) => i.image)
     expect(images).toEqual([
-      'gotempsh/postgres-walg:18-bookworm',
-      'gotempsh/postgres-walg:17-bookworm',
-      'gotempsh/pgvector-walg:pg18',
-      'gotempsh/pgvector-walg:pg17',
-      'gotempsh/timescaledb-walg:pg18',
+      'ghcr.io/web-casa/postgres-walg:18-bookworm',
+      'ghcr.io/web-casa/postgres-walg:17-bookworm',
+      'ghcr.io/web-casa/pgvector-walg:pg18',
+      'ghcr.io/web-casa/pgvector-walg:pg17',
+      'ghcr.io/web-casa/timescaledb-walg:pg18',
     ])
   })
 
@@ -35,12 +35,12 @@ describe('getSupportedImages', () => {
       'mariadb:11.4',
     ])
     expect(getSupportedImages('mongodb').map((i) => i.image)).toEqual([
-      'gotempsh/mongodb-walg:8.0',
+      'ghcr.io/web-casa/mongodb-walg:8.0',
       'mongo:9',
       'mongo:8',
     ])
     expect(getSupportedImages('redis').map((i) => i.image)).toEqual([
-      'ghcr.io/gotempsh/redis-walg:8-trixie',
+      'ghcr.io/web-casa/redis-walg:8-trixie',
       'redis:8.12',
       'redis:8.2',
       'redis:7.4',

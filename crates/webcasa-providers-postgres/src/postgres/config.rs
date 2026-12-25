@@ -88,7 +88,7 @@ pub struct PostgresInputConfig {
     #[schemars(example = example_ssl_mode(), default = "default_ssl_mode_string")]
     pub ssl_mode: Option<String>,
 
-    /// Docker image to use (defaults to gotempsh/postgres-walg:18-bookworm, supports postgres:19 and timescale/timescaledb-ha:pg18)
+    /// Docker image to use (defaults to ghcr.io/web-casa/postgres-walg:18-bookworm, supports postgres:19 and timescale/timescaledb-ha:pg18)
     #[serde(default)]
     #[schemars(example = example_docker_image(), default = "default_docker_image")]
     pub docker_image: Option<String>,
@@ -232,10 +232,16 @@ impl From<PostgresInputConfig> for PostgresConfig {
             docker_image: input.docker_image.unwrap_or_else(|| {
                 match input.version.as_deref().map(str::trim) {
                     Some("19" | "19-bookworm") => "postgres:19".to_string(),
-                    Some("17" | "17-bookworm") => "gotempsh/postgres-walg:17-bookworm".to_string(),
-                    Some("16" | "16-bookworm") => "gotempsh/postgres-walg:16-bookworm".to_string(),
-                    Some("15" | "15-bookworm") => "gotempsh/postgres-walg:15-bookworm".to_string(),
-                    _ => "gotempsh/postgres-walg:18-bookworm".to_string(),
+                    Some("17" | "17-bookworm") => {
+                        "ghcr.io/web-casa/postgres-walg:17-bookworm".to_string()
+                    }
+                    Some("16" | "16-bookworm") => {
+                        "ghcr.io/web-casa/postgres-walg:16-bookworm".to_string()
+                    }
+                    Some("15" | "15-bookworm") => {
+                        "ghcr.io/web-casa/postgres-walg:15-bookworm".to_string()
+                    }
+                    _ => "ghcr.io/web-casa/postgres-walg:18-bookworm".to_string(),
                 }
             }),
             container_name: input.container_name,
@@ -332,7 +338,7 @@ pub(super) fn default_ssl_mode_string() -> String {
 }
 
 pub(super) fn default_docker_image() -> Option<String> {
-    Some("gotempsh/postgres-walg:18-bookworm".to_string())
+    Some("ghcr.io/web-casa/postgres-walg:18-bookworm".to_string())
 }
 
 /// Every PostgreSQL-flavoured image the platform is allowed to pull and run.
@@ -361,6 +367,15 @@ pub(super) fn default_docker_image() -> Option<String> {
 /// `TEMPS_ALLOWED_POSTGRES_DOCKER_IMAGES` — see
 /// [`extra_allowed_postgres_docker_images`].
 pub(super) const ALLOWED_POSTGRES_DOCKER_IMAGES: &[&str] = &[
+    "ghcr.io/web-casa/postgres-walg:15-bookworm",
+    "ghcr.io/web-casa/postgres-walg:16-bookworm",
+    "ghcr.io/web-casa/postgres-walg:17-bookworm",
+    "ghcr.io/web-casa/postgres-walg:18-bookworm",
+    "ghcr.io/web-casa/pgvector-walg:pg17",
+    "ghcr.io/web-casa/pgvector-walg:pg18",
+    "ghcr.io/web-casa/timescaledb-walg:pg17",
+    "ghcr.io/web-casa/timescaledb-walg:pg18",
+    // Legacy upstream gotempsh/*-walg entries retained for existing services.
     "gotempsh/postgres-walg:15-bookworm",
     "gotempsh/postgres-walg:16-bookworm",
     "gotempsh/postgres-walg:17-bookworm",
@@ -534,7 +549,7 @@ pub(super) fn example_ssl_mode() -> &'static str {
 }
 
 pub(super) fn example_docker_image() -> &'static str {
-    "gotempsh/postgres-walg:18-bookworm"
+    "ghcr.io/web-casa/postgres-walg:18-bookworm"
 }
 
 impl PostgresService {
@@ -814,8 +829,11 @@ mod tests {
         assert_eq!(runtime_config.max_connections, 100);
         assert_eq!(
             runtime_config.docker_image,
-            "gotempsh/postgres-walg:18-bookworm"
+            "ghcr.io/web-casa/postgres-walg:18-bookworm"
         );
+        assert!(validate_postgres_docker_image("ghcr.io/web-casa/postgres-walg:18-bookworm").is_ok());
+        assert!(validate_postgres_docker_image("ghcr.io/web-casa/pgvector-walg:pg18").is_ok());
+        assert!(validate_postgres_docker_image("ghcr.io/web-casa/timescaledb-walg:pg18").is_ok());
         assert!(runtime_config.password.len() >= 16); // Auto-generated password
     }
 

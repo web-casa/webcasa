@@ -36,8 +36,8 @@ use futures::StreamExt;
 use tokio::time::{sleep, Instant};
 use tracing::{debug, info, warn};
 
-/// Pinned official PostgREST image (~30 MB, ~25-40 MiB RSS).
-pub const POSTGREST_IMAGE: &str = "postgrest/postgrest:v12.2.8";
+/// Pinned official PostgREST v16 image (~20.5 MB, ~25-40 MiB RSS, amd64 + arm64).
+pub const POSTGREST_IMAGE: &str = "postgrest/postgrest:v16.8";
 pub const POSTGREST_CONTAINER_PORT: u16 = 3000;
 /// Official `postgrest/postgrest` container runs as UID 1000 (`postgrest`).
 const POSTGREST_RUNTIME_UID: u64 = 1000;
@@ -857,9 +857,15 @@ mod tests {
             max_rows: 1000,
         };
         let conf = render_postgrest_conf(&spec);
+        assert_eq!(POSTGREST_IMAGE, "postgrest/postgrest:v16.8");
+        assert!(conf.contains("db-schemas = \"public\""));
         assert!(conf.contains("openapi-mode = \"disabled\""));
         assert!(conf.contains("jwt-aud = \"service:7\""));
         assert!(conf.contains("p%40ss%2Fword"));
+        // Guard against deprecated/removed pre-v16 PostgREST keys.
+        assert!(!conf.contains("db-schema ="));
+        assert!(!conf.contains("jwt-cache-max-lifetime"));
+        assert!(!conf.contains("jwt-role-claim-key"));
     }
 
     #[test]

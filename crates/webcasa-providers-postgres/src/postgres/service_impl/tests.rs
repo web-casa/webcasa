@@ -212,8 +212,8 @@ fn test_default_docker_image() {
 
     let (image_name, version) = service.get_default_docker_image();
     assert_eq!(
-        image_name, "gotempsh/postgres-walg",
-        "Default image should be gotempsh/postgres-walg"
+        image_name, "ghcr.io/web-casa/postgres-walg",
+        "Default image should be ghcr.io/web-casa/postgres-walg"
     );
     assert_eq!(
         version, "18-bookworm",

@@ -1296,6 +1296,8 @@ async fn failed_rollback_still_reports_the_backup_failure() {
 #[test]
 fn only_the_bundled_database_image_is_recognised() {
     for image in [
+        "ghcr.io/web-casa/timescaledb-walg:pg18",
+        "web-casa/timescaledb-walg:pg18",
         "gotempsh/timescaledb-walg",
         "gotempsh/timescaledb-walg:pg18",
         "docker.io/gotempsh/timescaledb-walg:pg18",

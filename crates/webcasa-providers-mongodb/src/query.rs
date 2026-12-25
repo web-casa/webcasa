@@ -983,7 +983,7 @@ impl webcasa_providers_core::query::Queryable for MongoDBSource {
 mod tests {
     use super::*;
     use webcasa_providers_core::query::{QueryBudget, QueryOptions, Queryable};
-    use temps_test_containers::TestContainerExt;
+    use webcasa_test_utils::TestContainerExt;
     use testcontainers::{
         core::{ContainerPort, WaitFor},
         runners::AsyncRunner,

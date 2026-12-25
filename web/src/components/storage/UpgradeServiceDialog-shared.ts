@@ -459,17 +459,23 @@ export function getSupportedImages(
   if (serviceType === 'postgres') {
     return [
       {
-        image: 'gotempsh/postgres-walg:18-bookworm',
+        image: 'ghcr.io/web-casa/postgres-walg:18-bookworm',
         label: 'PostgreSQL 18 + WAL-G',
       },
       {
-        image: 'gotempsh/postgres-walg:17-bookworm',
+        image: 'ghcr.io/web-casa/postgres-walg:17-bookworm',
         label: 'PostgreSQL 17 + WAL-G',
       },
-      { image: 'gotempsh/pgvector-walg:pg18', label: 'pgvector 18 + WAL-G' },
-      { image: 'gotempsh/pgvector-walg:pg17', label: 'pgvector 17 + WAL-G' },
       {
-        image: 'gotempsh/timescaledb-walg:pg18',
+        image: 'ghcr.io/web-casa/pgvector-walg:pg18',
+        label: 'pgvector 18 + WAL-G',
+      },
+      {
+        image: 'ghcr.io/web-casa/pgvector-walg:pg17',
+        label: 'pgvector 17 + WAL-G',
+      },
+      {
+        image: 'ghcr.io/web-casa/timescaledb-walg:pg18',
         label: 'TimescaleDB (PG 18) + WAL-G',
       },
     ]
@@ -494,7 +500,10 @@ export function getSupportedImages(
   }
   if (serviceType === 'mongodb') {
     return [
-      { image: 'gotempsh/mongodb-walg:8.0', label: 'MongoDB 8.0 + WAL-G' },
+      {
+        image: 'ghcr.io/web-casa/mongodb-walg:8.0',
+        label: 'MongoDB 8.0 + WAL-G',
+      },
       { image: 'mongo:9', label: 'MongoDB 9' },
       { image: 'mongo:8', label: 'MongoDB 8' },
     ]

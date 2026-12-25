@@ -1358,6 +1358,19 @@ async fn connect_admin_pg(pg: &LocalPgDetails) -> Result<tokio_postgres::Client,
     Ok(client)
 }
 
+/// Return configured schema names that do not currently exist in PostgreSQL.
+/// PostgREST v13+ fails at startup if any schema in `db-schemas` is absent, so
+/// we surface a clear 400 validation error before starting the sidecar.
+fn find_missing_pg_schemas(schemas_csv: &str, existing_schemas: &[String]) -> Vec<String> {
+    schemas_csv
+        .split(',')
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .filter(|s| !existing_schemas.iter().any(|existing| existing == s))
+        .map(str::to_string)
+        .collect()
+}
+
 /// Idempotently provision least-privilege PostgREST roles inside PostgreSQL.
 /// `wc_anon` receives ONLY `USAGE` on configured schemas — no default table
 /// grants, so operators control anonymous exposure via explicit GRANT / RLS.
@@ -1367,6 +1380,40 @@ async fn provision_postgrest_roles(
     authenticator_password: &str,
 ) -> Result<(), ApiGatewayError> {
     let client = connect_admin_pg(pg).await?;
+    let requested_schemas: Vec<String> = schemas_csv
+        .split(',')
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
+        .collect();
+    let existing_rows = tokio::time::timeout(
+        Duration::from_secs(5),
+        client.query(
+            "SELECT nspname FROM pg_catalog.pg_namespace WHERE nspname = ANY($1)",
+            &[&requested_schemas],
+        ),
+    )
+    .await
+    .map_err(|_| ApiGatewayError::Timeout {
+        service_id: pg.service_id,
+        reason: "Timed out verifying PostgREST schemas".to_string(),
+    })?
+    .map_err(|e| ApiGatewayError::Upstream {
+        service_id: pg.service_id,
+        reason: format!("Failed checking PostgreSQL schemas for PostgREST: {e}"),
+    })?;
+    let existing_schemas: Vec<String> = existing_rows
+        .into_iter()
+        .map(|row| row.get::<_, String>(0))
+        .collect();
+    let missing = find_missing_pg_schemas(schemas_csv, &existing_schemas);
+    if !missing.is_empty() {
+        return Err(ApiGatewayError::Validation(format!(
+            "PostgreSQL schema(s) {} do not exist in database '{}'. Create them before enabling PostgREST.",
+            missing.join(", "),
+            pg.database
+        )));
+    }
     let esc_pw = authenticator_password.replace('\'', "''");
     let quoted_db = format!("\"{}\"", pg.database.replace('"', "\"\""));
 
@@ -1665,6 +1712,16 @@ mod tests {
         assert!(validate_pg_schema_list("information_schema").is_err());
         assert!(validate_pg_schema_list("public; DROP TABLE x").is_err());
         assert!(validate_pg_schema_list("   ").is_err());
+    }
+
+    #[test]
+    fn detects_missing_pg_schemas_for_postgrest_v16() {
+        let existing = vec!["public".to_string(), "app_v1".to_string()];
+        assert!(find_missing_pg_schemas("public,app_v1", &existing).is_empty());
+        assert_eq!(
+            find_missing_pg_schemas("public,api,analytics", &existing),
+            vec!["api".to_string(), "analytics".to_string()]
+        );
     }
 
     #[test]

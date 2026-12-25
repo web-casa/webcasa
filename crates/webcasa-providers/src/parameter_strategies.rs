@@ -366,10 +366,10 @@ impl ParameterStrategy for PostgresParameterStrategy {
                 .map(str::trim)
             {
                 Some("19" | "19-bookworm") => "postgres:19",
-                Some("17" | "17-bookworm") => "gotempsh/postgres-walg:17-bookworm",
-                Some("16" | "16-bookworm") => "gotempsh/postgres-walg:16-bookworm",
-                Some("15" | "15-bookworm") => "gotempsh/postgres-walg:15-bookworm",
-                _ => "gotempsh/postgres-walg:18-bookworm",
+                Some("17" | "17-bookworm") => "ghcr.io/web-casa/postgres-walg:17-bookworm",
+                Some("16" | "16-bookworm") => "ghcr.io/web-casa/postgres-walg:16-bookworm",
+                Some("15" | "15-bookworm") => "ghcr.io/web-casa/postgres-walg:15-bookworm",
+                _ => "ghcr.io/web-casa/postgres-walg:18-bookworm",
             };
             params.insert(
                 "docker_image".to_string(),
@@ -1464,8 +1464,15 @@ pub(crate) fn validate_managed_service_image(engine: &str, raw_image: &str) -> R
         "postgres" => &[
             "postgres",
             "docker.io/library/postgres",
+            "ghcr.io/web-casa/postgres-walg",
+            "ghcr.io/web-casa/pgvector-walg",
+            "ghcr.io/web-casa/timescaledb-walg",
+            "ghcr.io/web-casa/postgres-ha",
             "gotempsh/postgres-walg",
             "docker.io/gotempsh/postgres-walg",
+            "ghcr.io/gotempsh/postgres-walg",
+            "gotempsh/pgvector-walg",
+            "gotempsh/timescaledb-walg",
             "timescale/timescaledb-ha",
             "docker.io/timescale/timescaledb-ha",
             "timescale/timescaledb",
@@ -1473,11 +1480,31 @@ pub(crate) fn validate_managed_service_image(engine: &str, raw_image: &str) -> R
             "pgvector/pgvector",
             "docker.io/pgvector/pgvector",
         ],
-        "mysql" => &["mysql", "docker.io/library/mysql"],
+        "mysql" => &[
+            "mysql",
+            "docker.io/library/mysql",
+            "ghcr.io/web-casa/mysql-walg",
+        ],
         "wodenbase" => &["ghcr.io/web-casa/wodenbase"],
-        "valkey" => &["valkey/valkey", "docker.io/valkey/valkey"],
-        "redis" => &["redis", "docker.io/library/redis", "gotempsh/redis-walg"],
-        "mongodb" => &["mongo", "docker.io/library/mongo", "gotempsh/mongodb-walg"],
+        "valkey" => &[
+            "valkey/valkey",
+            "docker.io/valkey/valkey",
+            "ghcr.io/web-casa/valkey-walg",
+        ],
+        "redis" => &[
+            "redis",
+            "docker.io/library/redis",
+            "ghcr.io/web-casa/redis-walg",
+            "ghcr.io/gotempsh/redis-walg",
+            "gotempsh/redis-walg",
+        ],
+        "mongodb" => &[
+            "mongo",
+            "docker.io/library/mongo",
+            "ghcr.io/web-casa/mongodb-walg",
+            "ghcr.io/gotempsh/mongodb-walg",
+            "gotempsh/mongodb-walg",
+        ],
         _ => return Err(format!("Unsupported managed image engine '{engine}'")),
     };
 
@@ -1629,13 +1656,44 @@ mod tests {
         for (engine, good, bad) in [
             ("postgres", "gotempsh/postgres-walg:18-bookworm", "attacker/pg-evil:18"),
             ("postgres", "postgres:19", "evil/postgres:latest"),
+            (
+                "postgres",
+                "ghcr.io/web-casa/postgres-walg:18-bookworm",
+                "evil/postgres-walg:18-bookworm",
+            ),
+            (
+                "postgres",
+                "ghcr.io/web-casa/pgvector-walg:pg18",
+                "evil/pgvector-walg:pg18",
+            ),
+            (
+                "postgres",
+                "gotempsh/postgres-walg:18-bookworm",
+                "evil/postgres-walg:latest",
+            ),
             ("mysql", "mysql:9.7", "attacker/mysql-evil:latest"),
+            ("mysql", "ghcr.io/web-casa/mysql-walg:8.4", "evil/mysql-walg:8.4"),
             ("wodenbase", "ghcr.io/web-casa/wodenbase:1.1.5", "evil/wodenbase:1.1.5"),
             ("wodenbase", "ghcr.io/web-casa/wodenbase:1.1.4", "evil/wodenbase:1.1.4"),
             ("wodenbase", "ghcr.io/web-casa/wodenbase:1.1.3", "evil/wodenbase:1.1.3"),
             ("valkey", "valkey/valkey:9.2", "evil/valkey:latest"),
+            (
+                "valkey",
+                "ghcr.io/web-casa/valkey-walg:8.1-bookworm",
+                "evil/valkey-walg:8.1-bookworm",
+            ),
             ("redis", "redis:8.12", "attacker/redis:latest"),
+            (
+                "redis",
+                "ghcr.io/web-casa/redis-walg:8-trixie",
+                "evil/redis-walg:8-trixie",
+            ),
             ("mongodb", "mongo:8", "attacker/mongo:latest"),
+            (
+                "mongodb",
+                "ghcr.io/web-casa/mongodb-walg:8.0",
+                "evil/mongodb-walg:8.0",
+            ),
         ] {
             assert!(
                 validate_managed_service_image(engine, good).is_ok(),

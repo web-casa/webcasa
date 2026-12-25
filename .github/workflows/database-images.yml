@@ -268,7 +268,7 @@ jobs:
             org.opencontainers.image.source=https://github.com/${{ github.repository }}
             org.opencontainers.image.revision=${{ github.sha }}
             org.opencontainers.image.version=${{ matrix.tag }}
-            org.opencontainers.image.title=Temps ${{ matrix.image }}
+            org.opencontainers.image.title=Web.Casa ${{ matrix.image }}
           cache-from: type=gha,scope=db-${{ matrix.image }}-${{ matrix.version }}
           cache-to: type=gha,scope=db-${{ matrix.image }}-${{ matrix.version }},mode=max
           provenance: true

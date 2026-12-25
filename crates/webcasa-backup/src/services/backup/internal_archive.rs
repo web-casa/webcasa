@@ -370,11 +370,13 @@ struct RunningArchiveCommand {
 
 /// The image every bundled Compose file runs the control-plane database
 /// with, and the only one they start with `archive_mode=on`.
-const BUNDLED_DATABASE_IMAGE: &str = "gotempsh/timescaledb-walg";
+const BUNDLED_DATABASE_IMAGE: &str = "web-casa/timescaledb-walg";
+/// Legacy upstream namespace retained for pre-migration installations.
+const LEGACY_BUNDLED_DATABASE_IMAGE: &str = "gotempsh/timescaledb-walg";
 
 /// Whether `image` (a container's configured image, with any registry, tag
-/// or digest) is [`BUNDLED_DATABASE_IMAGE`]: evidence the database is the one
-/// Temps' own deployment runs, not an operator's.
+/// or digest) is [`BUNDLED_DATABASE_IMAGE`] (or its legacy `gotempsh` alias):
+/// evidence the database is the one Temps' own deployment runs, not an operator's.
 fn is_bundled_database_image(image: &str) -> bool {
     let name = image.split('@').next().unwrap_or("");
     // A tag follows the last ':' after the last '/'; an earlier ':' is a
@@ -386,7 +388,9 @@ fn is_bundled_database_image(image: &str) -> bool {
         }
         None => name.split(':').next().unwrap_or("").to_string(),
     };
-    name == BUNDLED_DATABASE_IMAGE || name.ends_with(&format!("/{BUNDLED_DATABASE_IMAGE}"))
+    [BUNDLED_DATABASE_IMAGE, LEGACY_BUNDLED_DATABASE_IMAGE]
+        .iter()
+        .any(|candidate| name == *candidate || name.ends_with(&format!("/{candidate}")))
 }
 
 /// The container-side steps of a WAL-G base backup that

@@ -12939,6 +12939,7 @@ dependencies = [
  "webcasa-database",
  "webcasa-entities",
  "webcasa-providers-core",
+ "webcasa-test-utils",
 ]
 
 [[package]]
@@ -12983,6 +12984,7 @@ dependencies = [
  "webcasa-docker-util",
  "webcasa-entities",
  "webcasa-providers-core",
+ "webcasa-test-utils",
  "webpki-roots 1.0.12",
 ]
 

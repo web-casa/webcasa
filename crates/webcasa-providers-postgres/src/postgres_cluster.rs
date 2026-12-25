@@ -14,7 +14,7 @@ use super::{
 };
 
 /// Default Docker image for pg_auto_failover cluster nodes.
-pub const DEFAULT_CLUSTER_IMAGE: &str = "gotempsh/postgres-ha:18-bookworm-walg";
+pub const DEFAULT_CLUSTER_IMAGE: &str = "ghcr.io/web-casa/postgres-ha:18-bookworm-walg";
 
 /// PostgreSQL HA cluster service using pg_auto_failover.
 ///

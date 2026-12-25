@@ -156,12 +156,12 @@ export function useServiceTypePreset(serviceType: string | null): PresetState {
 // MariaDB preset — managed WAL-G image + custom.
 // -----------------------------------------------------------------------------
 
-// Pinned to the digest printed by .github/workflows/mariadb-walg-image.yml's
-// first run on main (11.4.12-walg-v3.0.8) -- validate_immutable_mariadb_image
+// Pinned to the digest of `ghcr.io/web-casa/mariadb-walg:11.4` published by
+// `.github/workflows/database-images.yml` -- `validate_immutable_mariadb_image`
 // in mariadb.rs requires a real repository@sha256:<digest> reference for any
 // non-default MariaDB image, so a mutable tag here is rejected at creation.
 export const MARIADB_MANAGED_IMAGE =
-  'ghcr.io/gotempsh/mariadb-walg@sha256:fa4c9247f82c47ace7c1aa9b77010870f4905bbae57c4f0aa24ae6ba3b6cdbf3'
+  'ghcr.io/web-casa/mariadb-walg@sha256:ba06aa8a5e46345fd796863fe28a93212e0906e658a84956ebea3d00ae6086b2'
 
 export const MARIADB_OPTIONS: PresetOption[] = [
   {

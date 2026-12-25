@@ -31,13 +31,13 @@ const REDIS_BACKUP_EXEC_TIMEOUT: std::time::Duration = std::time::Duration::from
 
 /// Repository of the managed Redis + WAL-G image, published to GHCR by
 /// `.github/workflows/database-images.yml` and rebuilt weekly.
-pub const DEFAULT_REDIS_REPOSITORY: &str = "ghcr.io/gotempsh/redis-walg";
+pub const DEFAULT_REDIS_REPOSITORY: &str = "ghcr.io/web-casa/redis-walg";
 /// Floating tag of [`DEFAULT_REDIS_REPOSITORY`] that follows the newest Redis 8
 /// release. Trixie: upstream ships no Redis release after 8.4.0 for bookworm,
 /// so the old `gotempsh/redis-walg:8-bookworm` stopped receiving fixes.
 pub const DEFAULT_REDIS_TAG: &str = "8-trixie";
 /// Image new Redis services run unless the user picks another.
-pub const DEFAULT_REDIS_IMAGE: &str = "ghcr.io/gotempsh/redis-walg:8-trixie";
+pub const DEFAULT_REDIS_IMAGE: &str = "ghcr.io/web-casa/redis-walg:8-trixie";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RedisBackupLocationKind {
@@ -4747,7 +4747,7 @@ mod tests {
 
         let (image_name, version) = service.get_default_docker_image();
         assert_eq!(
-            image_name, "ghcr.io/gotempsh/redis-walg",
+            image_name, "ghcr.io/web-casa/redis-walg",
             "Default image should be the GHCR-published redis-walg"
         );
         assert_eq!(version, "8-trixie", "Default version should be 8-trixie");
@@ -4764,7 +4764,7 @@ mod tests {
     fn default_image_is_the_weekly_rebuilt_trixie_image() {
         assert_eq!(default_docker_image(), DEFAULT_REDIS_IMAGE);
         assert!(
-            DEFAULT_REDIS_IMAGE.starts_with("ghcr.io/gotempsh/redis-walg:"),
+            DEFAULT_REDIS_IMAGE.starts_with("ghcr.io/web-casa/redis-walg:"),
             "{DEFAULT_REDIS_IMAGE} must be the GHCR-published image"
         );
         assert!(

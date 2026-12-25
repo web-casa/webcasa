@@ -1169,7 +1169,7 @@ impl ExternalService for PostgresService {
     fn get_default_docker_image(&self) -> (String, String) {
         // Return (image_name, version)
         (
-            "gotempsh/postgres-walg".to_string(),
+            "ghcr.io/web-casa/postgres-walg".to_string(),
             "18-bookworm".to_string(),
         )
     }

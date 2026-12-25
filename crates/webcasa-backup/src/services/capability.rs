@@ -546,7 +546,7 @@ fn worker_postgres_capability(
                 "Backups and in-place restores work as they are. For WAL-G and point-in-time \
                  recovery, switch the service to a WAL-G PostgreSQL image (for example {}) and \
                  run a new backup.",
-                recommended_image("postgres").unwrap_or("a gotempsh/postgres-walg image")
+                recommended_image("postgres").unwrap_or("a ghcr.io/web-casa/postgres-walg image")
             ),
         ),
         ToolProbe::Unverified(cause) => dump(
@@ -643,11 +643,11 @@ fn unverified(
 fn recommended_image(service_type: &str) -> Option<&'static str> {
     match service_type.to_ascii_lowercase().as_str() {
         "postgres" | "postgresql" | "timescale" | "timescaledb" => {
-            Some("gotempsh/postgres-walg:18-bookworm")
+            Some("ghcr.io/web-casa/postgres-walg:18-bookworm")
         }
-        "mariadb" => Some("ghcr.io/gotempsh/mariadb-walg:11.4"),
-        "mongodb" | "mongo" => Some("gotempsh/mongodb-walg:8.0"),
-        "redis" => Some("ghcr.io/gotempsh/redis-walg:8-trixie"),
+        "mariadb" => Some("ghcr.io/web-casa/mariadb-walg:11.4"),
+        "mongodb" | "mongo" => Some("ghcr.io/web-casa/mongodb-walg:8.0"),
+        "redis" => Some("ghcr.io/web-casa/redis-walg:8-trixie"),
         _ => None,
     }
 }

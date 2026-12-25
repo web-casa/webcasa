@@ -1063,7 +1063,7 @@ pub fn pg_target(
         node_id,
         image: text("docker_image")
             .filter(|image| !image.trim().is_empty())
-            .unwrap_or("gotempsh/postgres-walg:18-bookworm")
+            .unwrap_or("ghcr.io/web-casa/postgres-walg:18-bookworm")
             .to_string(),
         host: super::dispatch::service_container_name(service),
         port: 5432,
@@ -2008,7 +2008,7 @@ mod tests {
         let (defaults, _) = pg_target(&svc, 3, &json!({}));
         assert_eq!(defaults.username, "postgres");
         assert_eq!(defaults.database, "postgres");
-        assert_eq!(defaults.image, "gotempsh/postgres-walg:18-bookworm");
+        assert_eq!(defaults.image, "ghcr.io/web-casa/postgres-walg:18-bookworm");
     }
 
     // ── The restore script, run under `sh` with stub tools ──────────────

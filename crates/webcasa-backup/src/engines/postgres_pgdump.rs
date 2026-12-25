@@ -280,7 +280,7 @@ fn load_postgres_params(config_json: &str) -> PgParams {
         docker_image: params
             .get("docker_image")
             .and_then(|v| v.as_str())
-            .unwrap_or("gotempsh/postgres-walg:18-bookworm")
+            .unwrap_or("ghcr.io/web-casa/postgres-walg:18-bookworm")
             .to_string(),
     }
 }

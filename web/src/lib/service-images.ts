@@ -12,4 +12,4 @@ export const DEFAULT_GARAGE_IMAGE = 'dxflrs/garage:v2.1.0'
  * GHCR image rebuilt weekly on Redis's trixie base. Upstream stopped shipping
  * bookworm builds after 8.4.0, so the old `8-bookworm` tag is unpatched.
  */
-export const DEFAULT_REDIS_IMAGE = 'ghcr.io/gotempsh/redis-walg:8-trixie'
+export const DEFAULT_REDIS_IMAGE = 'ghcr.io/web-casa/redis-walg:8-trixie'

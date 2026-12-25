@@ -130,13 +130,18 @@ fn example_password() -> &'static str {
 }
 
 fn default_docker_image() -> String {
-    "gotempsh/mongodb-walg:8.0".to_string()
+    "ghcr.io/web-casa/mongodb-walg:8.0".to_string()
 }
 
 /// Repositories a restore-time `docker_image` override may name, in addition
 /// to whatever repository the source service already runs. See
 /// [`crate::externalsvc::restore_image`] for why the override is constrained.
-const RESTORE_IMAGE_REPOSITORIES: &[&str] = &["mongo", "gotempsh/mongodb-walg"];
+const RESTORE_IMAGE_REPOSITORIES: &[&str] = &[
+    "mongo",
+    "ghcr.io/web-casa/mongodb-walg",
+    "gotempsh/mongodb-walg",
+    "ghcr.io/gotempsh/mongodb-walg",
+];
 
 /// Environment variable holding the root username, consumed by the official
 /// MongoDB entrypoint at first boot. Every container this provider creates is
@@ -185,7 +190,7 @@ fn extra_restore_image_repositories() -> &'static [String] {
 }
 
 fn example_docker_image() -> &'static str {
-    "gotempsh/mongodb-walg:8.0"
+    "ghcr.io/web-casa/mongodb-walg:8.0"
 }
 
 fn example_replica_set() -> &'static str {
@@ -3654,7 +3659,7 @@ impl ExternalService for MongodbService {
 
     fn get_default_docker_image(&self) -> (String, String) {
         // Return (image_name, version)
-        ("gotempsh/mongodb-walg".to_string(), "8.0".to_string())
+        ("ghcr.io/web-casa/mongodb-walg".to_string(), "8.0".to_string())
     }
 
     async fn get_current_docker_image(&self) -> Result<(String, String)> {
@@ -3995,7 +4000,7 @@ mod tests {
         assert_eq!(default_username(), "root");
         assert_eq!(
             default_docker_image(),
-            "gotempsh/mongodb-walg:8.0".to_string()
+            "ghcr.io/web-casa/mongodb-walg:8.0".to_string()
         );
     }
 
@@ -4765,8 +4770,8 @@ mod tests {
     fn test_default_docker_image() {
         assert_eq!(
             default_docker_image(),
-            "gotempsh/mongodb-walg:8.0".to_string(),
-            "Default docker_image should be gotempsh/mongodb-walg:8.0"
+            "ghcr.io/web-casa/mongodb-walg:8.0".to_string(),
+            "Default docker_image should be ghcr.io/web-casa/mongodb-walg:8.0"
         );
     }
 
