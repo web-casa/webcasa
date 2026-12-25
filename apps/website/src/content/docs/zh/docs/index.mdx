@@ -5,7 +5,7 @@ description: Web.Casa 2.0 官方运维与开发文档：集成 Cloudflare Pingor
 
 import { Aside, Badge, Card, CardGrid, LinkCard } from '@astrojs/starlight/components';
 
-<Badge text="v2.0.2" variant="success" /> <Badge text="MIT 开源协议" variant="note" /> <Badge text="单二进制 Rust (~50-55 MB)" variant="tip" />
+<Badge text="v2.0.3" variant="success" /> <Badge text="MIT 开源协议" variant="note" /> <Badge text="单二进制 Rust (~50-55 MB)" variant="tip" />
 
 欢迎查阅 **Web.Casa 2.0** 官方帮助文档。Web.Casa 2.0 是以 Rust 编写并静态裁剪为单一可执行文件（约 50-55 MB）的自托管应用部署与基础设施平台（PaaS）。它既能在 **1 vCPU / 2 GB 内存**的轻量云主机上流畅运行，也能通过原生无 Agent SSH 协议横向编排多台远程 Linux 服务器。
 
@@ -67,10 +67,10 @@ import { Aside, Badge, Card, CardGrid, LinkCard } from '@astrojs/starlight/compo
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/main/scripts/install.sh \
-  | sudo WEBCASA_VERSION=v2.0.2 bash
+  | sudo WEBCASA_VERSION=v2.0.3 bash
 ```
 
-如果您希望使用**纯控制面模式**（`WEBCASA_PROFILE=control-plane`，本机无需安装 Docker）或 **GHCR 官方容器镜像**（`ghcr.io/web-casa/webcasa:v2.0.2`），请参阅[完整安装与升级指南](/zh/docs/getting-started/installation/)或访问[交互式安装命令生成器](/zh/install/)。
+如果您希望使用**纯控制面模式**（`WEBCASA_PROFILE=control-plane`，本机无需安装 Docker）或 **GHCR 官方容器镜像**（`ghcr.io/web-casa/webcasa:v2.0.3`），请参阅[完整安装与升级指南](/zh/docs/getting-started/installation/)或访问[交互式安装命令生成器](/zh/install/)。
 
 ## 文档章节导航
 

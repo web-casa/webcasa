@@ -38,14 +38,14 @@ export function InstallGuideView({
 
   const envVars = isZh
     ? [
-        ['WEBCASA_VERSION', '指定安装的发行标签（默认 latest，或锁定如 v2.0.2）'],
+        ['WEBCASA_VERSION', '指定安装的发行标签（默认 latest，或锁定如 v2.0.3）'],
         ['WEBCASA_PROFILE', 'full（默认，需本机运行 Docker）或 control-plane（纯控制面，无需本机 Docker）'],
         ['WEBCASA_DATA_DIR', '持久化数据目录，默认为 /var/lib/webcasa（升级自动保留）'],
         ['WEBCASA_CONSOLE_ADDRESS', '管理控制台监听地址，默认安全锁定为 127.0.0.1:3000'],
         ['WEBCASA_SHA256', '可选手动指定 64 位 SHA-256 哈希，跳过下载在线 .sha256 文件'],
       ]
     : [
-        ['WEBCASA_VERSION', 'Release tag to install or upgrade to (defaults to latest, or pin e.g. v2.0.2)'],
+        ['WEBCASA_VERSION', 'Release tag to install or upgrade to (defaults to latest, or pin e.g. v2.0.3)'],
         ['WEBCASA_PROFILE', 'full (default, requires local Docker) or control-plane (zero local Docker)'],
         ['WEBCASA_DATA_DIR', 'Persistent data directory, defaults to /var/lib/webcasa'],
         ['WEBCASA_CONSOLE_ADDRESS', 'Admin listener address, safely bound to 127.0.0.1:3000 by default'],

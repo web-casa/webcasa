@@ -48,9 +48,9 @@ curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/main/scripts/insta
 curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/main/scripts/install.sh \
   | sudo WEBCASA_PROFILE=control-plane bash
 
-# Optional: pin an explicit release tag (e.g. v2.0.2)
+# Optional: pin an explicit release tag (e.g. v2.0.3)
 curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/main/scripts/install.sh \
-  | sudo WEBCASA_VERSION=v2.0.2 bash
+  | sudo WEBCASA_VERSION=v2.0.3 bash
 ```
 
 Optional environment variables:
@@ -85,7 +85,7 @@ docker run -d --name webcasa --restart unless-stopped \
   -v /tmp/webcasa-admin-password:/run/secrets/admin-password:ro \
   -e WEBCASA_ADMIN_EMAIL=admin@example.com \
   -e WEBCASA_ADMIN_PASSWORD_FILE=/run/secrets/admin-password \
-  ghcr.io/web-casa/webcasa:v2.0.2
+  ghcr.io/web-casa/webcasa:v2.0.3
 ```
 
 **Full mode** (with local Docker socket for single-container local workloads; note that the slim release image does not bundle the `docker`/`docker compose` CLI, so use the Linux binary install for local host Compose or use agentless SSH Compose):
@@ -99,7 +99,7 @@ docker run -d --name webcasa --restart unless-stopped \
   -v /tmp/webcasa-admin-password:/run/secrets/admin-password:ro \
   -e WEBCASA_ADMIN_EMAIL=admin@example.com \
   -e WEBCASA_ADMIN_PASSWORD_FILE=/run/secrets/admin-password \
-  ghcr.io/web-casa/webcasa:v2.0.2 \
+  ghcr.io/web-casa/webcasa:v2.0.3 \
   serve --profile full --console-address 0.0.0.0:3000 --address 0.0.0.0:8080 --data-dir /app/data
 ```
 

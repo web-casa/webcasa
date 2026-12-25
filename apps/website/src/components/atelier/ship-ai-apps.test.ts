@@ -71,7 +71,7 @@ describe('ShipAiAppsLandingView animated demo SSR & ARIA', () => {
       expect(html).toContain('id="ship-ai-faq-panel-0"');
       expect(html).toContain('role="region"');
       expect(html).toContain('aria-live="polite"');
-      expect(html).toContain('v2.0.2');
+      expect(html).toContain('v2.0.3');
       // Visual-first landing page: no heavy Shiki code blocks inside the 4-step demo stage
       expect(html).not.toContain('class="shiki');
     }

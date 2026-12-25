@@ -9,14 +9,14 @@ Web.Casa 2.0 在架构设计阶段即确立了严苛的低资源占用红线：*
 
 ## 操作系统与 CPU 架构支持矩阵
 
-官方预编译发行包（`v2.0.2`）原生支持主流 `systemd` 64 位 Linux 发行版，覆盖 `x86_64`（AMD64）与 `aarch64`（ARM64）双架构，并以 `GLIBC <= 2.39` 作为编译兼容基线。
+官方预编译发行包（`v2.0.3`）原生支持主流 `systemd` 64 位 Linux 发行版，覆盖 `x86_64`（AMD64）与 `aarch64`（ARM64）双架构，并以 `GLIBC <= 2.39` 作为编译兼容基线。
 
 | Linux 发行版 | 最低推荐版本 | 支持 CPU 架构 | 运行时与初始化说明 |
 | :--- | :--- | :--- | :--- |
 | **Ubuntu LTS** | **24.04 LTS** (Noble) 及更新版本 | `x86_64`、`aarch64` | 一级原生支持目标（`systemd` + `GLIBC 2.39`） |
 | **Debian** | **Debian 13** (Trixie) 及更新版本 | `x86_64`、`aarch64` | 一级原生支持目标（`systemd` + 现代 `GLIBC` 基线） |
 | **Rocky Linux / AlmaLinux** | **9.4+**（满足 `GLIBC` 基线或使用容器模式） | `x86_64`、`aarch64` | 若宿主机 `GLIBC` 满足基线可直接运行二进制；旧版用户态推荐使用官方 GHCR 容器镜像 |
-| **任意支持 Docker 的 Linux** | 内核 `>= 5.15` + Docker `24.0+` | `x86_64`、`aarch64` | 通过自包含镜像 `ghcr.io/web-casa/webcasa:v2.0.2` 跨发行版运行 |
+| **任意支持 Docker 的 Linux** | 内核 `>= 5.15` + Docker `24.0+` | `x86_64`、`aarch64` | 通过自包含镜像 `ghcr.io/web-casa/webcasa:v2.0.3` 跨发行版运行 |
 
 <Aside type="tip" title="宿主机 GLIBC 版本较低怎么办？">
   宿主机裸机二进制针对 `GLIBC <= 2.39` 基线构建，以便在 Ubuntu 24.04 LTS 与 Debian 13 上实现零外部依赖运行。如果旧版企业级发行版执行 `ldd --version` 显示的 `GLIBC` 低于该基线，请直接使用[安装指南中的 GHCR 官方容器模式](/zh/docs/getting-started/installation/)。

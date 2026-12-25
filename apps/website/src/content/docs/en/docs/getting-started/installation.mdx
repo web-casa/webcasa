@@ -5,7 +5,7 @@ description: Install Web.Casa 2.0 in Full Mode, zero-Docker Control-Plane Mode, 
 
 import { Aside, FileTree, Steps, TabItem, Tabs } from '@astrojs/starlight/components';
 
-Web.Casa 2.0 distributes as a single stripped Rust executable (`v2.0.2`, ~50-55 MB) and as a multi-architecture OCI container image on GitHub Container Registry (`x86_64` and `aarch64`). Every bare-metal install validates cryptographic SHA-256 digests **before** extracting archives or starting `systemd` units.
+Web.Casa 2.0 distributes as a single stripped Rust executable (`v2.0.3`, ~50-55 MB) and as a multi-architecture OCI container image on GitHub Container Registry (`x86_64` and `aarch64`). Every bare-metal install validates cryptographic SHA-256 digests **before** extracting archives or starting `systemd` units.
 
 <Aside type="tip" title="Interactive Command Builder">
   Want to toggle profiles and copy ready-to-run commands visually? You can also use the standalone [Interactive Installer Page](/en/install/) alongside this reference guide.
@@ -21,7 +21,7 @@ Select the topology that fits your server role:
 
     ```bash
     curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/main/scripts/install.sh \
-      | sudo WEBCASA_VERSION=v2.0.2 bash
+      | sudo WEBCASA_VERSION=v2.0.3 bash
     ```
   </TabItem>
 
@@ -30,18 +30,18 @@ Select the topology that fits your server role:
 
     ```bash
     curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/main/scripts/install.sh \
-      | sudo WEBCASA_PROFILE=control-plane WEBCASA_VERSION=v2.0.2 bash
+      | sudo WEBCASA_PROFILE=control-plane WEBCASA_VERSION=v2.0.3 bash
     ```
   </TabItem>
 
   <TabItem label="GHCR Container Mode">
-    Runs Web.Casa 2.0 inside an isolated container from GitHub Container Registry (`ghcr.io/web-casa/webcasa:v2.0.2`), persisting the embedded Turso WAL database and encrypted secrets inside a named volume (`webcasa_data`). In container mode, Pingora listens on port `8080` by default while the console stays bound to `127.0.0.1:3000`.
+    Runs Web.Casa 2.0 inside an isolated container from GitHub Container Registry (`ghcr.io/web-casa/webcasa:v2.0.3`), persisting the embedded Turso WAL database and encrypted secrets inside a named volume (`webcasa_data`). In container mode, Pingora listens on port `8080` by default while the console stays bound to `127.0.0.1:3000`.
 
     ```bash
     docker run -d --name webcasa --restart unless-stopped \
       -p 127.0.0.1:3000:3000 -p 8080:8080 \
       -v webcasa_data:/app/data \
-      ghcr.io/web-casa/webcasa:v2.0.2
+      ghcr.io/web-casa/webcasa:v2.0.3
     ```
   </TabItem>
 </Tabs>
@@ -58,7 +58,7 @@ While `install.sh` performs fail-closed SHA-256 verification automatically befor
    ```bash
    mkdir -p /tmp/webcasa-install && cd /tmp/webcasa-install
    ARCH="$(uname -m)"
-   VERSION="v2.0.2"
+   VERSION="v2.0.3"
 
    curl -fsSLO "https://raw.githubusercontent.com/web-casa/webcasa/main/scripts/install.sh"
    curl -fsSLO "https://github.com/web-casa/webcasa/releases/download/${VERSION}/webcasa-linux-${ARCH}.tar.gz"
@@ -90,7 +90,7 @@ Customize `install.sh` behavior by passing environment variables to `sudo`:
 
 | Variable | Default Value | Description |
 | :--- | :--- | :--- |
-| `WEBCASA_VERSION` | `v2.0.2` | Exact GitHub Release tag to install or upgrade to. |
+| `WEBCASA_VERSION` | `v2.0.3` | Exact GitHub Release tag to install or upgrade to. |
 | `WEBCASA_PROFILE` | `full` | `full` (local Docker + SSH fleet) or `control-plane` (zero local Docker, SSH fleet only). |
 | `WEBCASA_DATA_DIR` | `/var/lib/webcasa` | Persistent state directory for Turso WAL database, encryption master key, and TLS certificates. |
 | `WEBCASA_CONSOLE_ADDRESS` | `127.0.0.1:3000` | Bind address for the Atelier UI, REST API, and MCP endpoint. Keep on `127.0.0.1` unless behind an authenticated proxy. |
@@ -154,7 +154,7 @@ Re-run the installer with the target `WEBCASA_VERSION` tag:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/web-casa/webcasa/main/scripts/install.sh \
-  | sudo WEBCASA_VERSION=v2.0.2 bash
+  | sudo WEBCASA_VERSION=v2.0.3 bash
 ```
 
 Under the hood, the installer executes an atomic upgrade sequence:
