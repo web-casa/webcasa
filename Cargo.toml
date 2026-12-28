@@ -453,13 +453,13 @@ prost = "0.14"
 prost-build = "0.14"
 pulldown-cmark = "0.13"
 qrcode = "0.15.0"
-quick-xml = { version = "0.42", features = ["serialize"] }
+quick-xml = { version = "0.43", features = ["serialize"] }
 relay-event-schema = { git = "https://github.com/getsentry/relay", rev = "ca7e20d" }
 relay-protocol = { git = "https://github.com/getsentry/relay", rev = "ca7e20d" }
 reqwest-otlp = { package = "reqwest", version = "0.13", default-features = false, features = ["blocking", "rustls"] }
 rsa = "0.9"
 rtnetlink = "0.24"
-russh = "0.66"
+russh = "0.67"
 rustix = { version = "1.1.4", features = ["fs"] }
 rustls-native-certs = "0.8"
 rustls-pki-types = "1.12.0"
