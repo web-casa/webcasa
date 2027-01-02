@@ -140,4 +140,4 @@ SKIP_WEB_BUILD=1 cargo build --release --bin webcasa --package webcasa-cli
 
 Dual-licensed under **[MIT](LICENSE-MIT)** or **[Apache 2.0](LICENSE)**.
 
-Web.Casa 2.0 builds on the open-source foundation of Temps and preserves all upstream copyright, license, and attribution notices. See [NOTICE](NOTICE) for details.
+Web.Casa 2.0 builds on the open-source foundation of [Temps](https://temps.sh) and preserves all upstream copyright, license, and attribution notices. See [NOTICE](NOTICE) for details.
