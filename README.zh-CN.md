@@ -140,4 +140,4 @@ SKIP_WEB_BUILD=1 cargo build --release --bin webcasa --package webcasa-cli
 
 本项目采用 **[MIT](LICENSE-MIT)** 或 **[Apache 2.0](LICENSE)** 双协议开源。
 
-Web.Casa 2.0 基于 Temps 开源项目演进而来，完整保留了全部上游版权、协议与署名声明，详见 [NOTICE](NOTICE)。
+Web.Casa 2.0 基于 [Temps](https://temps.sh) 开源项目演进而来，完整保留了全部上游版权、协议与署名声明，详见 [NOTICE](NOTICE)。
